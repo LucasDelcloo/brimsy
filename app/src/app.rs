@@ -2553,7 +2553,12 @@ impl App {
                 self.prev_canvas_px = None;
             }
             if self.gfx.needs_hit_mask() {
-                self.update_hit_mask(now);
+                if self.gfx.gpu_picture_up() {
+                    self.update_hit_mask(now);
+                } else {
+                    // El cambio sigue a medias: hace falta otro frame.
+                    renderer_changed = true;
+                }
             }
         }
         if drawn && !self.shown && !self.fullscreen {
