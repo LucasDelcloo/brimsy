@@ -29,6 +29,7 @@ pub mod pageslide;
 pub mod planner_layout;
 pub mod pomodoro;
 pub mod recur;
+pub mod reorder;
 pub mod rusty_skin;
 pub mod settings;
 pub mod settings_layout;
