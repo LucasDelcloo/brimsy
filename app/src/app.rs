@@ -1702,14 +1702,18 @@ impl App {
                 }
                 self.refresh_settings_window();
             }
-            AppEvent::AgentLink { on, problem } => {
-                if self.st.settings.claude_link != on {
-                    self.st.settings.claude_link = on;
+            AppEvent::AgentLinks { on, problem } => {
+                let mut links = self.st.settings.agent_links;
+                for &(h, linked) in &on {
+                    *links.at(h) = linked;
+                }
+                if self.st.settings.agent_links != links {
+                    self.st.settings.agent_links = links;
                     self.save_settings();
                 }
-                if let Some(kind) = problem {
+                if let (Some(kind), Some((h, _))) = (problem, on.first()) {
                     self.offer_system(PeekKind::Agent(notchi_core::agent::Notice {
-                        who: "Claude Code".into(),
+                        who: h.name().into(),
                         folder: String::new(),
                         kind,
                     }));
@@ -3270,6 +3274,8 @@ impl App {
                 pinfo!("settings: open");
                 w.set_skin(self.skin);
                 self.settings_win = Some(w);
+                // Por si se instaló otro ayudante de IA desde el arranque.
+                crate::agent_link::report(self.sink.clone(), None);
             }
             Err(e) => pwarn!("settings: window not created ({e})"),
         }
@@ -3441,8 +3447,11 @@ impl App {
         if old.autostart != new.autostart {
             self.st.cmd(Command::SetAutostart(new.autostart));
         }
-        if old.claude_link != new.claude_link {
-            self.st.cmd(Command::SetAgentLink(new.claude_link));
+        for h in notchi_core::agent_hooks::Helper::ALL {
+            let on = new.agent_links.get(h);
+            if old.agent_links.get(h) != on {
+                self.st.cmd(Command::SetAgentLink(h, on));
+            }
         }
         self.check_rest();
         self.st.cmd(Command::SaveSettings);
@@ -3934,7 +3943,7 @@ impl App {
                     }
                     autostart::report(self.sink.clone(), Some(on));
                 }
-                Command::SetAgentLink(on) => crate::agent_link::report(self.sink.clone(), Some(on)),
+                Command::SetAgentLink(h, on) => crate::agent_link::report(self.sink.clone(), Some((h, on))),
                 Command::AnswerAutostart(on) => {
                     pinfo!("autostart: answered {}", if on { "yes" } else { "no" });
                     self.st.settings.autostart = on;
