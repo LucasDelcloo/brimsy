@@ -2279,6 +2279,7 @@ impl App {
             // contorno nuevo: solo aparece el que llega.
             if self.island.calm() {
                 self.outgoing = None;
+                self.slide = None;
             }
         } else {
             // El tamaño puede cambiar dentro de un modo (la elevación del hover).
