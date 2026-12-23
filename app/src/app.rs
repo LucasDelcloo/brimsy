@@ -37,6 +37,7 @@ use notchi_core::store::{load_json, save_json_atomic, LoadOutcome, Store};
 use notchi_core::swipe::Swipe;
 use notchi_core::sysnews::{quiet, ChargerWatch, NetNews, NetWatch, BRIGHTNESS_QUIET_S, RESUME_QUIET_S};
 use notchi_core::timeline::Timeline;
+use notchi_core::visit::{BatteryWatch, Moment};
 use notchi_core::water::{self, ReminderQueue, WaterEntry};
 use std::cell::{Cell, RefCell};
 use std::sync::mpsc::{self, Receiver};
@@ -90,6 +91,8 @@ const TIMER_HUD: usize = 14;
 const TIMER_REST: usize = 16;
 /// El siguiente cambio de la mascota (`Mascot::next_change`, D101).
 const TIMER_MASCOT: usize = 17;
+/// El final de una visita de la mascota.
+const TIMER_VISIT: usize = 22;
 /// Tope de los frames de la mascota: se dibuja por software (O47).
 const MASCOT_FPS: f64 = 30.0;
 /// Volver a mirar la pantalla completa (`fullscreen_recheck_ms`, D93).
@@ -544,6 +547,8 @@ pub struct App {
     /// `STABAR_REST_S` manda sobre el ajuste de la mascota (solo pruebas).
     rest_env: bool,
     sleep_after: f64,
+    /// Si la mascota ya se preocupó por la batería del PC.
+    battery_watch: BatteryWatch,
     /// Ya se anotó `rest: asleep` en este reposo.
     asleep_logged: bool,
 }
@@ -667,6 +672,7 @@ impl App {
             rest_after,
             rest_env: false,
             sleep_after: SLEEP_AFTER_S,
+            battery_watch: BatteryWatch::default(),
             asleep_logged: false,
         })
     }
@@ -1031,7 +1037,12 @@ impl App {
                     self.hovering = true;
                     self.track_leave();
                     let now = clock::mono();
-                    if !self.expanded && self.peek.is_some() {
+                    if !self.expanded && self.peek.is_none() && self.pettable() {
+                        // Sobre la mascota: se deja acariciar un momento, y al
+                        // irse se abre el notch.
+                        self.st.visits.hurry(now);
+                        self.arm_visit();
+                    } else if !self.expanded && self.peek.is_some() {
                         // Sobre el aviso: no abre la página y no caduca mientras se lee.
                         self.peek_held = false;
                         unsafe {
@@ -1065,6 +1076,17 @@ impl App {
                 unsafe { SetCapture(self.hwnd) };
                 if !self.expanded && self.peek.is_some() && self.input.pressed_id.is_some() {
                     // Un botón del aviso (Drink): lo atiende la interfaz al soltar.
+                } else if !self.expanded && self.peek.is_none() && self.pettable() {
+                    // Una caricia. El saludo, si aún duraba, acaba en ella.
+                    if self.st.mascot.take().is_some() {
+                        unsafe {
+                            let _ = KillTimer(self.hwnd, TIMER_MASCOT);
+                        }
+                    }
+                    self.hover.force_close();
+                    self.sync_hover_timer();
+                    self.st.visits.pet(clock::mono());
+                    self.arm_visit();
                 } else if !self.expanded && !self.dbl_press {
                     // Un clic sobre el notch cerrado lo abre sin esperar al
                     // retardo; sobre un aviso, en su página (Agua, To-do). La
@@ -1505,7 +1527,7 @@ impl App {
                 // trajo (una ventana elevada delante, UIPI; D101).
                 let now = clock::mono();
                 if let Some(m) = self.st.mascot.as_ref() {
-                    if m.pose(now).smile < 0.5 && missed_input(idle_seconds(), now - m.entered()) {
+                    if !m.greeting() && missed_input(idle_seconds(), now - m.entered()) {
                         self.leave_rest(RestExit::Input);
                     }
                 }
@@ -1567,13 +1589,16 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_MASCOT);
                 }
                 if self.st.mascot.as_ref().is_some_and(|m| m.greeting_done(clock::mono())) {
-                    // Terminó el saludo: vuelve el cerrado (con fundido).
+                    // Terminó el saludo: vuelve el cerrado (con fundido), o se
+                    // queda un momento mirando el puntero.
                     self.st.mascot = None;
+                    self.offer_visit(Moment::Curious);
                     self.schedule_rest();
                 } else {
                     self.arm_mascot();
                 }
             }
+            TIMER_VISIT => self.arm_visit(),
             TIMER_FULLSCREEN_RECHECK => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_FULLSCREEN_RECHECK);
@@ -1598,6 +1623,7 @@ impl App {
                 self.dismiss_hud();
                 self.show_next_alert();
                 self.schedule_rest();
+                self.waiting_visit();
             }
             TIMER_AUTO_CLOSE => {
                 unsafe {
@@ -1647,6 +1673,10 @@ impl App {
                         percent: p.percent,
                     });
                 }
+                let percent = p.percent.filter(|_| p.has_battery);
+                if let Some(m) = self.battery_watch.update(percent, p.ac_online) {
+                    self.offer_visit(m);
+                }
             }
             AppEvent::Autostart(on) => {
                 // La primera lectura decide si se pregunta (D148).
@@ -1667,6 +1697,9 @@ impl App {
                 // software y abrir el notch ya lo despierta (D25).
                 if changed {
                     self.request_lyrics();
+                    if self.st.media.as_ref().is_some_and(|m| m.is_playing()) {
+                        self.offer_visit(Moment::Music);
+                    }
                 }
             }
             AppEvent::MediaTimeline { track_key, timeline } => {
@@ -1750,6 +1783,7 @@ impl App {
                 }
             }
             AppEvent::SimAskAutostart => self.offer_system(PeekKind::AskAutostart),
+            AppEvent::SimVisit(m) => self.offer_visit(m),
             AppEvent::Resumed => {
                 self.resumed_at = Some(clock::mono());
                 // Al despertar, una ronda de batería (spec de dispositivos, 5.3).
@@ -1860,6 +1894,7 @@ impl App {
             return;
         }
         self.leave_rest(RestExit::Open);
+        self.st.visits.clear();
         // Abrir el notch descarta el aviso o el HUD que se veía (cuenta como
         // mostrado).
         self.dismiss_peek();
@@ -1900,6 +1935,7 @@ impl App {
         // Lo que esperaba a que se cerrara el notch sale ahora (D53, D75).
         self.show_next_alert();
         self.schedule_rest();
+        self.waiting_visit();
         self.request_frame();
     }
 
@@ -2204,7 +2240,7 @@ impl App {
             self.st.media.is_some(),
             self.peek.as_ref(),
             self.hud.as_ref(),
-            self.st.mascot.is_some(),
+            self.st.mascot.is_some() || self.st.visits.showing().is_some(),
         )
     }
 
@@ -2246,6 +2282,9 @@ impl App {
         self.st.now = self.st.now.max(anim_t);
         let now = self.st.now;
 
+        if self.st.visits.showing().is_some() {
+            self.st.mascot_look = self.pointer_look();
+        }
         let target = self.target_mode();
         let mut retarget = false;
         if target != self.mode {
@@ -2607,7 +2646,8 @@ impl App {
         // Ambiental: la barra de progreso abierta a ~30 fps, el ecualizador
         // cerrado a ~8 fps (D39).
         let hz = self.clock.nominal_hz();
-        let ambient_fps = live_fps.unwrap_or_else(|| ambient_fps(self.expanded, self.st.mascot.is_some(), hz));
+        let mascot = self.mode == Mode::Rest;
+        let ambient_fps = live_fps.unwrap_or_else(|| ambient_fps(self.expanded, mascot, hz));
         self.clock.set_divisor(if moving { 1 } else { ambient_divisor(hz, ambient_fps) });
         self.last_motion = motion;
         self.clock.set_active(clock_active(moving, ui_live, self.fullscreen));
@@ -2667,6 +2707,7 @@ impl App {
     fn drink(&mut self) {
         let now = clock::local_now();
         let ml = self.st.settings.water.sip_ml;
+        let before = water::today_ml(&self.st.store.water, &now);
         let log = &mut self.st.store.water;
         log.push(WaterEntry { at: now, ml });
         water::prune(log, &now);
@@ -2680,6 +2721,8 @@ impl App {
         if self.peek == Some(PeekKind::Water) {
             self.end_peek();
         }
+        let reached = (before..before + ml).contains(&(self.st.settings.water.goal_ml.saturating_sub(1)));
+        self.offer_visit(if reached { Moment::Proud } else { Moment::Sip });
     }
 
     /// Las tareas a las que toca avisar ("Time's up", D70, D75): se apunta
@@ -3242,6 +3285,12 @@ impl App {
         if (old.language_chosen, old.language) != (new.language_chosen, new.language) {
             self.reapply_language();
         }
+        if !new.mascot {
+            self.st.visits.clear();
+        } else if old.mascot_mood != new.mascot_mood {
+            // Viene a saludar: se ve lo que se acaba de elegir.
+            self.offer_visit(Moment::Petted);
+        }
         if old.follow_rusty_skin != new.follow_rusty_skin {
             self.refresh_skin();
         }
@@ -3386,7 +3435,8 @@ impl App {
         }
         let now = clock::mono();
         let seed = (clock::wall() * 1000.0) as u64 as u32;
-        self.st.mascot = Some(Mascot::new(now, seed, self.sleep_after));
+        let sleep_after = notchi_core::mascot::sleep_after_at(self.sleep_after, clock::local_now().hour);
+        self.st.mascot = Some(Mascot::new(now, seed, sleep_after));
         self.asleep_logged = false;
         pinfo!("rest: on");
         self.arm_mascot();
@@ -3399,14 +3449,14 @@ impl App {
         let Some(m) = self.st.mascot.as_mut() else { return };
         let now = clock::mono();
         if why == RestExit::Input && !m.greeting_done(now) {
-            if m.pose(now).smile < 0.5 {
+            if !m.greeting() {
                 raw_input_sink(self.helper, false);
                 m.greet(now);
                 pinfo!("rest: off (input)");
             }
             self.arm_mascot();
         } else {
-            if m.pose(now).smile < 0.5 {
+            if !m.greeting() {
                 raw_input_sink(self.helper, false);
                 pinfo!("rest: off ({})", why.label());
             }
@@ -3427,6 +3477,67 @@ impl App {
             Some(why) => self.leave_rest(why),
             None => self.schedule_rest(),
         }
+    }
+
+    /// Si la mascota se ve y se deja acariciar: una visita, o el saludo. En
+    /// Tranquila no: un clic abre el notch, como siempre.
+    fn pettable(&self) -> bool {
+        let mood = self.st.settings.mascot_mood;
+        self.mode == Mode::Rest
+            && mood != notchi_core::settings::MascotMood::Quiet
+            && (self.st.visits.showing().is_some() || self.st.mascot.as_ref().is_some_and(|m| m.greeting()))
+    }
+
+    /// El notch está cerrado y sin nada que enseñar.
+    fn free_for_visit(&self) -> bool {
+        !self.blocked() && self.peek.is_none() && self.hud.is_none() && self.st.drop_zone.is_none()
+    }
+
+    /// Pasó algo que puede traer a la mascota.
+    fn offer_visit(&mut self, m: Moment) {
+        if !self.st.settings.mascot {
+            return;
+        }
+        let free = self.free_for_visit();
+        if self.st.visits.offer(m, self.st.settings.mascot_mood, free, clock::mono()) {
+            pinfo!("mascot: {m:?}");
+            self.arm_visit();
+        }
+    }
+
+    /// El notch acaba de quedar libre: sale la visita que esperaba.
+    fn waiting_visit(&mut self) {
+        if self.free_for_visit() && self.st.visits.now_free(clock::mono()) {
+            self.arm_visit();
+        }
+    }
+
+    /// `TIMER_VISIT` al final de la visita; si ya terminó, vuelve el cerrado,
+    /// y el puntero que esperaba encima lo abre.
+    fn arm_visit(&mut self) {
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_VISIT);
+        }
+        let now = clock::mono();
+        if self.st.visits.tick(now) {
+            if self.hovering && !self.expanded && self.peek.is_none() {
+                self.hover.pointer_inside(now);
+                self.sync_hover_timer();
+            }
+            self.schedule_rest();
+        } else if let Some(v) = self.st.visits.showing() {
+            unsafe {
+                SetTimer(self.hwnd, TIMER_VISIT, (((v.until() - now) * 1000.0).ceil() as u32).max(1), None);
+            }
+        }
+        self.request_frame();
+    }
+
+    /// Hacia dónde queda el puntero desde la cara, de -1 a 1.
+    fn pointer_look(&self) -> (f32, f32) {
+        self.cursor_dip().map_or((0.0, 0.0), |p| {
+            (((p.x - self.cx) / 160.0).clamp(-1.0, 1.0), ((p.y - 15.0) / 120.0).clamp(-1.0, 1.0))
+        })
     }
 
     /// `TIMER_MASCOT` al siguiente cambio de la mascota; dormida y quieta, nada.
@@ -3543,6 +3654,7 @@ impl App {
         self.peek_end_at = self.cursor_dip();
         self.show_next_alert();
         self.schedule_rest();
+        self.waiting_visit();
     }
 
     /// Donde cogerá el ratón el notch cuando termine de moverse: el cuerpo de
@@ -3634,6 +3746,10 @@ impl App {
         match pomodoro_on_phase_end(self.fullscreen) {
             PomodoroAction::Alert => self.pomodoro_alert(),
             PomodoroAction::Defer => self.pomodoro_pending = true,
+        }
+        if e.ended == notchi_core::pomodoro::Phase::Focus {
+            // Sale cuando se cierre el notch que abre el aviso.
+            self.offer_visit(Moment::Proud);
         }
     }
 
@@ -3827,7 +3943,8 @@ impl App {
 fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
     let g = match m {
         Mode::Rest | Mode::Closed => {
-            if st.settings.minimal {
+            // En minimalista la mascota solo sale de visita, y necesita sitio.
+            if st.settings.minimal && matches!(m, Mode::Closed) {
                 Geom::new(150.0, 6.0, 3.0)
             } else if matches!(m, Mode::Closed) {
                 // Un texto largo (la fecha completa, la hora en 12 h) ensancha
@@ -3861,7 +3978,10 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(k) => activities::draw_system_peek(ui, body, k),
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
         Mode::Rest => {
-            if let Some(m) = &st.mascot {
+            if let Some(v) = st.visits.showing() {
+                crate::mascot::draw_mascot(ui, body, v.pose(clock::mono(), st.mascot_look));
+                ui.request_live();
+            } else if let Some(m) = &st.mascot {
                 let now = clock::mono();
                 crate::mascot::draw_mascot(ui, body, m.pose(now));
                 if m.animating(now) {
