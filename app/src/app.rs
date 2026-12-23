@@ -673,6 +673,7 @@ impl App {
     fn start(&mut self) {
         self.layout_surface();
         self.refresh_skin();
+        self.refresh_motion();
         self.st.power = services::power::query();
         // El primer valor se guarda sin avisar (D89).
         self.charger.update(self.st.power.has_battery, self.st.power.ac_online);
@@ -1277,6 +1278,7 @@ impl App {
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => {
                 self.refresh_monitor();
                 self.refresh_skin();
+                self.refresh_motion();
                 Some(LRESULT(0))
             }
             WM_CLOSE => {
@@ -1428,6 +1430,7 @@ impl App {
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
                 self.refresh_monitor();
                 self.refresh_skin();
+                self.refresh_motion();
                 None
             }
             WM_TIMECHANGE => {
@@ -2272,6 +2275,11 @@ impl App {
             }
             self.mode = target;
             retarget = true;
+            // Sin movimiento, el viejo no se queda encogiendo dentro del
+            // contorno nuevo: solo aparece el que llega.
+            if self.island.calm() {
+                self.outgoing = None;
+            }
         } else {
             // El tamaño puede cambiar dentro de un modo (la elevación del hover).
             let g = self.geom_for(&self.mode);
@@ -2967,6 +2975,18 @@ impl App {
     /// si no, el elegido.
     fn style(&self) -> notchi_core::settings::Style {
         self.skin.map_or(self.st.settings.style, |s| s.style)
+    }
+
+    /// Los efectos de animación de Windows: al arrancar y cuando avisa de un
+    /// cambio. Apagados, el notch cambia de tamaño sin moverse.
+    fn refresh_motion(&mut self) {
+        let calm = !window::animations_on(self.simulate);
+        if calm != self.island.calm() {
+            pinfo!("motion: Windows animation effects {}", if calm { "off" } else { "on" });
+            self.island.set_calm(calm);
+            self.outgoing = None;
+            self.request_frame();
+        }
     }
 
     /// Lee otra vez la skin de Rusty Files (D157): al arrancar, al abrir el
