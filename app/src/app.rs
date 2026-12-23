@@ -3475,6 +3475,9 @@ impl App {
             if !m.greeting() {
                 raw_input_sink(self.helper, false);
                 m.greet(now);
+                if self.st.settings.mascot_mood != notchi_core::settings::MascotMood::Quiet {
+                    m.stay();
+                }
                 pinfo!("rest: off (input)");
             }
             self.arm_mascot();
@@ -3522,6 +3525,7 @@ impl App {
             return;
         }
         let free = self.free_for_visit();
+        self.st.visits.here = self.st.mascot.is_some();
         if self.st.visits.offer(m, self.st.settings.mascot_mood, free, clock::mono()) {
             pinfo!("mascot: {m:?}");
             self.arm_visit();
@@ -3530,6 +3534,7 @@ impl App {
 
     /// El notch acaba de quedar libre: sale la visita que esperaba.
     fn waiting_visit(&mut self) {
+        self.st.visits.here = self.st.mascot.is_some();
         if self.free_for_visit() && self.st.visits.now_free(clock::mono()) {
             self.arm_visit();
         }
