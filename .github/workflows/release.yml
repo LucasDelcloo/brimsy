@@ -1,7 +1,8 @@
 # La release de Brimling para Rusty Files (D150): al subir una etiqueta vX.Y.Z,
 # el CI público compila desde esa etiqueta para x64 y arm64, arma los zips con
-# brimling.exe en la raíz y los publica en la release con sus SHA-256 y la
-# entrada para addons.json. Ningún zip se sube a mano.
+# brimling.exe en la raíz y los instaladores (tools/installer.iss), y los deja
+# en una release en borrador con sus SHA-256 y la entrada para addons.json.
+# Ningún archivo se sube a mano.
 
 name: release
 
@@ -39,10 +40,17 @@ jobs:
       - name: Zip
         shell: pwsh
         run: ./tools/package_addon.ps1 -Repo "${{ github.repository }}" -Target ${{ matrix.target }} -NoBuild
+      # Inno Setup viene ya en windows-latest (lista de software de
+      # actions/runner-images); si un día falta, el paso falla y lo dice.
+      - name: Instalador
+        shell: pwsh
+        run: ./tools/package_installer.ps1 -Target ${{ matrix.target }} -NoBuild
       - uses: actions/upload-artifact@v4
         with:
           name: zip-${{ matrix.target }}
-          path: dist/brimling-*.zip
+          path: |
+            dist/brimling-*.zip
+            dist/brimling-*-setup.exe
           if-no-files-found: error
 
   release:
@@ -62,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           ./tools/package_addon.ps1 -Repo "${{ github.repository }}" -EntryOnly
-          Get-ChildItem dist\brimling-*.zip | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist\SHA256SUMS.txt
+          Get-ChildItem dist\brimling-*.zip, dist\brimling-*-setup.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist\SHA256SUMS.txt
           Get-Content dist\addons-entry.json
       # Queda en borrador: la publica una persona, después de probar los zips.
       - name: La release, en borrador
@@ -73,4 +81,5 @@ jobs:
           $v = "${{ github.ref_name }}".TrimStart('v')
           ./tools/release_notes.ps1 -Version $v
           gh release create "${{ github.ref_name }}" --title "Brimling $v" --draft --notes-file dist/notes.md `
-            "dist/brimling-$v-x64.zip" "dist/brimling-$v-arm64.zip" dist/brimling-256.png dist/addons-entry.json dist/SHA256SUMS.txt
+            "dist/brimling-$v-x64.zip" "dist/brimling-$v-arm64.zip" `
+            "dist/brimling-$v-x64-setup.exe" "dist/brimling-$v-arm64-setup.exe" dist/brimling-256.png dist/addons-entry.json dist/SHA256SUMS.txt
