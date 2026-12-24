@@ -7,11 +7,12 @@ use super::controls::{
     card, card_box, choice_tile, dropdown, link_button, row, segmented, slider, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
 };
 use super::Section;
-use notchi_core::i18n::{choice_index, from_choice, Lang, Text};
+use notchi_core::i18n::Text;
 use notchi_core::t;
 
 mod about;
 mod agents;
+mod general;
 mod glass_controls;
 pub mod reset;
 mod updates;
@@ -22,8 +23,7 @@ use crate::window::Display;
 use notchi_core::geom::{Color, Point, Rect};
 use notchi_core::pomodoro::{phase_name, Phase, Preset};
 use notchi_core::settings::{
-    choose_monitor, ClosedBattery, DateFormat, HoverOpen, MonitorChoice, RightClick, Settings, Style, TimeFormat, MASCOT_AFTER_OPTIONS,
-    PHASE_NAME_MAX,
+    choose_monitor, ClosedBattery, DateFormat, MonitorChoice, Settings, Style, TimeFormat, MASCOT_AFTER_OPTIONS, PHASE_NAME_MAX,
 };
 use notchi_core::settings_layout::{fit_monitors, lay_out, water_hour_ranges, CardSpec, RowKind, CARD_GAP, PAD};
 
@@ -33,7 +33,9 @@ mod own_tools;
 /// Anchos del control a la derecha de cada fila.
 const SWITCH_W: f32 = 40.0 + 12.0 + SWITCH_LABEL_W;
 const STEPPER_W: f32 = 180.0;
-const SEGMENTED_W: f32 = 240.0;
+/// De las listas desplegables: lo justo para la opción más larga, para que la
+/// explicación quepa también con la ventana en su ancho mínimo.
+const SEGMENTED_W: f32 = 190.0;
 const SLIDER_W: f32 = 200.0;
 const LINK_W: f32 = 200.0;
 const FIELD_W: f32 = 200.0;
@@ -154,7 +156,7 @@ pub fn draw(
         after_card: false,
     };
     match section {
-        Section::General => general(ui, ctl, &mut p, &mut s),
+        Section::General => general::general(ui, ctl, &mut p, &mut s),
         Section::Display => display(ui, ctl, &mut p, &mut s, displays),
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
         Section::Pages => pages(ui, ctl, &mut p, &mut s),
@@ -197,157 +199,6 @@ fn stepper_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, key: &str, title: &str, valu
     if let Some(v) = stepper(ui, ctl, wid(key), slot, *value, range, label) {
         *value = v;
     }
-}
-
-fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::Plain]);
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.autostart",
-        None,
-        t!("Iniciar con Windows", "Start with Windows"),
-        None,
-        &mut s.autostart,
-    );
-
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Abrir el notch", "Open the notch"),
-        Some(t!("Al llegar el puntero", "When the pointer reaches it")),
-        SEGMENTED_W,
-        ctl.c(),
-    );
-    const HOVER: [HoverOpen; 4] = [HoverOpen::Fast, HoverOpen::Normal, HoverOpen::Slow, HoverOpen::ClickOnly];
-    let at = HOVER.iter().position(|h| *h == s.hover).unwrap_or(1);
-    if let Some(i) = segmented(
-        ui,
-        ctl,
-        wid("set.hover"),
-        slot,
-        &[t!("Rápido", "Fast"), "Normal", t!("Lento", "Slow"), t!("Solo clic", "Click only")],
-        at,
-    ) {
-        s.hover = HOVER[i];
-    }
-    let slot = row(
-        ui,
-        rows[1],
-        None,
-        t!("Cerrar el notch", "Close the notch"),
-        Some(t!("Al irse el puntero", "When the pointer leaves it")),
-        SEGMENTED_W,
-        ctl.c(),
-    );
-    use notchi_core::settings::HoverClose;
-    const CLOSE: [HoverClose; 3] = [HoverClose::Fast, HoverClose::Normal, HoverClose::Slow];
-    let at = CLOSE.iter().position(|h| *h == s.hover_close).unwrap_or(1);
-    if let Some(i) = segmented(
-        ui,
-        ctl,
-        wid("set.hover_close"),
-        slot,
-        &[t!("Rápido", "Fast"), "Normal", t!("Lento", "Slow")],
-        at,
-    ) {
-        s.hover_close = CLOSE[i];
-    }
-    switch_row(
-        ui,
-        ctl,
-        rows[2],
-        "set.lift",
-        None,
-        t!("Elevar al pasar", "Lift on hover"),
-        Some(t!(
-            "El notch cerrado crece un poco bajo el puntero",
-            "The closed notch grows a little under the pointer"
-        )),
-        &mut s.lift_on_hover,
-    );
-
-    // Qué hace el clic derecho sobre el notch (D135).
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Clic derecho en el notch", "Right-click on the notch"),
-        Some(t!(
-            "Minimalista o llevarlo a la pantalla siguiente",
-            "Minimal, or move it to the next display"
-        )),
-        SEGMENTED_W,
-        ctl.c(),
-    );
-    const CLICKS: [RightClick; 2] = [RightClick::Minimal, RightClick::NextMonitor];
-    let at = CLICKS.iter().position(|c| *c == s.right_click).unwrap_or(0);
-    if let Some(i) = segmented(
-        ui,
-        ctl,
-        wid("set.right_click"),
-        slot,
-        &[t!("Minimalista", "Minimal"), t!("Otra pantalla", "Next display")],
-        at,
-    ) {
-        s.right_click = CLICKS[i];
-    }
-
-    aside(ui, ctl, p, &mut s.aside);
-
-    // El idioma de la interfaz (D147): "Sistema" sigue a Rusty Files o a
-    // Windows; los nombres de los idiomas van en su propio idioma.
-    let rows = p.card(ui, ctl, &[RowKind::Plain]);
-    let slot = row(ui, rows[0], None, t!("Idioma", "Language"), None, SEGMENTED_W, ctl.c());
-    let system = notchi_core::tf!("Sistema ({})", "System ({})", crate::language::system().native_name());
-    let mut names = vec![system.as_str()];
-    names.extend(Lang::ALL.map(Lang::native_name));
-    let at = choice_index(s.language_chosen, s.language);
-    if let Some(i) = dropdown(ui, ctl, wid("set.language"), slot, &names, at) {
-        (s.language_chosen, s.language) = from_choice(i, s.language);
-    }
-}
-
-/// Las dos listas de "Apartar el notch", una al lado de la otra.
-const ASIDE_W: f32 = 312.0;
-
-/// Con qué se aparta el notch mientras se mantiene pulsado: dos a la vez.
-fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, a: &mut notchi_core::step_aside::AsideSettings) {
-    use notchi_core::step_aside::Trigger;
-    let labels = Trigger::ALL.map(|k| match k {
-        Trigger::Off => t!("Nada", "Off"),
-        Trigger::Shift => t!("Mayús", "Shift"),
-        Trigger::Ctrl => "Ctrl",
-        Trigger::Alt => "Alt",
-        Trigger::Back => t!("Ratón: atrás", "Mouse back"),
-        Trigger::Forward => t!("Ratón: adelante", "Mouse forward"),
-    });
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let title = t!("Apartar el notch", "Move the notch aside");
-    let sub = t!("Mientras mantenga uno pulsado", "For as long as you hold either");
-    let slot = row(ui, rows[0], None, title, Some(sub), ASIDE_W, ctl.c());
-    let half = (slot.w - 8.0) / 2.0;
-    for (x, key, k) in [
-        (slot.x, "set.aside.first", &mut a.first),
-        (slot.right() - half, "set.aside.second", &mut a.second),
-    ] {
-        let at = Trigger::ALL.iter().position(|t| t == k).unwrap_or(0);
-        if let Some(i) = dropdown(ui, ctl, wid(key), Rect::new(x, slot.y, half, slot.h), &labels, at) {
-            *k = Trigger::ALL[i];
-        }
-    }
-    p.note(
-        ui,
-        ctl,
-        t!(
-            "Los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.",
-            "Clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place."
-        ),
-    );
 }
 
 fn display(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, displays: &[Display]) {
@@ -529,6 +380,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if !follows_rusty_skin(s) {
         glass_controls::draw(ui, ctl, p, s);
     }
+    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     switch_row(
         ui,
@@ -537,10 +389,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.minimal",
         None,
         t!("Minimalista", "Minimal"),
-        Some(t!(
-            "El notch cerrado se queda en una raya",
-            "The closed notch shrinks to a thin line"
-        )),
+        Some(t!("Cerrado, queda en una raya", "Closed, it's a thin line")),
         &mut s.minimal,
     );
     switch_row(
@@ -549,19 +398,16 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.clock_date",
         None,
-        t!("Fecha completa en el notch cerrado", "Full date on the closed notch"),
-        Some(t!(
-            "Junto a la hora; el notch se ensancha",
-            "Next to the time; the notch gets wider"
-        )),
+        t!("Fecha completa", "Full date"),
+        Some(t!("Junto a la hora", "Next to the time")),
         &mut s.clock_date,
     );
     let slot = row(
         ui,
         rows[2],
         None,
-        t!("Batería en el notch cerrado", "Battery on the closed notch"),
-        Some(t!("El anillo junto a la hora", "The ring next to the time")),
+        t!("Anillo de batería", "Battery ring"),
+        Some(t!("El de su PC", "Your PC's battery")),
         SEGMENTED_W,
         ctl.c(),
     );
@@ -577,6 +423,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.closed_battery = BATTERY[i];
     }
+    p.header(ui, ctl, t!("Fecha y hora", "Date and time"));
     let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
     let slot = row(ui, rows[1], None, t!("Formato de fecha", "Date format"), None, SEGMENTED_W, ctl.c());
     const DATES: [DateFormat; 4] = [DateFormat::Full, DateFormat::Short, DateFormat::DayMonth, DateFormat::Numeric];
@@ -620,11 +467,8 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.capture",
         None,
-        t!("En capturas y al compartir pantalla", "In screenshots and screen sharing"),
-        Some(t!(
-            "Capturas, grabaciones y videollamadas no lo ven",
-            "Screenshots, recordings and video calls don't show it"
-        )),
+        t!("En capturas de pantalla", "In screen captures"),
+        Some(t!("Ni fotos, ni vídeos, ni llamadas", "Hidden from screenshots and calls")),
         &mut s.hide_in_capture,
     );
     switch_row(
@@ -799,6 +643,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ),
     );
     // El historial del portapapeles (D142): de serie, solo en memoria.
+    p.header(ui, ctl, t!("Privacidad", "Privacy"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     switch_row(
         ui,
@@ -835,22 +680,16 @@ fn grip(ui: &mut Ui, r: Rect, ink: Color) {
 /// Ajustes > Dispositivos (spec de dispositivos, 6.3).
 fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, list: &[notchi_core::devices::Device]) {
     use notchi_core::devices::Source;
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain, RowKind::Plain]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     let green = Color::hex(0x30D158);
     switch_row(
         ui,
         ctl,
         rows[0],
         "set.dev.enabled",
-        Some((Icon::Battery, green)),
-        t!(
-            "Leer la batería de los dispositivos inalámbricos",
-            "Read the battery of wireless devices"
-        ),
-        Some(t!(
-            "Pregunta a los dispositivos cada pocos minutos",
-            "Asks the devices every few minutes"
-        )),
+        None,
+        t!("Leer la batería", "Read device battery"),
+        Some(t!("Inalámbricos, cada pocos minutos", "Wireless, every few minutes")),
         &mut s.devices.enabled,
     );
     let on = s.devices.enabled;
@@ -862,7 +701,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         "set.dev.bar",
         None,
         t!("Mostrar en la barra", "Show in the bar"),
-        None,
+        Some(t!("Anillos en la parte de arriba del notch", "Rings along the top of the notch")),
         &mut s.devices.in_bar,
     );
     ctl.enable(ui, true);
@@ -873,7 +712,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         "set.dev.page",
         None,
         t!("Página Dispositivos", "Devices page"),
-        None,
+        Some(t!("Con la batería de cada uno", "Lists each one with its battery")),
         &mut s.pages.devices,
     );
 
@@ -884,7 +723,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         ctl,
         rows[0],
         "set.dev.alert",
-        Some((Icon::Bell, Color::hex(0xFF453A))),
+        None,
         t!("Avisar con batería baja", "Low battery alert"),
         None,
         &mut s.devices.low_alert,
@@ -897,7 +736,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         ctl,
         rows[1],
         "set.dev.threshold",
-        t!("Umbral", "Threshold"),
+        t!("Avisar por debajo de", "Alert below"),
         &mut t,
         (lo as u32, hi as u32, 5),
         &label,
@@ -1060,6 +899,7 @@ fn moves(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 /// Con qué suenan los avisos; al elegir uno, se oye.
 fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::AlertSound;
+    p.header(ui, ctl, t!("Sonido", "Sound"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
         ui,
@@ -1093,10 +933,7 @@ fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.mascot",
         None,
         t!("Mascota", "Mascot"),
-        Some(t!(
-            "Sale en el notch cuando no usa el PC",
-            "Appears on the notch when you're away from the PC"
-        )),
+        Some(t!("Sale cuando no usa el PC", "Comes out when you're away")),
         &mut s.mascot,
     );
     let slot = row(ui, rows[1], None, t!("Sale tras", "Appears after"), None, SEGMENTED_W, ctl.c());
@@ -1128,6 +965,7 @@ fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 /// Si la mascota viene también mientras se usa el PC; al elegirlo, saluda.
 fn mascot_visits(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::MascotMood;
+    p.header(ui, ctl, t!("Visitas", "Visits"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
         ui,
@@ -1186,6 +1024,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     // Sin la página ni el ecualizador nadie mira lo que suena: la miniatura no
     // podría salir, y su fila tampoco (D161).
     let thumb = s.pages.music || s.equalizer;
+    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
     let rows = p.card(ui, ctl, &[RowKind::Plain; 2][..if thumb { 2 } else { 1 }]);
     switch_row(
         ui,
@@ -1193,7 +1032,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.equalizer",
         None,
-        t!("Ecualizador en el notch cerrado", "Equalizer on the closed notch"),
+        t!("Ecualizador", "Equalizer"),
         None,
         &mut s.equalizer,
     );
@@ -1204,7 +1043,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             rows[1],
             "set.video_thumb",
             None,
-            t!("Miniatura del vídeo en el notch cerrado", "Video thumbnail on the closed notch"),
+            t!("Miniatura del vídeo", "Video thumbnail"),
             None,
             &mut s.video_thumb,
         );
@@ -1234,6 +1073,36 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         }
     }
 
+    p.header(ui, ctl, t!("Duraciones", "Durations"));
+    let rows = p.card(ui, ctl, &[RowKind::Plain; 4]);
+    let l = format!("{} min", pm.focus_min);
+    let title = phase_name(pm, Phase::Focus).to_string();
+    stepper_row(ui, ctl, rows[0], "set.pomo.focus", &title, &mut pm.focus_min, (1, 120, 5), &l);
+    let l = format!("{} min", pm.short_min);
+    let title = phase_name(pm, Phase::ShortBreak).to_string();
+    stepper_row(ui, ctl, rows[1], "set.pomo.short", &title, &mut pm.short_min, (1, 60, 1), &l);
+    let l = format!("{} min", pm.long_min);
+    ctl.enable(ui, pm.long_every > 0);
+    let title = phase_name(pm, Phase::LongBreak).to_string();
+    stepper_row(ui, ctl, rows[2], "set.pomo.long", &title, &mut pm.long_min, (1, 60, 5), &l);
+    ctl.enable(ui, true);
+    let l = match pm.long_every {
+        0 => t!("Nunca", "Never").to_string(),
+        1 => t!("Cada vez", "Every time").to_string(),
+        n => notchi_core::tf!("Cada {}", "Every {}", n),
+    };
+    stepper_row(
+        ui,
+        ctl,
+        rows[3],
+        "set.pomo.every",
+        t!("Frecuencia del largo", "Long break frequency"),
+        &mut pm.long_every,
+        (0, 8, 1),
+        &l,
+    );
+
+    p.header(ui, ctl, t!("Nombres de las fases", "Phase names"));
     // Los nombres de las fases; vacíos, los de siempre.
     let rows = p.card(ui, ctl, &[RowKind::Plain; 3]);
     let look = field_look(ctl);
@@ -1265,34 +1134,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui.text_field_with(wid(key), field, buf, phase.label(), PHASE_NAME_MAX, &look);
     }
 
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 4]);
-    let l = format!("{} min", pm.focus_min);
-    let title = phase_name(pm, Phase::Focus).to_string();
-    stepper_row(ui, ctl, rows[0], "set.pomo.focus", &title, &mut pm.focus_min, (1, 120, 5), &l);
-    let l = format!("{} min", pm.short_min);
-    let title = phase_name(pm, Phase::ShortBreak).to_string();
-    stepper_row(ui, ctl, rows[1], "set.pomo.short", &title, &mut pm.short_min, (1, 60, 1), &l);
-    let l = format!("{} min", pm.long_min);
-    ctl.enable(ui, pm.long_every > 0);
-    let title = phase_name(pm, Phase::LongBreak).to_string();
-    stepper_row(ui, ctl, rows[2], "set.pomo.long", &title, &mut pm.long_min, (1, 60, 5), &l);
-    ctl.enable(ui, true);
-    let l = match pm.long_every {
-        0 => t!("Nunca", "Never").to_string(),
-        1 => t!("Cada vez", "Every time").to_string(),
-        n => notchi_core::tf!("Cada {}", "Every {}", n),
-    };
-    stepper_row(
-        ui,
-        ctl,
-        rows[3],
-        "set.pomo.every",
-        t!("Descanso largo", "Long break"),
-        &mut pm.long_every,
-        (0, 8, 1),
-        &l,
-    );
-
+    p.header(ui, ctl, t!("Inicio automático", "Auto start"));
     let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
     switch_row(
         ui,
@@ -1300,7 +1142,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.pomo.auto",
         None,
-        t!("Los descansos empiezan solos", "Breaks start on their own"),
+        t!("Descansos solos", "Auto-start breaks"),
         None,
         &mut pm.auto_breaks,
     );
@@ -1310,7 +1152,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.pomo.autofocus",
         None,
-        t!("La concentración empieza sola", "Focus starts on its own"),
+        t!("Concentración sola", "Auto-start focus"),
         None,
         &mut pm.auto_focus,
     );
@@ -1321,13 +1163,11 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.pomo.launch",
         None,
         t!("Empezar al iniciar Brimling", "Start when Brimling opens"),
-        Some(t!(
-            "Brimling arranca con Windows: empieza en cuanto se siente",
-            "Brimling starts with Windows, so focus begins as soon as you sit down"
-        )),
+        Some(t!("La concentración empieza al arrancar", "Focus begins as soon as it starts")),
         &mut pm.start_on_launch,
     );
 
+    p.header(ui, ctl, t!("Al acabar cada fase", "When a phase ends"));
     let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
     switch_row(
         ui,
@@ -1335,7 +1175,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.pomo.open",
         None,
-        t!("Abrir el notch al acabar cada fase", "Open the notch when each phase ends"),
+        t!("Desplegar el notch", "Show the notch"),
         None,
         &mut pm.open_on_end,
     );

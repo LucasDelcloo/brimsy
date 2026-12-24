@@ -167,13 +167,13 @@ pub(super) fn draw(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) 
         )),
         &mut prefs.freeze_in_rest,
     );
-    let rows = p.card(ui, ctl, &[RowKind::Plain]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
         ui,
         rows[0],
         None,
         t!("Valores predeterminados", "Default values"),
-        None,
+        Some(t!("Todo lo de este cristal", "Everything for this glass")),
         SLIDER_W,
         ctl.c(),
     );
