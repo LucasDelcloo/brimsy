@@ -20,7 +20,7 @@ jobs:
       matrix:
         target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Sin acciones de terceros en lo que compila la release: rustup ya viene
       # en windows-latest.
       - name: Rust estable
@@ -45,7 +45,7 @@ jobs:
       - name: Instalador
         shell: pwsh
         run: ./tools/package_installer.ps1 -Target ${{ matrix.target }} -NoBuild
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: zip-${{ matrix.target }}
           path: |
@@ -59,8 +59,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: zip-*
