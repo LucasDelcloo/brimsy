@@ -149,9 +149,7 @@
     async function music() {
       await glide("music", 0.04, 1.7);
       if ($("play").textContent !== all.pause) $("play").click();
-      await glide("music", 0.3, 1.8);
-      await go($("lyrics").children[3], "click");
-      await over(1.6);
+      await glide("music", 0.62, 3.4, { ease: even });
       await point($("play"), 0.6);
       await press($("play"));
       tune?.hold(true);
@@ -171,8 +169,7 @@
           typed = act;
         },
       });
-      await go($("acts").children[2], "click");
-      await over(1.2, (k) => Math.random() < 0.16 && k < 0.9 && tune?.key());
+      await over(0.5);
     },
     async function team() {
       await glide("team", 0.02, 1.7);
@@ -190,18 +187,18 @@
       tune?.worry();
       await over(0.7);
       await go($("plug"), "charge");
-      await over(2.7, (k) => tune?.open(0.15 + 0.85 * k));
+      // And it is back at once, fuller than before.
+      await over(0.25);
+      tune?.back();
+      await over(2.3);
     },
     async function aside() {
       await glide("aside", 0.5, 1.7);
       await over(0.3);
       await go($("aside"), "click");
-      tune?.open(0.45);
       await over(0.35);
       await go($("tabs").children[2], "cheer", undefined, 0.8);
-      await over(2.6);
-      tune?.open(1);
-      await over(0.7);
+      await over(3.3);
     },
     async function yours() {
       await glide("yours", 0.5, 1.7);
