@@ -3,7 +3,7 @@ const RELEASED = false;
 // Clips that exist in assets/clips/ (without ".png"), for example "tour".
 const CLIPS = [];
 
-const REPO = "LucasDelcloo/brimling";
+const REPO = "LucasDelcloo/brimsy";
 const PAGE = `https://github.com/${REPO}/releases/latest`;
 const body = document.body;
 const text = body.dataset;

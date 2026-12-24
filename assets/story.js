@@ -6,7 +6,7 @@
   const words = JSON.parse($("words").textContent);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const night = matchMedia("(prefers-color-scheme: dark)");
-  const { Stage, World, Spring, TINT } = Brimling;
+  const { Stage, World, Spring, TINT } = Brimsy;
   const stage = new Stage($("stage"), { still: calm.matches });
   const world = new World($("world"), $("sky"), calm.matches);
   const edge = () => {

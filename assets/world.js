@@ -418,5 +418,5 @@
     }
   }
 
-  Object.assign(window.Brimling, { World, Spring });
+  Object.assign(window.Brimsy, { World, Spring });
 })();

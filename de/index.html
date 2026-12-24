@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Brimling · ein lebendiger Notch für Windows</title>
+<title>Brimsy · ein lebendiger Notch für Windows</title>
 <meta name="description" content="Musik, Timer, Aufgaben, Dateien und Akkustände oben auf deinem Windows-Bildschirm. Klein, privat und unter MIT-Lizenz.">
-<link rel="canonical" href="https://lucasdelcloo.github.io/brimling/de/">
-<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimling/">
-<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimling/es/">
-<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimling/nl/">
-<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimling/de/">
-<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimling/fr/">
-<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimling/">
-<link rel="icon" type="image/svg+xml" href="../assets/brimling.svg">
+<link rel="canonical" href="https://lucasdelcloo.github.io/brimsy/de/">
+<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/">
+<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/">
+<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimsy/nl/">
+<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimsy/de/">
+<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimsy/fr/">
+<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimsy/">
+<link rel="icon" type="image/svg+xml" href="../assets/brimsy.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/mascots.js" defer></script>
 <script src="../assets/world.js" defer></script>
@@ -23,7 +23,7 @@
 <body data-scene="start" data-lang="de" data-clips="../assets/clips/" data-play="Clip abspielen" data-stop="Clip anhalten" data-download="Für Windows herunterladen" data-loading="Lädt…" data-fail="Die Hinweise konnten nicht geladen werden." data-none="Noch keine Releases.">
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="top">
-  <a class="brand" href="../de/"><img src="../assets/brimling.svg" width="28" height="28" alt=""><span>Brimling</span></a>
+  <a class="brand" href="../de/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
   <details class="langs">
     <summary aria-label="Sprache: Deutsch"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Deutsch<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
@@ -45,7 +45,7 @@
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Oben auf deinem Bildschirm wohnt jemand.</h1>
-      <p class="lead">Brimling macht aus dem oberen Rand von Windows einen Notch mit Musik, Timern und Aufgaben, und mit einem Maskottchen, das mitmacht. Scrolle nach unten oder streichle Bolitas.</p>
+      <p class="lead">Brimsy macht aus dem oberen Rand von Windows einen Notch mit Musik, Timern und Aufgaben, und mit einem Maskottchen, das mitmacht. Scrolle nach unten oder streichle Bolitas.</p>
       <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Noch nicht veröffentlicht</a></p>
       <p class="req">Windows 10 und 11 · x64 und ARM64 · kostenlos, MIT-Lizenz</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
@@ -239,7 +239,7 @@
       <p>Verbinde Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie oder Factory Droid, und ein Maskottchen zeigt, was jeder gerade tut. Du erfährst, wenn einer fertig ist oder dich braucht (Cursor und Junie sagen nicht, wann sie dich brauchen). Gelesen werden nur die Art des Schritts und der Ordnername, und nichts wird verschickt.</p>
       <p>Bolitas, Michi die Katze, Pixel der Roboter und Boo der Geist. Gib deinem eine Farbe und einen Namen.</p>
       <p>Alles, was einen Befehl ausführen kann, geht auch:</p>
-      <pre tabindex="0"><code>brimling.exe --helper "My helper" --event done</code></pre>
+      <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
     </div>
   </section>
 
@@ -264,8 +264,8 @@
   <section class="band" aria-labelledby="safe">
     <h2 id="safe">Vor dem ersten Start</h2>
     <div class="band-body">
-      <p>Brimling ist nicht signiert, deshalb kann Windows beim ersten Mal warnen. Passiert das und du vertraust dem Download, wähle Weitere Informationen und dann Trotzdem ausführen. Jedem Release liegt SHA256SUMS.txt bei. Prüf deinen Download mit diesem Befehl in PowerShell und vergleiche das Ergebnis mit der Datei:</p>
-      <pre tabindex="0"><code>Get-FileHash .\brimling-* -Algorithm SHA256</code></pre>
+      <p>Brimsy ist nicht signiert, deshalb kann Windows beim ersten Mal warnen. Passiert das und du vertraust dem Download, wähle Weitere Informationen und dann Trotzdem ausführen. Jedem Release liegt SHA256SUMS.txt bei. Prüf deinen Download mit diesem Befehl in PowerShell und vergleiche das Ergebnis mit der Datei:</p>
+      <pre tabindex="0"><code>Get-FileHash .\brimsy-* -Algorithm SHA256</code></pre>
     </div>
   </section>
 
@@ -273,7 +273,7 @@
     <h2 id="notes">Versionshinweise</h2>
     <div class="band-body">
       <div id="releases" aria-live="polite"><p>Noch keine Releases.</p></div>
-      <p><a href="https://github.com/LucasDelcloo/brimling/releases">Alle Releases auf GitHub</a></p>
+      <p><a href="https://github.com/LucasDelcloo/brimsy/releases">Alle Releases auf GitHub</a></p>
     </div>
   </section>
 
@@ -284,7 +284,7 @@
         <li>Von Haus aus verbindet sich die App nur mit LRCLIB, für Songtexte: Titel, Interpret, Album und Länge, wenn du sie öffnest.</li>
         <li>Auf Wunsch fragt sie einmal am Tag bei GitHub nach einer neuen Version. Das ist aus, bis du es einschaltest, sendet nichts über dich und installiert nie etwas.</li>
         <li>Sie speichert nie, was du tippst. Für Feststelltaste und Tastatursprache sieht sie jede Taste an und lässt sie durch; sind diese Anzeigen aus, schaut sie gar nicht hin.</li>
-        <li>Deine Einstellungen und Daten bleiben in %APPDATA%\Brimling.</li>
+        <li>Deine Einstellungen und Daten bleiben in %APPDATA%\Brimsy.</li>
         <li>Diese Seite hat keine Cookies, Tracker oder fremden Schriften. Sobald es Releases gibt, fragt dein Browser die Hinweise bei GitHub ab.</li>
       </ul>
     </div>
@@ -297,8 +297,8 @@
       <details class="q"><summary>Welche Sprachen spricht die App?</summary><p>Deutsch, Englisch, Spanisch, Niederländisch und Französisch.</p></details>
       <details class="q"><summary>Kostet er Leistung?</summary><p>Die deckenden Stile sind leicht. Die beiden Glasstile, Milchglas und Flüssig, halten die Grafikkarte wach und brauchen etwa 75 MB Arbeitsspeicher.</p></details>
       <details class="q"><summary>Er verdeckt etwas, das ich anklicken muss.</summary><p>Rechtsklick macht daraus eine dünne Linie; du kannst ihn auch verkleinern, auf einen anderen Bildschirm legen oder mit Umschalt beiseite schieben.</p></details>
-      <details class="q"><summary>Wie entferne ich die App?</summary><p>Deinstalliere sie in den Windows-Einstellungen. Kommt sie aus einer Zip-Datei, führe brimling.exe --uninstall aus und lösche den Ordner. Lösche auch %APPDATA%\Brimling, wenn du die Einstellungen nicht behalten willst.</p></details>
-      <details class="q"><summary>Ich nutze Notchi. Was passiert mit meinen Einstellungen?</summary><p>Beim ersten Start kopiert Brimling deine Einstellungen, Aufgaben und die gespeicherte Zwischenablage. Notchi behält seine. Schließe Notchi vorher.</p></details>
+      <details class="q"><summary>Wie entferne ich die App?</summary><p>Deinstalliere sie in den Windows-Einstellungen. Kommt sie aus einer Zip-Datei, führe brimsy.exe --uninstall aus und lösche den Ordner. Lösche auch %APPDATA%\Brimsy, wenn du die Einstellungen nicht behalten willst.</p></details>
+      <details class="q"><summary>Ich nutze Notchi. Was passiert mit meinen Einstellungen?</summary><p>Beim ersten Start kopiert Brimsy deine Einstellungen, Aufgaben und die gespeicherte Zwischenablage. Notchi behält seine. Schließe Notchi vorher.</p></details>
     </div>
   </section>
   </div>
@@ -311,8 +311,8 @@
       <p class="actions">
       <a class="button" data-asset="x64" aria-disabled="true">Noch nicht veröffentlicht</a>
       <a class="alt" data-asset="arm64" hidden>ARM64-Version</a>
-      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases auf GitHub</a>
-      <a hidden data-source class="alt" href="https://github.com/LucasDelcloo/brimling">Quellcode</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimsy/releases">Releases auf GitHub</a>
+      <a hidden data-source class="alt" href="https://github.com/LucasDelcloo/brimsy">Quellcode</a>
     </p>
       <p class="req">Windows 10 und 11 · x64 und ARM64 · kostenlos, MIT-Lizenz</p>
       </div>
@@ -322,8 +322,8 @@
 </main>
 
 <footer>
-  <p>Brimling baut auf <a href="https://github.com/NiAlCa/notchi">Notchi</a> von NiAlCa auf und ist ein eigenes Projekt. MIT-Lizenz.</p>
-  <p><a href="https://github.com/LucasDelcloo/brimling/issues">Fehler melden</a> <a href="https://github.com/LucasDelcloo/brimling/security">Sicherheit</a> <a href="https://github.com/LucasDelcloo/brimling/blob/HEAD/LICENSE">Lizenz</a></p>
+  <p>Brimsy baut auf <a href="https://github.com/NiAlCa/notchi">Notchi</a> von NiAlCa auf und ist ein eigenes Projekt. MIT-Lizenz.</p>
+  <p><a href="https://github.com/LucasDelcloo/brimsy/issues">Fehler melden</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Sicherheit</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Lizenz</a></p>
 </footer>
 </body>
 </html>

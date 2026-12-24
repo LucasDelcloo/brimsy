@@ -690,5 +690,5 @@
     }
   }
 
-  window.Brimling = { Stage, MOMENTS, toward, TINT };
+  window.Brimsy = { Stage, MOMENTS, toward, TINT };
 })();
