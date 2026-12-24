@@ -83,6 +83,24 @@
         return { ...AWAKE, open: 0, asleep: 1, cheeks: 0.5, stretch: breath };
       },
     },
+    // Only on the site: waiting for a file, and swallowing it.
+    catch: {
+      pose: (t, look) => ({ ...AWAKE, mouth: 0.95 * smooth(t / 0.12), wide: 0.5, look: look[0], lookY: look[1], stretch: 0.03 * sin(t * 9) }),
+    },
+    gulp: {
+      secs: 0.7,
+      pose: (t) => {
+        const [bob, stretch] = hops(t, 0.34, 3.4, 1);
+        return { ...HAPPY, cheeks: 1, bob, stretch };
+      },
+    },
+    worried: {
+      pose: (t) => ({ ...AWAKE, brow: smooth(t / 0.3), look: 0.8 * sin(t * 2.4), extra: "sweat", extraAt: fract(t / 1.3), cheeks: 0.4 }),
+    },
+    relieved: {
+      secs: 1.8,
+      pose: (t) => ({ ...HAPPY, stretch: 0.08 * sin(PI * min(t / 0.9, 1)), extra: "bolt", extraAt: min(t / 1.8, 1) }),
+    },
     sip: {
       secs: 2.2,
       pose: (t) => {
@@ -163,6 +181,7 @@
   const ACCENT = { orange: "#64d2ff", white: "#6fe8b7", purple: "#6fe8b7", yellow: "#b28dff", green: "#ffd24a", blue: "#ffd24a", pink: "#8fe3ff" };
   const warm = (t) => t === "orange" || t === "pink";
   const ICON = {
+    bolt: [new Path2D("M13.4 2.5L5 13.6h6.2l-1.3 7.9L19 10.4h-6.3z"), true],
     note: [new Path2D("M9 18V5.5l11-2V16M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0"), false],
     drop: [new Path2D("M12 2.8s6.6 7 6.6 11.8a6.6 6.6 0 0 1-13.2 0C5.4 9.8 12 2.8 12 2.8z"), true],
     page: [new Path2D("M7.5 3H14l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3zM14 3v5h5"), false],
@@ -259,6 +278,8 @@
       switch (p.extra) {
         case "drop": return g.icon("drop", x + EXTRA_DX * (1 - t), y - 4 - 6 * sin(PI * t) + 10 * t * t, 10 - 3 * t, WATER);
         case "star": return [-1, 1].forEach((s) => g.icon("star", x + s * EXTRA_DX, up, 10, "#ffd60a"));
+        case "sweat": return g.icon("drop", x + 32, y - 7 + 9 * t, 7, WATER);
+        case "bolt": return g.icon("bolt", X, y, 10, GREEN);
         case "note": return g.icon("note", X, up, 10, "#e6e6e6");
         case "heart": return g.icon("heart", X, up, 10, "#ff375f");
         case "page": return g.icon("page", X, y, 13, "#e6e6e6");
@@ -419,7 +440,7 @@
   }
 
   // ---------- one mascot, and the notch they live in ----------
-  const ANSWERS = new Set(["sip", "petted", "dizzy"]);
+  const ANSWERS = new Set(["sip", "petted", "dizzy", "gulp", "relieved"]);
 
   class Actor {
     constructor(who, now) {
@@ -440,12 +461,13 @@
       const { pose, morph = MORPH } = MOMENTS[this.moment];
       return toward(this.before, pose(t, look), t / morph);
     }
-    act(moment, now, look, then = null) {
+    act(moment, now, look, then = null, secs = null) {
       if (this.moment === moment && !MOMENTS[moment].secs) return;
       this.before = this.pose(now, look);
       this.moment = moment;
       this.t0 = now;
       this.then = then;
+      this.secs = secs ?? MOMENTS[moment].secs;
     }
     // What it is meant to be doing. What answers a click is finished first;
     // anything else gives way at once.
@@ -455,39 +477,47 @@
       else this.act(moment, now, look);
     }
     // A short act now, and then back to what it was doing.
-    burst(moment, now, look) {
-      this.act(moment, now, look, this.then ?? this.moment);
+    burst(moment, now, look, secs) {
+      this.act(moment, now, look, this.then ?? this.moment, secs);
     }
     show(on, now) {
       const to = on ? 0 : 1;
       if (this.up.to !== to) this.up = { from: this.hidden(now), to, t0: now };
     }
     tick(now, look) {
-      if (this.then !== null && now - this.t0 >= MOMENTS[this.moment].secs) this.act(this.then, now, look);
+      if (this.then !== null && now - this.t0 >= this.secs) this.act(this.then, now, look);
     }
   }
 
   const ALONE = 150, CELL = 80, EDGE = 14, MORE = 22;
 
   class Stage {
-    constructor(canvas, { still = false } = {}) {
+    // `shape`: the notch, a "hill" that rises from below, or a loose "pill".
+    constructor(canvas, { still = false, shape = "notch", wide = ALONE } = {}) {
       this.canvas = canvas;
       this.g = new Pen(canvas.getContext("2d"));
       this.still = still;
       this.small = false;
+      this.shape = shape;
+      this.wide = wide;
+      this.zoom = 1;
+      this.away = { v: 0, speed: 0, to: 0 };
+      this.seen = true;
       this.actors = [];
       this.more = 0;
       this.look = [0, 0];
       this.aim = [0, 0];
-      this.w = { v: ALONE, speed: 0, to: ALONE };
+      this.w = { v: wide, speed: 0, to: wide };
       this.k = { v: 0, speed: 0, to: 0 };
       this.edge = "transparent";
       this.last = 0;
       this.onresize = null;
       this.resize();
       new ResizeObserver(() => this.resize()).observe(canvas);
+      // Nobody moves where nobody looks.
+      if (shape !== "notch") new IntersectionObserver((e) => (this.seen = e.at(-1).isIntersecting)).observe(canvas);
       const frame = (ms) => {
-        this.frame(ms / 1000);
+        if (this.seen) this.frame(ms / 1000);
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -505,9 +535,14 @@
     }
     // As big as fits, and never taller than its place.
     fit() {
+      if (this.shape !== "notch") {
+        this.k.to = this.size[0] / (this.wide + (this.shape === "hill" ? 20 : 0));
+        return;
+      }
       const alone = this.w.to <= ALONE;
       this.k.to = min((this.size[1] - 4) / H, (this.size[0] * (alone && this.size[0] > 760 ? 0.62 : 0.98)) / (this.w.to + 24));
       if (this.small) this.k.to = min(this.k.to, 1.5);
+      this.k.to *= this.zoom;
     }
     // Who is on, in order: [{ id, kind, tint, moment }]. The rest duck out.
     cast(list, more = 0) {
@@ -518,6 +553,7 @@
         const a = this.actors.find((x) => x.id === who.id);
         if (a) {
           a.show(true, now);
+          a.tint = who.tint;
           a.keep(who.moment, now, this.look);
         } else {
           const fresh = new Actor({ then: null, ...who }, now + (leaving ? DUCK : 0));
@@ -534,14 +570,25 @@
         a.to = n === 1 && !more ? 0 : (i - (n - 1) / 2) * CELL - 6 - room / 2;
         if (Number.isNaN(a.x)) a.x = a.to;
       }
-      this.w.to = n < 2 && !more ? ALONE : n * CELL + 2 * EDGE + room;
+      this.w.to = n < 2 && !more ? this.wide : n * CELL + 2 * EDGE + room;
       this.fit();
       this.dirty = true;
     }
     find(id) { return this.actors.find((a) => a.id === id); }
-    burst(id, moment) {
+    burst(id, moment, secs) {
       const a = this.find(id);
-      if (a && !this.still) a.burst(moment, this.now, this.look);
+      if (a && !this.still) a.burst(moment, this.now, this.look, secs);
+    }
+    // Out of the way, or back.
+    aside(on) {
+      this.away.to = on ? 1 : 0;
+      this.dirty = true;
+    }
+    zoomTo(zoom) {
+      if (zoom === this.zoom) return;
+      this.zoom = zoom;
+      this.fit();
+      this.dirty = true;
     }
     // A pat for the nearest one; too many make it dizzy.
     pet(clientX) {
@@ -557,7 +604,8 @@
     }
     // Where the pointer is, from the middle of the notch.
     lookAt(x, y) {
-      this.aim = [clamp((x - this.size[0] / 2) / 420, -1, 1), clamp((y - 60) / 360, -1, 1)];
+      const r = this.canvas.getBoundingClientRect();
+      this.aim = [clamp((x - r.left - r.width / 2) / 420, -1, 1), clamp((y - r.top - min(r.height, 120) / 2) / 360, -1, 1)];
     }
     frame(now) {
       const dt = min(now - this.last, 0.05);
@@ -566,7 +614,7 @@
       this.dirty = false;
       const ease = 1 - Math.exp(-dt * 11);
       for (const i of [0, 1]) this.look[i] = mix(this.look[i], this.aim[i], ease);
-      for (const s of [this.w, this.k]) {
+      for (const s of [this.w, this.k, this.away]) {
         if (this.still) { s.v = s.to; continue; }
         // A spring that keeps its speed when it is sent elsewhere.
         for (let i = 0; i < 4; i++) {
@@ -581,37 +629,55 @@
       this.actors = this.actors.filter((a) => a.up.to === 0 || (!this.still && a.hidden(now) < 0.999));
       this.draw(now);
     }
+    // The outline, once to fill and once for the edge.
+    outline(w, h, open) {
+      const { c } = this.g, r = min(14, h / 2);
+      c.beginPath();
+      if (this.shape === "pill") return c.roundRect(-w / 2, 0, w, h, r);
+      if (this.shape === "hill") {
+        const low = this.size[1] / this.k.v, s = 9;
+        c.moveTo(-w / 2 - s, low);
+        c.arcTo(-w / 2, low, -w / 2, low - s, s);
+        c.arcTo(-w / 2, 0, 0, 0, r);
+        c.arcTo(w / 2, 0, w / 2, r, r);
+        c.arcTo(w / 2, low, w / 2 + s, low, s);
+        return;
+      }
+      const s = min(10, h / 3);
+      if (!open) {
+        c.moveTo(-w / 2 - s, -1);
+        c.lineTo(-w / 2 - s, 0);
+        c.arcTo(-w / 2, 0, -w / 2, s, s);
+      } else c.moveTo(-w / 2, s);
+      c.arcTo(-w / 2, h, -w / 2 + r, h, r);
+      c.arcTo(w / 2, h, w / 2, h - r, r);
+      c.lineTo(w / 2, s);
+      if (!open) {
+        c.arcTo(w / 2, 0, w / 2 + s, 0, s);
+        c.lineTo(w / 2 + s, -1);
+      }
+    }
     draw(now) {
-      const { c } = this.g, w = this.w.v, k = this.k.v, r = 14, s = 10;
+      const { c } = this.g, k = this.k.v, away = clamp(this.away.v, 0, 1);
+      // Out of the way it is a thin line, as in the app.
+      const w = mix(this.w.v, 120, away), h = mix(H, 2, away);
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, this.canvas.width, this.canvas.height);
       c.setTransform(k * this.dpr, 0, 0, k * this.dpr, (this.size[0] / 2) * this.dpr, 0);
       c.lineCap = c.lineJoin = "round";
-      const side = () => {
-        c.lineTo(-w / 2, H - r);
-        c.arcTo(-w / 2, H, -w / 2 + r, H, r);
-        c.arcTo(w / 2, H, w / 2, H - r, r);
-        c.lineTo(w / 2, s);
-      };
-      c.beginPath();
-      c.moveTo(-w / 2 - s, -1);
-      c.lineTo(-w / 2 - s, 0);
-      c.arcTo(-w / 2, 0, -w / 2, s, s);
-      side();
-      c.arcTo(w / 2, 0, w / 2 + s, 0, s);
-      c.lineTo(w / 2 + s, -1);
+      this.outline(w, h, false);
       c.fillStyle = "#000";
       c.fill();
-      c.beginPath();
-      c.moveTo(-w / 2, s);
-      side();
+      if (this.shape === "notch") this.outline(w, h, true);
       c.strokeStyle = this.edge;
       c.lineWidth = 1 / k;
       c.stroke();
       c.save();
       c.beginPath();
-      c.roundRect(-w / 2, -2, w, H + 2, [0, 0, r, r]);
+      if (this.shape === "hill") c.rect(-w / 2, 0, w, this.size[1]);
+      else c.roundRect(-w / 2, this.shape === "pill" ? 0 : -2, w, h + (this.shape === "pill" ? 0 : 2), this.shape === "pill" ? 14 : [0, 0, min(14, h / 2), min(14, h / 2)]);
       c.clip();
+      if (away > 0.001) c.globalAlpha = 1 - away;
       for (const a of this.actors) {
         const hidden = this.still ? 0 : a.hidden(now);
         if (hidden > 0.999) continue;
@@ -620,9 +686,9 @@
       }
       if (this.more) this.g.fade(0.65, () => this.g.text(`+${this.more}`, w / 2 - 21, H / 2, 12, 600, "#fff"));
       c.restore();
-      this.onresize?.(w * k, H * k);
+      this.onresize?.(w * k, h * k);
     }
   }
 
-  window.Brimling = { Stage, MOMENTS, toward };
+  window.Brimling = { Stage, MOMENTS, toward, TINT };
 })();

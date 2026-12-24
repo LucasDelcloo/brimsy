@@ -16,6 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="../assets/brimling.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/mascots.js" defer></script>
+<script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
@@ -34,10 +35,11 @@
     </ul>
   </details>
 </header>
-<div class="shade" aria-hidden="true"></div>
+<canvas id="world" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Caresser la mascotte dans l'encoche"></button>
-<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse"}</script>
+<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse","plug":"Brancher le chargeur","unplug":"Débrancher","found":"Trouvé ! Relâchez, et l'encoche revient."}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -46,6 +48,7 @@
       <p class="lead">Brimling transforme le bord supérieur de Windows en une encoche avec musique, minuteurs et tâches, et une mascotte qui participe. Faites défiler, ou caressez Bolitas.</p>
       <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Pas encore publié</a></p>
       <p class="req">Windows 10 et 11 · x64 et ARM64 · gratuit, licence MIT</p>
+      <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
   </section>
 
@@ -66,7 +69,25 @@
         <p>Cliquez sur Boire après chaque verre. Michi prend aussi une gorgée, et l'encoche tient le compte.</p>
         <button class="do" id="drink" type="button">Boire</button>
       </div>
-      <div class="glass"><i id="level"></i><p><b id="litres">0,50</b> sur 2 litres</p></div>
+      <p class="big"><b id="litres">0,50</b><small>sur 2 litres</small></p>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="shelf">
+    <div class="inner">
+      <div>
+        <h2>Lancez vos fichiers vers le haut.</h2>
+        <p>Déposez des fichiers sur l'encoche : ils restent sur l'étagère jusqu'à ce que vous les glissiez ailleurs. Essayez, lancez-en un.</p>
+        <button class="do" id="back" type="button">Rendez-les</button>
+      </div>
+      <div class="desk" id="desk"></div>
+    </div>
+    <div class="files" id="files" lang="en">
+      <button type="button" style="--c:#5aaeff"><b>jpg</b><span>beach</span></button>
+      <button type="button" style="--c:#ff6f61"><b>pdf</b><span>invoice</span></button>
+      <button type="button" style="--c:#8a8594"><b>txt</b><span>ideas</span></button>
+      <button type="button" style="--c:#b28dff"><b>mp3</b><span>lullaby</span></button>
+      <button type="button" style="--c:#36b46c"><b>xlsx</b><span>budget</span></button>
     </div>
   </section>
 
@@ -120,6 +141,53 @@
         <li data-id="gravity"><b>Antigravity</b><span></span></li>
         <li data-id="copilot"><b>Copilot</b><span></span></li>
       </ul>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="battery">
+    <div class="inner">
+      <div>
+        <h2>Une batterie faible rend Bolitas nerveux.</h2>
+        <p>L'encoche vous prévient à temps quand la batterie est presque vide. Branchez le chargeur, et c'est le soulagement.</p>
+        <button class="do" id="plug" type="button">Brancher le chargeur</button>
+      </div>
+      <p class="big"><b id="percent">100 %</b></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="aside">
+    <div class="tabs" id="tabs" lang="en" role="group" aria-label="Onglets d'exemple">
+      <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
+    </div>
+    <div class="inner solo">
+      <h2>Elle gêne ? Maintenez Maj.</h2>
+      <p id="aside-note" aria-live="polite">L'encoche se réduit à un trait fin et vous cliquez sur ce qui est derrière. Relâchez, elle revient. Un onglet est caché derrière en ce moment. Pouvez-vous l'atteindre ?</p>
+      <button class="do" id="aside" type="button">L'écarter</button>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="yours">
+    <div class="inner">
+      <div>
+        <h2>Faites-la vôtre.</h2>
+        <p>Quatre personnages, avec leurs propres couleurs ou l'une des six autres, et toutes les tailles de 80 à 160 %. Dans les réglages, vous pouvez aussi donner un nom au vôtre.</p>
+        <div class="tints" id="tints" role="group" aria-label="Couleur">
+          <button type="button" data-tint="" aria-label="Couleurs d'origine" aria-pressed="true"></button>
+          <button type="button" data-tint="orange" aria-label="Orange" aria-pressed="false"></button>
+          <button type="button" data-tint="yellow" aria-label="Jaune" aria-pressed="false"></button>
+          <button type="button" data-tint="green" aria-label="Vert" aria-pressed="false"></button>
+          <button type="button" data-tint="blue" aria-label="Bleu" aria-pressed="false"></button>
+          <button type="button" data-tint="purple" aria-label="Violet" aria-pressed="false"></button>
+          <button type="button" data-tint="pink" aria-label="Rose" aria-pressed="false"></button>
+        </div>
+        <label class="size">Taille <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
+      </div>
+      <div class="picks" id="picks" role="group" aria-label="Personnage">
+        <button type="button" data-kind="bolitas" aria-pressed="true"><canvas aria-hidden="true"></canvas><span>Bolitas</span></button>
+        <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
+        <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
+        <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Boo</span></button>
+      </div>
     </div>
   </section>
 
@@ -248,6 +316,7 @@
     </p>
       <p class="req">Windows 10 et 11 · x64 et ARM64 · gratuit, licence MIT</p>
       </div>
+      <div class="hills one" aria-hidden="true"><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
   </section>
 </main>

@@ -16,6 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="../assets/brimling.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/mascots.js" defer></script>
+<script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
@@ -34,10 +35,11 @@
     </ul>
   </details>
 </header>
-<div class="shade" aria-hidden="true"></div>
+<canvas id="world" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Das Maskottchen im Notch streicheln"></button>
-<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort"}</script>
+<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort","plug":"Ladegerät anschließen","unplug":"Ladegerät trennen","found":"Gefunden! Lässt du los, ist der Notch zurück."}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -46,6 +48,7 @@
       <p class="lead">Brimling macht aus dem oberen Rand von Windows einen Notch mit Musik, Timern und Aufgaben, und mit einem Maskottchen, das mitmacht. Scrolle nach unten oder streichle Bolitas.</p>
       <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Noch nicht veröffentlicht</a></p>
       <p class="req">Windows 10 und 11 · x64 und ARM64 · kostenlos, MIT-Lizenz</p>
+      <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
   </section>
 
@@ -66,7 +69,25 @@
         <p>Klicke nach jedem Glas auf Trinken. Michi nimmt auch einen Schluck, und der Notch zählt mit.</p>
         <button class="do" id="drink" type="button">Trinken</button>
       </div>
-      <div class="glass"><i id="level"></i><p><b id="litres">0,50</b> von 2 Litern</p></div>
+      <p class="big"><b id="litres">0,50</b><small>von 2 Litern</small></p>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="shelf">
+    <div class="inner">
+      <div>
+        <h2>Wirf deine Dateien nach oben.</h2>
+        <p>Lass Dateien auf dem Notch los, und sie bleiben in der Ablage, bis du sie woanders wieder herausziehst. Probier es: Wirf eine nach oben.</p>
+        <button class="do" id="back" type="button">Gib sie zurück</button>
+      </div>
+      <div class="desk" id="desk"></div>
+    </div>
+    <div class="files" id="files" lang="en">
+      <button type="button" style="--c:#5aaeff"><b>jpg</b><span>beach</span></button>
+      <button type="button" style="--c:#ff6f61"><b>pdf</b><span>invoice</span></button>
+      <button type="button" style="--c:#8a8594"><b>txt</b><span>ideas</span></button>
+      <button type="button" style="--c:#b28dff"><b>mp3</b><span>lullaby</span></button>
+      <button type="button" style="--c:#36b46c"><b>xlsx</b><span>budget</span></button>
     </div>
   </section>
 
@@ -120,6 +141,53 @@
         <li data-id="gravity"><b>Antigravity</b><span></span></li>
         <li data-id="copilot"><b>Copilot</b><span></span></li>
       </ul>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="battery">
+    <div class="inner">
+      <div>
+        <h2>Ein schwacher Akku macht Bolitas nervös.</h2>
+        <p>Der Notch warnt dich rechtzeitig, wenn der Akku fast leer ist. Schließt du das Ladegerät an, folgt ein erleichterter Seufzer.</p>
+        <button class="do" id="plug" type="button">Ladegerät anschließen</button>
+      </div>
+      <p class="big"><b id="percent">100 %</b></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="aside">
+    <div class="tabs" id="tabs" lang="en" role="group" aria-label="Beispiel-Tabs">
+      <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
+    </div>
+    <div class="inner solo">
+      <h2>Im Weg? Halte Umschalt gedrückt.</h2>
+      <p id="aside-note" aria-live="polite">Der Notch schrumpft zu einer dünnen Linie, und du klickst auf das, was dahinter liegt. Lass los und er ist zurück. Gerade ist ein Tab dahinter versteckt. Kommst du dran?</p>
+      <button class="do" id="aside" type="button">Beiseite schieben</button>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="yours">
+    <div class="inner">
+      <div>
+        <h2>Mach ihn zu deinem.</h2>
+        <p>Vier Figuren, in ihren eigenen Farben oder in einer von sechs anderen, und jede Größe von 80 bis 160 %. In den Einstellungen gibst du deiner auch einen Namen.</p>
+        <div class="tints" id="tints" role="group" aria-label="Farbe">
+          <button type="button" data-tint="" aria-label="Eigene Farben" aria-pressed="true"></button>
+          <button type="button" data-tint="orange" aria-label="Orange" aria-pressed="false"></button>
+          <button type="button" data-tint="yellow" aria-label="Gelb" aria-pressed="false"></button>
+          <button type="button" data-tint="green" aria-label="Grün" aria-pressed="false"></button>
+          <button type="button" data-tint="blue" aria-label="Blau" aria-pressed="false"></button>
+          <button type="button" data-tint="purple" aria-label="Lila" aria-pressed="false"></button>
+          <button type="button" data-tint="pink" aria-label="Rosa" aria-pressed="false"></button>
+        </div>
+        <label class="size">Größe <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
+      </div>
+      <div class="picks" id="picks" role="group" aria-label="Figur">
+        <button type="button" data-kind="bolitas" aria-pressed="true"><canvas aria-hidden="true"></canvas><span>Bolitas</span></button>
+        <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
+        <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
+        <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Boo</span></button>
+      </div>
     </div>
   </section>
 
@@ -248,6 +316,7 @@
     </p>
       <p class="req">Windows 10 und 11 · x64 und ARM64 · kostenlos, MIT-Lizenz</p>
       </div>
+      <div class="hills one" aria-hidden="true"><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
   </section>
 </main>
