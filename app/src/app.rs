@@ -1047,6 +1047,7 @@ impl App {
                         // Sobre la mascota: se deja acariciar un momento, y al
                         // irse se abre el notch.
                         self.st.visits.hurry(now);
+                        self.st.crowd.hurry(now);
                         self.arm_visit();
                     } else if !self.expanded && self.peek.is_some() {
                         // Sobre el aviso: no abre la página y no caduca mientras se lee.
@@ -1091,10 +1092,14 @@ impl App {
                     }
                     self.hover.force_close();
                     self.sync_hover_timer();
-                    if self.st.visits.showing().is_none() {
-                        self.visits_by(None);
+                    if self.st.visits.showing().is_none() && !self.st.crowd.is_empty() {
+                        self.st.crowd.pet(p.x - self.cx, clock::mono());
+                    } else {
+                        if self.st.visits.showing().is_none() {
+                            self.visits_by(None);
+                        }
+                        self.st.visits.pet(clock::mono());
                     }
-                    self.st.visits.pet(clock::mono());
                     self.arm_visit();
                 } else if !self.expanded && !self.dbl_press {
                     // Un clic sobre el notch cerrado lo abre sin esperar al
@@ -1940,6 +1945,7 @@ impl App {
         }
         self.leave_rest(RestExit::Open);
         self.st.visits.clear();
+        self.st.crowd.clear();
         // Abrir el notch descarta el aviso o el HUD que se veía (cuenta como
         // mostrado).
         self.dismiss_peek();
@@ -2285,7 +2291,7 @@ impl App {
             self.st.media.is_some(),
             self.peek.as_ref(),
             self.hud.as_ref(),
-            self.st.mascot.is_some() || self.st.visits.showing().is_some(),
+            self.st.mascot.is_some() || self.st.visits.showing().is_some() || !self.st.crowd.is_empty(),
         )
     }
 
@@ -3359,6 +3365,7 @@ impl App {
         }
         if !new.mascot {
             self.st.visits.clear();
+            self.st.crowd.clear();
         } else {
             // Viene a saludar: se ve lo que se acaba de elegir.
             let face = |s: &Settings, h| {
@@ -3375,9 +3382,11 @@ impl App {
         if old.follow_rusty_skin != new.follow_rusty_skin {
             self.refresh_skin();
         }
-        if (old.agents.show, old.mascot, old.minimal) != (new.agents.show, new.mascot, new.minimal) {
+        if (old.agents.show, old.agents.several, old.mascot, old.minimal) != (new.agents.show, new.agents.several, new.mascot, new.minimal)
+        {
             // De nuevo, según lo que se acaba de elegir.
             self.st.visits.release(clock::mono());
+            self.play_along();
             self.arm_visit();
         }
         let e = settings_effects(&old, &new, self.st.page);
@@ -3580,7 +3589,7 @@ impl App {
         let mood = self.st.settings.mascot_mood;
         self.mode == Mode::Rest
             && mood != notchi_core::settings::MascotMood::Quiet
-            && (self.st.visits.showing().is_some() || self.st.mascot.as_ref().is_some_and(|m| m.greeting()))
+            && (self.st.visits.showing().is_some() || !self.st.crowd.is_empty() || self.st.mascot.as_ref().is_some_and(|m| m.greeting()))
     }
 
     /// El notch está cerrado y sin nada que enseñar.
@@ -3602,6 +3611,7 @@ impl App {
         self.visits_by(who);
         if self.st.visits.offer(m, self.st.settings.mascot_mood, free, clock::mono()) {
             pinfo!("mascot: {m:?}");
+            self.st.crowd.clear();
             self.arm_visit();
         }
     }
@@ -3610,6 +3620,7 @@ impl App {
     fn waiting_visit(&mut self) {
         self.st.visits.here = self.st.mascot.is_some();
         if self.free_for_visit() && self.st.visits.now_free(clock::mono()) {
+            self.st.crowd.clear();
             self.arm_visit();
         }
         self.play_along();
@@ -3622,16 +3633,18 @@ impl App {
             let _ = KillTimer(self.hwnd, TIMER_VISIT);
         }
         let now = clock::mono();
-        if self.st.visits.tick(now) {
-            if self.hovering && !self.expanded && self.peek.is_none() {
+        if self.st.visits.tick(now) | self.st.crowd.tick(now) {
+            if self.hovering && !self.expanded && self.peek.is_none() && self.st.crowd.is_empty() {
                 self.hover.pointer_inside(now);
                 self.sync_hover_timer();
             }
             self.schedule_rest();
             self.play_along();
-        } else if let Some(v) = self.st.visits.showing().filter(|v| !v.stays()) {
+        }
+        let visit = self.st.visits.showing().filter(|v| !v.stays()).map(|v| v.until());
+        if let Some(until) = visit.into_iter().chain(self.st.crowd.next_change()).min_by(f64::total_cmp) {
             unsafe {
-                SetTimer(self.hwnd, TIMER_VISIT, (((v.until() - now) * 1000.0).ceil() as u32).max(1), None);
+                SetTimer(self.hwnd, TIMER_VISIT, (((until - now) * 1000.0).ceil() as u32).max(1), None);
             }
         }
         self.request_frame();
@@ -3749,10 +3762,11 @@ impl App {
         self.st.visits.here = self.st.mascot.is_some() && who.is_none();
     }
 
-    /// La mascota hace lo mismo que el ayudante que se movió el último, según
-    /// los ajustes. En minimalista no se queda: el notch dejaría de serlo.
+    /// La mascota hace lo mismo que el ayudante que se sigue, o una por cada
+    /// uno, según los ajustes. En minimalista no se queda: el notch dejaría de
+    /// serlo.
     fn play_along(&mut self) {
-        use notchi_core::settings::AgentShow;
+        use notchi_core::settings::{AgentShow, Several};
         let now = clock::mono();
         let s = &self.st.settings;
         let show = if s.mascot { s.agents.show } else { AgentShow::Never };
@@ -3763,7 +3777,19 @@ impl App {
                 SetTimer(self.hwnd, TIMER_AGENT, (((at - now) * 1000.0).ceil() as u32).max(1), None);
             }
         }
-        let leading = self.st.agents.leading(now).filter(|_| show != AgentShow::Never);
+        if stays && s.agents.several == Several::Together {
+            return self.play_along_all(free, now);
+        }
+        let first = match s.agents.several {
+            Several::First(h) if stays => Some(h),
+            _ => None,
+        };
+        if self.st.crowd.release(now) {
+            self.arm_visit();
+        }
+        // Las que salían todas se van antes.
+        let free = free && self.st.crowd.is_empty();
+        let leading = self.st.agents.leading(now, first).filter(|_| show != AgentShow::Never);
         let (who, act) = leading.map_or((None, None), |(who, act)| (self.with_own_mascot(who), Some(act)));
         self.visits_by(who);
         let changed = match act {
@@ -3772,6 +3798,22 @@ impl App {
             Some(act) => self.st.visits.glance(act, free, now),
         };
         if changed {
+            self.arm_visit();
+        }
+    }
+
+    /// Una mascota por cada ayudante que trabaja, tras la visita que haya.
+    fn play_along_all(&mut self, free: bool, now: f64) {
+        let left = self.st.visits.release(now);
+        let doing: Vec<notchi_core::crowd::Doing> = self
+            .st
+            .agents
+            .all(now)
+            .map(|(session, who, act)| (session, self.with_own_mascot(who), act))
+            .collect();
+        let free = free && !self.hovering && self.st.visits.showing().is_none();
+        let resting = self.st.mascot.is_some();
+        if self.st.crowd.follow(&doing, free, resting, now) || left {
             self.arm_visit();
         }
     }
@@ -4120,7 +4162,9 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
                 // el cerrado (D126, D128); la mascota no.
                 Geom::new(activities::closed_width(st.closed_text_w, activities::closed_side(st)), 30.0, 14.0)
             } else {
-                Geom::new(150.0, 30.0, 14.0)
+                // Con una mascota por ayudante, lo que ocupen.
+                let w = if st.visits.showing().is_some() { 150.0 } else { st.crowd.width() };
+                Geom::new(w, 30.0, 14.0)
             }
         }
         Mode::Open(_) => Geom::new(pages::PAGE_W, pages::PAGE_H, 32.0),
@@ -4163,6 +4207,8 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                 } else {
                     ui.request_live();
                 }
+            } else if !st.crowd.is_empty() {
+                crate::crowd::draw(ui, st, body);
             } else if let Some(m) = &st.mascot {
                 let now = clock::mono();
                 crate::mascot::draw_mascot(ui, body, m.pose(now));
