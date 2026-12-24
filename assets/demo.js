@@ -1,0 +1,319 @@
+// The demo: the page scrolls by itself, presses its own buttons and plays its
+// own music. It uses what is on the page as a visitor would, and stops as soon
+// as the visitor scrolls, presses something or hits a key.
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const all = JSON.parse($("words").textContent);
+  const words = all.demo;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const STOP = Symbol("stop");
+  const start = $("demo");
+  const smooth = (k) => (1 - Math.cos(Math.PI * k)) / 2;
+  const even = (k) => k;
+
+  const make = (tag, name, html) => {
+    const el = document.createElement(tag);
+    el.className = name;
+    el.innerHTML = html;
+    return el;
+  };
+  const hand = make("div", "hand", '<svg viewBox="0 0 24 24"><path d="M5 2.5v17l4.5-4.2 2.9 6.4 3.1-1.4-2.9-6.2h6.2z"/></svg>');
+  hand.setAttribute("aria-hidden", "true");
+  const bar = make("div", "demo-bar", `<button type="button" class="demo-stop"></button><button type="button" class="demo-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button><i></i>`);
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", words.label);
+  bar.hidden = hand.hidden = true;
+  document.body.append(hand, bar);
+  const [stopper, sounder, line] = bar.children;
+
+  let run = null; // the showing that is on
+  let tune = null;
+  let quiet = false;
+  let ended = false;
+  const at = { x: 0, y: 0 };
+
+  // Everything runs on the frames of the page, so a hidden tab waits.
+  const over = (secs, fn = () => {}) =>
+    new Promise((ok, no) => {
+      const mine = run;
+      let t = 0;
+      let last = performance.now();
+      const frame = (ms) => {
+        if (run !== mine) return no(STOP);
+        t += Math.min(Math.max(ms - last, 0) / 1000, 0.05);
+        last = ms;
+        const k = Math.min(t / secs, 1);
+        fn(k);
+        if (k < 1) requestAnimationFrame(frame);
+        else ok();
+      };
+      requestAnimationFrame(frame);
+    });
+  const scene = (name) => document.querySelector(`.scene[data-scene="${name}"]`);
+  // To a place in a scene: 0 is where it has just arrived, 1 is its end.
+  function glide(name, p, secs, { ease = smooth, each } = {}) {
+    const el = scene(name) || $(name).closest(".band");
+    const from = scrollY;
+    return over(secs, (k) => {
+      const r = el.getBoundingClientRect();
+      const into = scene(name) ? Math.max(r.height - innerHeight, 0) * p : -innerHeight * 0.18;
+      const to = scrollY + r.top + into;
+      scrollTo(0, calm.matches ? to : from + (to - from) * ease(k));
+      tune?.scene(document.body.dataset.scene);
+      each?.(k);
+    });
+  }
+  function put(x, y) {
+    at.x = x;
+    at.y = y;
+    hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    // The mascots look at this pointer as they do at yours.
+    dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerType: "mouse" }));
+  }
+  function point(el, secs = 0.65) {
+    const { x, y } = at;
+    return over(secs, (k) => {
+      const r = el.getBoundingClientRect();
+      const [tx, ty] = [r.left + r.width * 0.55, r.top + r.height * 0.6];
+      const e = calm.matches ? 1 : smooth(k);
+      const bend = calm.matches ? 0 : Math.sin(Math.PI * k) * Math.min(Math.hypot(tx - x, ty - y) * 0.12, 60);
+      put(x + (tx - x) * e, y + (ty - y) * e - bend);
+    });
+  }
+  async function press(el, sound = "click", note) {
+    hand.classList.add("down");
+    if (!calm.matches) el.animate([{ scale: 1 }, { scale: 0.95 }, { scale: 1 }], { duration: 220, easing: "ease-out" });
+    await over(0.09);
+    el.click();
+    tune?.[sound](note);
+    hand.classList.remove("down");
+  }
+  const go = async (el, sound, note, secs) => {
+    await point(el, secs);
+    await press(el, sound, note);
+  };
+  // Calls back once for every mark that is passed.
+  const marks = (list, fn) => {
+    let n = 0;
+    return (k) => {
+      while (n < list.length && k >= list[n]) fn(n++);
+    };
+  };
+
+  const PLAY = [
+    async function hello() {
+      await over(0.9);
+      await go($("pet"), "boop", 0, 0.9);
+      await over(0.8);
+      const hill = scene("start").querySelector(".hill");
+      if (hill.offsetParent) await go(hill, "boop", 4, 0.8);
+      await over(0.9);
+    },
+    async function focus() {
+      await glide("focus", 0.02, 1.7);
+      await over(0.5);
+      await glide("focus", 0.76, 3.6, { ease: even, each: marks([0.95], () => tune?.cheer()) });
+      await over(1.5);
+    },
+    async function water() {
+      await glide("water", 0.5, 1.7);
+      await point($("drink"), 0.6);
+      // Until the day's two litres are in.
+      for (let i = 0; i < 8; i++) {
+        await press($("drink"), "drop", i * 2);
+        if (/^2\D/.test($("litres").textContent)) break;
+        await over(0.34);
+      }
+      tune?.cheer();
+      await over(1.5);
+    },
+    async function shelf() {
+      await glide("shelf", 0.04, 1.7);
+      const files = $("files").children;
+      await over(0.4);
+      await go(files[1], "toss");
+      await over(0.25);
+      await go(files[3], "toss", undefined, 0.5);
+      await over(0.3);
+      // The others follow while it scrolls: story.js takes them at these places.
+      const taken = [0.28, 0.52, 0.76].map((p) => (p - 0.04) / 0.86);
+      await glide("shelf", 0.9, 2.4, { ease: even, each: marks(taken, () => tune?.toss()) });
+      await over(0.8);
+      // And down they come again.
+      await go($("back"), "drop", 7, 0.8);
+      await over(1.5);
+    },
+    async function music() {
+      await glide("music", 0.04, 1.7);
+      if ($("play").textContent !== all.pause) $("play").click();
+      await glide("music", 0.3, 1.8);
+      await go($("lyrics").children[3], "click");
+      await over(1.6);
+      await point($("play"), 0.6);
+      await press($("play"));
+      tune?.hold(true);
+      await over(0.9);
+      await press($("play"));
+      tune?.hold(false);
+      await over(1.9);
+    },
+    async function code() {
+      await glide("code", 0.02, 1.7);
+      let typed = 0;
+      await glide("code", 0.98, 5, {
+        ease: even,
+        each(k) {
+          const act = Math.floor(k * 25);
+          if (act !== typed) tune?.key();
+          typed = act;
+        },
+      });
+      await go($("acts").children[2], "click");
+      await over(1.2, (k) => Math.random() < 0.16 && k < 0.9 && tune?.key());
+    },
+    async function team() {
+      await glide("team", 0.02, 1.7);
+      await glide("team", 0.78, 3.4, { ease: even, each: marks([0.22, 0.45, 0.7], (n) => tune?.boop(n * 4)) });
+      tune?.worry();
+      await over(0.6);
+      await go($("answer"), "cheer");
+      await over(1.3);
+    },
+    async function battery() {
+      await glide("battery", 0.02, 1.7);
+      if ($("plug").textContent === all.unplug) $("plug").click();
+      // The music runs down with it.
+      await glide("battery", 0.74, 3.2, { ease: even, each: (k) => tune?.open(1 - 0.85 * k) });
+      tune?.worry();
+      await over(0.7);
+      await go($("plug"), "charge");
+      await over(2.7, (k) => tune?.open(0.15 + 0.85 * k));
+    },
+    async function aside() {
+      await glide("aside", 0.5, 1.7);
+      await over(0.3);
+      await go($("aside"), "click");
+      tune?.open(0.45);
+      await over(0.35);
+      await go($("tabs").children[2], "cheer", undefined, 0.8);
+      await over(2.6);
+      tune?.open(1);
+      await over(0.7);
+    },
+    async function yours() {
+      await glide("yours", 0.5, 1.7);
+      const tints = $("tints").children;
+      const picks = $("picks").children;
+      await go(tints[4], "boop", 0);
+      await over(0.3);
+      await go(picks[2], "boop", 4);
+      await over(0.4);
+      await go(tints[6], "boop", 7);
+      await over(0.3);
+      await go(picks[3], "boop", 12);
+      await over(0.3);
+      const size = $("size");
+      await point(size, 0.5);
+      const was = +size.value;
+      await over(1.7, (k) => {
+        const next = String(Math.round((was + 38 * Math.sin(2 * Math.PI * k)) / 5) * 5);
+        if (next === size.value) return;
+        size.value = next;
+        size.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await over(0.5);
+    },
+    async function info() {
+      await glide("light", 0, 2);
+      await over(2.4);
+      await glide("more", 0, 1.8);
+      await over(1.6);
+    },
+    async function end() {
+      await glide("end", 0.6, 3.2);
+      await over(1.2);
+      await go($("pet"), "boop", 4, 0.8);
+      await over(0.8);
+      tune?.last();
+      await over(3.4);
+    },
+  ];
+
+  async function show() {
+    stop();
+    ended = false;
+    const mine = (run = {});
+    try {
+      tune = new Brimsy.Tune();
+      tune.c.resume();
+      if (quiet) tune.mute(true);
+    } catch {
+      tune = null; // no sound on this device: the rest goes on
+    }
+    scrollTo(0, 0);
+    bar.classList.remove("ended");
+    bar.hidden = hand.hidden = false;
+    stopper.textContent = words.stop;
+    line.style.transform = "scaleX(0)";
+    stopper.focus({ preventScroll: true });
+    const r = start.getBoundingClientRect();
+    put(r.left + r.width / 2, r.top + r.height / 2);
+    try {
+      for (let i = 0; i < PLAY.length; i++) {
+        await PLAY[i]();
+        line.style.transform = `scaleX(${(i + 1) / PLAY.length})`;
+      }
+    } catch (e) {
+      if (run === mine) stop();
+      if (e !== STOP) throw e;
+      return;
+    }
+    stop();
+    // It stays for a moment to be played again.
+    ended = true;
+    bar.hidden = false;
+    bar.classList.add("ended");
+    stopper.textContent = words.again;
+  }
+  function stop() {
+    if (run) document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
+    run = null;
+    tune?.stop();
+    tune = null;
+    if (bar.contains(document.activeElement)) document.activeElement.blur();
+    hand.classList.remove("down");
+    bar.hidden = hand.hidden = true;
+    ended = false;
+  }
+
+  function sound() {
+    sounder.setAttribute("aria-label", quiet ? words.sound : words.mute);
+    sounder.title = quiet ? words.sound : words.mute;
+    bar.classList.toggle("quiet", quiet);
+  }
+  sounder.addEventListener("click", () => {
+    quiet = !quiet;
+    tune?.mute(quiet);
+    sound();
+  });
+  sound();
+  start.addEventListener("click", show);
+  stopper.addEventListener("click", () => (ended ? show() : stop()));
+
+  // The visitor takes over.
+  const mine = (e) => e.isTrusted && (run || ended) && !bar.contains(e.target);
+  for (const type of ["wheel", "touchstart", "pointerdown"]) {
+    addEventListener(type, (e) => mine(e) && stop(), { passive: true, capture: true });
+  }
+  addEventListener("keydown", (e) => {
+    if (!e.isTrusted || !(run || ended)) return;
+    const onBar = bar.contains(e.target) && ["Tab", "Enter", " ", "Shift"].includes(e.key);
+    if (!onBar) stop();
+  }, true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) tune?.c.suspend();
+    else tune?.c.resume();
+  });
+  start.closest(".try").hidden = false;
+})();

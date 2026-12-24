@@ -81,7 +81,7 @@ a { color: inherit; text-underline-offset: 0.18em; }
 /* the small notch of the reading part needs less room */
 body[data-scene="info"] .shade { transform: scaleY(0.36); }
 
-.top { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 1rem clamp(1rem, 3vw, 2.25rem); pointer-events: none; }
+.top { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 1rem clamp(1rem, 3vw, 2.25rem); pointer-events: none; }
 .top > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 650; }
 .langs { position: relative; font-size: 1rem; }
@@ -100,6 +100,38 @@ body[data-scene="info"] .shade { transform: scaleY(0.36); }
   .langs li a:hover { background: var(--panel); }
 }
 .langs li a[aria-current], .langs li a[aria-current]:hover { background: var(--ink); color: var(--on); }
+
+/* ---------- the rail: every part of the page, one press away ---------- */
+.rail { --cell: min(var(--most, 46px), (100vh - 9rem) / var(--n)); position: fixed; right: 0; top: 50%; z-index: 2; width: calc(var(--cell) * 1.2); height: calc(var(--n) * var(--cell)); translate: 0 -50%; -webkit-tap-highlight-color: transparent; }
+/* once out, the icons can be pressed where they are */
+.rail.open { width: calc(var(--cell) * 2.3); }
+.rail a { position: relative; display: block; height: var(--cell); color: var(--ink); outline: 0; }
+.rail .pop { position: absolute; right: 0.4rem; top: 50%; display: block; width: 3.6rem; height: 3.6rem; margin-top: -1.8rem; pointer-events: none; }
+.rail i { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; transform: scale(0.68); transform-origin: 100% 50%; transition: background-color 180ms ease, color 180ms ease; }
+.rail.open i { background: var(--info); box-shadow: 0 0 0 1px var(--line); }
+.rail svg { width: 1.9rem; height: 1.9rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rail a[aria-current] i, .rail .near i { background: var(--ink); color: var(--on); box-shadow: none; }
+.rail a:focus-visible i { outline: 3px solid var(--ink); outline-offset: 3px; }
+.rail b { position: absolute; right: calc(100% + 0.7rem); top: 50%; translate: 0 -50%; padding: 0.3rem 0.85rem; border-radius: 999px; background: var(--ink); color: var(--on); font-size: 1rem; font-weight: 600; line-height: 1.4; white-space: nowrap; opacity: 0; transition: opacity 90ms ease; }
+.rail .near b { opacity: 1; transition-duration: 140ms; }
+/* less room beside the text, and then none */
+@media (max-width: 1100px) { .rail { --most: 36px; } }
+@media (max-width: 760px), (max-height: 520px) { .rail { display: none; } }
+
+/* ---------- the demo: a pointer of its own, and a way to stop it ---------- */
+.hand { position: fixed; left: 0; top: 0; z-index: 7; pointer-events: none; }
+.hand svg { display: block; width: 2.1rem; height: 2.1rem; margin: -0.18rem 0 0 -0.44rem; fill: #17151c; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 0.15rem 0.3rem rgb(0 0 0 / 0.3)); transform-origin: 20% 10%; transition: transform 120ms var(--out); }
+.hand.down svg { transform: scale(0.8); }
+.demo-bar { position: fixed; left: 50%; bottom: 1.25rem; z-index: 6; translate: -50% 0; display: flex; align-items: center; gap: 0.25rem; padding: 0.35rem; overflow: hidden; border-radius: 999px; background: var(--ink); color: var(--on); box-shadow: 0 0.5rem 1.75rem rgb(0 0 0 / 0.25); }
+.demo-bar button { display: grid; place-items: center; min-height: 2.6rem; padding: 0 1.1rem; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 1rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform 160ms var(--out); }
+.demo-bar button:active { transform: scale(0.97); }
+.demo-bar button:focus-visible { outline-color: var(--on); outline-offset: -4px; }
+.demo-bar .demo-sound { width: 2.6rem; padding: 0; }
+.demo-bar svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.demo-bar .cross, .demo-bar.quiet .waves, .demo-bar.ended .demo-sound { display: none; }
+.demo-bar.quiet .cross { display: inline; }
+.demo-bar i { position: absolute; inset: auto 0 0; height: 3px; background: currentColor; opacity: 0.55; transform-origin: 0 50%; transition: transform 600ms var(--out); }
+.demo-bar.ended i { display: none; }
 
 h1, h2 {
   margin: 0 0 1.25rem;
@@ -141,6 +173,9 @@ p { margin: 0; max-width: 34em; color: var(--soft); text-wrap: pretty; }
 .button { padding: 0.75rem 1.7rem; border-radius: 999px; background: var(--ink); color: var(--on); font-weight: 650; text-decoration: none; transition: transform 160ms var(--out); }
 .button:active { transform: scale(0.97); }
 .button[aria-disabled="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); cursor: default; transform: none; }
+button.button { display: inline-flex; align-items: center; gap: 0.6rem; border: 0; font: inherit; font-weight: 650; cursor: pointer; }
+.try { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+.try svg { width: 0.85rem; height: 0.85rem; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .alt { color: var(--ink); }
 .req { margin-top: 0.9rem; font-size: 1rem; }
 

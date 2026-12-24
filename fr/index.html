@@ -18,6 +18,9 @@
 <script src="../assets/mascots.js" defer></script>
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
+<script src="../assets/rail.js" defer></script>
+<script src="../assets/tune.js" defer></script>
+<script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="fr" data-clips="../assets/clips/" data-play="Lire le clip" data-stop="Arrêter le clip" data-download="Télécharger pour Windows" data-loading="Chargement…" data-fail="Impossible de charger les notes." data-none="Aucune version pour l'instant.">
@@ -39,14 +42,14 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Caresser la mascotte dans l'encoche"></button>
-<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse","plug":"Brancher le chargeur","unplug":"Débrancher","found":"Trouvé ! Relâchez, et l'encoche revient."}</script>
+<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse","plug":"Brancher le chargeur","unplug":"Débrancher","found":"Trouvé ! Relâchez, et l'encoche revient.","rail":{"label":"Sur cette page","start":"Accueil","focus":"Minuteur","water":"Eau","shelf":"Étagère","music":"Musique","code":"L'IA au travail","team":"Plusieurs assistants","battery":"Batterie","aside":"S'écarter","yours":"Faites-la vôtre","light":"Légère et privée","faq":"Questions","end":"Télécharger"},"demo":{"label":"Démo","stop":"Arrêter la démo","again":"Revoir","mute":"Couper le son","sound":"Activer le son"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Quelqu'un habite en haut de votre écran.</h1>
       <p class="lead">Brimsy transforme le bord supérieur de Windows en une encoche avec musique, minuteurs et tâches, et une mascotte qui participe. Faites défiler, ou caressez Bolitas.</p>
-      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Pas encore publié</a></p>
+      <p class="actions"><span class="try" hidden><button class="button" id="demo" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Lancer la démo</button>ou faites défiler</span><a class="button" data-asset="x64" aria-disabled="true">Pas encore publié</a></p>
       <p class="req">Windows 10 et 11 · x64 et ARM64 · gratuit, licence MIT</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
@@ -196,11 +199,11 @@
     <h2 id="light">Légère et privée</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>0 %</dt><dd>de processeur quand l'encoche est fermée et que rien ne bouge</dd></div>
+        <div><dt>&lt; 1 %</dt><dd>d'un cœur du processeur quand l'encoche est fermée et qu'il ne se passe rien</dd></div>
         <div><dt>3 Mo</dt><dd>un seul programme, écrit en Rust, sans moteur de navigateur</dd></div>
         <div><dt>1</dt><dd>connexion à Internet d'origine : les paroles de LRCLIB, et seulement quand vous les ouvrez</dd></div>
       </dl>
-      <p>Environ 10 Mo de mémoire au repos. Ni compte, ni télémétrie, ni droits d'administrateur.</p>
+      <p>Environ 50 Mo de mémoire au repos. Une mascotte occupée demande plus : autour de 5 % d'un cœur sur notre portable. Ni compte, ni télémétrie, ni droits d'administrateur.</p>
     </div>
   </section>
 
@@ -295,7 +298,7 @@
     <div class="band-body">
       <details class="q"><summary>Fonctionne-t-elle avec mon lecteur de musique ?</summary><p>S'il apparaît dans les commandes multimédias de Windows, au-dessus du volume dans les paramètres rapides, oui.</p></details>
       <details class="q"><summary>Dans quelles langues est l'application ?</summary><p>En français, anglais, espagnol, néerlandais et allemand.</p></details>
-      <details class="q"><summary>Pèse-t-elle sur les performances ?</summary><p>Les styles opaques sont légers. Les deux styles verre, Dépoli et Liquide, gardent la carte graphique éveillée et utilisent environ 75 Mo de mémoire.</p></details>
+      <details class="q"><summary>Pèse-t-elle sur les performances ?</summary><p>Les styles opaques sont légers. Les deux styles verre, Dépoli et Liquide, gardent la carte graphique éveillée et utilisent plus de mémoire. Une mascotte occupée coûte aussi un peu ; vous pouvez la désactiver.</p></details>
       <details class="q"><summary>Elle cache quelque chose que je dois cliquer.</summary><p>Un clic droit la réduit à un trait ; vous pouvez aussi la rapetisser, la mettre sur un autre écran ou maintenir Maj pour l'écarter.</p></details>
       <details class="q"><summary>Comment la supprimer ?</summary><p>Désinstallez-la dans les paramètres de Windows. Si elle vient d'un zip, lancez brimsy.exe --uninstall et supprimez son dossier. Supprimez aussi %APPDATA%\Brimsy si vous ne voulez pas garder vos réglages.</p></details>
       <details class="q"><summary>J'utilise Notchi. Que deviennent mes réglages ?</summary><p>La première fois, Brimsy copie vos réglages, vos tâches et le presse-papiers enregistré. Notchi garde les siens. Fermez-le d'abord.</p></details>
