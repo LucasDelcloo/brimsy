@@ -50,7 +50,7 @@ pub struct WaterUi {
 /// Los litros en `r`, cada cifra rodando hacia la suya.
 fn draw_liters(ui: &mut Ui, roll: &Roll, r: Rect) {
     let st = TextStyle::new(AMOUNT_SIZE).weight(Weight::Bold).tabular();
-    let point = if notchi_core::i18n::is_en() { "." } else { "," };
+    let point = notchi_core::i18n::point();
     let (digit_w, line) = ui.c.measure("0", &st, r.w);
     let point_w = ui.c.measure(point, &st, r.w).0;
     let moving = !roll.done(ui.now);
@@ -106,7 +106,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     draw_liters(ui, &wu.liters, at(AMOUNT));
     let liters = fmt_liters(cfg.goal_ml);
-    let goal = notchi_core::tf!("de {liters} · {pct} %", "of {liters} · {pct}%");
+    let pct_text = notchi_core::i18n::percent(pct);
+    let goal = notchi_core::tf!("de {} · {}", "of {} · {}", liters, pct_text);
     ui.c.text(&goal, at(GOAL), &TextStyle::new(GOAL_SIZE).color(palette::TEXT_DIM));
     let bar = at(BAR);
     ui.c.fill_rrect(bar, bar.h / 2.0, palette::TRACK);

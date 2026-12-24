@@ -33,10 +33,10 @@ pub fn ago_text(seen_s: f64, now_s: f64) -> String {
         notchi_core::t!("visto hace un momento", "seen just now").into()
     } else if s < 3600.0 {
         let m = (s / 60.0) as u64;
-        notchi_core::tf!("visto hace {m} min", "seen {m} min ago")
+        notchi_core::tf!("visto hace {} min", "seen {} min ago", m)
     } else {
         let h = (s / 3600.0) as u64;
-        notchi_core::tf!("visto hace {h} h", "seen {h} h ago")
+        notchi_core::tf!("visto hace {} h", "seen {} h ago", h)
     }
 }
 

@@ -163,16 +163,16 @@ fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
         NoticeKind::Done(took) => {
             let parts = [n.folder.clone(), took.map(took_text).unwrap_or_default()];
             let sub: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
-            (tf!("{who} ha terminado", "{who} is done"), sub.join(" · "))
+            (tf!("{} ha terminado", "{} is done", who), sub.join(" · "))
         }
-        NoticeKind::Fail => (tf!("{who} se paró por un error", "{who} stopped on an error"), n.folder.clone()),
-        NoticeKind::Wait => (tf!("{who} te necesita", "{who} needs you"), n.folder.clone()),
+        NoticeKind::Fail => (tf!("{} se paró por un error", "{} stopped on an error", who), n.folder.clone()),
+        NoticeKind::Wait => (tf!("{} te necesita", "{} needs you", who), n.folder.clone()),
         NoticeKind::NotFound => (
-            tf!("No se encontró {who}", "{who} was not found"),
+            tf!("No se encontró {}", "{} was not found", who),
             t!("Ábrelo una vez y vuelve a probar", "Open it once, then try again").to_string(),
         ),
         NoticeKind::Unreadable => (
-            tf!("No se pudo conectar {who}", "Could not connect {who}"),
+            tf!("No se pudo conectar {}", "Could not connect {}", who),
             t!("Su archivo de ajustes no se entiende", "Its settings file can't be read").to_string(),
         ),
     }

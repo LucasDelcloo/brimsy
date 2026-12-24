@@ -1,14 +1,24 @@
-//! El idioma de la interfaz: español o inglés (D147, spec
-//! `superpowers/specs/2026-12-21-ingles-y-espanol-design.md`).
+//! El idioma de la interfaz: español, inglés, neerlandés, alemán o francés
+//! (D147, spec `superpowers/specs/2026-12-21-ingles-y-espanol-design.md`).
 //!
-//! Cada texto lleva sus dos versiones donde se usa, con [`t!`] o [`tf!`]:
-//! el compilador no deja escribir una sin la otra. El idioma activo es uno
+//! Cada texto lleva el español y el inglés donde se usa, con [`t!`] o
+//! [`tf!`]: el compilador no deja escribir uno sin el otro. Los demás idiomas
+//! están en tablas aparte (`lang/`) con esa pareja por clave, porque una
+//! misma palabra inglesa puede venir de varias españolas; lo que falte sale
+//! en inglés. El idioma activo es uno
 //! para todo el proceso; los tests lo cambian solo en su hilo con
 //! [`scoped`], porque corren en paralelo.
 
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
+use std::collections::HashMap;
+use std::fmt::{Display, Write};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::OnceLock;
+
+#[path = "lang/mod.rs"]
+mod lang;
+pub use lang::{Entry, Names};
 
 /// Los idiomas de la interfaz. En `settings.json` se llama `language`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -16,26 +26,41 @@ pub enum Lang {
     #[default]
     En,
     Es,
+    Nl,
+    De,
+    Fr,
 }
 
 impl Lang {
+    /// Todos, en el orden de la lista "Idioma" de Configuración.
+    pub const ALL: [Lang; 5] = [Lang::En, Lang::Es, Lang::Nl, Lang::De, Lang::Fr];
+
+    /// Los que se traducen con una tabla aparte.
+    pub const TABLED: [Lang; 3] = [Lang::Nl, Lang::De, Lang::Fr];
+
     /// El nombre del idioma en su propio idioma, para la lista de Configuración.
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::En => "English",
             Lang::Es => "Español",
+            Lang::Nl => "Nederlands",
+            Lang::De => "Deutsch",
+            Lang::Fr => "Français",
         }
     }
 
     /// El idioma de una etiqueta BCP 47 o de un código de Rusty Files
-    /// (`"es-ES"`, `"es-419"`, `"es"`, `"en-US"`, `"de-DE"`): español si es
-    /// cualquier variante de español; inglés si no.
+    /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`): el idioma
+    /// de cualquier variante que hablemos; inglés si no.
     pub fn from_tag(tag: &str) -> Lang {
         let primary = tag.trim().split(['-', '_']).next().unwrap_or("");
-        if primary.eq_ignore_ascii_case("es") {
-            Lang::Es
-        } else {
-            Lang::En
+        let is = |code: &str| primary.eq_ignore_ascii_case(code);
+        match () {
+            _ if is("es") => Lang::Es,
+            _ if is("nl") => Lang::Nl,
+            _ if is("de") => Lang::De,
+            _ if is("fr") => Lang::Fr,
+            _ => Lang::En,
         }
     }
 
@@ -44,16 +69,26 @@ impl Lang {
         match self {
             Lang::En => "en-us",
             Lang::Es => "es-es",
+            Lang::Nl => "nl-nl",
+            Lang::De => "de-de",
+            Lang::Fr => "fr-fr",
         }
+    }
+
+    /// Para guardarlo en un átomo.
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// El de [`Lang::code`].
+    pub fn from_code(code: u8) -> Lang {
+        Lang::ALL.into_iter().find(|l| l.code() == code).unwrap_or_default()
     }
 }
 
-const ES: u8 = 0;
-const EN: u8 = 1;
-
 /// El idioma de todo el proceso. De serie, español: es el que tenían los
 /// textos antes de D147 y el que esperan los tests que ya había.
-static ACTIVE: AtomicU8 = AtomicU8::new(ES);
+static ACTIVE: AtomicU8 = AtomicU8::new(Lang::Es as u8);
 
 thread_local! {
     /// El de un hilo en concreto, solo para los tests ([`scoped`]).
@@ -64,25 +99,137 @@ thread_local! {
 pub fn lang() -> Lang {
     OVERRIDE
         .with(Cell::get)
-        .unwrap_or_else(|| if ACTIVE.load(Ordering::Relaxed) == EN { Lang::En } else { Lang::Es })
+        .unwrap_or_else(|| Lang::from_code(ACTIVE.load(Ordering::Relaxed)))
 }
 
-/// Si el idioma activo es el inglés (lo usan las macros).
+/// Si el idioma activo es el inglés.
 pub fn is_en() -> bool {
     lang() == Lang::En
 }
 
 /// Cambia el idioma de todo el proceso.
 pub fn set_lang(l: Lang) {
-    ACTIVE.store(if l == Lang::En { EN } else { ES }, Ordering::Relaxed);
+    ACTIVE.store(l.code(), Ordering::Relaxed);
 }
 
 /// El texto en el idioma activo.
 pub fn tr(es: &'static str, en: &'static str) -> &'static str {
+    match lang() {
+        Lang::Es => es,
+        Lang::En => en,
+        other => translated(other, es, en).unwrap_or(en),
+    }
+}
+
+/// La tabla de un idioma (la del español y el inglés está en el código).
+pub fn table(l: Lang) -> &'static [Entry] {
+    match l {
+        Lang::Es | Lang::En => &[],
+        Lang::Nl => lang::nl::TABLE,
+        Lang::De => lang::de::TABLE,
+        Lang::Fr => lang::fr::TABLE,
+    }
+}
+
+/// Los nombres de días y meses de un idioma con tabla; el español y el
+/// inglés tienen los suyos en `todo.rs`.
+pub fn names(l: Lang) -> Option<Names> {
+    match l {
+        Lang::Es | Lang::En => None,
+        Lang::Nl => Some(lang::nl::NAMES),
+        Lang::De => Some(lang::de::NAMES),
+        Lang::Fr => Some(lang::fr::NAMES),
+    }
+}
+
+type Index = HashMap<(&'static str, &'static str), &'static str>;
+
+/// Los textos se piden en cada frame: cada tabla se indexa una sola vez, la
+/// primera que se usa, y después buscar no reserva nada.
+fn translated(l: Lang, es: &'static str, en: &'static str) -> Option<&'static str> {
+    static INDEX: [OnceLock<Index>; 5] = [const { OnceLock::new() }; 5];
+    let index = INDEX[l.code() as usize].get_or_init(|| table(l).iter().map(|&(es, en, to)| ((es, en), to)).collect());
+    index.get(&(es, en)).copied()
+}
+
+/// Un argumento de [`tf!`] cuando el texto sale de una tabla: `format!` solo
+/// admite textos escritos en el código.
+pub trait Arg {
+    /// Escribe el valor con lo que venía tras los dos puntos (`".1"`, `"02"`).
+    fn put(&self, out: &mut String, spec: &str);
+}
+
+impl<T: Display> Arg for T {
+    fn put(&self, out: &mut String, spec: &str) {
+        // Escribir en un String no falla.
+        let _ = if let Some(places) = spec.strip_prefix('.').and_then(|p| p.parse::<usize>().ok()) {
+            // Los idiomas con tabla escriben los decimales con coma.
+            let s = format!("{self:.places$}");
+            out.write_str(&if is_en() { s } else { s.replace('.', ",") })
+        } else if let Some(width) = spec.strip_prefix('0').and_then(|w| w.parse::<usize>().ok()) {
+            write!(out, "{self:0width$}")
+        } else {
+            write!(out, "{self}")
+        };
+    }
+}
+
+/// El `format!` de los textos de tabla: `{}`, `{0}` (para cambiar el orden
+/// de las palabras), `{:.1}`, `{:02}`, `{{` y `}}`. Lo que no entienda se
+/// queda como está, a la vista.
+pub fn fill(pattern: &str, args: &[&dyn Arg]) -> String {
+    let mut out = String::with_capacity(pattern.len() + 16);
+    let mut next = 0;
+    let mut rest = pattern;
+    while let Some(i) = rest.find(['{', '}']) {
+        out.push_str(&rest[..i]);
+        let brace = &rest[i..i + 1];
+        rest = &rest[i + 1..];
+        if let Some(after) = rest.strip_prefix(brace) {
+            out.push_str(brace);
+            rest = after;
+            continue;
+        }
+        let Some(end) = (brace == "{").then(|| rest.find('}')).flatten() else {
+            out.push_str(brace);
+            continue;
+        };
+        let inner = &rest[..end];
+        let (which, spec) = inner.split_once(':').unwrap_or((inner, ""));
+        let at = if which.is_empty() {
+            next += 1;
+            Some(next - 1)
+        } else {
+            which.parse().ok()
+        };
+        match at.and_then(|at: usize| args.get(at)) {
+            Some(arg) => arg.put(&mut out, spec),
+            None => {
+                out.push('{');
+                out.push_str(inner);
+                out.push('}');
+            }
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Si tras `n` va el nombre en plural. En francés el 0 va en singular.
+pub fn plural(n: usize) -> bool {
+    match lang() {
+        Lang::Fr => n > 1,
+        _ => n != 1,
+    }
+}
+
+/// El signo de los decimales: punto en inglés, coma en los demás.
+pub fn point() -> &'static str {
     if is_en() {
-        en
+        "."
     } else {
-        es
+        ","
     }
 }
 
@@ -116,29 +263,27 @@ pub fn rusty_files_lang(settings_toml: &str) -> Option<Lang> {
     crate::addon::fixed(crate::addon::rusty_files_value(settings_toml, "language")).map(Lang::from_tag)
 }
 
-/// Las opciones de la lista "Idioma" de Configuración, en orden: Sistema,
-/// English, Español. Qué posición tiene lo guardado (`language_chosen`,
+/// Las opciones de la lista "Idioma" de Configuración: Sistema y luego
+/// [`Lang::ALL`]. Qué posición tiene lo guardado (`language_chosen`,
 /// `language`).
 pub fn choice_index(chosen: bool, lang: Lang) -> usize {
-    match (chosen, lang) {
-        (false, _) => 0,
-        (true, Lang::En) => 1,
-        (true, Lang::Es) => 2,
+    match Lang::ALL.iter().position(|l| *l == lang) {
+        Some(i) if chosen => i + 1,
+        _ => 0,
     }
 }
 
 /// Lo que se guarda al elegir la opción `i` de la lista "Idioma":
 /// (`language_chosen`, `language`). "Sistema" deja el idioma que hubiera.
 pub fn from_choice(i: usize, current: Lang) -> (bool, Lang) {
-    match i {
-        1 => (true, Lang::En),
-        2 => (true, Lang::Es),
-        _ => (false, current),
+    match i.checked_sub(1).and_then(|i| Lang::ALL.get(i)) {
+        Some(l) => (true, *l),
+        None => (false, current),
     }
 }
 
-/// Un número con decimales como se escribe en el idioma activo: coma en
-/// español (`1,5`), punto en inglés (`1.5`).
+/// Un número con decimales como se escribe en el idioma activo: punto en
+/// inglés (`1.5`), coma en los demás (`1,5`).
 pub fn decimal(value: f64, decimals: usize) -> String {
     let s = format!("{value:.decimals$}");
     if is_en() {
@@ -181,13 +326,14 @@ impl std::fmt::Display for Text {
     }
 }
 
-/// Un porcentaje como se escribe en el idioma activo: `"50 %"` en español,
-/// con espacio (D111), y `"50%"` en inglés.
+/// Un porcentaje como se escribe en el idioma activo: `"50%"` en inglés y
+/// neerlandés; `"50 %"` en español (D111), alemán y francés, con un espacio
+/// que no parte la línea en los dos últimos.
 pub fn percent(n: impl std::fmt::Display) -> String {
-    if is_en() {
-        format!("{n}%")
-    } else {
-        format!("{n} %")
+    match lang() {
+        Lang::En | Lang::Nl => format!("{n}%"),
+        Lang::Es => format!("{n} %"),
+        Lang::De | Lang::Fr => format!("{n}\u{a0}%"),
     }
 }
 
@@ -199,15 +345,16 @@ macro_rules! t {
     };
 }
 
-/// `tf!("{n} elementos", "{n} items")`: `format!` con el texto del idioma
-/// activo. Admite los mismos argumentos que `format!` detrás de los dos textos.
+/// `tf!("{} elementos", "{} items", n)`: como `format!`, con el texto del
+/// idioma activo. Los argumentos van por posición (`{}` o `{0}`, para que
+/// cada idioma pueda cambiar el orden): los textos de tabla no ven variables.
 #[macro_export]
 macro_rules! tf {
     ($es:literal, $en:literal $(, $arg:expr)* $(,)?) => {
-        if $crate::i18n::is_en() {
-            format!($en $(, $arg)*)
-        } else {
-            format!($es $(, $arg)*)
+        match $crate::i18n::lang() {
+            $crate::i18n::Lang::En => format!($en $(, $arg)*),
+            $crate::i18n::Lang::Es => format!($es $(, $arg)*),
+            _ => $crate::i18n::fill($crate::i18n::tr($es, $en), &[$(&$arg as &dyn $crate::i18n::Arg),*]),
         }
     };
 }
@@ -221,8 +368,11 @@ mod tests {
         for tag in ["es", "es-ES", "es-419", "ES_mx", " es-AR "] {
             assert_eq!(Lang::from_tag(tag), Lang::Es, "{tag}");
         }
-        for tag in ["en-US", "en", "de-DE", "tr", "pt-BR", "", "eses"] {
+        for tag in ["en-US", "en", "tr", "pt-BR", "", "eses", "deu"] {
             assert_eq!(Lang::from_tag(tag), Lang::En, "{tag}");
+        }
+        for (tag, l) in [("nl-BE", Lang::Nl), ("de-AT", Lang::De), ("FR_ca", Lang::Fr)] {
+            assert_eq!(Lang::from_tag(tag), l, "{tag}");
         }
     }
 
@@ -237,7 +387,7 @@ mod tests {
     #[test]
     fn rusty_files_settings_give_a_language_only_when_it_is_fixed() {
         assert_eq!(rusty_files_lang("theme = \"dark\"\nlanguage = \"es-ES\"\n"), Some(Lang::Es));
-        assert_eq!(rusty_files_lang("language=\"de-DE\""), Some(Lang::En));
+        assert_eq!(rusty_files_lang("language=\"de-DE\""), Some(Lang::De));
         assert_eq!(rusty_files_lang("language = \"tr\"\r\n"), Some(Lang::En));
         assert_eq!(rusty_files_lang("language = \"system\""), None);
         assert_eq!(rusty_files_lang("language = \"\""), None);
@@ -254,7 +404,7 @@ mod tests {
             let _en = scoped(Lang::En);
             assert_eq!(t!("Hola", "Hello"), "Hello");
             let n = 3;
-            assert_eq!(tf!("{n} elementos", "{n} items"), "3 items");
+            assert_eq!(tf!("{} elementos", "{} items", n), "3 items");
             assert_eq!(tf!("{} de {}", "{} of {}", 1, 2), "1 of 2");
             std::thread::spawn(|| assert_eq!(lang(), Lang::Es, "otro hilo no lo ve"))
                 .join()
@@ -292,12 +442,13 @@ mod tests {
         assert_eq!(choice_index(false, Lang::En), 0);
         assert_eq!(choice_index(true, Lang::En), 1);
         assert_eq!(choice_index(true, Lang::Es), 2);
-        for (i, l) in [(1, Lang::En), (2, Lang::Es)] {
+        for (i, l) in (1..).zip(Lang::ALL) {
             let (chosen, lang) = from_choice(i, Lang::Es);
             assert_eq!((chosen, lang), (true, l));
             assert_eq!(choice_index(chosen, lang), i);
         }
         assert_eq!(from_choice(0, Lang::Es), (false, Lang::Es));
+        assert_eq!(from_choice(9, Lang::Nl), (false, Lang::Nl));
     }
 
     #[test]
@@ -305,5 +456,37 @@ mod tests {
         assert_eq!(Lang::En.native_name(), "English");
         assert_eq!(Lang::Es.native_name(), "Español");
         assert_eq!(Lang::Es.locale(), "es-es");
+        for l in Lang::ALL {
+            assert_eq!(Lang::from_tag(l.locale()), l);
+            assert_eq!(Lang::from_code(l.code()), l);
+        }
+    }
+
+    #[test]
+    fn a_table_language_is_looked_up_by_both_texts_and_falls_back_to_english() {
+        let _nl = scoped(Lang::Nl);
+        let &(es, en, to) = &table(Lang::Nl)[0];
+        assert_eq!(tr(es, en), to);
+        assert_eq!(t!("no está en la tabla", "not in the table"), "not in the table");
+        assert_eq!(tf!("faltan {}", "{} missing", 2), "2 missing");
+        assert_eq!(decimal(1.5, 1), "1,5");
+        assert_eq!(percent(50), "50%");
+    }
+
+    #[test]
+    fn the_runtime_format_reorders_and_keeps_the_specs() {
+        assert_eq!(fill("{} de {}", &[&1, &2]), "1 de 2");
+        assert_eq!(fill("{1} {0}", &[&"a", &"b"]), "b a");
+        assert_eq!(fill("{{{}}} {:02}", &[&"x", &7]), "{x} 07");
+        assert_eq!(fill("{2} {n} {", &[]), "{2} {n} {");
+        let _de = scoped(Lang::De);
+        assert_eq!(fill("{:.1} h", &[&1.25_f64]), "1,2 h");
+    }
+
+    #[test]
+    fn french_counts_zero_as_one() {
+        assert!(plural(0) && !plural(1) && plural(2));
+        let _fr = scoped(Lang::Fr);
+        assert!(!plural(0) && !plural(1) && plural(2));
     }
 }

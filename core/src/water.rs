@@ -136,12 +136,8 @@ impl ReminderQueue {
 pub fn fmt_liters(ml: u32) -> String {
     let s = format!("{:.2}", ml as f64 / 1000.0);
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    // Coma decimal en español, punto en inglés (D111, D147).
-    if crate::i18n::is_en() {
-        format!("{s} L")
-    } else {
-        format!("{} L", s.replace('.', ","))
-    }
+    // El signo de los decimales es el del idioma (D111, D147).
+    format!("{} L", s.replace('.', crate::i18n::point()))
 }
 
 #[cfg(test)]

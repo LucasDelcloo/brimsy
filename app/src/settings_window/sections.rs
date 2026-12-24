@@ -303,7 +303,8 @@ fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::Plain]);
     let slot = row(ui, rows[0], None, t!("Idioma", "Language"), None, SEGMENTED_W, ctl.c());
     let system = notchi_core::tf!("Sistema ({})", "System ({})", crate::language::system().native_name());
-    let names = [system.as_str(), Lang::En.native_name(), Lang::Es.native_name()];
+    let mut names = vec![system.as_str()];
+    names.extend(Lang::ALL.map(Lang::native_name));
     let at = choice_index(s.language_chosen, s.language);
     if let Some(i) = dropdown(ui, ctl, wid("set.language"), slot, &names, at) {
         (s.language_chosen, s.language) = from_choice(i, s.language);
@@ -1278,7 +1279,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let l = match pm.long_every {
         0 => t!("Nunca", "Never").to_string(),
         1 => t!("Cada vez", "Every time").to_string(),
-        n => notchi_core::tf!("Cada {n}", "Every {n}"),
+        n => notchi_core::tf!("Cada {}", "Every {}", n),
     };
     stepper_row(
         ui,

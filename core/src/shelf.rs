@@ -220,9 +220,9 @@ impl Shelf {
 pub fn drop_label(v: DropVerdict) -> Option<String> {
     Some(match v {
         DropVerdict::Keep(1) => crate::t!("Suelte para guardar 1 elemento", "Drop to keep 1 item").to_string(),
-        DropVerdict::Keep(n) => crate::tf!("Suelte para guardar {n} elementos", "Drop to keep {n} items"),
+        DropVerdict::Keep(n) => crate::tf!("Suelte para guardar {} elementos", "Drop to keep {} items", n),
         DropVerdict::Room(1) => crate::t!("Cabe 1 más", "Only 1 more fits").to_string(),
-        DropVerdict::Room(k) => crate::tf!("Caben {k} más", "Only {k} more fit"),
+        DropVerdict::Room(k) => crate::tf!("Caben {} más", "Only {} more fit", k),
         DropVerdict::Full => crate::t!("El estante está lleno", "The shelf is full").to_string(),
         DropVerdict::Nothing => return None,
     })

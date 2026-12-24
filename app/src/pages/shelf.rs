@@ -346,10 +346,10 @@ fn draw_drop_zone(ui: &mut Ui, zone: Rect, v: DropVerdict) {
 
 /// Cuántas tarjetas hay elegidas: "1 elegido", "3 elegidos".
 fn selected_label(n: usize) -> String {
-    if n == 1 {
-        format!("1 {SELECTED_ONE}")
-    } else {
+    if notchi_core::i18n::plural(n) {
         format!("{n} {SELECTED}")
+    } else {
+        format!("{n} {SELECTED_ONE}")
     }
 }
 
