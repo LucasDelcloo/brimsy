@@ -16,6 +16,7 @@ pub enum Helper {
     Cursor,
     Copilot,
     Antigravity,
+    Qwen,
 }
 
 /// Un momento que interesa, y su filtro.
@@ -37,7 +38,14 @@ const NAME: &str = "brimling";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
-    pub const ALL: [Helper; 5] = [Helper::Claude, Helper::Codex, Helper::Cursor, Helper::Copilot, Helper::Antigravity];
+    pub const ALL: [Helper; 6] = [
+        Helper::Claude,
+        Helper::Codex,
+        Helper::Cursor,
+        Helper::Copilot,
+        Helper::Antigravity,
+        Helper::Qwen,
+    ];
 
     /// El de un aviso, que lleva su `id` con mayúscula.
     pub fn of(who: &str) -> Option<Helper> {
@@ -52,6 +60,7 @@ impl Helper {
             Helper::Cursor => "cursor",
             Helper::Copilot => "copilot",
             Helper::Antigravity => "antigravity",
+            Helper::Qwen => "qwen",
         }
     }
 
@@ -62,6 +71,7 @@ impl Helper {
             Helper::Cursor => "Cursor",
             Helper::Copilot => "GitHub Copilot",
             Helper::Antigravity => "Antigravity",
+            Helper::Qwen => "Qwen Code",
         }
     }
 
@@ -74,13 +84,15 @@ impl Helper {
             Helper::Cursor => (None, ".cursor"),
             Helper::Copilot => (Some("COPILOT_HOME"), ".copilot"),
             Helper::Antigravity => (None, ".gemini/config"),
+            // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/configuration/settings.md
+            Helper::Qwen => (Some("QWEN_HOME"), ".qwen"),
         }
     }
 
     /// Su archivo de hooks en esa carpeta.
     pub fn file(self) -> &'static str {
         match self {
-            Helper::Claude => "settings.json",
+            Helper::Claude | Helper::Qwen => "settings.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
             Helper::Copilot => "hooks/brimling.json",
@@ -89,7 +101,7 @@ impl Helper {
 
     fn shape(self) -> Shape {
         match self {
-            Helper::Claude | Helper::Codex => Shape::Groups,
+            Helper::Claude | Helper::Codex | Helper::Qwen => Shape::Groups,
             Helper::Cursor | Helper::Copilot => Shape::Plain,
             Helper::Antigravity => Shape::Named,
         }
@@ -136,6 +148,17 @@ impl Helper {
                 ("SessionEnd", None),
             ],
             Helper::Antigravity => &[("PreInvocation", None), ("PreToolUse", Some("*")), ("Stop", None)],
+            // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/features/hooks.md
+            // Con `async` no puede decidir nada, y solo un código 2 bloquea.
+            Helper::Qwen => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolBatch", None),
+                ("Notification", Some("permission_prompt|idle_prompt")),
+                ("Stop", None),
+                ("StopFailure", None),
+                ("SessionEnd", None),
+            ],
         }
     }
 
@@ -143,7 +166,9 @@ impl Helper {
     fn handler(self, exe: &str, event: &str) -> Value {
         let id = self.id();
         match self {
-            Helper::Claude => {
+            // En Qwen Code, con `args` se lanza el exe sin consola de por medio:
+            // no hay comillas que valgan.
+            Helper::Claude | Helper::Qwen => {
                 json!({ "type": "command", "command": exe, "args": ["--helper", id], "async": true, "timeout": 10 })
             }
             // Los dos del final no admiten más de 3 s. Sin `async`: hay
@@ -168,6 +193,7 @@ pub struct Links {
     cursor: bool,
     copilot: bool,
     antigravity: bool,
+    qwen: bool,
 }
 
 impl Links {
@@ -182,6 +208,7 @@ impl Links {
             Helper::Cursor => &mut self.cursor,
             Helper::Copilot => &mut self.copilot,
             Helper::Antigravity => &mut self.antigravity,
+            Helper::Qwen => &mut self.qwen,
         }
     }
 
@@ -569,6 +596,36 @@ mod tests {
             event_command(r"C:\$x\O'Neil\brimling.exe", "t"),
             r"& 'C:\$x\O''Neil\brimling.exe' --helper t --event done"
         );
+    }
+
+    /// Con un archivo como el de su documentación y los hooks de Notchi: al
+    /// encender se conservan, y al apagar vuelve el mismo texto.
+    fn on_and_off(h: Helper, theirs: &str) -> Value {
+        let on = rewrite(h, theirs, Some(EXE)).unwrap();
+        assert_eq!(linked_exe(h, &on).as_deref(), Some(EXE), "{on}");
+        assert!(linked_exe(h, theirs).is_none());
+        assert_eq!(rewrite(h, &on, None).as_deref(), Some(theirs));
+        value(&on)
+    }
+
+    #[test]
+    fn qwen_code() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "write_file", "hooks": [ { "type": "command", "command": "\"$QWEN_PROJECT_DIR/.qwen/hooks/security-check.sh\"", "name": "security-check", "timeout": 10 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "C:\\x\\notchi.exe", "args": ["--agent", "qwen"] } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Qwen, theirs);
+        let ours = &v["hooks"]["PreToolUse"][1]["hooks"][0];
+        assert_eq!((ours["command"].as_str(), ours["async"].as_bool()), (Some(EXE), Some(true)));
+        assert_eq!(ours["args"], json!(["--helper", "qwen"]));
+        assert_eq!(v["hooks"]["Notification"][0]["matcher"], "permission_prompt|idle_prompt");
     }
 
     #[test]

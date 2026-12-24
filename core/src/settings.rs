@@ -139,6 +139,8 @@ pub struct AgentMascots {
     copilot: Option<AgentMascot>,
     #[serde(deserialize_with = "lenient")]
     antigravity: Option<AgentMascot>,
+    #[serde(deserialize_with = "lenient")]
+    qwen: Option<AgentMascot>,
 }
 
 impl AgentMascots {
@@ -149,6 +151,7 @@ impl AgentMascots {
             Helper::Cursor => &self.cursor,
             Helper::Copilot => &self.copilot,
             Helper::Antigravity => &self.antigravity,
+            Helper::Qwen => &self.qwen,
         };
         own.as_ref().filter(|m| m.on).map(|m| &m.look)
     }
@@ -160,6 +163,7 @@ impl AgentMascots {
             Helper::Cursor => &mut self.cursor,
             Helper::Copilot => &mut self.copilot,
             Helper::Antigravity => &mut self.antigravity,
+            Helper::Qwen => &mut self.qwen,
         }
     }
 
@@ -172,6 +176,7 @@ impl AgentMascots {
             Helper::Cursor => MascotTint::Purple,
             Helper::Copilot => MascotTint::Green,
             Helper::Antigravity => MascotTint::Blue,
+            Helper::Qwen => MascotTint::Purple,
         };
         let look = MascotLook {
             kind,

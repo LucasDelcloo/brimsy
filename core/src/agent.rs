@@ -134,6 +134,10 @@ struct Input {
 struct Task {
     #[serde(default, deserialize_with = "lenient", rename = "type")]
     kind: String,
+    #[serde(default, deserialize_with = "lenient")]
+    agent_type: String,
+    #[serde(default, deserialize_with = "lenient")]
+    status: String,
 }
 
 /// Quién es un ayudante: uno de los que Brimling sabe conectar, u otro (una
@@ -207,9 +211,11 @@ impl Signal {
             },
             // Con agentes trabajando detrás, todavía no acabó: seguirá solo.
             "Stop"
-                if h.background_tasks
-                    .iter()
-                    .any(|t| matches!(t.kind.as_str(), "subagent" | "workflow")) =>
+                if h.background_tasks.iter().any(|t| {
+                    matches!(t.kind.as_str(), "subagent" | "workflow")
+                        // Qwen Code no dice la clase, sino cuál es y cómo va.
+                        || (who == "qwen" && !t.agent_type.is_empty() && t.status == "running")
+                }) =>
             {
                 Act::Think
             }
@@ -767,6 +773,21 @@ mod tests {
         let s = Signal::from_event("my-bot", "done", None, "").unwrap();
         assert_eq!((s.who.as_str(), s.act), ("My-bot", Act::Done));
         assert_eq!(Signal::from_event("my-bot", "dancing", None, ""), None);
+    }
+
+    #[test]
+    fn qwen_code() {
+        let act = |json: &str| Signal::from_hook("qwen", json.as_bytes()).map(|s| s.act);
+        let tool = |name: &str| act(&format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{name}"}}"#));
+        assert_eq!(tool("run_shell_command"), Some(Act::Run));
+        assert_eq!(tool("write_file"), Some(Act::Write));
+        assert_eq!(tool("read_file"), Some(Act::Read));
+        assert_eq!(tool("grep_search"), Some(Act::Read));
+        assert_eq!(tool("web_fetch"), Some(Act::Web));
+        assert_eq!(tool("ask_user_question"), Some(Act::Wait));
+        let stop = r#"{"hook_event_name":"Stop","background_tasks":[{"id":"1","status":"running","agent_type":"x"}]}"#;
+        assert_eq!(act(stop), Some(Act::Think));
+        assert_eq!(act(&stop.replace("running", "completed")), Some(Act::Done));
     }
 
     #[test]
