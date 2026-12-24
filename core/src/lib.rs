@@ -48,6 +48,7 @@ pub mod shelf;
 pub mod shelf_layout;
 pub mod shell_app;
 pub mod spring;
+pub mod step_aside;
 pub mod store;
 pub mod svgpath;
 pub mod swipe;

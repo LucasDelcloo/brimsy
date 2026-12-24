@@ -812,6 +812,9 @@ pub struct Settings {
     /// Cómo se escribe la hora (D128).
     #[serde(deserialize_with = "lenient")]
     pub time_format: TimeFormat,
+    /// Con qué se aparta el notch mientras se mantiene pulsado.
+    #[serde(deserialize_with = "lenient")]
+    pub aside: crate::step_aside::AsideSettings,
     /// Cómo se escribe la fecha del notch cerrado (D128).
     #[serde(deserialize_with = "lenient")]
     pub date_format: DateFormat,
@@ -848,6 +851,7 @@ impl Default for Settings {
             hide_in_capture: false,
             follow_rusty_skin: false,
             monitor: MonitorChoice::Primary,
+            aside: Default::default(),
             pomodoro: PomodoroSettings::default(),
             water: WaterSettings::default(),
             lyrics_mode: false,
@@ -910,7 +914,7 @@ pub struct ServiceNeeds {
     pub network: bool,
     /// El hilo WMI del HUD de brillo.
     pub brightness: bool,
-    /// El gancho de teclado de Bloq Mayús e idioma.
+    /// El gancho de teclado de Bloq Mayús, idioma y la tecla que aparta el notch.
     pub keys: bool,
     /// Los servicios de batería de dispositivos (HID, mandos).
     pub devices: bool,
@@ -926,7 +930,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         bluetooth: s.notices.headphones || s.devices.enabled,
         network: s.notices.network,
         brightness: s.huds.brightness,
-        keys: s.huds.caps_lock || s.huds.language,
+        keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some(),
         devices: s.devices.enabled,
         clipboard: s.pages.clipboard,
     }
@@ -1343,6 +1347,8 @@ b	c"
         let mut k = Settings::default();
         k.huds.caps_lock = false;
         k.huds.language = false;
+        assert!(needs(&k).keys, "Mayús aparta el notch");
+        k.aside.first = crate::step_aside::Trigger::Off;
         assert!(!needs(&k).keys);
         k.huds.language = true;
         assert!(needs(&k).keys);
