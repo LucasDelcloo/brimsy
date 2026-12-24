@@ -63,6 +63,8 @@ pub struct Island {
     /// Sin movimiento: el contorno salta a su sitio y solo se funde el
     /// contenido (Windows tiene apagados sus efectos de animación).
     calm: bool,
+    /// Lo deprisa que crece y encoge (1: como siempre).
+    speed: (f32, f32),
 }
 
 impl Island {
@@ -75,6 +77,7 @@ impl Island {
             fade_in_at: None,
             target: g,
             calm: false,
+            speed: (1.0, 1.0),
         }
     }
 
@@ -87,6 +90,11 @@ impl Island {
     pub fn set_calm(&mut self, calm: bool) {
         self.calm = calm;
         self.aim();
+    }
+
+    /// Lo deprisa que crece y encoge desde el próximo cambio.
+    pub fn set_speed(&mut self, grow: f32, shrink: f32) {
+        self.speed = (grow, shrink);
     }
 
     pub fn target(&self) -> Geom {
@@ -104,7 +112,12 @@ impl Island {
         self.aim();
         if new_content {
             self.content.snap(0.0);
-            self.fade_in_at = Some(now + if growing { FADE_DELAY_GROW } else { FADE_DELAY_SHRINK });
+            let (delay, speed) = if growing {
+                (FADE_DELAY_GROW, self.speed.0)
+            } else {
+                (FADE_DELAY_SHRINK, self.speed.1)
+            };
+            self.fade_in_at = Some(now + delay / speed as f64);
         }
     }
 
@@ -114,9 +127,12 @@ impl Island {
         let g = self.target;
         let growing = g.w * g.h > self.w.value * self.h.value;
         let (tw, th) = if growing { (GROW_W, GROW_H) } else { (SHRINK_W, SHRINK_H) };
-        self.w.retune(tw.0, tw.1);
-        self.h.retune(th.0, th.1);
-        self.r.retune(RADIUS.0, RADIUS.1);
+        // El mismo movimiento en menos tiempo: la rigidez va con el cuadrado.
+        let s = if growing { self.speed.0 } else { self.speed.1 };
+        self.w.retune(tw.0 * s * s, tw.1 * s);
+        self.h.retune(th.0 * s * s, th.1 * s);
+        self.r.retune(RADIUS.0 * s * s, RADIUS.1 * s);
+        self.content.retune(CONTENT.0 * s * s, CONTENT.1 * s);
         growing
     }
 
@@ -251,6 +267,21 @@ mod tests {
         let t = run(&mut i, 60.0, 1.5, |_| {});
         assert!(i.settled(), "sin asentarse en {t} s");
         assert_eq!(i.current(), PAGE);
+    }
+
+    #[test]
+    fn instant_is_the_same_movement_in_less_time() {
+        let time = |speed: f32| {
+            let mut i = Island::new(CLOSED);
+            i.set_speed(speed, 1.0);
+            i.set_target(PAGE, 0.0, true);
+            let mut top = 0.0f32;
+            let t = run(&mut i, 240.0, 3.0, |i| top = top.max(i.current().w));
+            (t, top)
+        };
+        let ((slow, top), (fast, top_fast)) = (time(1.0), time(1.6));
+        assert!(fast < slow / 1.4, "{fast} {slow}");
+        assert!((top - top_fast).abs() < 1.5, "se pasa lo mismo: {top} {top_fast}");
     }
 
     #[test]

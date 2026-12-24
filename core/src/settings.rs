@@ -299,6 +299,8 @@ pub enum MascotMood {
 /// Cuándo se abre el notch al pasar el puntero (spec de ajustes, 5.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HoverOpen {
+    /// Sin espera, y el notch crece más deprisa.
+    Instant,
     Fast,
     #[default]
     Normal,
@@ -311,17 +313,32 @@ impl HoverOpen {
     /// El retardo de apertura, o `None` si el puntero no lo abre.
     pub fn open_delay_s(self) -> Option<f64> {
         match self {
+            HoverOpen::Instant => Some(0.0),
             HoverOpen::Fast => Some(0.06),
             HoverOpen::Normal => Some(0.12),
             HoverOpen::Slow => Some(0.30),
             HoverOpen::ClickOnly => None,
         }
     }
+
+    /// Lo deprisa que crece el notch (1: como siempre).
+    pub fn speed(self) -> f32 {
+        if self == HoverOpen::Instant {
+            INSTANT_SPEED
+        } else {
+            1.0
+        }
+    }
 }
+
+/// Lo que se acelera el movimiento con "Al instante": sigue deslizándose.
+const INSTANT_SPEED: f32 = 1.6;
 
 /// Cuánto tarda en cerrarse el notch al irse el puntero (#3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HoverClose {
+    /// En cuanto el puntero sale, y encoge más deprisa.
+    Instant,
     Fast,
     #[default]
     Normal,
@@ -330,12 +347,23 @@ pub enum HoverClose {
 
 impl HoverClose {
     /// Lo que espera fuera el puntero antes de cerrarlo. Ni el rápido es
-    /// cero: salirse un instante del borde no debe cerrarlo.
+    /// cero: salirse un instante del borde no debe cerrarlo, salvo a quien lo
+    /// pide así.
     pub fn close_delay_s(self) -> f64 {
         match self {
+            HoverClose::Instant => 0.0,
             HoverClose::Fast => 0.10,
             HoverClose::Normal => crate::hover::CLOSE_DELAY_S,
             HoverClose::Slow => 0.80,
+        }
+    }
+
+    /// Lo deprisa que encoge el notch (1: como siempre).
+    pub fn speed(self) -> f32 {
+        if self == HoverClose::Instant {
+            INSTANT_SPEED
+        } else {
+            1.0
         }
     }
 }
@@ -1594,6 +1622,7 @@ b	c"
 
     #[test]
     fn hover_delays() {
+        assert_eq!(HoverOpen::Instant.open_delay_s(), Some(0.0));
         assert_eq!(HoverOpen::Fast.open_delay_s(), Some(0.06));
         assert_eq!(HoverOpen::Normal.open_delay_s(), Some(0.12));
         assert_eq!(HoverOpen::Slow.open_delay_s(), Some(0.30));
@@ -1609,6 +1638,8 @@ b	c"
         let s: Settings = serde_json::from_str(r#"{"hover_close":"Fast"}"#).unwrap();
         assert_eq!(s.hover_close, HoverClose::Fast);
         let s: Settings = serde_json::from_str(r#"{"hover_close":"Instant"}"#).unwrap();
+        assert_eq!(s.hover_close.close_delay_s(), 0.0);
+        let s: Settings = serde_json::from_str(r#"{"hover_close":"Someday"}"#).unwrap();
         assert_eq!(s.hover_close, HoverClose::Normal);
     }
 

@@ -149,6 +149,9 @@ const OUTGOING_FADE: f64 = 0.14;
 /// El puntero vuelve al notch tan poco después de salir (mientras aún se
 /// encoge) que se reabre al instante.
 const REOPEN_S: f64 = 0.3;
+/// Pegado al borde de la pantalla, el puntero viene a abrir el notch y no a
+/// acariciar a la mascota: no se la espera.
+const EDGE_DP: f32 = 4.0;
 /// Crecimiento del notch cerrado (ancho, alto, radio) mientras el puntero está encima.
 const HOVER_LIFT: (f32, f32, f32) = (12.0, 4.0, 2.0);
 /// El contenido entrante empieza a esta escala y estos dp más arriba, y se
@@ -727,8 +730,7 @@ impl App {
         unsafe {
             SetTimer(self.hwnd, TIMER_SERVICES, SERVICES_DELAY_MS, None);
         }
-        self.hover.set_open_delay(self.st.settings.hover.open_delay_s());
-        self.hover.set_close_delay(self.st.settings.hover_close.close_delay_s());
+        self.set_pace();
         self.try_add_tray();
         // `notchi.exe --settings` sin otra instancia: arranca y abre Ajustes
         // (con otra, la orden va a esa; D141).
@@ -1062,7 +1064,7 @@ impl App {
                     self.track_leave();
                     self.want_side_button(true);
                     let now = clock::mono();
-                    if !self.expanded && self.peek.is_none() && self.pettable() {
+                    if !self.expanded && self.peek.is_none() && self.pettable_at(p) {
                         // Sobre la mascota: se deja acariciar un momento, y al
                         // irse se abre el notch.
                         self.st.visits.hurry(now);
@@ -1081,6 +1083,10 @@ impl App {
                         self.hover.pointer_inside(now);
                         self.sync_hover_timer();
                     }
+                } else if p.y < EDGE_DP && !self.expanded && self.peek.is_none() && self.pettable() {
+                    // De la mascota al borde: se abre sin esperar a que se vaya.
+                    self.hover.pointer_inside(clock::mono());
+                    self.sync_hover_timer();
                 }
                 self.request_frame();
                 Some(LRESULT(0))
@@ -1102,7 +1108,7 @@ impl App {
                 unsafe { SetCapture(self.hwnd) };
                 if !self.expanded && self.peek.is_some() && self.input.pressed_id.is_some() {
                     // Un botón del aviso (Drink): lo atiende la interfaz al soltar.
-                } else if !self.expanded && self.peek.is_none() && self.pettable() {
+                } else if !self.expanded && self.peek.is_none() && self.pettable_at(p) {
                     // Una caricia. El saludo, si aún duraba, acaba en ella.
                     if self.st.mascot.take().is_some() {
                         unsafe {
@@ -1996,6 +2002,14 @@ impl App {
     }
 
     // ------------------------------------------------------------ hover
+
+    /// Lo que espera y lo deprisa que va el notch al abrirse y cerrarse.
+    fn set_pace(&mut self) {
+        let (open, close) = (self.st.settings.hover, self.st.settings.hover_close);
+        self.hover.set_open_delay(open.open_delay_s());
+        self.hover.set_close_delay(close.close_delay_s());
+        self.island.set_speed(open.speed(), close.speed());
+    }
 
     /// Arma el temporizador para el siguiente plazo del autómata de hover.
     fn sync_hover_timer(&mut self) {
@@ -3775,8 +3789,7 @@ impl App {
         if e.media_off {
             state::apply_media(&mut self.st, None);
         }
-        self.hover.set_open_delay(new.hover.open_delay_s());
-        self.hover.set_close_delay(new.hover_close.close_delay_s());
+        self.set_pace();
         if !self.rest_env {
             self.rest_after = new.mascot_after_s as f64;
         }
@@ -3976,6 +3989,11 @@ impl App {
         self.mode == Mode::Rest
             && mood != notchi_core::settings::MascotMood::Quiet
             && (self.st.visits.showing().is_some() || !self.st.crowd.is_empty() || self.st.mascot.as_ref().is_some_and(|m| m.greeting()))
+    }
+
+    /// Lo mismo con el puntero en `p`: en el borde de la pantalla, no.
+    fn pettable_at(&self, p: Point) -> bool {
+        p.y >= EDGE_DP && self.pettable()
     }
 
     /// El notch está cerrado y sin nada que enseñar.

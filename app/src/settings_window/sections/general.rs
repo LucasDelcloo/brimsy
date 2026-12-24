@@ -31,14 +31,21 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         SEGMENTED_W,
         ctl.c(),
     );
-    const HOVER: [HoverOpen; 4] = [HoverOpen::Fast, HoverOpen::Normal, HoverOpen::Slow, HoverOpen::ClickOnly];
-    let at = HOVER.iter().position(|h| *h == s.hover).unwrap_or(1);
+    const HOVER: [HoverOpen; 5] = [
+        HoverOpen::Instant,
+        HoverOpen::Fast,
+        HoverOpen::Normal,
+        HoverOpen::Slow,
+        HoverOpen::ClickOnly,
+    ];
+    let at = HOVER.iter().position(|h| *h == s.hover).unwrap_or(2);
     if let Some(i) = segmented(
         ui,
         ctl,
         wid("set.hover"),
         slot,
         &[
+            t!("Al instante", "Instant"),
             t!("Rápido", "Fast"),
             t!("Normal", "Normal"),
             t!("Lento", "Slow"),
@@ -57,14 +64,19 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         SEGMENTED_W,
         ctl.c(),
     );
-    const CLOSE: [HoverClose; 3] = [HoverClose::Fast, HoverClose::Normal, HoverClose::Slow];
-    let at = CLOSE.iter().position(|h| *h == s.hover_close).unwrap_or(1);
+    const CLOSE: [HoverClose; 4] = [HoverClose::Instant, HoverClose::Fast, HoverClose::Normal, HoverClose::Slow];
+    let at = CLOSE.iter().position(|h| *h == s.hover_close).unwrap_or(2);
     if let Some(i) = segmented(
         ui,
         ctl,
         wid("set.hover_close"),
         slot,
-        &[t!("Rápido", "Fast"), t!("Normal", "Normal"), t!("Lento", "Slow")],
+        &[
+            t!("Al instante", "Instant"),
+            t!("Rápido", "Fast"),
+            t!("Normal", "Normal"),
+            t!("Lento", "Slow"),
+        ],
         at,
     ) {
         s.hover_close = CLOSE[i];

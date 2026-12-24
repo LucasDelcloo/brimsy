@@ -24,7 +24,8 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Tasks can be renamed and deleted from their row, with a pencil and a bin that show under the pointer.
 - Five looks for the battery, including the one your Rusty Files dock uses, with the same signs: a bolt while it charges, a leaf with energy saver, orange when it gets low, red with an exclamation mark when it is nearly empty, and on Acer laptops a blue shield while the charge limit holds it.
 - Next to Rusty Files, but not as its add-on, Brimsy can follow its theme, accent colour and backdrop too: pick "Rusty Files" in Settings → Appearance.
-- How soon the notch closes, and whether the battery shows on the closed notch, are up to you.
+- With the pointer against the top of the screen the notch opens without waiting for the mascot; a little lower you can still pet it.
+- How soon the notch opens and closes, up to "Instant", and whether the battery shows on the closed notch, are up to you.
 
 ### Better
 - It asks before it starts with Windows, and sets nothing until you say yes.

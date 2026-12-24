@@ -284,6 +284,7 @@ pub static TABLE: &[Entry] = &[
     ("Desplegar el notch", "Show the notch", "Notch openen"),
     ("Iniciar con Windows", "Start with Windows", "Met Windows starten"),
     ("Abrir el notch", "Open the notch", "De notch openen"),
+    ("Al instante", "Instant", "Direct"),
     ("Rápido", "Fast", "Snel"),
     ("Lento", "Slow", "Traag"),
     ("Solo clic", "Click only", "Alleen klik"),
