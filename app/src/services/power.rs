@@ -1,17 +1,61 @@
 //! Estado de batería y carga (`GetSystemPowerStatus`) y avisos de cambio.
 
 use crate::state::PowerState;
-use windows::Win32::Foundation::{HANDLE, HWND};
-use windows::Win32::System::Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, SYSTEM_POWER_STATUS};
-use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING};
-use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_WINDOW_HANDLE;
+use std::sync::atomic::{AtomicBool, Ordering};
+use windows::core::GUID;
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS};
+use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, GUID_POWER_SAVING_STATUS};
+use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, PBT_POWERSETTINGCHANGE};
+
+/// `GUID_ENERGY_SAVER_STATUS`: el ahorro de energía de Windows 11 (0, apagado).
+/// No sale en `SYSTEM_POWER_STATUS`; solo llega por su aviso.
+const ENERGY_SAVER_STATUS: GUID = GUID::from_u128(0x550e8400_e29b_41d4_a716_446655440000);
+static ENERGY_SAVER: AtomicBool = AtomicBool::new(false);
 
 pub fn query() -> PowerState {
     let mut s = SYSTEM_POWER_STATUS::default();
     if unsafe { GetSystemPowerStatus(&mut s) }.is_err() {
         return PowerState::default();
     }
-    from_status(s.BatteryFlag, s.BatteryLifePercent, s.ACLineStatus)
+    let mut p = from_status(s.BatteryFlag, s.BatteryLifePercent, s.ACLineStatus);
+    if p.has_battery {
+        p.saver = s.SystemStatusFlag & 1 != 0 || ENERGY_SAVER.load(Ordering::Relaxed);
+        p.limited = limited();
+    }
+    p
+}
+
+/// Si el portátil para la carga en el 80 % para cuidar la batería. En un Acer
+/// lo guarda su Care Center, que se lee sin permisos de administrador; Rusty
+/// Files lo deja al día al cambiarlo.
+pub fn limited() -> bool {
+    std::env::var_os("ProgramData")
+        .and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join("Acer\\CC\\settings.json")).ok())
+        .is_some_and(|t| health_mode(&t))
+}
+
+/// El número tras `"BatteryHealthy":` no es 0.
+fn health_mode(text: &str) -> bool {
+    text.split_once("\"BatteryHealthy\"")
+        .and_then(|(_, rest)| rest.trim_start().strip_prefix(':'))
+        .is_some_and(|v| v.trim_start().starts_with(|c: char| ('1'..='9').contains(&c)))
+}
+
+/// Un `WM_POWERBROADCAST`: si trae el ahorro de energía, se apunta.
+pub fn setting_changed(wp: WPARAM, lp: LPARAM) {
+    if wp.0 != PBT_POWERSETTINGCHANGE as usize || lp.0 == 0 {
+        return;
+    }
+    // SAFETY: con PBT_POWERSETTINGCHANGE, Windows pasa un POWERBROADCAST_SETTING
+    // con `DataLength` bytes, vivo mientras dura el mensaje.
+    unsafe {
+        let s = lp.0 as *const POWERBROADCAST_SETTING;
+        if (*s).PowerSetting == ENERGY_SAVER_STATUS && (*s).DataLength >= 4 {
+            let v = std::ptr::addr_of!((*s).Data).cast::<u32>().read_unaligned();
+            ENERGY_SAVER.store(v != 0, Ordering::Relaxed);
+        }
+    }
 }
 
 /// `BatteryFlag`: 128 = sin batería, 255 = desconocido, bit 8 = cargando.
@@ -23,6 +67,7 @@ pub fn from_status(flag: u8, percent: u8, ac_line: u8) -> PowerState {
         percent: has_battery.then_some(percent),
         charging: has_battery && (flag & 8) != 0,
         ac_online: ac_line == 1,
+        ..PowerState::default()
     }
 }
 
@@ -30,7 +75,12 @@ pub fn from_status(flag: u8, percent: u8, ac_line: u8) -> PowerState {
 /// fuente de energía o el porcentaje de batería.
 pub fn register(hwnd: HWND) {
     unsafe {
-        for guid in [&GUID_ACDC_POWER_SOURCE, &GUID_BATTERY_PERCENTAGE_REMAINING] {
+        for guid in [
+            &GUID_ACDC_POWER_SOURCE,
+            &GUID_BATTERY_PERCENTAGE_REMAINING,
+            &GUID_POWER_SAVING_STATUS,
+            &ENERGY_SAVER_STATUS,
+        ] {
             if let Err(e) = RegisterPowerSettingNotification(HANDLE(hwnd.0), guid, DEVICE_NOTIFY_WINDOW_HANDLE) {
                 crate::pwarn!("RegisterPowerSettingNotification failed: {e}");
             }
@@ -58,6 +108,14 @@ mod tests {
     }
 
     #[test]
+    fn the_health_mode_is_the_number_after_its_name() {
+        assert!(health_mode(r#"{"A": 0, "BatteryHealthy": 1, "B": 0}"#));
+        assert!(!health_mode(r#"{"BatteryHealthy": 0, "B": 1}"#));
+        assert!(!health_mode(r#"{"B": 1}"#), "otro fabricante");
+        assert!(!health_mode(r#"{"BatteryHealthy"#), "a medio escribir");
+    }
+
+    #[test]
     fn battery_flags_decode() {
         assert_eq!(
             from_status(128, 255, 0),
@@ -65,7 +123,8 @@ mod tests {
                 has_battery: false,
                 percent: None,
                 charging: false,
-                ac_online: false
+                ac_online: false,
+                ..Default::default()
             }
         );
         assert_eq!(
@@ -74,7 +133,8 @@ mod tests {
                 has_battery: false,
                 percent: None,
                 charging: false,
-                ac_online: false
+                ac_online: false,
+                ..Default::default()
             }
         );
         assert_eq!(
@@ -83,7 +143,8 @@ mod tests {
                 has_battery: true,
                 percent: Some(70),
                 charging: false,
-                ac_online: false
+                ac_online: false,
+                ..Default::default()
             }
         );
         assert_eq!(
@@ -92,7 +153,8 @@ mod tests {
                 has_battery: true,
                 percent: Some(70),
                 charging: true,
-                ac_online: false
+                ac_online: false,
+                ..Default::default()
             }
         );
         assert_eq!(
@@ -101,7 +163,8 @@ mod tests {
                 has_battery: false,
                 percent: None,
                 charging: false,
-                ac_online: false
+                ac_online: false,
+                ..Default::default()
             }
         );
     }

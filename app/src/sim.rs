@@ -25,6 +25,8 @@ pub fn parse(json: &str) -> Option<AppEvent> {
             charging,
             percent: p.get("percent").and_then(byte),
             ac_online: p.get("ac").and_then(Value::as_bool).unwrap_or(charging),
+            saver: p.get("saver").and_then(Value::as_bool).unwrap_or(false),
+            limited: p.get("limited").and_then(Value::as_bool).unwrap_or(false),
         }));
     }
     if let Some(b) = v.get("bluetooth") {
@@ -187,7 +189,8 @@ mod tests {
                     has_battery: true,
                     charging: true,
                     percent: Some(64),
-                    ac_online: true
+                    ac_online: true,
+                    ..Default::default()
                 }
             ),
             other => panic!("{other:?}"),

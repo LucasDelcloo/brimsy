@@ -1406,6 +1406,7 @@ impl App {
                 if wp.0 == PBT_APMRESUMEAUTOMATIC as usize {
                     self.on_event(AppEvent::Resumed);
                 }
+                services::power::setting_changed(wp, lp);
                 let p = services::power::query();
                 self.on_event(AppEvent::Power(p));
                 self.request_frame();
@@ -2045,6 +2046,9 @@ impl App {
         // mostrado).
         self.dismiss_peek();
         self.dismiss_hud();
+        if !self.simulate {
+            self.st.power.limited = services::power::limited();
+        }
         if !self.expanded {
             self.expanded = true;
         }

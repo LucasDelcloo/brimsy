@@ -103,6 +103,10 @@ pub struct PowerState {
     /// El cargador está enchufado (`ACLineStatus`), cargue o no: con la
     /// batería llena o un límite de carga, `charging` se apaga (D89).
     pub ac_online: bool,
+    /// El ahorro de energía de Windows (la hoja).
+    pub saver: bool,
+    /// El fabricante para la carga en el 80 % (el escudo).
+    pub limited: bool,
 }
 
 /// La sesión multimedia que el notch muestra (sección 5.7 del diseño).

@@ -1,4 +1,5 @@
-//! Vector icons drawn on a 24×24 grid as SVG path data (original artwork).
+//! Vector icons drawn on a 24×24 grid as SVG path data (original artwork,
+//! except the leaf, which is Lucide's: see THIRD-PARTY-LICENSES.txt).
 //!
 //! Stroked parts use a 2-unit round-capped stroke; filled parts are solid.
 //! Geometry is parsed once and cached by [`crate::gfx::Gfx`].
@@ -83,6 +84,8 @@ pub enum Icon {
     Sparkle,
     /// Cambiar el nombre.
     Pencil,
+    /// Una hoja: el ahorro de energía (Lucide).
+    Leaf,
     /// "No molestar".
     Moon,
     MoonFill,
@@ -264,6 +267,10 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M10 4c.9 5.4 2.9 7.6 8.5 9c-5.6 1.4-7.6 3.6-8.5 8c-.9-4.4-2.9-6.6-7.5-8c4.6-1.4 6.6-3.6 7.5-9z"),
             f("M18.5 2c.4 2.3 1.2 3.1 3.5 3.5c-2.3.4-3.1 1.2-3.5 3.5c-.4-2.3-1.2-3.1-3.5-3.5c2.3-.4 3.1-1.2 3.5-3.5z"),
         ],
+        Leaf => p![
+            s("M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"),
+            s("M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13")
+        ],
         Pencil => p![
             s("M4.5 19.5l1-4.3L15.8 4.9a1.6 1.6 0 0 1 2.3 0l1 1a1.6 1.6 0 0 1 0 2.3L8.8 18.5z"),
             s("M13.6 7.1l3.3 3.3"),
@@ -289,6 +296,7 @@ mod tests {
     const ALL: &[Icon] = &[
         Icon::Play,
         Icon::Pencil,
+        Icon::Leaf,
         Icon::Moon,
         Icon::MoonFill,
         Icon::Pause,

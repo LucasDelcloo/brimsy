@@ -22,7 +22,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Keyboard shortcuts, in Settings → Shortcuts: open or close the notch, open it on any page, start and pause the timer, log a drink (the mascot takes a sip while you see today's total), add a task and more. None is set until you choose one.
 - Do not disturb: nothing pops up or rings, and reminders wait until you turn it off. In Settings, in the tray menu or with a shortcut; a moon shows it is on.
 - Tasks can be renamed and deleted from their row, with a pencil and a bin that show under the pointer.
-- Five looks for the battery, including the one your Rusty Files dock uses.
+- Five looks for the battery, including the one your Rusty Files dock uses, with the same signs: a bolt while it charges, a leaf with energy saver, orange when it gets low, red with an exclamation mark when it is nearly empty, and on Acer laptops a blue shield while the charge limit holds it.
 - Next to Rusty Files, but not as its add-on, Brimsy can follow its theme, accent colour and backdrop too: pick "Rusty Files" in Settings → Appearance.
 - How soon the notch closes, and whether the battery shows on the closed notch, are up to you.
 

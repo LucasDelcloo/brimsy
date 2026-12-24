@@ -13,7 +13,7 @@ $names = foreach ($t in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc') {
 $inside = @($names | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' } | Sort-Object -Unique)
 $meta = cargo metadata --format-version 1 --locked | Out-String | ConvertFrom-Json
 $out = New-Object System.Text.StringBuilder
-[void]$out.Append("Brimsy includes these libraries, each under its own licence.`n")
+[void]$out.Append("Brimsy includes these works of others, each under its own licence.`n")
 foreach ($p in ($meta.packages | Where-Object { $_.source -and $inside -contains "$($_.name) v$($_.version)" } | Sort-Object name, version)) {
     [void]$out.Append("`n" + ('=' * 78) + "`n$($p.name) $($p.version)  ($($p.license))`n$($p.repository)`n" + ('=' * 78) + "`n")
     $texts = @(Get-ChildItem (Split-Path $p.manifest_path) -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)' } | Sort-Object Name)
@@ -22,6 +22,8 @@ foreach ($p in ($meta.packages | Where-Object { $_.source -and $inside -contains
         [void]$out.Append("`n" + [System.IO.File]::ReadAllText($f.FullName).Replace("`r`n", "`n").Trim() + "`n")
     }
 }
+# Lo que no viene de una biblioteca: dibujos y lógica tomados de otros.
+[void]$out.Append([System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'third_party_extra.txt')).Replace("`r`n", "`n"))
 $file = Join-Path $root 'THIRD-PARTY-LICENSES.txt'
 if ($Check) {
     if ([System.IO.File]::ReadAllText($file).Replace("`r`n", "`n") -ne $out.ToString()) { throw 'THIRD-PARTY-LICENSES.txt no está al día: lance tools\third_party.ps1' }
