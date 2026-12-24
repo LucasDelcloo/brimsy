@@ -14,7 +14,9 @@ Short rules for a tool that writes code here, and for the person driving it.
   comments still say Notchi, so changes from there keep merging. Don't rename them.
 - `core` is pure logic with tests and no Windows calls; `app` is Win32, Direct2D and the services. Logic
   that can be wrong (timing, layout, parsing) goes in `core`.
-- Comments are in Spanish and say why. Interface texts are `t!("español", "English")`, both filled in.
+- Comments are in Spanish and say why. Interface texts are `t!("español", "English")`, both filled in,
+  also when they are the same word. Each one also needs its line in `core/src/lang/nl.rs`, `de.rs` and `fr.rs`; `cargo test`
+  prints the missing ones, ready to paste. Values go by position: `tf!("{} min", "{} min", n)`.
 - A change people can see is also described in `README.md` and `README.es.md`.
 - Before you push, as CI does: `cargo fmt --check`, `cargo clippy --workspace -- -D warnings`,
   `cargo test --workspace --locked`.

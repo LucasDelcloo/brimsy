@@ -76,7 +76,7 @@ async function releases() {
     if (!list.length) return say(text.none);
 
     for (const a of links) {
-      const asset = list[0].assets.find((x) => x.name.endsWith(`-${a.dataset.asset}.zip`));
+      const asset = list[0].assets.find((x) => x.name.endsWith(`-${a.dataset.asset}-setup.exe`));
       if (asset && asset.browser_download_url.startsWith(`https://github.com/${REPO}/`)) a.href = asset.browser_download_url;
     }
     // Plain text only: nothing from the answer is read as HTML.

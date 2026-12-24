@@ -17,16 +17,17 @@ Música, tiempos, tareas, archivos y baterías en lo alto de la pantalla. Cerrad
 <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Ligero.** Un solo programa de unos 2,6 MB, escrito en Rust y sin motor web dentro. Cerrado y sin nada moviéndose gasta 0 % de CPU y unos 10 MB de memoria.
-- **Privado.** Nada sale de su PC salvo la búsqueda de letras, y solo cuando abre las letras.
+- **Ligero.** Un solo programa de unos 3 MB, escrito en Rust y sin motor web dentro. Cerrado y sin nada moviéndose gasta 0 % de CPU y unos 10 MB de memoria.
+- **Privado.** Nada sale de su PC salvo la búsqueda de letras, cuando las abre, y la de versiones nuevas si la enciende.
 - **No estorba.** Nunca coge el teclado por su cuenta, y se esconde con juegos, vídeos y presentaciones a pantalla completa.
 
 ## Instalar
 
-1. Descargue el zip de su PC de la [última versión](https://github.com/LucasDelcloo/brimling/releases/latest): `x64` para casi todos, `arm64` para Windows en ARM. ¿Aún no hay ninguna? [Compílelo](CONTRIBUTING.md#build).
-2. Descomprímalo donde lo vaya a dejar y abra `brimling.exe`.
+Descargue `brimling-<versión>-x64-setup.exe` de la [última versión](https://github.com/LucasDelcloo/brimling/releases/latest), o `arm64` para Windows en ARM, y ábralo. Se instala solo para usted y no pide permisos de administrador. ¿Aún no hay ninguna? [Compílelo](CONTRIBUTING.md#build).
 
-No está firmado, así que Windows puede avisar antes de abrirlo. Cada versión trae un `SHA256SUMS.txt` para comprobar la descarga. La primera vez activa **Iniciar con Windows** (se quita en Configuración → General). Para actualizar, descargue el zip nuevo y cambie el archivo.
+¿Sin instalador? Descomprima el `.zip` donde lo vaya a dejar y abra `brimling.exe`.
+
+No está firmado, así que Windows puede avisar antes de abrirlo. Cada versión trae un `SHA256SUMS.txt` para comprobar la descarga. Pregunta una vez, en el notch, si arranca con Windows; no se pone nada hasta que diga que sí. Para actualizar, instale o descomprima la versión nueva encima. Configuración → Acerca de puede avisarle cuando la haya.
 
 Para abrir Configuración, pulse el engranaje del notch abierto o haga clic derecho en su icono de la bandeja. **Ctrl+F** busca en ella.
 
@@ -61,13 +62,15 @@ Lleve el puntero encima y se abre; con la rueda, o dos dedos a los lados, cambia
 
 ### Ayudantes de IA
 
-Con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** o **Antigravity** conectados (Configuración → Ayudantes de IA), una mascota enseña qué hace cada uno, una al lado de otra, y se le avisa cuando acaban o le necesitan (Cursor no dice cuándo le necesita). Codex pide aprobar los hooks una vez, con `/hooks`. Cualquier otro que pueda ejecutar un comando también vale:
+Con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** o **Factory Droid** conectados (Configuración → Ayudantes de IA), una mascota enseña qué hace cada uno, una al lado de otra, y se le avisa cuando acaban o le necesitan (Cursor y Junie no dicen cuándo le necesitan). Codex pide aprobar los hooks una vez, con `/hooks`.
+
+Sus propios scripts también pueden avisar: apúntelos en **Sus herramientas**, copie la orden y láncela al acabar.
 
 ```
-brimling.exe --helper "Mi ayudante" --event done
+brimling.exe --helper mi-tarea --event done
 ```
 
-Los eventos son `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` y `stopped`.
+Los eventos son `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` y `stopped`. Con `--session` y `--folder` se distinguen varios trabajos.
 
 **Bolitas**, **Michi** la gata, **Pixel** el robot y **Buh** el fantasma, en ocho colores y con el nombre que les ponga, ocupan el sitio del reloj mientras no está. Cada ayudante de IA puede tener la suya.
 
@@ -86,7 +89,9 @@ Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files
 
 ## Su privacidad
 
-- La única conexión que hace Brimling es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
+- De serie, la única conexión que hace Brimling es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
+- **Avisarme de versiones nuevas** está apagado hasta que lo encienda. Entonces pregunta a GitHub una vez al día por el número de la última versión. No envía nada suyo, y Brimling nunca instala nada por su cuenta.
+- La interfaz está en español, inglés, neerlandés, alemán y francés, y sigue a Windows hasta que elija una.
 - Nunca pide permisos de administrador.
 - Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - Conectar un ayudante de IA añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio.
@@ -121,7 +126,7 @@ Un clic derecho en el notch lo deja en una raya. También puede hacerlo más peq
 <details>
 <summary><b>¿Cómo lo quito?</b></summary>
 
-Apague sus ayudantes de IA e **Iniciar con Windows** en Configuración, ciérrelo y borre su carpeta. Borre también `%APPDATA%\Brimling` si no quiere sus ajustes.
+Desinstálelo en la configuración de Windows. Si lo sacó de un zip, lance `brimling.exe --uninstall` y borre su carpeta. Las dos formas quitan también el arranque con Windows y los hooks de los ayudantes de IA. Borre también `%APPDATA%\Brimling` si no quiere sus ajustes.
 </details>
 
 ¿Otra cosa, o algo no funciona? [Abra una issue](https://github.com/LucasDelcloo/brimling/issues). ¿Un problema de seguridad? Vea [SECURITY.md](SECURITY.md). ¿Quiere ayudar? [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés).

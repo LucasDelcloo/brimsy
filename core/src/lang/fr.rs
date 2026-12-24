@@ -39,7 +39,7 @@ pub static TABLE: &[Entry] = &[
     ("Hora de beber agua", "Time to drink some water", "C’est l’heure de boire"),
     ("Beber", "Drink", "Boire"),
     ("de", "of", "sur"),
-    ("hoy", "today", "aujourd’hui"),
+    ("hoy", "today", "auj."),
     ("Cargando", "Charging", "En charge"),
     ("Con batería", "On battery", "Sur batterie"),
     ("Conectado", "Connected", "Connecté"),
@@ -91,7 +91,7 @@ pub static TABLE: &[Entry] = &[
     ("No suena nada", "Nothing playing", "Aucune lecture"),
     // pages/planner.rs
     ("Añadir el {}…", "Add on {}…", "Ajouter pour {}…"),
-    ("Hoy", "Today", "Aujourd’hui"),
+    ("Hoy", "Today", "Auj."),
     ("Sin fecha", "No date", "Sans date"),
     ("Nada este día", "Nothing on this day", "Rien ce jour-là"),
     ("Añadir sin fecha…", "Add without a date…", "Ajouter sans date…"),
@@ -118,7 +118,7 @@ pub static TABLE: &[Entry] = &[
     ("Nueva lista…", "New list…", "Nouvelle liste…"),
     ("Renombrar", "Rename", "Renommer"),
     ("Mes", "Month", "Mois"),
-    ("Próximos 7 días", "Next 7 days", "7 prochains jours"),
+    ("Próximos 7 días", "Next 7 days", "7 jours"),
     ("Nada en los próximos 7 días", "Nothing in the next 7 days", "Rien dans les 7 prochains jours"),
     ("Nueva lista", "New list", "Nouvelle liste"),
     // pages/shelf.rs

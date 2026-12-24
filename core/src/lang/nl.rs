@@ -116,7 +116,7 @@ pub static TABLE: &[Entry] = &[
     ("Nueva lista…", "New list…", "Nieuwe lijst…"),
     ("Renombrar", "Rename", "Naam wijzigen"),
     ("Mes", "Month", "Maand"),
-    ("Próximos 7 días", "Next 7 days", "Komende 7 dagen"),
+    ("Próximos 7 días", "Next 7 days", "7 dagen"),
     ("Nada en los próximos 7 días", "Nothing in the next 7 days", "Niets in de komende 7 dagen"),
     ("Nueva lista", "New list", "Nieuwe lijst"),
     // pages/shelf.rs

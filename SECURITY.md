@@ -19,4 +19,4 @@ telling them too, privately if they offer a way.
 ## Worth knowing
 
 - The downloads are not code-signed. Check them against the `SHA256SUMS.txt` of the same release.
-- The only connection Brimling makes is to LRCLIB, for lyrics, when you open them.
+- Brimling connects to LRCLIB for lyrics, when you open them, and to GitHub for the newest version number, when you ask or switch that on. It never downloads or runs updates.

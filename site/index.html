@@ -60,8 +60,8 @@
     <div class="band-body">
       <dl class="stats">
         <div><dt>0 %</dt><dd>of the CPU while the notch is closed and nothing moves</dd></div>
-        <div><dt>2.6 MB</dt><dd>one program, written in Rust, with no browser engine inside</dd></div>
-        <div><dt>1</dt><dd>connection to the Internet: song lyrics from LRCLIB, and only when you open them</dd></div>
+        <div><dt>3 MB</dt><dd>one program, written in Rust, with no browser engine inside</dd></div>
+        <div><dt>1</dt><dd>connection to the Internet by default: song lyrics from LRCLIB, and only when you open them</dd></div>
       </dl>
       <p>About 10 MB of memory at rest. No account, no telemetry, no administrator rights.</p>
     </div>
@@ -99,7 +99,7 @@
   <section class="band" aria-labelledby="ai">
     <h2 id="ai">Your AI helpers, side by side</h2>
     <div class="band-body">
-      <p>Connect Claude Code, Codex, Cursor, GitHub Copilot or Antigravity and a mascot shows what each one is doing. You are told when one finishes or needs you (Cursor doesn't say when it needs you). Only the kind of step and the folder's name are read, and nothing is sent anywhere.</p>
+      <p>Connect Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie or Factory Droid and a mascot shows what each one is doing. You are told when one finishes or needs you (Cursor and Junie don't say when they need you). Only the kind of step and the folder's name are read, and nothing is sent anywhere.</p>
       <ul class="crowd">
         <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><rect x="-21" y="-7.4" width="42" height="18" rx="6" fill="none" stroke="#ff8a3d" stroke-width="1.6"/><path d="M0 -7.4V-11" stroke="#ff8a3d" stroke-width="1.4"/><circle cx="0" cy="-11" r="1.9" fill="#64d2ff"/><g class="eyes"><rect x="-12.8" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/><rect x="5.2" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/></g><rect x="-2.5" y="6.9" width="5" height="1.2" rx=".6" fill="#64d2ff" opacity=".55"/><rect x="-24.900000000000002" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/><rect x="22.3" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/></svg><b>Claude Code</b><span>working</span></li>
         <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-6 -4.2Q-10.5 -7.7 -15 -11.600000000000001Q-19.1 -7.900000000000001 -18.5 -1.7000000000000002Q-12.25 -5.2 -6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M-10 -4.8Q-12.5 -8.3 -15 -8.8Q-17.200000000000003 -6.800000000000001 -16.6 -2.3Q-13.3 -5.8 -10 -4.8Z" fill="#ff7a59" opacity=".85"/><path d="M6 -4.2Q10.5 -7.7 15 -11.600000000000001Q19.1 -7.900000000000001 18.5 -1.7000000000000002Q12.25 -5.2 6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M10 -4.8Q12.5 -8.3 15 -8.8Q17.200000000000003 -6.800000000000001 16.6 -2.3Q13.3 -5.8 10 -4.8Z" fill="#ff7a59" opacity=".85"/><g class="eyes"><circle cx="-9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="-10.850000000000001" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/><circle cx="9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="8.75" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/></g><path d="M-17.5 5.800000000000001L-25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-17.5 8L-25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 5.800000000000001L25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 8L25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-2 6.8Q0 6 2 6.8Q1.2 8.6 0 8.8Q-1.2 8.6 -2 6.8Z" fill="#ff7a59"/><path d="M0 9A1.7 1.7 0 0 1 -3.4 9" fill="none" stroke="#f5f5f5" opacity=".8"/><path d="M3.4 9A1.7 1.7 0 0 1 0 9" fill="none" stroke="#f5f5f5" opacity=".8"/></svg><b>Codex</b><span>reading</span></li>
@@ -133,8 +133,8 @@
   <section class="band" aria-labelledby="safe">
     <h2 id="safe">Before you open it</h2>
     <div class="band-body">
-      <p>Brimling is not code-signed, so Windows may show a warning the first time. If it does and you trust the download, choose More info and then Run anyway. Every release comes with SHA256SUMS.txt. To check your zip, run this in PowerShell and compare the result with that file:</p>
-      <pre tabindex="0"><code>Get-FileHash .\brimling-*.zip -Algorithm SHA256</code></pre>
+      <p>Brimling is not code-signed, so Windows may show a warning the first time. If it does and you trust the download, choose More info and then Run anyway. Every release comes with SHA256SUMS.txt. To check your download, run this in PowerShell and compare the result with that file:</p>
+      <pre tabindex="0"><code>Get-FileHash .\brimling-* -Algorithm SHA256</code></pre>
     </div>
   </section>
 
@@ -150,7 +150,8 @@
     <h2 id="privacy">Privacy</h2>
     <div class="band-body">
       <ul class="plain">
-        <li>The app's only connection is to LRCLIB, for lyrics: title, artist, album and length, when you open them.</li>
+        <li>Out of the box, the app's only connection is to LRCLIB, for lyrics: title, artist, album and length, when you open them.</li>
+        <li>You can let it ask GitHub once a day for a new version. That is off until you turn it on, sends nothing about you and never installs anything.</li>
         <li>It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those displays off, it does not look at all.</li>
         <li>Your settings and data stay in %APPDATA%\Brimling.</li>
         <li>This site has no cookies, trackers or outside fonts. Once there are releases, your browser asks GitHub for their notes.</li>
@@ -162,10 +163,10 @@
     <h2 id="faq">Questions</h2>
     <div class="band-body">
       <details class="q"><summary>Does it work with my music player?</summary><p>If it shows up in Windows' media controls, above the volume in Quick Settings, yes.</p></details>
-      <details class="q"><summary>Which languages does the app speak?</summary><p>English and Spanish.</p></details>
+      <details class="q"><summary>Which languages does the app speak?</summary><p>English, Spanish, Dutch, German and French.</p></details>
       <details class="q"><summary>Does it cost anything in performance?</summary><p>The solid styles are light. The two glass styles, Frosted and Liquid, keep the graphics card awake and use about 75 MB of memory.</p></details>
       <details class="q"><summary>It covers something I need to click.</summary><p>Right-click it to shrink it to a thin line, make it smaller, move it to another display, or hold Shift to move it aside.</p></details>
-      <details class="q"><summary>How do I remove it?</summary><p>Turn off the AI helpers and Start with Windows in Settings, close it and delete its folder. Delete %APPDATA%\Brimling too if you do not want your settings.</p></details>
+      <details class="q"><summary>How do I remove it?</summary><p>Uninstall it in Windows' settings. From a zip, run brimling.exe --uninstall and delete its folder. Delete %APPDATA%\Brimling too if you do not want your settings.</p></details>
       <details class="q"><summary>I use Notchi. What happens to my settings?</summary><p>The first time, Brimling copies your settings, tasks and saved clipboard. Notchi keeps its own. Close Notchi first.</p></details>
     </div>
   </section>

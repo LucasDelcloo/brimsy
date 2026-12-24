@@ -7,7 +7,11 @@ What changed for the people who use Brimling. The newest version is on top.
 The first version under its own name, built on [Notchi 0.2.0](https://github.com/NiAlCa/notchi/releases/tag/v0.2.0).
 
 ### New
-- Connects to Claude Code, Codex, Cursor, GitHub Copilot and Antigravity: a mascot shows what each one is doing, side by side, and you hear when one is done or needs you.
+- Connects to Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, JetBrains Junie and Factory Droid: a mascot shows what each one is doing, side by side, and you hear when one is done or needs you.
+- Your own scripts can report too: add them in Settings, with their own name, mascot and test button.
+- Dutch, German and French, next to English and Spanish.
+- An installer for x64 and Arm that needs no administrator rights. Uninstalling also removes Start with Windows and the AI helpers' hooks.
+- Settings → About checks for new versions when you ask, or once a day if you switch it on. It never installs anything itself.
 - Four mascots with their own colors and names. They peek in, breathe while they sleep and react to what happens.
 - Hold Shift near the notch, or the mouse's forward button on it, to move it aside and click what is underneath.
 - Settings can be searched, are grouped in one page you glide through, and each section can be reset.
@@ -17,6 +21,8 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - How soon the notch closes, and whether the battery shows on the closed notch, are up to you.
 
 ### Better
+- It asks before it starts with Windows, and sets nothing until you say yes.
+- Settings pages have short headers and shorter texts, and About has help links and credits.
 - Pages slide, lists open from their button and numbers roll, all following Windows' "Animation effects".
 
 ### Fixed

@@ -60,8 +60,8 @@
     <div class="band-body">
       <dl class="stats">
         <div><dt>0 %</dt><dd>CPU als de notch dicht is en niets beweegt</dd></div>
-        <div><dt>2,6 MB</dt><dd>één programma, geschreven in Rust, zonder browserengine</dd></div>
-        <div><dt>1</dt><dd>internetverbinding: songteksten van LRCLIB, en alleen als je ze opent</dd></div>
+        <div><dt>3 MB</dt><dd>één programma, geschreven in Rust, zonder browserengine</dd></div>
+        <div><dt>1</dt><dd>internetverbinding standaard: songteksten van LRCLIB, en alleen als je ze opent</dd></div>
       </dl>
       <p>Ongeveer 10 MB geheugen in rust. Geen account, geen telemetrie, geen beheerdersrechten.</p>
     </div>
@@ -99,7 +99,7 @@
   <section class="band" aria-labelledby="ai">
     <h2 id="ai">Je AI-helpers naast elkaar</h2>
     <div class="band-body">
-      <p>Koppel Claude Code, Codex, Cursor, GitHub Copilot of Antigravity en een mascotte laat zien wat elk doet. Je krijgt een melding als er een klaar is of je nodig heeft (Cursor zegt niet wanneer het je nodig heeft). Alleen het soort stap en de mapnaam worden gelezen, en er wordt niets verstuurd.</p>
+      <p>Koppel Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie of Factory Droid en een mascotte laat zien wat elk doet. Je krijgt een melding als er een klaar is of je nodig heeft (Cursor en Junie zeggen niet wanneer ze je nodig hebben). Alleen het soort stap en de mapnaam worden gelezen, en er wordt niets verstuurd.</p>
       <ul class="crowd">
         <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><rect x="-21" y="-7.4" width="42" height="18" rx="6" fill="none" stroke="#ff8a3d" stroke-width="1.6"/><path d="M0 -7.4V-11" stroke="#ff8a3d" stroke-width="1.4"/><circle cx="0" cy="-11" r="1.9" fill="#64d2ff"/><g class="eyes"><rect x="-12.8" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/><rect x="5.2" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/></g><rect x="-2.5" y="6.9" width="5" height="1.2" rx=".6" fill="#64d2ff" opacity=".55"/><rect x="-24.900000000000002" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/><rect x="22.3" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/></svg><b>Claude Code</b><span>bezig</span></li>
         <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-6 -4.2Q-10.5 -7.7 -15 -11.600000000000001Q-19.1 -7.900000000000001 -18.5 -1.7000000000000002Q-12.25 -5.2 -6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M-10 -4.8Q-12.5 -8.3 -15 -8.8Q-17.200000000000003 -6.800000000000001 -16.6 -2.3Q-13.3 -5.8 -10 -4.8Z" fill="#ff7a59" opacity=".85"/><path d="M6 -4.2Q10.5 -7.7 15 -11.600000000000001Q19.1 -7.900000000000001 18.5 -1.7000000000000002Q12.25 -5.2 6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M10 -4.8Q12.5 -8.3 15 -8.8Q17.200000000000003 -6.800000000000001 16.6 -2.3Q13.3 -5.8 10 -4.8Z" fill="#ff7a59" opacity=".85"/><g class="eyes"><circle cx="-9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="-10.850000000000001" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/><circle cx="9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="8.75" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/></g><path d="M-17.5 5.800000000000001L-25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-17.5 8L-25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 5.800000000000001L25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 8L25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-2 6.8Q0 6 2 6.8Q1.2 8.6 0 8.8Q-1.2 8.6 -2 6.8Z" fill="#ff7a59"/><path d="M0 9A1.7 1.7 0 0 1 -3.4 9" fill="none" stroke="#f5f5f5" opacity=".8"/><path d="M3.4 9A1.7 1.7 0 0 1 0 9" fill="none" stroke="#f5f5f5" opacity=".8"/></svg><b>Codex</b><span>leest</span></li>
@@ -133,8 +133,8 @@
   <section class="band" aria-labelledby="safe">
     <h2 id="safe">Voor je het opent</h2>
     <div class="band-body">
-      <p>Brimling is niet ondertekend, dus Windows kan de eerste keer waarschuwen. Gebeurt dat en vertrouw je de download, kies dan Meer informatie en daarna Toch uitvoeren. Bij elke release zit SHA256SUMS.txt. Controleer je zip met dit in PowerShell en vergelijk de uitkomst met dat bestand:</p>
-      <pre tabindex="0"><code>Get-FileHash .\brimling-*.zip -Algorithm SHA256</code></pre>
+      <p>Brimling is niet ondertekend, dus Windows kan de eerste keer waarschuwen. Gebeurt dat en vertrouw je de download, kies dan Meer informatie en daarna Toch uitvoeren. Bij elke release zit SHA256SUMS.txt. Controleer je download met dit in PowerShell en vergelijk de uitkomst met dat bestand:</p>
+      <pre tabindex="0"><code>Get-FileHash .\brimling-* -Algorithm SHA256</code></pre>
     </div>
   </section>
 
@@ -150,7 +150,8 @@
     <h2 id="privacy">Privacy</h2>
     <div class="band-body">
       <ul class="plain">
-        <li>De enige verbinding van de app is met LRCLIB, voor songteksten: titel, artiest, album en lengte, als je ze opent.</li>
+        <li>Standaard maakt de app alleen verbinding met LRCLIB, voor songteksten: titel, artiest, album en lengte, als je ze opent.</li>
+        <li>Je kunt de app één keer per dag bij GitHub laten kijken of er een nieuwe versie is. Dat staat uit tot je het aanzet, stuurt niets over jou mee en installeert nooit iets.</li>
         <li>Het bewaart nooit wat je typt. Om Caps Lock en de toetsenbordtaal te tonen kijkt het naar elke toets en laat die door; staan die meldingen uit, dan kijkt het niet.</li>
         <li>Je instellingen en gegevens blijven in %APPDATA%\Brimling.</li>
         <li>Deze site heeft geen cookies, trackers of externe lettertypes. Zodra er releases zijn, vraagt je browser de notities op bij GitHub.</li>
@@ -162,10 +163,10 @@
     <h2 id="faq">Vragen</h2>
     <div class="band-body">
       <details class="q"><summary>Werkt het met mijn muziekspeler?</summary><p>Als die in de mediaknoppen van Windows staat, boven het volume in Snelle instellingen: ja.</p></details>
-      <details class="q"><summary>In welke talen is de app?</summary><p>Engels en Spaans.</p></details>
+      <details class="q"><summary>In welke talen is de app?</summary><p>Nederlands, Engels, Spaans, Duits en Frans.</p></details>
       <details class="q"><summary>Kost het prestaties?</summary><p>De dekkende stijlen zijn licht. De twee glasstijlen, Frosted en Liquid, houden de grafische kaart wakker en gebruiken ongeveer 75 MB geheugen.</p></details>
       <details class="q"><summary>Het zit over iets waarop ik moet klikken.</summary><p>Rechtsklik erop om er een dunne lijn van te maken, maak het kleiner, zet het op een ander scherm of houd Shift ingedrukt.</p></details>
-      <details class="q"><summary>Hoe verwijder ik het?</summary><p>Zet de AI-helpers en Starten met Windows uit in de instellingen, sluit het en wis de map. Wis ook %APPDATA%\Brimling als je je instellingen niet wilt houden.</p></details>
+      <details class="q"><summary>Hoe verwijder ik het?</summary><p>Verwijder het via de instellingen van Windows. Komt het uit een zip, voer dan brimling.exe --uninstall uit en wis de map. Wis ook %APPDATA%\Brimling als je je instellingen niet wilt houden.</p></details>
       <details class="q"><summary>Ik gebruik Notchi. Wat gebeurt er met mijn instellingen?</summary><p>De eerste keer kopieert Brimling je instellingen, taken en bewaard klembord. Notchi houdt de zijne. Sluit Notchi eerst.</p></details>
     </div>
   </section>

@@ -17,16 +17,17 @@ Music, timers, tasks, files and batteries at the top of your screen. Closed, it 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Light.** One program of about 2.6 MB, written in Rust, with no browser engine inside. Closed and with nothing moving it uses 0 % CPU and about 10 MB of memory.
-- **Private.** Nothing leaves your PC except lyrics lookups, and only when you open the lyrics.
+- **Light.** One program of about 3 MB, written in Rust, with no browser engine inside. Closed and with nothing moving it uses 0 % CPU and about 10 MB of memory.
+- **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, and a check for new versions if you switch it on.
 - **Out of the way.** It never takes the keyboard on its own, and it hides during full-screen games, videos and presentations.
 
 ## Install
 
-1. Download the zip for your PC from the [latest release](https://github.com/LucasDelcloo/brimling/releases/latest): `x64` for most PCs, `arm64` for Windows on ARM. No release yet? [Build it](CONTRIBUTING.md#build).
-2. Unzip it where you want to keep it and open `brimling.exe`.
+Download `brimling-<version>-x64-setup.exe` from the [latest release](https://github.com/LucasDelcloo/brimling/releases/latest), or `arm64` for Windows on ARM, and open it. It installs for you only and needs no administrator rights. No release yet? [Build it](CONTRIBUTING.md#build).
 
-It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It turns on **Start with Windows** the first time (Settings → General turns it off). To update, download the new zip and replace the file.
+Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimling.exe`.
+
+It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It asks once, on the notch, whether to start with Windows; nothing is set until you say yes. To update, install or unzip the new version over the old one. Settings → About can tell you when there is one.
 
 To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray. **Ctrl+F** searches them.
 
@@ -61,13 +62,15 @@ Point at it and it opens; turn the wheel, or swipe sideways with two fingers, to
 
 ### AI helpers
 
-With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** or **Antigravity** connected (Settings → AI helpers), a mascot shows what each one is doing, side by side, and you are told when one is done or needs you (Cursor doesn't say when it needs you). Codex asks you to approve the hooks once, with `/hooks`. Anything else that can run a command works too:
+With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** or **Factory Droid** connected (Settings → AI helpers), a mascot shows what each one is doing, side by side, and you are told when one is done or needs you (Cursor and Junie don't say when they need you). Codex asks you to approve the hooks once, with `/hooks`.
+
+Your own scripts can report too: add them under **Your own tools**, copy the command and run it when the job ends.
 
 ```
-brimling.exe --helper "My helper" --event done
+brimling.exe --helper my-tool --event done
 ```
 
-The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` and `stopped`.
+The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` and `stopped`. `--session` and `--folder` tell jobs apart.
 
 **Bolitas**, **Michi** the cat, **Pixel** the robot and **Boo** the ghost, in eight colors and with the name you give them, take the clock's place while you are away. Each AI helper can have its own.
 
@@ -75,7 +78,7 @@ The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting
 
 ## Make it yours
 
-Five styles, from solid black to liquid glass, and one that follows Rusty Files. Choose the display, the size (80 % to 160 %), the pages and their order, or shrink the closed notch to a thin line. Everything changes at once; settings are searchable and each section can be reset.
+Five styles, from solid black to liquid glass, and one that follows Rusty Files. Choose the display, the size (80 % to 160 %), the pages and their order, or shrink the closed notch to a thin line. Everything changes at once; settings are searchable and each section can be reset. The interface is in English, Spanish, Dutch, German and French, and follows Windows until you pick one.
 
 <p align="center">
 <picture>
@@ -86,7 +89,8 @@ Five styles, from solid black to liquid glass, and one that follows Rusty Files.
 
 ## Your privacy
 
-- The only connection Brimling makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
+- Out of the box, the only connection Brimling makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
+- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimling never installs updates itself.
 - It never asks for administrator rights.
 - It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
@@ -121,7 +125,7 @@ Right-click the notch to shrink it to a thin line, make it smaller in the displa
 <details>
 <summary><b>How do I remove it?</b></summary>
 
-Turn off your AI helpers and **Start with Windows** in Settings, close it and delete its folder. Delete `%APPDATA%\Brimling` too if you don't want your settings.
+Uninstall it in Windows' settings. From a zip, run `brimling.exe --uninstall` and delete its folder. Both also remove Start with Windows and the AI helpers' hooks. Delete `%APPDATA%\Brimling` too if you don't want your settings.
 </details>
 
 Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimling/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? [CONTRIBUTING.md](CONTRIBUTING.md).
