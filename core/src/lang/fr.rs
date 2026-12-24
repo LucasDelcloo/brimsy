@@ -257,7 +257,7 @@ pub static TABLE: &[Entry] = &[
     ("Minimalista", "Minimal", "Minimal"),
     ("Otra pantalla", "Next display", "Écran suivant"),
     ("Idioma", "Language", "Langue"),
-    ("Nada", "Off", "Aucun"),
+    ("Nada", "Off", "Aucune"),
     ("Mayús", "Shift", "Maj"),
     ("Ratón: atrás", "Mouse back", "Souris\u{a0}: retour"),
     ("Ratón: adelante", "Mouse forward", "Souris\u{a0}: avant"),
@@ -402,4 +402,19 @@ pub static TABLE: &[Entry] = &[
     ("{0} {1}", "{0}, {1}", "{0} {1}"),
     ("{0} {1}", "{0} {1}", "{0} {1}"),
     ("{0} de {1}", "{0} {1}", "{0} {1}"),
+    // activities.rs
+    ("Vea Acerca de en Configuración", "See About in Settings", "Voir À propos dans Paramètres"),
+    ("Ha salido Brimling {}", "Brimling {} is out", "Brimling {} est disponible"),
+    // settings_window/sections/updates.rs
+    ("Avisarme de versiones nuevas", "Tell me about new versions", "Signaler les nouvelles versions"),
+    ("Pregunta a GitHub una vez al día; no envía nada suyo", "Asks GitHub once a day, nothing about you is sent", "Interroge GitHub une fois par jour, sans rien envoyer sur vous"),
+    ("Se pregunta a GitHub", "Asks GitHub", "Interroge GitHub"),
+    ("Mirando…", "Checking…", "Vérification…"),
+    ("Tiene la versión más nueva", "You have the newest version", "Vous avez la dernière version"),
+    ("No se pudo comprobar", "Could not check", "Vérification impossible"),
+    ("Versiones nuevas", "New versions", "Nouvelles versions"),
+    ("Buscar ahora", "Check now", "Vérifier"),
+    ("Página de descargas", "Release page", "Page de téléchargement"),
+    ("Se abre en el navegador", "Opens in your browser", "S’ouvre dans le navigateur"),
+    ("Ha salido la versión {}", "Version {} is out", "La version {} est disponible"),
 ];

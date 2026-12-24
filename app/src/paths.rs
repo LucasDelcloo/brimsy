@@ -72,6 +72,14 @@ fn import_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<u
         std::fs::copy(old.join(f), part.join(f))?;
         n += 1;
     }
+    // Contestó si arrancaba Notchi: por Brimling aún no se le ha preguntado.
+    let settings = part.join("settings.json");
+    let json = std::fs::read_to_string(&settings).ok().and_then(|t| serde_json::from_str(&t).ok());
+    if let Some(serde_json::Value::Object(mut all)) = json {
+        if all.remove("autostart_asked").is_some() {
+            std::fs::write(&settings, serde_json::Value::Object(all).to_string())?;
+        }
+    }
     std::fs::rename(&part, new)?;
     Ok(n)
 }
@@ -102,11 +110,13 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         assert_eq!(import_dir(&old, &new).unwrap(), 0, "vacía, nada");
         assert!(!new.exists(), "la primera vez sigue siendo la primera");
-        std::fs::write(old.join("settings.json"), "{}").unwrap();
+        std::fs::write(old.join("settings.json"), r#"{"minimal":true,"autostart_asked":true}"#).unwrap();
         std::fs::write(old.join("data.json"), "1").unwrap();
         std::fs::write(old.join("otro.txt"), "x").unwrap();
         assert_eq!(import_dir(&old, &new).unwrap(), 2);
         assert!(new.join("settings.json").is_file() && !new.join("otro.txt").exists());
+        let copied = std::fs::read_to_string(new.join("settings.json")).unwrap();
+        assert_eq!(copied, r#"{"minimal":true}"#, "el arranque con Windows se pregunta otra vez");
         assert!(old.join("settings.json").is_file(), "Notchi conserva lo suyo");
         std::fs::write(old.join("data.json"), "2").unwrap();
         assert_eq!(import_dir(&old, &new).unwrap(), 0, "una sola vez");

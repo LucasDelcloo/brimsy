@@ -264,7 +264,7 @@ pub static TABLE: &[Entry] = &[
     ("Apartar el notch", "Move the notch aside", "Notch beiseiteschieben"),
     ("Mientras mantenga uno pulsado", "For as long as you hold either", "Solange eines davon gedrückt ist"),
     ("Los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.", "Clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place.", "Klicks erreichen, was darunter liegt. Eine Taste zählt, wenn der Zeiger beim Notch ist, eine Seitentaste, wenn sie auf dem Notch gedrückt wird. Nach dem Loslassen kehrt er zurück, sobald der Zeiger den Platz verlässt."),
-    ("Principal", "Main", "Haupt"),
+    ("Principal", "Main", "Hauptbildschirm"),
     ("Pulse una pantalla para poner el notch en ella.", "Click a display to put the notch on it.", "Auf einen Bildschirm klicken, um den Notch dorthin zu setzen."),
     ("Seguir a la pantalla principal", "Follow the main display", "Dem Hauptbildschirm folgen"),
     ("Si cambia la principal, el notch se va con ella", "If the main display changes, the notch moves with it", "Wechselt der Hauptbildschirm, zieht der Notch mit"),
@@ -402,4 +402,19 @@ pub static TABLE: &[Entry] = &[
     ("{0} {1}", "{0}, {1}", "{0} {1}"),
     ("{0} {1}", "{0} {1}", "{0}, {1}."),
     ("{0} de {1}", "{0} {1}", "{0} {1}"),
+    // activities.rs
+    ("Vea Acerca de en Configuración", "See About in Settings", "Siehe Info in den Einstellungen"),
+    ("Ha salido Brimling {}", "Brimling {} is out", "Brimling {} ist da"),
+    // settings_window/sections/updates.rs
+    ("Avisarme de versiones nuevas", "Tell me about new versions", "Neue Versionen melden"),
+    ("Pregunta a GitHub una vez al día; no envía nada suyo", "Asks GitHub once a day, nothing about you is sent", "Fragt einmal am Tag bei GitHub nach, ohne persönliche Daten"),
+    ("Se pregunta a GitHub", "Asks GitHub", "Fragt bei GitHub nach"),
+    ("Mirando…", "Checking…", "Wird geprüft…"),
+    ("Tiene la versión más nueva", "You have the newest version", "Die neueste Version ist installiert"),
+    ("No se pudo comprobar", "Could not check", "Prüfung nicht möglich"),
+    ("Versiones nuevas", "New versions", "Neue Versionen"),
+    ("Buscar ahora", "Check now", "Jetzt prüfen"),
+    ("Página de descargas", "Release page", "Download-Seite"),
+    ("Se abre en el navegador", "Opens in your browser", "Öffnet sich im Browser"),
+    ("Ha salido la versión {}", "Version {} is out", "Version {} ist da"),
 ];

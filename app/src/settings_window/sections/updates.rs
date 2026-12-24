@@ -10,7 +10,9 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         return;
     }
     let c = ctl.c();
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    // La página solo hace falta cuando hay algo que descargar.
+    let newer = matches!(update::status(), Status::Newer(_));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..2 + newer as usize]);
     switch_row(
         ui,
         ctl,
@@ -35,6 +37,9 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     let slot = row(ui, rows[1], None, title, Some(&result), LINK_W, c);
     if link_button(ui, ctl, wid("set.update.now"), slot, t!("Buscar ahora", "Check now")) {
         update::check(true);
+    }
+    if !newer {
+        return;
     }
     let title = t!("Página de descargas", "Release page");
     let sub = t!("Se abre en el navegador", "Opens in your browser");
