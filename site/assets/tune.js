@@ -18,7 +18,7 @@
   // How loud each voice is: plucks, bass, pad, drums, lead, clock.
   const MIX = {
     start: [0.8, 0, 0.6, 0, 0, 0],
-    focus: [0.45, 0.6, 0.5, 0, 0, 1],
+    focus: [0.45, 0.6, 0.5, 0, 0, 0],
     water: [0.9, 0.7, 0.5, 0.35, 0, 0],
     shelf: [0.8, 0.9, 0.3, 0.8, 0, 0],
     music: [0.6, 1, 0.6, 1, 1, 0],
@@ -51,6 +51,7 @@
       // A short echo gives the plucks some room.
       const echo = c.createDelay(1);
       echo.delayTime.value = BEAT * 0.75;
+      this.echo = echo;
       this.voices[0].connect(echo);
       echo.connect(gain(0.28, this.lid));
       echo.connect(gain(0.3, echo));
@@ -151,8 +152,12 @@
     hold(on) {
       this.glide(this.band.gain, on ? 0 : 1, 0.04);
     }
-    mute(on) {
-      this.glide(this.out.gain, on ? 0 : LOUD, 0.03);
+    // From 0 to 1, as the ear hears it.
+    volume(v) {
+      this.glide(this.out.gain, LOUD * v * v, 0.03);
+    }
+    tick(on) {
+      this.glide(this.voices[5].gain, on ? 1 : 0, 0.02);
     }
 
     // ---------- the little sounds ----------
@@ -165,9 +170,9 @@
     drop(n = 0) {
       this.note(this.fx, "sine", hz(n), 0.13, 0.32, undefined, hz(n + 16));
     }
-    toss() {
+    toss(n = 0) {
       this.noise(this.fx, "bandpass", 500, 3200, 0.28, 0.3);
-      this.boop(7);
+      this.boop(n);
     }
     key() {
       this.noise(this.fx, "bandpass", 3000 + Math.random() * 1800, 2200, 0.022, 0.13);
@@ -183,11 +188,33 @@
       const t = this.c.currentTime;
       [0, 4, 7, 12, 16].forEach((n, i) => this.note(this.fx, "triangle", hz(n + 12), 0.5, 0.14, t + i * 0.075));
     }
-    // The last chord, and then it is quiet.
+    // A soft voice that swells and dies away.
+    swell(n, at, rise, len, loud) {
+      const o = this.c.createOscillator();
+      const g = this.c.createGain();
+      o.frequency.value = hz(n);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(loud, at + rise);
+      g.gain.setTargetAtTime(0, at + rise, len / 5);
+      o.connect(g).connect(this.band);
+      o.start(at);
+      o.stop(at + rise + len);
+    }
+    // The tune comes home: four plucks that slow down, up to a high C over a
+    // warm chord that dies away by itself.
     last() {
       clearInterval(this.timer);
-      const t = this.c.currentTime + 0.05;
-      [-24, -12, 0, 4, 7, 11, 14].forEach((n, i) => this.note(this.band, "triangle", hz(n), 3.2, 0.11, t + i * 0.09));
+      this.voices.forEach((v) => this.glide(v.gain, 0, 0.12));
+      const t = this.c.currentTime + 0.25;
+      const bell = (n, at, len, loud) => {
+        for (const to of [this.band, this.echo]) this.note(to, "sine", hz(n), len, loud, at);
+        this.note(this.band, "sine", hz(n + 24), len / 5, loud / 6, at);
+      };
+      const when = [0, 0.29, 0.6, 0.95];
+      [7, 9, 12, 16].forEach((n, i) => bell(n, t + when[i], 0.9, 0.13));
+      const home = t + 1.4;
+      bell(24, home, 2.6, 0.15);
+      [[-24, 0.2], [-12, 0.15], [-5, 0.09], [0, 0.08], [4, 0.07], [7, 0.05]].forEach(([n, loud], i) => this.swell(n, home + i * 0.02, 0.12, 2.8, loud));
     }
     stop() {
       if (this.gone) return;

@@ -20,12 +20,13 @@
   };
   const hand = make("div", "hand", '<svg viewBox="0 0 24 24"><path d="M5 2.5v17l4.5-4.2 2.9 6.4 3.1-1.4-2.9-6.2h6.2z"/></svg>');
   hand.setAttribute("aria-hidden", "true");
-  const bar = make("div", "demo-bar", `<button type="button" class="demo-stop"></button><button type="button" class="demo-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button><i></i>`);
+  const bar = make("div", "demo-bar", `<button type="button" class="demo-stop"></button><button type="button" class="demo-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button><input type="range" min="0" max="100" step="5" value="100"><i></i>`);
   bar.setAttribute("role", "group");
   bar.setAttribute("aria-label", words.label);
   bar.hidden = hand.hidden = true;
   document.body.append(hand, bar);
-  const [stopper, sounder, line] = bar.children;
+  const [stopper, sounder, volume, line] = bar.children;
+  volume.setAttribute("aria-label", words.volume);
 
   let run = null; // the showing that is on
   let tune = null;
@@ -111,9 +112,15 @@
       await over(0.9);
     },
     async function focus() {
-      await glide("focus", 0.02, 1.7);
-      await over(0.5);
-      await glide("focus", 0.76, 3.6, { ease: even, each: marks([0.95], () => tune?.cheer()) });
+      // The clock stands still until it is really there, and then runs in one go.
+      await glide("focus", 0, 1.7);
+      await over(0.7);
+      tune?.tick(true);
+      const done = marks([0.95], () => {
+        tune?.tick(false);
+        tune?.cheer();
+      });
+      await glide("focus", 0.76, 3.8, { ease: even, each: done });
       await over(1.5);
     },
     async function water() {
@@ -130,16 +137,11 @@
     },
     async function shelf() {
       await glide("shelf", 0.04, 1.7);
-      const files = $("files").children;
-      await over(0.4);
-      await go(files[1], "toss");
-      await over(0.25);
-      await go(files[3], "toss", undefined, 0.5);
       await over(0.3);
-      // The others follow while it scrolls: story.js takes them at these places.
-      const taken = [0.28, 0.52, 0.76].map((p) => (p - 0.04) / 0.86);
-      await glide("shelf", 0.9, 2.4, { ease: even, each: marks(taken, () => tune?.toss()) });
-      await over(0.8);
+      // Every one of them, faster and faster.
+      const files = [...$("files").children];
+      for (const [i, file] of files.entries()) await go(file, "toss", [0, 2, 4, 7, 9][i % 5], 0.55 - 0.07 * i);
+      await over(1.1);
       // And down they come again.
       await go($("back"), "drop", 7, 0.8);
       await over(1.5);
@@ -181,7 +183,7 @@
       await over(1.3);
     },
     async function battery() {
-      await glide("battery", 0.02, 1.7);
+      await glide("battery", 0, 1.7);
       if ($("plug").textContent === all.unplug) $("plug").click();
       // The music runs down with it.
       await glide("battery", 0.74, 3.2, { ease: even, each: (k) => tune?.open(1 - 0.85 * k) });
@@ -236,7 +238,7 @@
       await go($("pet"), "boop", 4, 0.8);
       await over(0.8);
       tune?.last();
-      await over(3.4);
+      await over(4.6);
     },
   ];
 
@@ -247,7 +249,7 @@
     try {
       tune = new Brimsy.Tune();
       tune.c.resume();
-      if (quiet) tune.mute(true);
+      tune.volume(level());
     } catch {
       tune = null; // no sound on this device: the rest goes on
     }
@@ -287,14 +289,20 @@
     ended = false;
   }
 
+  const level = () => (quiet ? 0 : volume.value / 100);
   function sound() {
+    tune?.volume(level());
     sounder.setAttribute("aria-label", quiet ? words.sound : words.mute);
     sounder.title = quiet ? words.sound : words.mute;
     bar.classList.toggle("quiet", quiet);
   }
   sounder.addEventListener("click", () => {
     quiet = !quiet;
-    tune?.mute(quiet);
+    if (!quiet && volume.value === "0") volume.value = 50;
+    sound();
+  });
+  volume.addEventListener("input", () => {
+    quiet = volume.value === "0";
     sound();
   });
   sound();
@@ -308,8 +316,10 @@
   }
   addEventListener("keydown", (e) => {
     if (!e.isTrusted || !(run || ended)) return;
-    const onBar = bar.contains(e.target) && ["Tab", "Enter", " ", "Shift"].includes(e.key);
-    if (!onBar) stop();
+    // Only keys that move the page or press something: the volume keys and a
+    // screenshot leave it running.
+    const taking = [" ", "Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key);
+    if (e.key === "Escape" || (taking && !bar.contains(e.target))) stop();
   }, true);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) tune?.c.suspend();
