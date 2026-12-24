@@ -20,3 +20,4 @@ telling them too, privately if they offer a way.
 
 - The downloads are not code-signed. Check them against the `SHA256SUMS.txt` of the same release.
 - Brimsy connects to LRCLIB for lyrics, when you open them, and to GitHub for the newest version number, when you ask or switch that on. It never downloads or runs updates.
+- Brimsy runs without administrator rights. To change the 80 % charge limit of some Acer laptops it starts itself once with `--charge-limit on` or `off`, after you say yes to Windows' prompt; that copy makes the one change and ends.

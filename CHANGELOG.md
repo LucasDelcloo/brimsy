@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.3.0
 
 The first version under its own name, built on [Notchi 0.2.0](https://github.com/NiAlCa/notchi/releases/tag/v0.2.0).
 
@@ -26,8 +26,8 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Next to Rusty Files, but not as its add-on, Brimsy can follow its theme, accent colour and backdrop too: pick "Rusty Files" in Settings → Appearance.
 - An experiment, in Settings → Size and content: the top row of the open notch can be your taskbar, with Start, a search field, the system icons, a two-line clock and the notifications. The network, sound, battery, calendar and notifications open right in the notch: pick a network or a speaker, set the volume of each program, the brightness and the power mode, see the tasks of a day, and read or clear your notifications. Next to a Rusty Files that knows about it, the row has the same icons in the same order as its dock, opens its Start, search and hidden icons under the notch, and takes the place of the islands at its sides.
 - In those panels you can also type the password of a Wi-Fi network, leave a network, search again and sign in where a hotel or a train asks for it; see your Bluetooth devices with their battery and connect a headset or a speaker; set the microphone's level, mute it or choose another one; and mute a single program with a click on its icon.
-- The network panel has a strip of quick buttons: dark mode, keep the PC awake, night light, airplane mode, on which screens to show, and snip. They all work in the notch itself, without opening Windows' settings.
-- The battery panel also sets the brightness of external monitors (over DDC/CI) and, on Acer laptops with that function, turns the 80% charge limit on or off after Windows asks for permission.
+- The network panel has a strip of quick buttons: dark mode, keep the PC awake, night light, airplane mode, on which screens to show, and snip. They work in the notch itself, without opening Windows' settings; only snipping, and looking for a wireless screen, use Windows' own tool.
+- The battery panel also sets the brightness of external monitors (over DDC/CI) and, on Acer laptops with that function, turns the 80% charge limit on or off. That is the only thing Brimsy needs administrator rights for, and Windows asks you each time.
 - A dot on the notch shows when a program uses the microphone (orange) or the camera (green), and the sound panel says which one. Settings → Notifications and HUD can turn the dot off.
 - Notifications are grouped by program with the program's own icon and show up to three lines. A click brings the program's open window forward instead of starting it again, and Windows' own Do not disturb has a switch there.
 - The calendar panel shows the events of the calendars your Rusty Files dock already keeps on this PC, next to your tasks.

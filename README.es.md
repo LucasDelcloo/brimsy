@@ -17,7 +17,7 @@ Música, tiempos, tareas, archivos y baterías en lo alto de la pantalla. Cerrad
 <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Ligero.** Un solo programa de unos 3 MB, escrito en Rust y sin motor web dentro. Cerrado y sin que pase nada gasta menos del 1 % de un núcleo del procesador y unos 50 MB de memoria. Una mascota ocupada gasta más, alrededor del 5 % de un núcleo en nuestro portátil.
+- **Ligero.** Un solo programa de menos de 4 MB, escrito en Rust y sin motor web dentro. Cerrado y sin que pase nada gasta menos del 1 % de un núcleo del procesador y unos 50 MB de memoria. Una mascota ocupada gasta más, alrededor del 5 % de un núcleo en nuestro portátil.
 - **Privado.** Nada sale de su PC salvo la búsqueda de letras, cuando las abre, y la de versiones nuevas si la enciende.
 - **No estorba.** Nunca coge el teclado por su cuenta, y se esconde con juegos, vídeos y presentaciones a pantalla completa.
 
@@ -60,6 +60,8 @@ Lleve el puntero encima y se abre; con la rueda, o dos dedos a los lados, cambia
 
 <p align="center"><img src=".github/readme/notices-es.webp" width="830" alt="Seis avisos: auriculares conectados, cargando, batería baja del ratón, una tarea a su hora, hora de beber agua y el volumen"></p>
 
+**Su barra de tareas, si quiere.** Un experimento, apagado hasta que lo encienda en Configuración → Tamaño y contenido: la fila de arriba del notch abierto lleva Inicio, la búsqueda, los iconos del sistema, un reloj y las notificaciones. Red, sonido, batería y brillo, calendario y notificaciones se abren en el propio notch, con botones rápidos para el modo oscuro, la luz nocturna, el modo avión y más.
+
 ### Ayudantes de IA
 
 Con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** o **Factory Droid** conectados (Configuración → Ayudantes de IA), una mascota enseña qué hace cada uno, una al lado de otra, y se le avisa cuando acaban o le necesitan (Cursor y Junie no dicen cuándo le necesitan). Codex pide aprobar los hooks una vez, con `/hooks`.
@@ -92,7 +94,9 @@ Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files
 - De serie, la única conexión que hace Brimsy es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
 - **Avisarme de versiones nuevas** está apagado hasta que lo encienda. Entonces pregunta a GitHub una vez al día por el número de la última versión. No envía nada suyo, y Brimsy nunca instala nada por su cuenta.
 - La interfaz está en español, inglés, neerlandés, alemán y francés, y sigue a Windows hasta que elija una.
-- Nunca pide permisos de administrador.
+- Funciona sin permisos de administrador. Solo cambiar el límite de carga del 80 % de algunos portátiles Acer los necesita, y Windows se lo pregunta cada vez.
+- Los paneles de la fila de la barra de tareas enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.
+- El punto del micrófono y la cámara solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira.
 - Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - Conectar un ayudante de IA añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio.
 - Sus ajustes y datos se quedan en `%APPDATA%\Brimsy`.

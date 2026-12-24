@@ -17,7 +17,7 @@ Music, timers, tasks, files and batteries at the top of your screen. Closed, it 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Light.** One program of about 3 MB, written in Rust, with no browser engine inside. Closed and with nothing happening it uses less than 1 % of one processor core and about 50 MB of memory. A busy mascot takes more, around 5 % of one core on our laptop.
+- **Light.** One program of less than 4 MB, written in Rust, with no browser engine inside. Closed and with nothing happening it uses less than 1 % of one processor core and about 50 MB of memory. A busy mascot takes more, around 5 % of one core on our laptop.
 - **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, and a check for new versions if you switch it on.
 - **Out of the way.** It never takes the keyboard on its own, and it hides during full-screen games, videos and presentations.
 
@@ -60,6 +60,8 @@ Point at it and it opens; turn the wheel, or swipe sideways with two fingers, to
 
 <p align="center"><img src=".github/readme/notices-en.webp" width="830" alt="Six notices: headphones connected, charging, low mouse battery, a task due, time to drink water and the volume"></p>
 
+**Your taskbar, if you like.** An experiment, off until you turn it on in Settings → Size and content: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Network, sound, battery and brightness, calendar and notifications open in the notch itself, with quick buttons for dark mode, night light, airplane mode and more.
+
 ### AI helpers
 
 With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** or **Factory Droid** connected (Settings → AI helpers), a mascot shows what each one is doing, side by side, and you are told when one is done or needs you (Cursor and Junie don't say when they need you). Codex asks you to approve the hooks once, with `/hooks`.
@@ -91,7 +93,9 @@ Five styles, from solid black to liquid glass, and one that follows Rusty Files:
 
 - Out of the box, the only connection Brimsy makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
 - **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimsy never installs updates itself.
-- It never asks for administrator rights.
+- It runs without administrator rights. Only changing the 80 % charge limit of some Acer laptops needs them, and Windows asks you each time.
+- The panels of the taskbar row show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. A Wi-Fi password you type goes to Windows and nowhere else.
+- The dot for the microphone and the camera only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
 - It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
 - Your settings and data stay in `%APPDATA%\Brimsy`.
