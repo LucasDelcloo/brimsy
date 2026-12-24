@@ -832,10 +832,10 @@ impl Worker {
         if let Some(n) = self.names.get(aumid) {
             return n.clone();
         }
-        let name = known_app_name(aumid)
-            .map(str::to_string)
-            .or_else(|| shell_display_name(aumid))
-            .unwrap_or_else(|| fallback_app_name(aumid));
+        let name = match aumid.trim() {
+            "" => fallback_app_name(aumid),
+            _ => name_from_id(aumid),
+        };
         self.names.insert(aumid.to_string(), name.clone());
         name
     }
@@ -1442,6 +1442,17 @@ const KNOWN_APPS: &[(&str, &str)] = &[
     ("firefox", "Firefox"),
     ("chrome", "Chrome"),
 ];
+
+/// Cómo se llama la app de un aviso que no lo dice.
+pub fn name_from_id(aumid: &str) -> String {
+    if aumid.trim().is_empty() {
+        return "Windows".into();
+    }
+    known_app_name(aumid)
+        .map(str::to_string)
+        .or_else(|| shell_display_name(aumid))
+        .unwrap_or_else(|| fallback_app_name(aumid))
+}
 
 fn known_app_name(aumid: &str) -> Option<&'static str> {
     let id = aumid.trim().to_ascii_lowercase();

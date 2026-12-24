@@ -111,6 +111,17 @@ pub enum Command {
     SetDnd(bool),
     /// Un panel del dock de Rusty Files (o el de Windows).
     OpenPanel(crate::services::rusty_dock::Panel),
+    /// Lo que se pide en el panel abierto.
+    Panel(notchi_core::panels::Do),
+    /// Una página de la configuración de Windows.
+    OpenUri(crate::shell::Uri),
+    /// La app que mandó un aviso; el aviso se quita, como en Windows.
+    OpenNote {
+        id: u32,
+        app: String,
+    },
+    /// Abre el planificador en este día.
+    PlanDay(notchi_core::datetime::Date),
     Todo(TodoCmd),
     Shelf(ShelfCmd),
     /// Abre el planificador, con esta tarea en el editor si se da.

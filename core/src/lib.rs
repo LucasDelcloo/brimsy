@@ -34,6 +34,7 @@ pub mod moves;
 pub mod music_layout;
 pub mod nowplaying;
 pub mod pageslide;
+pub mod panels;
 pub mod planner_layout;
 pub mod pomodoro;
 pub mod recur;

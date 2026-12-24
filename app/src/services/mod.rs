@@ -17,6 +17,7 @@ pub mod look_watch;
 pub mod lyrics;
 pub mod media;
 pub mod network;
+pub mod panels;
 pub mod power;
 pub mod rusty_dock;
 pub mod shelf_worker;

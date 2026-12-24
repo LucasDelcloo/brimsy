@@ -108,6 +108,8 @@ const TIMER_UPDATE: usize = 28;
 const UPDATE_FIRST_S: u64 = 60;
 const UPDATE_BUSY_S: u64 = 10 * 60;
 const ASIDE_MS: u32 = 30;
+/// El sitio del notch cerrado, para el dock: bajo él abre sus paneles.
+const CLOSED_SPOT: (f32, f32) = (150.0, 30.0);
 /// Lo que queda del notch apartado.
 const ASIDE_GEOM: (f32, f32, f32) = (120.0, 3.0, 1.5);
 /// Hasta dónde llega "junto al notch", a los lados y por debajo (dp): lo que
@@ -545,6 +547,12 @@ pub struct App {
     last_wifi: Option<String>,
     /// Ya hay un hilo atento al `dock.json` de Rusty Files.
     row_watched: bool,
+    /// El hilo del panel abierto.
+    panel_service: Option<services::panels::PanelService>,
+    /// Lo último que se le dijo al dock de sus islas, y a cuál.
+    sides_told: Option<(u32, String)>,
+    /// Entre los dos contenidos que se funden, la fila se queda quieta.
+    row_stays: bool,
     /// El último brillo conocido (el primero se guarda sin HUD, D97).
     brightness: Option<u8>,
     /// Bloq Mayús y la distribución de teclado conocidos (D98).
@@ -682,6 +690,9 @@ impl App {
             net: NetWatch::default(),
             last_wifi: None,
             row_watched: false,
+            panel_service: None,
+            sides_told: None,
+            row_stays: false,
             brightness: None,
             caps: None,
             lang: None,
@@ -924,6 +935,8 @@ impl App {
             if let Err(e) = self.gfx.set_surface(w, h) {
                 pwarn!("window surface {w}x{h} failed: {e}");
             }
+            // Otra pantalla u otra escala: sus paneles van bajo el nuevo sitio.
+            self.tell_sides();
         }
     }
 
@@ -1770,7 +1783,18 @@ impl App {
             }
             AppEvent::RustyRow => {
                 self.st.dock_row = services::rusty_dock::read();
+                self.tell_sides();
                 self.request_frame();
+            }
+            AppEvent::Panel { news, done } => {
+                if self.simulate || self.panel_service.as_ref().is_some_and(|s| s.is_current(done)) {
+                    self.st.panels.take(news);
+                    self.request_frame();
+                }
+            }
+            AppEvent::SimPanel(kind) => {
+                self.expand();
+                self.toggle_panel(kind);
             }
             AppEvent::RustyLook => {
                 self.refresh_skin();
@@ -2024,6 +2048,56 @@ impl App {
         }
     }
 
+    /// Con la fila puesta, el dock de Rusty Files quita las islas a las que
+    /// sustituye. Se le dice otra vez si cambia la pantalla o si es otro dock (se
+    /// reinició); si este programa termina, vuelven solas.
+    fn tell_sides(&mut self) {
+        let row = self.st.dock_row.as_ref();
+        let s = &self.st.settings;
+        let away = s.taskbar_row && s.taskbar_hides_dock;
+        let want = row.and_then(|r| r.pid).filter(|_| away).map(|dock| {
+            let half = (CLOSED_SPOT.0 / 2.0 * self.gfx.scale()).round() as i32;
+            let mid = (self.monitor.rect.left + self.monitor.rect.right) / 2;
+            let top = self.monitor.top();
+            let bottom = top + (CLOSED_SPOT.1 * self.gfx.scale()).round() as i32;
+            let place = (mid - half, top, mid + half, bottom);
+            (dock, notchi_core::taskbar_row::sides_away(std::process::id(), place))
+        });
+        if want == self.sides_told {
+            return;
+        }
+        if let Some(r) = row {
+            let line = want.as_ref().map_or(notchi_core::taskbar_row::SIDES_BACK, |w| &w.1);
+            services::rusty_dock::tell_sides(r.pipe.clone(), line.to_string());
+        }
+        self.sides_told = want;
+    }
+
+    /// Abre el panel `kind` en lugar de la página, o vuelve a ella si ya estaba.
+    fn toggle_panel(&mut self, kind: notchi_core::panels::Kind) {
+        if self.st.panel == Some(kind) {
+            return self.close_panel();
+        }
+        if self.planner_open {
+            self.close_planner(true);
+        }
+        self.st.panel = Some(kind);
+        self.st.ui.panels = pages::panels::PanelsUi::open_at(Date::of(&clock::local_now()));
+        // Como el planificador: la ventana crece antes que el contorno (D62).
+        self.big_surface = true;
+        if !self.simulate {
+            self.panel_service = services::panels::PanelService::start(kind, self.sink.clone());
+        }
+        self.request_frame();
+    }
+
+    fn close_panel(&mut self) {
+        if self.st.panel.take().is_some() {
+            self.panel_service = None;
+            self.request_frame();
+        }
+    }
+
     /// Lo que espera y lo deprisa que va el notch al abrirse y cerrarse.
     fn set_pace(&mut self) {
         let (open, close) = (self.st.settings.hover, self.st.settings.hover_close);
@@ -2111,6 +2185,7 @@ impl App {
                 self.planner_open = false;
                 pinfo!("planner: closed");
             }
+            self.close_panel();
             if self.text_focus {
                 self.blur_text();
             }
@@ -2279,6 +2354,7 @@ impl App {
         if !self.expanded {
             self.expand();
         }
+        self.close_panel();
         let today = Date::of(&clock::local_now());
         self.st.ui.planner = pages::planner::PlannerUi::open_at(today, task.and_then(|id| self.st.store.todo.task(id)));
         if !self.planner_open {
@@ -2425,6 +2501,9 @@ impl App {
 
     /// Lo que se vería sin apartarlo.
     fn wanted_mode(&self) -> Mode {
+        if let Some(kind) = self.st.panel.filter(|_| self.expanded && !self.planner_open) {
+            return Mode::Panel(kind);
+        }
         target_mode_for(
             self.expanded,
             self.planner_open,
@@ -2504,6 +2583,7 @@ impl App {
                 self.slide = None;
                 self.st.ui.header.just_opened = wheel_page(&self.mode).is_none();
                 self.outgoing = Some((self.mode.clone(), now, self.island.target(), self.island.content_alpha()));
+                self.row_stays = has_row(&self.mode) && has_row(&target);
             }
             self.island
                 .set_target(self.geom_for(&target), now, new_content && forward.is_none());
@@ -2567,7 +2647,7 @@ impl App {
         // movimiento, así la cabecera y el cuerpo no se deslizan con los bordes:
         // el contorno los va descubriendo.
         let lay = match mode {
-            Mode::Open(_) | Mode::Lyrics | Mode::Planner => {
+            Mode::Open(_) | Mode::Lyrics | Mode::Planner | Mode::Panel(_) => {
                 let tgt = self.island.target();
                 Rect::new(body.center().x - tgt.w / 2.0, body.y, tgt.w, tgt.h)
             }
@@ -2637,6 +2717,7 @@ impl App {
                 SetTimer(self.hwnd, TIMER_GLASS_FLIP, ms, None);
             }
         }
+        self.st.row_apart = self.row_stays && self.st.settings.taskbar_row && content_alpha < 1.0;
         let mut drawn = false;
         let (repaint, anim, focus, ui_live, live_fps) = match self.gfx.begin(dirty) {
             Ok(mut canvas) => {
@@ -2721,9 +2802,15 @@ impl App {
                     let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
                     let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
                     let (input, st) = (&mut self.input, &mut self.st);
-                    canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
+                    let content = canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
                         draw_content(c, input, &mut hits, st, &mode, lay, now)
-                    })
+                    });
+                    if st.row_apart {
+                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
+                        both(content, row)
+                    } else {
+                        content
+                    }
                 } else {
                     draw_content(&mut canvas, &mut self.input, &mut hits, &mut self.st, &mode, lay, now)
                 };
@@ -2873,8 +2960,9 @@ impl App {
         }
         // Cerrado el planificador y asentado el contorno, la ventana vuelve a
         // su tamaño de siempre en el frame siguiente (D62).
-        if self.big_surface && !keep_big_surface(self.planner_open, self.island.settled()) {
+        if self.big_surface && !keep_big_surface(self.planner_open || self.st.panel.is_some(), self.island.settled()) {
             self.big_surface = false;
+            self.st.panels.forget_texts();
             self.request_frame();
         }
     }
@@ -3451,7 +3539,7 @@ impl App {
 
     /// Abre el notch en `p`; si ya está en ella, lo cierra.
     fn toggle_page(&mut self, p: PageKind) {
-        if self.expanded && self.st.page == p && !self.planner_open {
+        if self.expanded && self.st.page == p && !self.planner_open && self.st.panel.is_none() {
             return self.collapse();
         }
         self.close_planner(true);
@@ -3812,6 +3900,10 @@ impl App {
         }
         self.set_pace();
         self.watch_row();
+        self.tell_sides();
+        if !new.taskbar_row {
+            self.close_panel();
+        }
         if !self.rest_env {
             self.rest_after = new.mascot_after_s as f64;
         }
@@ -4461,6 +4553,7 @@ impl App {
     // ------------------------------------------------------------ comandos
 
     fn set_page(&mut self, p: PageKind) {
+        self.close_panel();
         if p != self.st.page {
             self.st.page = p;
             // Viaja con el siguiente guardado o al salir: cambiar de página
@@ -4543,10 +4636,36 @@ impl App {
                     self.collapse();
                     self.open_settings();
                 }
-                Command::OpenPanel(panel) => {
-                    // Como el engranaje: el notch deja sitio a lo que se abre.
+                Command::OpenPanel(panel) => match panel.own() {
+                    Some(kind) => self.toggle_panel(kind),
+                    None => {
+                        // Como el engranaje: el notch deja sitio a lo que se abre.
+                        self.collapse();
+                        services::rusty_dock::open(panel, self.st.dock_row.as_ref());
+                    }
+                },
+                Command::Panel(what) => {
+                    self.st.panels.expect(&what, clock::mono());
+                    if let Some(s) = &mut self.panel_service {
+                        s.ask(what);
+                    }
+                }
+                Command::OpenUri(page) => {
                     self.collapse();
-                    services::rusty_dock::open(panel, self.st.dock_row.as_ref());
+                    crate::shell::open_uri(page);
+                }
+                Command::OpenNote { id, app } => {
+                    if let Some(s) = &mut self.panel_service {
+                        s.ask(notchi_core::panels::Do::Dismiss(vec![id]));
+                    }
+                    self.collapse();
+                    if !app.is_empty() {
+                        crate::shell::open(&format!("{}{app}", notchi_core::shell_app::APPS_FOLDER));
+                    }
+                }
+                Command::PlanDay(day) => {
+                    self.open_planner(None);
+                    self.st.ui.planner.select(day);
                 }
                 Command::ClosePlanner => self.close_planner(true),
                 Command::SetWaterReminders(on) => {
@@ -4658,6 +4777,7 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Peek(_) => Geom::new(310.0, 60.0, 19.0),
         Mode::Hud(_) => Geom::new(220.0, 36.0, 16.0),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
+        Mode::Panel(k) => Geom::new(pages::PAGE_W, pages::panels::height(*k, &st.panels).min(st.planner_size.1), 32.0),
     };
     if lifted && matches!(m, Mode::Rest | Mode::Closed) && !st.settings.minimal && st.settings.lift_on_hover {
         Geom::new(g.w + HOVER_LIFT.0, g.h + HOVER_LIFT.1, g.r + HOVER_LIFT.2)
@@ -4710,6 +4830,12 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
             }
         }
         Mode::Planner => pages::planner::draw(ui, st, body),
+        Mode::Panel(k) => {
+            pages::panels::draw(ui, st, body, *k);
+            if !st.row_apart {
+                pages::header::draw_row(ui, st, body);
+            }
+        }
         _ => {
             // El notch cerrado mide lo que su texto si no cabe en el de
             // siempre (D126, D128): si cambió (otro día, otro formato), el
@@ -5309,6 +5435,11 @@ fn hud_log(k: &HudKind) -> String {
 /// abierto, donde un clic de más cerraría lo que se está haciendo.
 fn right_click_acts(text_focus: bool, planner_open: bool) -> bool {
     !text_focus && !planner_open
+}
+
+/// Los modos que pueden llevar la fila de la barra de tareas.
+fn has_row(m: &Mode) -> bool {
+    matches!(m, Mode::Open(_) | Mode::Panel(_))
 }
 
 /// La página desde la que la rueda cambia de página: una página abierta o,

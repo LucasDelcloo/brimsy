@@ -329,7 +329,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         h.shift.value
     };
     if row {
-        taskbar_row(ui, st, body, cy);
+        if !st.row_apart {
+            taskbar_row(ui, st, body, cy);
+        }
     } else {
         status_bar(ui, st, body, cy, shift, pc, bar);
     }
@@ -465,6 +467,11 @@ fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, p
             st.cmd(Command::SetDnd(false));
         }
     }
+}
+
+/// Solo la fila: sobre un panel, o aparte mientras se cambia.
+pub fn draw_row(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    taskbar_row(ui, st, body, body.y + TOP_Y);
 }
 
 /// La fila de la barra de tareas en su lugar; los anillos de los dispositivos

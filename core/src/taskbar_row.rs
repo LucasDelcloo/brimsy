@@ -40,6 +40,8 @@ pub const USUAL: [Button; 4] = [Button::Security, Button::Network, Button::Volum
 pub struct RustyRow {
     /// La tubería en la que escucha.
     pub pipe: String,
+    /// Su proceso; un dock que no lo dice tampoco sabe quitar sus islas.
+    pub pid: Option<u32>,
     pub buttons: Vec<Button>,
     pub notifications: u32,
 }
@@ -62,10 +64,20 @@ pub fn parse(json: &str) -> Option<RustyRow> {
     let count = v.get("notifications").and_then(|n| n.as_u64()).unwrap_or(0);
     Some(RustyRow {
         pipe: pipe.to_string(),
+        pid: v.get("pid").and_then(|p| p.as_u64()).and_then(|p| u32::try_from(p).ok()),
         buttons,
         notifications: count.min(u32::MAX as u64) as u32,
     })
 }
+
+/// Lo que se le dice al dock para que quite sus islas de los lados: quién las
+/// sustituye y, en píxeles, dónde queda el notch cerrado, bajo el que abre sus
+/// paneles.
+pub fn sides_away(pid: u32, (l, t, r, b): (i32, i32, i32, i32)) -> String {
+    format!("sides away {pid} {l} {t} {r} {b}\n")
+}
+
+pub const SIDES_BACK: &str = "sides back\n";
 
 /// El número sobre la campana, como en el dock; nada sin avisos.
 pub fn badge(count: u32) -> Option<String> {
@@ -183,6 +195,16 @@ mod tests {
             assert_eq!(parse(&json), None, "{pipe}");
         }
         assert_eq!(parse("{"), None);
+    }
+
+    /// Un dock anterior no dice su proceso, y tampoco sabe quitar sus islas.
+    #[test]
+    fn only_a_dock_that_gives_its_process_is_asked_to_step_aside() {
+        let json = |more: &str| format!(r#"{{"pipe":"\\\\.\\pipe\\rustyfiles-dock-me","buttons":[]{more}}}"#);
+        assert_eq!(parse(&json(r#","pid":4210"#)).unwrap().pid, Some(4210));
+        assert_eq!(parse(&json("")).unwrap().pid, None);
+        assert_eq!(parse(&json(r#","pid":"x""#)).unwrap().pid, None);
+        assert_eq!(sides_away(7, (-150, 0, 150, 30)), "sides away 7 -150 0 150 30\n");
     }
 
     #[test]

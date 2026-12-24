@@ -988,6 +988,9 @@ pub struct Settings {
     pub taskbar_row: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar_search: bool,
+    /// Con la fila puesta, el dock de Rusty Files quita sus islas de los lados.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar_hides_dock: bool,
     /// "No molestar": nada sale del notch por su cuenta.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub dnd: bool,
@@ -1076,6 +1079,7 @@ impl Default for Settings {
             battery_style: BatteryStyle::Ring,
             taskbar_row: false,
             taskbar_search: true,
+            taskbar_hides_dock: true,
             dnd: false,
             shortcuts: Default::default(),
             clock_date: false,

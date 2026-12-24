@@ -1,6 +1,7 @@
 //! La fila de la barra de tareas en lo alto de las páginas: Inicio y, a la
 //! derecha, los iconos del sistema, el reloj y la campana, como las dos islas
-//! de Rusty Files. Un clic abre el panel de su dock.
+//! de Rusty Files. La red, el sonido, la batería, el reloj y los avisos abren
+//! su panel en el propio notch; lo demás, el del dock.
 
 use crate::commands::Command;
 use crate::gfx::{TextStyle, Weight};
@@ -66,6 +67,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
         ui.request_anim();
     }
     let mut open = None;
+    let shown = st.panel;
     let mut press = |ui: &mut Ui, id: u64, r: Rect, panel: Panel, draw: &mut dyn FnMut(&mut Ui, Point, Color)| {
         let resp = ui.button(wid_n("bar.item", id), r);
         let near = wave.near(r.center().x, WAVE_REACH);
@@ -75,6 +77,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             7.0,
             if resp.pressed {
                 palette::SURFACE_PRESSED
+            } else if shown.is_some() && shown == panel.own() {
+                palette::SURFACE_HOVER
             } else if resp.hovered {
                 palette::SURFACE
             } else {

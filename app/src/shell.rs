@@ -55,6 +55,41 @@ fn openable(path: &str) -> bool {
     false
 }
 
+/// Las páginas de Windows que abren los paneles; ninguna otra dirección.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Uri {
+    Network,
+    /// La lista de redes de Windows, que es quien pide las contraseñas.
+    Networks,
+    Sound,
+    Power,
+    NotificationAccess,
+}
+
+pub fn open_uri(page: Uri) {
+    let open = move || unsafe {
+        let uri = match page {
+            Uri::Network => w!("ms-settings:network"),
+            Uri::Networks => w!("ms-availablenetworks:"),
+            Uri::Sound => w!("ms-settings:sound"),
+            Uri::Power => w!("ms-settings:powersleep"),
+            Uri::NotificationAccess => w!("ms-settings:privacy-notifications"),
+        };
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let r = ShellExecuteW(None, w!("open"), uri, None, None, SW_SHOWNORMAL);
+        if (r.0 as isize) <= 32 {
+            crate::pwarn!("shell: Windows did not open {page:?} ({})", r.0 as isize);
+        }
+        if com {
+            CoUninitialize();
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("notchi-shell".into()).spawn(open) {
+        crate::pwarn!("shell: no thread: {e}");
+    }
+}
+
 /// Abre un archivo o una carpeta con su programa, sin esperar.
 pub fn open(path: &str) {
     // Una app de la carpeta "Aplicaciones" (`shell:AppsFolder\id`, D131) no

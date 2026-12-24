@@ -444,7 +444,8 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         s.closed_battery = BATTERY[i];
     }
     p.header(ui, ctl, t!("Fila de arriba", "Top row"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let rusty = crate::addon::rusty_files_here();
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..if rusty { 3 } else { 2 }]);
     switch_row(
         ui,
         ctl,
@@ -468,6 +469,18 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Junto al botón de Inicio", "Beside the Start button")),
         &mut s.taskbar_search,
     );
+    if rusty {
+        switch_row(
+            ui,
+            ctl,
+            rows[2],
+            "set.taskbar_hides_dock",
+            None,
+            t!("Quitar las islas laterales de Rusty Files", "Put Rusty Files' side islands away"),
+            Some(t!("Mientras la fila hace su trabajo", "While the row does their work")),
+            &mut s.taskbar_hides_dock,
+        );
+    }
 }
 
 /// Cómo se dibuja la batería, cada una con su muestra.

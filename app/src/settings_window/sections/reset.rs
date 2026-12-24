@@ -26,6 +26,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "battery_style",
             "taskbar_row",
             "taskbar_search",
+            "taskbar_hides_dock",
         ],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],

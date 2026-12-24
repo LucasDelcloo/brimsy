@@ -61,6 +61,13 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(b) = v.get("brightness") {
         return byte(b).map(AppEvent::Brightness);
     }
+    if let Some(p) = v.get("panel") {
+        let news = serde_json::from_value(p.clone()).ok()?;
+        return Some(AppEvent::Panel { news, done: 0 });
+    }
+    if let Some(k) = v.get("show_panel") {
+        return serde_json::from_value(k.clone()).ok().map(AppEvent::SimPanel);
+    }
     if v.get("move").is_some() {
         return Some(AppEvent::SimMove);
     }

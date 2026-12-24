@@ -32,6 +32,8 @@ pub enum Mode {
     /// El planificador: el notch crece hasta `AppState::planner_size` y la
     /// ventana se agranda mientras está abierto (D62).
     Planner,
+    /// El panel de un botón de la fila de la barra de tareas.
+    Panel(notchi_core::panels::Kind),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -265,6 +267,7 @@ pub struct PageUiState {
     pub planner: crate::pages::planner::PlannerUi,
     pub shelf: crate::pages::shelf::ShelfUi,
     pub clipboard: crate::pages::clipboard::ClipUi,
+    pub panels: crate::pages::panels::PanelsUi,
 }
 
 pub struct AppState {
@@ -299,6 +302,12 @@ pub struct AppState {
     pub volume: VolumeState,
     /// Lo que cuenta el dock de Rusty Files para la fila de arriba.
     pub dock_row: Option<notchi_core::taskbar_row::RustyRow>,
+    /// El panel abierto en lugar de la página, y lo que enseñan los paneles.
+    pub panel: Option<notchi_core::panels::Kind>,
+    pub panels: notchi_core::panels::Data,
+    /// En este frame la fila se dibuja aparte: de una página a un panel no se
+    /// funde con ellos.
+    pub row_apart: bool,
     /// Si hay Internet, y si es por Wi-Fi. `None` hasta que se sabe.
     pub online: Option<(bool, bool)>,
     /// Tamaño del planificador en dp: 760×460, o menos si no cabe en el área
@@ -371,6 +380,9 @@ impl AppState {
             lyrics: LyricsState::default(),
             volume: VolumeState::default(),
             dock_row: None,
+            panel: None,
+            panels: Default::default(),
+            row_apart: false,
             online: None,
             planner_size: (crate::pages::PLANNER_W, crate::pages::PLANNER_H),
             shelf_info: std::collections::HashMap::new(),

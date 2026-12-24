@@ -69,6 +69,13 @@ pub enum AppEvent {
     RustyLook,
     /// El dock de Rusty Files escribió su `dock.json`.
     RustyRow,
+    /// Una lectura del panel abierto, tras hacer `done` de lo que se pidió.
+    Panel {
+        news: notchi_core::panels::News,
+        done: u32,
+    },
+    /// Una prueba abre este panel.
+    SimPanel(notchi_core::panels::Kind),
     /// Start with Windows está activado (true) o no, leído de la clave Run.
     Autostart(bool),
     /// La sesión multimedia cambió (None: nada suena). Cada informe trae los

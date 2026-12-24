@@ -6,6 +6,7 @@ use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::time::Duration;
 
+use notchi_core::panels::Kind;
 use notchi_core::taskbar_row::RustyRow;
 use windows::core::w;
 use windows::Win32::Foundation::ERROR_PIPE_BUSY;
@@ -27,6 +28,19 @@ pub enum Panel {
 }
 
 impl Panel {
+    /// El que se abre dentro del notch; los demás son del dock.
+    pub fn own(self) -> Option<Kind> {
+        use notchi_core::taskbar_row::Button;
+        match self {
+            Panel::Button(Button::Network) => Some(Kind::Network),
+            Panel::Button(Button::Volume) => Some(Kind::Volume),
+            Panel::Button(Button::Battery) => Some(Kind::Battery),
+            Panel::Calendar => Some(Kind::Calendar),
+            Panel::Notifications => Some(Kind::Notifications),
+            _ => None,
+        }
+    }
+
     /// Como lo llama la tubería del dock.
     fn word(self) -> &'static str {
         match self {
@@ -50,6 +64,10 @@ pub fn read() -> Option<RustyRow> {
 pub fn open(panel: Panel, row: Option<&RustyRow>) {
     let pipe = row.map(|r| r.pipe.clone());
     let spawned = std::thread::Builder::new().name("dock-panel".into()).spawn(move || {
+        // El clic fue aquí: su panel solo puede ponerse delante si se le deja.
+        unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
         let told = pipe.is_some_and(|p| tell(&p, &format!("open {}\n", panel.word())));
         crate::pinfo!("taskbar row: {} ({})", panel.word(), if told { "Rusty Files" } else { "Windows" });
         if !told {
@@ -61,11 +79,26 @@ pub fn open(panel: Panel, row: Option<&RustyRow>) {
     }
 }
 
-fn tell(pipe: &str, line: &str) -> bool {
-    // El clic fue aquí: su panel solo puede ponerse delante si se le deja.
-    unsafe {
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
+/// Le dice al dock que quite sus islas de los lados mientras este programa siga
+/// en marcha (`line`), o que las devuelva.
+pub fn tell_sides(pipe: String, line: String) {
+    let spawned = std::thread::Builder::new().name("dock-sides".into()).spawn(move || {
+        let word = line.split(' ').nth(1).unwrap_or_default().trim();
+        // Un dock que arranca escribe su archivo antes de escuchar.
+        let told = (0..10).any(|i| {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            tell(&pipe, &line)
+        });
+        crate::pinfo!("taskbar row: side islands {word} ({})", if told { "told" } else { "no answer" });
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("taskbar row: no thread: {e}");
     }
+}
+
+fn tell(pipe: &str, line: &str) -> bool {
     // Quien escuche no puede hacerse pasar por este usuario.
     const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
     for _ in 0..10 {

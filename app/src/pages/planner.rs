@@ -25,7 +25,7 @@ const TODAY: Text = Text::new("Hoy", "Today");
 const NO_DATE: Text = Text::new("Sin fecha", "No date");
 const NOTHING_ON_DAY: Text = Text::new("Nada este día", "Nothing on this day");
 const ADD_NO_DATE: Text = Text::new("Añadir sin fecha…", "Add without a date…");
-const WEEKDAYS: [Text; 7] = [
+pub const WEEKDAYS: [Text; 7] = [
     Text::new("L", "M"),
     Text::new("M", "T"),
     Text::new("X", "W"),
@@ -156,7 +156,7 @@ impl PlannerUi {
     }
 
     /// Elige `day` y muestra su mes.
-    fn select(&mut self, day: Date) {
+    pub fn select(&mut self, day: Date) {
         self.selected = day;
         self.year = day.year;
         self.month = day.month;
