@@ -21,10 +21,14 @@ const HELD_AT: u8 = 80;
 const WARN: u8 = 25;
 const CRITICAL: u8 = 15;
 
-const BLOCK: (f32, f32) = (31.0, 15.0);
-const BLOCK_RADIUS: f32 = 5.0;
+const BLOCK: (f32, f32) = (28.0, 13.4);
+const BLOCK_RADIUS: f32 = 4.5;
+const BLOCK_TEXT: f32 = 9.5;
+/// Lo que las cifras quedan por debajo del centro de su línea (Segoe UI), en
+/// partes del cuerpo: encima llevan el sitio de los acentos.
+const DIGITS_LOW: f32 = 0.064;
 /// El dibujito dentro del bloque.
-const MARK: f32 = 10.5;
+const MARK: f32 = 9.5;
 const SYMBOL: (f32, f32) = (21.0, 10.5);
 /// La pila con el porcentaje debajo: la pila, y el ancho de todo.
 const LEVEL: (f32, f32) = (17.0, 8.5);
@@ -149,7 +153,12 @@ fn ring(ui: &mut Ui, p: &PowerState, pct: u8, c: Point) {
 /// El bloque: se llena de izquierda a derecha, y dentro van el dibujito del
 /// estado y el número, oscuros (claros en un notch claro).
 fn block(ui: &mut Ui, p: &PowerState, pct: u8, c: Point) {
-    let r = Rect::from_center(c, BLOCK.0, BLOCK.1);
+    // En píxeles enteros: sus bordes salen nítidos y las cifras, centradas.
+    let k = ui.c.scale();
+    let px = |v: f32| (v * k).round() / k;
+    let (w, h) = (px(BLOCK.0), px(BLOCK.1));
+    let r = Rect::new(px(c.x - w / 2.0), px(c.y - h / 2.0), w, h);
+    let c = r.center();
     let t = tone(p, pct);
     let fill = if t == Tone::Plain { color(t) } else { soft(color(t)) };
     // Un pelo de azul: un gris puro lo repintaría el estilo.
@@ -162,7 +171,7 @@ fn block(ui: &mut Ui, p: &PowerState, pct: u8, c: Point) {
     ui.c.clip(Rect::new(r.x, r.y, r.w * pct.min(100) as f32 / 100.0, r.h));
     ui.c.fill_rrect(r, BLOCK_RADIUS, fill);
     ui.c.unclip();
-    let st = TextStyle::new(10.5).weight(Weight::Bold).tabular().color(ink);
+    let st = TextStyle::new(BLOCK_TEXT).weight(Weight::Bold).tabular().color(ink);
     let text = pct.to_string();
     let w = ui.c.measure(&text, &st, r.w).0;
     let m = mark(p, pct);
@@ -171,11 +180,16 @@ fn block(ui: &mut Ui, p: &PowerState, pct: u8, c: Point) {
         Some(Mark::Exclamation) => MARK * 10.0 / 24.0 + 1.0,
         Some(_) => MARK + 1.0,
     };
-    let x = c.x - (w + mw) / 2.0;
+    // El dibujito trae aire a su izquierda (4 de 24): no cuenta al centrar.
+    let air = match m {
+        None | Some(Mark::Exclamation) => 0.0,
+        Some(_) => MARK * 4.0 / 24.0,
+    };
+    let x = c.x - (w + mw + air) / 2.0;
     if let Some(m) = m {
         draw_mark(ui, m, Point::new(x + (mw - 1.0) / 2.0, c.y), MARK, ink);
     }
-    ui.c.text(&text, Rect::new(x + mw, r.y, w + 2.0, r.h), &st);
+    ui.c.text(&text, Rect::new(x + mw, r.y - BLOCK_TEXT * DIGITS_LOW, w + 2.0, r.h), &st);
 }
 
 /// Un dibujito de `size` centrado en `c`: el rayo y la exclamación rellenos y

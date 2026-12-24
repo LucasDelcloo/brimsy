@@ -587,7 +587,7 @@ mod tests {
     }
 
     /// La mitad de la batería más ancha, el bloque.
-    const WIDEST: f32 = 15.5;
+    const WIDEST: f32 = 14.0;
 
     #[test]
     fn device_rings_stay_inside_the_margin() {
