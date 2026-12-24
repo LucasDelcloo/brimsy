@@ -6,10 +6,10 @@
 use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::pages::todo::{check_cmd, entry_row, RowResp};
+use crate::pages::todo::{entry_row, row_ids, RowList, RowResp, RowTools};
 use crate::rows::{even, SoftRows};
 use crate::state::AppState;
-use crate::ui::{wid, wid_n, CursorKind, PillStyle, Ui, WidgetId};
+use crate::ui::{wid, wid_in, wid_n, CursorKind, PillStyle, Ui, WidgetId};
 use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
@@ -107,6 +107,8 @@ pub struct PlannerUi {
     /// La vista de la columna derecha, y lo desplazada que está la agenda.
     pub view: PlannerView,
     pub agenda_rows: SoftRows,
+    /// Marcar, cambiar el nombre y eliminar desde las filas.
+    pub tools: RowTools,
     /// La fila que se está arrastrando (D74).
     pub drag: Option<Drag>,
     /// El menú desplegable abierto en el editor, si hay.
@@ -206,8 +208,14 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
     let full = st.store.todo.open_count() >= MAX_OPEN;
     let entries = st.store.todo.day_view(p.selected, today);
     let day_rows = at(l.day_rows);
-    let day = list(ui, "planner.day", &entries, day_rows, &mut p.day_rows, (today, p.selected), cmds);
-    if entries.is_empty() {
+    let on_day = RowList {
+        key: wid("planner.day"),
+        today,
+        day: p.selected,
+        size: ROW_SIZE,
+    };
+    let day = list(ui, &on_day, entries, day_rows, &mut p.day_rows, &mut p.tools, cmds);
+    if day.empty {
         let empty = TextStyle::new(SECTION_SIZE).color(palette::TEXT_DIM).center();
         ui.c.text(&NOTHING_ON_DAY, at(l.day_rows), &empty);
     }
@@ -227,15 +235,12 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
     ui.c.text(&NO_DATE, at(l.nodate_title), &section);
     let entries = st.store.todo.no_date_view();
     let nodate_rows = at(l.nodate_rows);
-    let nodate = list(
-        ui,
-        "planner.nodate",
-        &entries,
-        nodate_rows,
-        &mut p.nodate_rows,
-        (today, today),
-        cmds,
-    );
+    let no_day = RowList {
+        key: wid("planner.nodate"),
+        day: today,
+        ..on_day
+    };
+    let nodate = list(ui, &no_day, entries, nodate_rows, &mut p.nodate_rows, &mut p.tools, cmds);
     let field = ui.text_field(
         wid("planner.nodate.add"),
         at(l.nodate_add),
@@ -543,23 +548,47 @@ fn overlays(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, id: u
 /// vacíos; la rueda la desplaza.
 fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Date, cmds: &mut Vec<Command>) {
     let r = l.agenda.offset(body.x, body.y);
-    let days = st.store.todo.agenda(today, 7);
     let p = &mut st.ui.planner;
+    // Una repetida sale varios días: cada uno, con sus ids.
+    let key = |d: Date| wid_n("planner.week", d.days() as u64);
+    let week: Vec<WidgetId> = (0..7).map(|n| key(today.add_days(n))).collect();
+    let held = p.tools.held(ui, &week);
+    let mut days = st.store.todo.agenda(today, 7);
+    // Un día que se quedó sin nada sigue mientras se ve el último check.
+    for d in held.days() {
+        if let Err(i) = days.binary_search_by_key(&d.days(), |(d, _)| d.days()) {
+            days.insert(i, (d, Vec::new()));
+        }
+    }
+    for (d, entries) in &mut days {
+        held.put_back(entries, *d);
+    }
     if days.is_empty() {
         let empty = TextStyle::new(SECTION_SIZE).color(palette::TEXT_DIM).center();
         ui.c.text(&NOTHING_THIS_WEEK, r, &empty);
         return;
     }
     // Una lista plana: el encabezado de cada día y sus filas.
-    let items: Vec<(Date, Option<&DayEntry>)> = days
+    let items: Vec<(Date, Option<(usize, &DayEntry)>)> = days
         .iter()
-        .flat_map(|(d, entries)| std::iter::once((*d, None)).chain(entries.iter().map(move |e| (*d, Some(e)))))
+        .flat_map(|(d, entries)| std::iter::once((*d, None)).chain(entries.iter().enumerate().map(move |e| (*d, Some(e)))))
         .collect();
     let mut edges = vec![0.0];
     for (_, e) in &items {
         let h = if e.is_some() { ROW_H } else { AGENDA_HEADER_H };
         edges.push(edges[edges.len() - 1] + h);
     }
+    let ids: Vec<u64> = items
+        .iter()
+        .map(|(d, e)| {
+            let day = key(*d);
+            e.map_or(day, |(_, e)| {
+                let EntrySource::Task(id) = e.source;
+                wid_in(day, ".row", id)
+            })
+        })
+        .collect();
+    p.agenda_rows.arrange(&ids, &edges, ui.now);
     let view = p.agenda_rows.begin(ui, r, ROW_H, &edges, |i| items[i].1.is_some());
     let heading = TextStyle::new(SECTION_SIZE).weight(Weight::Semibold);
     for (i, item) in items.iter().enumerate() {
@@ -569,12 +598,15 @@ fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Da
                 let faded = heading.color(palette::TEXT_DIM.mul_alpha(look.shown));
                 ui.c.text(&fmt_heading(*d), look.r, &faded);
             }
-            (d, Some(e)) => {
-                let resp = entry_row(ui, wid_n("planner.week", d.days() as u64), e, &look, today, ROW_SIZE);
+            (d, Some((at, e))) => {
+                let list = RowList {
+                    key: key(*d),
+                    today,
+                    day: *d,
+                    size: ROW_SIZE,
+                };
+                let resp = entry_row(ui, &list, *at, e, &look, &mut p.tools, cmds);
                 let EntrySource::Task(id) = e.source;
-                if resp.toggled {
-                    cmds.extend(check_cmd(e, *d));
-                }
                 if p.drag.is_none() {
                     if resp.opened {
                         p.editing = Some(id);
@@ -591,6 +623,8 @@ fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Da
 /// empezó a arrastrarse.
 #[derive(Debug, Default)]
 struct ListResp {
+    /// No hay nada que enseñar.
+    empty: bool,
     opened: Option<u64>,
     drag: Option<Drag>,
 }
@@ -772,33 +806,34 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
     }
 }
 
-/// Las filas de una lista en `r`, con la rueda si no caben todas.
-/// `days` es (hoy, el día de la lista), para las fechas y para deshacer lo
-/// hecho ese día. Devuelve el título que se pulsó y la fila que empieza a
-/// arrastrarse.
+/// Las filas de `of` en `r`, con la rueda si no caben todas. Devuelve el
+/// título que se pulsó y la fila que empieza a arrastrarse.
 fn list(
     ui: &mut Ui,
-    key: &str,
-    entries: &[DayEntry],
+    of: &RowList,
+    entries: Vec<DayEntry>,
     r: Rect,
     rows: &mut SoftRows,
-    days: (Date, Date),
+    tools: &mut RowTools,
     cmds: &mut Vec<Command>,
 ) -> ListResp {
-    let (today, day) = days;
+    let held = tools.held(ui, &[of.key]);
+    let mut entries = entries;
+    held.put_back(&mut entries, of.day);
     // Solo filas enteras.
     let fit = (r.h / ROW_H).floor().max(0.0);
     let r = Rect::new(r.x, r.y, r.w, fit * ROW_H);
     let edges = even(entries.len(), ROW_H);
+    rows.arrange(&row_ids(&entries), &edges, ui.now);
     let view = rows.begin(ui, r, ROW_H, &edges, |_| true);
-    let mut out = ListResp::default();
+    let mut out = ListResp {
+        empty: entries.is_empty(),
+        ..Default::default()
+    };
     for (i, e) in entries.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        let resp = entry_row(ui, wid(key), e, &look, today, ROW_SIZE);
+        let resp = entry_row(ui, of, i, e, &look, tools, cmds);
         let EntrySource::Task(id) = e.source;
-        if resp.toggled {
-            cmds.extend(check_cmd(e, day));
-        }
         if resp.opened {
             out.opened = Some(id);
         }
@@ -815,7 +850,6 @@ mod tests {
     #[test]
     fn only_open_and_overdue_rows_drag() {
         let resp = RowResp {
-            toggled: false,
             opened: false,
             drag: Some((20.0, 0.0)),
         };

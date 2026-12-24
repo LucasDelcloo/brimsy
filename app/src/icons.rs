@@ -81,6 +81,11 @@ pub enum Icon {
     Info,
     /// Un destello de cuatro puntas con otro pequeño: los ayudantes de IA.
     Sparkle,
+    /// Cambiar el nombre.
+    Pencil,
+    /// "No molestar".
+    Moon,
+    MoonFill,
 }
 
 pub struct Part {
@@ -259,6 +264,12 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M10 4c.9 5.4 2.9 7.6 8.5 9c-5.6 1.4-7.6 3.6-8.5 8c-.9-4.4-2.9-6.6-7.5-8c4.6-1.4 6.6-3.6 7.5-9z"),
             f("M18.5 2c.4 2.3 1.2 3.1 3.5 3.5c-2.3.4-3.1 1.2-3.5 3.5c-.4-2.3-1.2-3.1-3.5-3.5c2.3-.4 3.1-1.2 3.5-3.5z"),
         ],
+        Pencil => p![
+            s("M4.5 19.5l1-4.3L15.8 4.9a1.6 1.6 0 0 1 2.3 0l1 1a1.6 1.6 0 0 1 0 2.3L8.8 18.5z"),
+            s("M13.6 7.1l3.3 3.3"),
+        ],
+        Moon => p![s("M20 14.3A8.4 8.4 0 0 1 9.7 4a8.4 8.4 0 1 0 10.3 10.3z")],
+        MoonFill => p![f("M20 14.3A8.4 8.4 0 0 1 9.7 4a8.4 8.4 0 1 0 10.3 10.3z")],
         Info => p![
             s("M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0"),
             s("M12 11v5.5"),
@@ -277,6 +288,9 @@ mod tests {
 
     const ALL: &[Icon] = &[
         Icon::Play,
+        Icon::Pencil,
+        Icon::Moon,
+        Icon::MoonFill,
         Icon::Pause,
         Icon::Next,
         Icon::Prev,

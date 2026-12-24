@@ -3,7 +3,6 @@
 //! derecha), puntos de página abajo que al pasar el ratón se convierten en
 //! una barra de iconos, y flechas laterales para cambiar de página.
 
-use crate::activities::draw_battery_ring;
 use crate::commands::Command;
 use crate::gfx::TextStyle;
 use crate::icons::Icon;
@@ -38,6 +37,8 @@ const WAVE_REACH: f32 = 32.0;
 /// Flechas laterales: diámetro y centros (en la fila superior, para que la
 /// carátula de Música no las pise).
 const ARROW: f32 = 22.0;
+/// La luna de "No molestar".
+const MOON: f32 = 18.0;
 const ARROW_Y: f32 = 18.0;
 const ARROW_LEFT_X: f32 = 22.0;
 const ARROW_RIGHT_X: f32 = 395.0;
@@ -49,9 +50,11 @@ const BASE_W: f32 = 420.0;
 /// Centro de la batería en la página de 420, y lo que hay hasta la fecha.
 const BATTERY_X: f32 = 146.0;
 const DATE_GAP: f32 = 17.0;
-/// En modo Letras, el centro de la batería: su borde izquierdo en la columna
-/// de texto de Música (x=100), a la derecha de la carátula (D118).
-const LYRICS_BATTERY_X: f32 = 100.0 + crate::activities::RING_D / 2.0;
+/// En modo Letras, el borde izquierdo de la batería: la columna de texto de
+/// Música, a la derecha de la carátula (D118).
+const LYRICS_LEFT_X: f32 = 100.0;
+/// La mitad de la batería del PC, si es el anillo o no hay.
+const RING_HALF: f32 = crate::battery::RING_D / 2.0;
 
 /// Hueco entre los anillos de dispositivo, y hasta el del PC.
 pub const DEVICE_RING_GAP: f32 = 4.0;
@@ -62,13 +65,12 @@ pub const BAR_DEVICES: usize = 2;
 const MORE_W: f32 = 18.0;
 
 /// Dónde acaban (a la derecha) los anillos de dispositivo: junto al del PC, o
-/// en su sitio si el PC no tiene batería.
-pub fn device_rings_right(pc_ring: bool) -> f32 {
-    let r = crate::activities::RING_D / 2.0;
-    if pc_ring {
-        BATTERY_X - r - DEVICE_RING_GAP
-    } else {
-        BATTERY_X + r
+/// en su sitio si el PC no tiene batería. `pc` es la mitad de lo que mide la
+/// del PC.
+pub fn device_rings_right(pc: Option<f32>) -> f32 {
+    match pc {
+        Some(half) => BATTERY_X - half - DEVICE_RING_GAP,
+        None => BATTERY_X + RING_HALF,
     }
 }
 
@@ -83,7 +85,7 @@ pub struct DeviceBar {
 /// en `right` (dp desde el cuerpo). Nada pasa a la izquierda de la flecha:
 /// los que no caben se suman al "+N".
 pub fn device_ring_rects(right: f32, cy: f32, count: usize, overflow: usize) -> DeviceBar {
-    let d = crate::activities::RING_D;
+    let d = crate::battery::RING_D;
     let min_x = ARROW_LEFT_X + ARROW / 2.0 + 8.0;
     let width = |n: usize, more: usize| {
         let rings = n as f32 * d + n.saturating_sub(1) as f32 * DEVICE_RING_GAP;
@@ -111,7 +113,7 @@ pub fn device_ring_rects(right: f32, cy: f32, count: usize, overflow: usize) -> 
 /// cargando), con el icono de su tipo dentro; atenuado si duerme.
 pub fn draw_device_ring(ui: &mut Ui, d: &notchi_core::devices::Device, c: Point, threshold: u8) {
     let alpha = if d.asleep { 0.45 } else { 1.0 };
-    let r = crate::activities::RING_D / 2.0;
+    let r = crate::battery::RING_D / 2.0;
     let charging = d.battery.and_then(|b| b.charging) == Some(true);
     let (pct, fill) = match d.battery {
         Some(b) if b.percent <= threshold && !charging => (b.percent, palette::RED),
@@ -191,21 +193,25 @@ pub fn dots_x(body_w: f32) -> f32 {
 /// Cuánto se desplaza la barra de estado: nada en la página de 420; en el
 /// modo Letras, a la columna de texto de la izquierda, alineada con el título
 /// (centrada sobre la columna caía encima de la carátula; D118).
-pub fn status_shift(body_w: f32) -> f32 {
+pub fn status_shift(body_w: f32, pc: Option<f32>) -> f32 {
     if body_w > BASE_W {
-        LYRICS_BATTERY_X - BATTERY_X
+        LYRICS_LEFT_X + pc.unwrap_or(RING_HALF) - BATTERY_X
     } else {
         0.0
     }
 }
 
 /// Dónde empieza lo que haya más a la izquierda en la barra de estado de la
-/// página de 420: el "+N" o el primer anillo de dispositivo, el anillo del PC
+/// página de 420: el "+N" o el primer anillo de dispositivo, la batería del PC
 /// o la fecha.
-fn status_left(pc_ring: bool, devices: Option<&DeviceBar>) -> f32 {
-    let r = crate::activities::RING_D / 2.0;
-    let pc = if pc_ring { BATTERY_X - r } else { BATTERY_X + DATE_GAP };
+fn status_left(pc: Option<f32>, devices: Option<&DeviceBar>) -> f32 {
+    let pc = pc.map_or(date_x(None), |half| BATTERY_X - half);
     devices.map_or(pc, |b| b.more.map(|m| m.0.x).or(b.rings.first().map(|r| r.x)).unwrap_or(pc))
+}
+
+/// Dónde empieza la fecha: tras la batería del PC.
+fn date_x(pc: Option<f32>) -> f32 {
+    BATTERY_X + DATE_GAP + pc.unwrap_or(RING_HALF) - RING_HALF
 }
 
 /// Cuánto se desplaza la barra de estado con un vídeo en la página Música:
@@ -263,7 +269,7 @@ pub fn icon_bar_rects(cx: f32, cy: f32, pages: usize) -> Vec<Rect> {
         .collect()
 }
 
-fn page_icon(p: PageKind) -> Icon {
+pub fn page_icon(p: PageKind) -> Icon {
     match p {
         PageKind::Music => Icon::Music,
         PageKind::Pomodoro => Icon::Timer,
@@ -287,6 +293,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let lyrics = body.w > BASE_W;
     // En el modo Letras no hay sitio a la izquierda (la carátula).
     let bar = if lyrics { None } else { device_bar(st) };
+    let pc = pc_battery(st);
     let video = page == PageKind::Music && st.media.as_ref().is_some_and(|m| m.is_video());
     let now = ui.now;
     let h = &mut st.ui.header;
@@ -298,18 +305,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     h.last_t = now;
     let shift = if lyrics {
         h.step_shift(None, dt);
-        status_shift(body.w)
+        status_shift(body.w, pc)
     } else {
-        let to = if video {
-            video_shift(status_left(has_pc_ring(st), bar.as_ref()))
-        } else {
-            0.0
-        };
+        let to = if video { video_shift(status_left(pc, bar.as_ref())) } else { 0.0 };
         let h = &mut st.ui.header;
         h.step_shift(Some(to), dt);
         h.shift.value
     };
-    draw_battery_ring(ui, &st.power, Point::new(body.x + shift + BATTERY_X, cy));
+    crate::battery::draw(ui, &st.power, st.battery_style(), Point::new(body.x + shift + BATTERY_X, cy));
     if let Some(bar) = bar {
         draw_device_rings(ui, st, &bar, Point::new(body.x + shift, body.y));
     }
@@ -318,9 +321,17 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let date_st = TextStyle::footnote().color(palette::TEXT_DIM);
     let time_st = TextStyle::footnote().weight(crate::gfx::Weight::Semibold).tabular();
     let dw = ui.c.measure(&date, &date_st, 200.0).0;
-    let x0 = body.x + shift + BATTERY_X + DATE_GAP;
+    let x0 = body.x + shift + date_x(pc);
     ui.c.text(&date, Rect::new(x0, cy - 10.0, dw + 2.0, 20.0), &date_st);
     ui.c.text(&time, Rect::new(x0 + dw + 6.0, cy - 10.0, 80.0, 20.0), &time_st);
+    // "No molestar": la luna tras la hora, y un clic lo quita.
+    let moon_x = x0 + dw + 6.0 + ui.c.measure(&time, &time_st, 80.0).0 + 5.0;
+    if st.settings.dnd && (!lyrics || moon_x + MOON < body.x + notchi_core::music_layout::LYRICS_SPLIT_X) {
+        let r = Rect::new(moon_x, cy - MOON / 2.0, MOON, MOON);
+        if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
+            st.cmd(Command::SetDnd(false));
+        }
+    }
 
     // --- flechas laterales
     let arrow = |ui: &mut Ui, id: &str, x: f32, icon: Icon| -> bool {
@@ -438,9 +449,10 @@ fn hull(a: Rect, b: Rect) -> Rect {
     Rect::new(x, y, a.right().max(b.right()) - x, a.bottom().max(b.bottom()) - y)
 }
 
-/// Si la barra de estado lleva el anillo de la batería del PC.
-fn has_pc_ring(st: &AppState) -> bool {
-    st.power.has_battery && st.power.percent.is_some()
+/// La mitad de lo que mide la batería del PC en la barra de estado, si la lleva.
+fn pc_battery(st: &AppState) -> Option<f32> {
+    let there = st.power.has_battery && st.power.percent.is_some();
+    there.then(|| crate::battery::width(st.battery_style()) / 2.0)
 }
 
 /// Los anillos de dispositivo que tocan en la barra de estado, si hay.
@@ -450,7 +462,7 @@ fn device_bar(st: &AppState) -> Option<DeviceBar> {
         return None;
     }
     let (shown, rest) = st.devices.bar(&s.hidden, BAR_DEVICES);
-    (!shown.is_empty()).then(|| device_ring_rects(device_rings_right(has_pc_ring(st)), TOP_Y, shown.len(), rest))
+    (!shown.is_empty()).then(|| device_ring_rects(device_rings_right(pc_battery(st)), TOP_Y, shown.len(), rest))
 }
 
 /// Los anillos de los dispositivos (spec de dispositivos, 6.1) de `bar`, con
@@ -496,10 +508,17 @@ mod tests {
         assert_eq!(h.shift.value, 0.0, "la página que entra ya la trae en su sitio");
     }
 
+    /// La mitad de la batería más ancha, el bloque.
+    const WIDEST: f32 = 15.5;
+
     #[test]
     fn device_rings_stay_clear_of_the_arrow() {
+        use notchi_core::settings::BatteryStyle::*;
+        assert!([Ring, Block, Symbol, Level]
+            .iter()
+            .all(|s| crate::battery::width(*s) <= 2.0 * WIDEST));
         let min = ARROW_LEFT_X + ARROW / 2.0 + 8.0;
-        for right in [device_rings_right(true), device_rings_right(false)] {
+        for right in [Some(RING_HALF), Some(WIDEST), None].map(device_rings_right) {
             let bar = device_ring_rects(right, TOP_Y, 2, 3);
             assert_eq!(bar.rings.len(), 2);
             assert_eq!(bar.more.map(|m| m.1), Some(3));
@@ -515,12 +534,12 @@ mod tests {
 
     #[test]
     fn device_rings_sit_left_of_pc_ring() {
-        let bar = device_ring_rects(device_rings_right(true), TOP_Y, 2, 0);
+        let bar = device_ring_rects(device_rings_right(Some(RING_HALF)), TOP_Y, 2, 0);
         let last = bar.rings.last().unwrap();
-        assert_eq!(last.right(), BATTERY_X - crate::activities::RING_D / 2.0 - DEVICE_RING_GAP);
+        assert_eq!(last.right(), BATTERY_X - RING_HALF - DEVICE_RING_GAP);
         assert!(bar.more.is_none());
         // Sin batería en el PC, el último ocupa su sitio.
-        let bar = device_ring_rects(device_rings_right(false), TOP_Y, 1, 0);
+        let bar = device_ring_rects(device_rings_right(None), TOP_Y, 1, 0);
         assert_eq!(bar.rings[0].center().x, BATTERY_X);
     }
 
@@ -528,12 +547,14 @@ mod tests {
     fn the_status_bar_clears_the_video_thumbnail() {
         use notchi_core::music_layout::{video_layout, VIDEO_TEXT_X};
         let art = video_layout(Rect::new(0.0, 0.0, 420.0, 140.0)).art;
-        let more = device_ring_rects(device_rings_right(true), TOP_Y, 2, 3);
-        let rings = device_ring_rects(device_rings_right(false), TOP_Y, 1, 0);
-        for left in [
-            status_left(true, None),
-            status_left(true, Some(&more)),
-            status_left(false, Some(&rings)),
+        let (ring, wide) = (Some(RING_HALF), Some(WIDEST));
+        let more = |pc| device_ring_rects(device_rings_right(pc), TOP_Y, 2, 3);
+        let rings = device_ring_rects(device_rings_right(None), TOP_Y, 1, 0);
+        for (pc, left) in [
+            (ring, status_left(ring, None)),
+            (ring, status_left(ring, Some(&more(ring)))),
+            (wide, status_left(wide, Some(&more(wide)))),
+            (None, status_left(None, Some(&rings))),
         ] {
             // Lo de más a la izquierda queda alineado con el título.
             let shift = video_shift(left);
@@ -541,10 +562,10 @@ mod tests {
             assert!(left + shift >= art.right() + 8.0);
             // Con todo puesto, la fecha y la hora (unos 120 dp en 12 h) no
             // llegan a la flecha.
-            assert!(BATTERY_X + 17.0 + shift + 120.0 <= ARROW_RIGHT_X - ARROW / 2.0 - 8.0, "{shift}");
+            assert!(date_x(pc) + shift + 120.0 <= ARROW_RIGHT_X - ARROW / 2.0 - 8.0, "{shift}");
         }
         // Sin anillos la fecha ya queda a la derecha: no se mueve.
-        assert_eq!(video_shift(status_left(false, None)), 0.0);
+        assert_eq!(video_shift(status_left(None, None)), 0.0);
     }
 
     #[test]
@@ -561,21 +582,23 @@ mod tests {
     fn status_bar_moves_over_the_left_column_in_lyrics_mode() {
         use notchi_core::geom::Rect;
         use notchi_core::music_layout::{layout, LYRICS_SPLIT_X};
-        assert_eq!(status_shift(420.0), 0.0);
+        assert_eq!(status_shift(420.0, None), 0.0);
         // A 520 la barra de estado (batería, fecha, hora) va a la columna de
         // texto: ni encima de la carátula ni pasado el separador.
-        let s = status_shift(520.0);
-        let l = layout(Rect::new(0.0, 0.0, 520.0, 140.0), true);
-        let battery_left = BATTERY_X + s - crate::activities::RING_D / 2.0;
-        assert!(
-            battery_left >= l.art.right() + 8.0,
-            "{battery_left} pisa la carátula ({})",
-            l.art.right()
-        );
-        assert_eq!(battery_left, l.title.x, "alineada con el título");
-        // La fecha y la hora ocupan unos 100 dp ("30/10/2026 16:05" a 12 dp).
-        let text_end = BATTERY_X + 17.0 + s + 100.0;
-        assert!(text_end < LYRICS_SPLIT_X - 8.0, "{text_end}");
+        for half in [RING_HALF, WIDEST] {
+            let s = status_shift(520.0, Some(half));
+            let l = layout(Rect::new(0.0, 0.0, 520.0, 140.0), true);
+            let battery_left = BATTERY_X + s - half;
+            assert!(
+                battery_left >= l.art.right() + 8.0,
+                "{battery_left} pisa la carátula ({})",
+                l.art.right()
+            );
+            assert_eq!(battery_left, l.title.x, "alineada con el título");
+            // La fecha y la hora ocupan unos 100 dp ("30/10/2026 16:05" a 12 dp).
+            let text_end = date_x(Some(half)) + s + 100.0;
+            assert!(text_end < LYRICS_SPLIT_X - 8.0, "{text_end}");
+        }
     }
 
     #[test]

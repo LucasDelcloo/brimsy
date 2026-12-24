@@ -76,6 +76,11 @@ impl PageKind {
         }
     }
 
+    /// Si está encendida en los ajustes.
+    pub fn enabled(self, p: &notchi_core::settings::PageToggles) -> bool {
+        page_on(self, p)
+    }
+
     #[allow(dead_code)] // sin uso desde que el Shelf sustituyó al último marcador; lo usará la ventana de ajustes
     pub fn title(self) -> &'static str {
         match self {

@@ -16,13 +16,14 @@ fn keys(s: Section) -> &'static [&'static str] {
     match s {
         // Sin el idioma ni el arranque con Windows: no son gustos del notch.
         Section::General => &["hover", "hover_close", "lift_on_hover", "right_click", "aside"],
+        Section::Shortcuts => &["shortcuts"],
         Section::Display => &["monitor"],
-        Section::Appearance => &["style", "frost_glass", "liquid_glass", "follow_rusty_skin"],
-        Section::Shape => &["scale", "minimal", "closed_battery"],
+        Section::Appearance => &["style", "frost_glass", "liquid_glass", "follow_rusty_skin", "follow_rusty_alone"],
+        Section::Shape => &["scale", "minimal", "closed_battery", "battery_style"],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages", "keep_clipboard"],
-        Section::Notices => &["notices", "alert_sound", "huds", "moves"],
+        Section::Notices => &["dnd", "notices", "alert_sound", "huds", "moves"],
         Section::Agents => &["agents"],
         Section::Devices => &["devices"],
         Section::Mascot => &[

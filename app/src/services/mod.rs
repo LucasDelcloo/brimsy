@@ -9,6 +9,7 @@ pub mod clipboard;
 pub mod fullscreen;
 pub mod gamepad;
 pub mod hid_battery;
+pub mod hotkeys;
 pub mod http;
 pub mod imaging;
 pub mod keys;

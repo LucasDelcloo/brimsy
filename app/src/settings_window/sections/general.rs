@@ -106,7 +106,7 @@ fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.right_click = CLICKS[i];
     }
-    aside(ui, ctl, rows[1], &mut s.aside);
+    aside(ui, ctl, rows[1], &mut s.aside, "general");
     p.note(
         ui,
         ctl,
@@ -118,7 +118,8 @@ fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 }
 
 /// Con qué se aparta el notch mientras se mantiene pulsado: dos a la vez.
-fn aside(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: &mut AsideSettings) {
+/// También sale en Atajos; `place` separa los ids de los dos sitios.
+pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: &mut AsideSettings, place: &str) {
     let narrow = r.w < NARROW_ROW;
     let labels = Trigger::ALL.map(|k| match k {
         Trigger::Off => t!("Nada", "Off"),
@@ -147,7 +148,14 @@ fn aside(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: &mut AsideSettings) {
         (slot.right() - half, "set.aside.second", &mut a.second),
     ] {
         let at = Trigger::ALL.iter().position(|t| t == k).unwrap_or(0);
-        if let Some(i) = dropdown(ui, ctl, wid(key), Rect::new(x, slot.y, half, slot.h), &labels, at) {
+        if let Some(i) = dropdown(
+            ui,
+            ctl,
+            wid(&format!("{key}.{place}")),
+            Rect::new(x, slot.y, half, slot.h),
+            &labels,
+            at,
+        ) {
             *k = Trigger::ALL[i];
         }
     }

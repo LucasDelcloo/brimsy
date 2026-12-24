@@ -2,10 +2,11 @@
 //! mientras suena música (y, en planes posteriores, la mascota, los peeks y
 //! los HUD).
 
+use crate::battery;
 use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::state::{AppState, HudKind, Mode, PeekKind, PowerState};
+use crate::state::{AppState, Did, HudKind, Mode, PeekKind};
 use crate::ui::{wid, PillStyle, Ui};
 use crate::winfmt;
 use notchi_core::equalizer;
@@ -30,28 +31,6 @@ pub fn content_key(m: &Mode) -> u32 {
         Mode::Peek(_) => 30,
         Mode::Hud(_) => 40,
         Mode::Planner => 50,
-    }
-}
-
-/// Diámetro del anillo de batería (dp) y su grosor.
-pub const RING_D: f32 = 15.0;
-const RING_W: f32 = 2.5;
-/// Por debajo de este porcentaje el anillo se pone rojo.
-const LOW_BATTERY: u8 = 20;
-
-/// Si queda poca batería y no está cargando.
-fn battery_low(p: &PowerState) -> bool {
-    p.has_battery && !p.charging && p.percent.is_some_and(|pct| pct <= LOW_BATTERY)
-}
-
-/// El anillo de batería centrado en `c`: verde (rojo si queda poca), con
-/// el rayo dentro mientras carga. Nada en un PC sin batería.
-pub fn draw_battery_ring(ui: &mut Ui, p: &PowerState, c: Point) {
-    let Some(pct) = p.percent.filter(|_| p.has_battery) else { return };
-    let fill = if battery_low(p) { palette::RED } else { palette::GREEN };
-    ui.c.ring(c, RING_D / 2.0, RING_W, pct as f32 / 100.0, fill.with_alpha(0.28), fill);
-    if p.charging {
-        ui.c.icon(Icon::Bolt, Rect::from_center(c, 8.0, 8.0), Color::white(0.95));
     }
 }
 
@@ -205,7 +184,7 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             let pct = percent.unwrap_or(0) as f32 / 100.0;
             let fill = if *charging {
                 palette::GREEN
-            } else if percent.is_some_and(|p| p < LOW_BATTERY) {
+            } else if percent.is_some_and(|p| p < battery::LOW) {
                 palette::RED
             } else {
                 Color::white(0.96)
@@ -263,6 +242,10 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
 const MUTE: Text = Text::new("Silencio", "Mute");
 const CAPS_ON: Text = Text::new("Bloq Mayús activado", "Caps Lock on");
 const CAPS_OFF: Text = Text::new("Bloq Mayús desactivado", "Caps Lock off");
+const DND_ON: Text = Text::new("No molestar activado", "Do not disturb on");
+const DND_OFF: Text = Text::new("No molestar desactivado", "Do not disturb off");
+const TIMER_ON: Text = Text::new("Temporizador en marcha", "Timer running");
+const TIMER_OFF: Text = Text::new("Temporizador en pausa", "Timer paused");
 
 /// El texto principal de un HUD: el nivel, "Mute", Bloq Mayús o el nombre
 /// corto del idioma.
@@ -273,6 +256,9 @@ pub fn hud_value(k: &HudKind) -> String {
         HudKind::CapsLock(true) => CAPS_ON.to_string(),
         HudKind::CapsLock(false) => CAPS_OFF.to_string(),
         HudKind::Language { short, .. } => short.clone(),
+        HudKind::Did(Did::Dnd(on)) => (if *on { DND_ON } else { DND_OFF }).to_string(),
+        HudKind::Did(Did::Timer(on)) => (if *on { TIMER_ON } else { TIMER_OFF }).to_string(),
+        HudKind::Did(Did::Drank(ml, goal)) => notchi_core::tf!("{} de {}", "{} of {}", fmt_liters(*ml), fmt_liters(*goal)),
     }
 }
 
@@ -305,19 +291,24 @@ pub fn draw_hud(ui: &mut Ui, body: Rect, k: &HudKind) {
                 &st.color(color),
             );
         }
-        HudKind::CapsLock(on) => {
+        HudKind::CapsLock(_) | HudKind::Did(_) => {
+            let (icon, lit) = match k {
+                HudKind::Did(Did::Dnd(on)) => (if *on { Icon::MoonFill } else { Icon::Moon }, on.then_some(palette::PURPLE)),
+                HudKind::Did(Did::Timer(on)) => (Icon::Timer, on.then_some(palette::FOCUS)),
+                HudKind::Did(Did::Drank(..)) => (Icon::Drop, Some(palette::WATER)),
+                k => (Icon::CapsLock, (*k == HudKind::CapsLock(true)).then_some(palette::GREEN)),
+            };
             let st = TextStyle::new(13.0).weight(Weight::Semibold);
             let (tw, _) = ui.c.measure(&value, &st, body.w);
             let pill_w = 24.0;
             let x0 = body.x + (body.w - (pill_w + 8.0 + tw)) / 2.0;
             let pill = Rect::new(x0, cy - 9.0, pill_w, 18.0);
-            let (bg, ink) = if *on {
-                (palette::GREEN, palette::ON_ACCENT_DARK)
-            } else {
-                (palette::SURFACE, palette::TEXT_DIM)
+            let (bg, ink) = match lit {
+                Some(c) => (c, palette::ON_ACCENT_DARK),
+                None => (palette::SURFACE, palette::TEXT_DIM),
             };
             ui.c.fill_rrect(pill, 9.0, bg);
-            ui.c.icon(Icon::CapsLock, Rect::from_center(pill.center(), 13.0, 13.0), ink);
+            ui.c.icon(icon, Rect::from_center(pill.center(), 13.0, 13.0), ink);
             ui.c.text(&value, Rect::new(pill.x + pill_w + 8.0, body.y, tw + 2.0, body.h), &st);
         }
         HudKind::Language { layout, .. } => {
@@ -418,9 +409,9 @@ fn draw_question(ui: &mut Ui, body: Rect, icon: Icon, ask: &str, sub: &str) -> O
     yes.clicked.then_some(true)
 }
 
-/// El notch cerrado (sección 5.6): anillo de batería a x=20, hora en
-/// negrita centrada en x=75 y, a la derecha (x=131), el ecualizador mientras
-/// hay una sesión de música. Con un vídeo, su miniatura va en el sitio de la
+/// El notch cerrado (sección 5.6): la batería a la izquierda, la hora en
+/// negrita en el centro y, a la derecha, el ecualizador mientras hay una
+/// sesión de música, y la luna de "No molestar" si está puesto. Con un vídeo, su miniatura va en el sitio de la
 /// batería (D158). En modo minimal (6 dp) no cabe nada.
 pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
     if body.h < 16.0 {
@@ -435,16 +426,30 @@ pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
                 None => ui.c.fill_rrect(r, 5.0, palette::SURFACE),
             }
         }
-        None if st.settings.closed_battery.shows(battery_low(&st.power)) => draw_battery_ring(ui, &st.power, Point::new(body.x + 20.0, cy)),
-        None => {}
+        None => {
+            if let Some(w) = closed_battery(st) {
+                battery::draw(
+                    ui,
+                    &st.power,
+                    st.battery_style(),
+                    Point::new(body.x + CLOSED_BATTERY_X + w / 2.0, cy),
+                );
+            }
+        }
     }
     // La hora (o la fecha y la hora, D126) entre la pila y el ecualizador.
     let text = closed_label(st);
     let side = closed_side(st);
     let box_w = (body.w - 2.0 * side).max(0.0);
     ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style());
-    if let Some(m) = st.media.as_ref().filter(|_| st.settings.equalizer) {
+    let bars = closed_bars(st);
+    if let Some(m) = bars {
         draw_equalizer(ui, Point::new(body.right() - 19.0, cy), m.is_playing(), st.now);
+    }
+    if st.settings.dnd {
+        let x = if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
+        let r = Rect::from_center(Point::new(body.right() - x, cy), 12.0, 12.0);
+        ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
     }
 }
 
@@ -453,6 +458,11 @@ pub const CLOSED_SIDE: f32 = 30.0;
 /// Lo mismo con la miniatura de un vídeo, y lo que mide ella.
 pub const CLOSED_VIDEO_SIDE: f32 = 52.0;
 const CLOSED_THUMB: (f32, f32) = (35.5, 20.0);
+/// Dónde empieza la batería, y lo que hay de ella al texto.
+const CLOSED_BATTERY_X: f32 = 12.5;
+const CLOSED_BATTERY_GAP: f32 = 2.5;
+/// Lo que se aparta la luna de "No molestar" con el ecualizador al lado.
+const CLOSED_MOON: f32 = 17.0;
 /// El ancho de siempre del notch cerrado.
 pub const CLOSED_W: f32 = 150.0;
 
@@ -465,13 +475,26 @@ fn closed_video(st: &AppState) -> Option<&crate::state::MediaSession> {
         .filter(|m| st.settings.video_thumb && m.is_video() && (m.art.is_some() || m.video_pending))
 }
 
-/// Lo que se reserva a cada lado del texto del notch cerrado.
+/// Lo que mide la batería del notch cerrado, si la enseña.
+fn closed_battery(st: &AppState) -> Option<f32> {
+    let there = st.power.has_battery && st.power.percent.is_some();
+    (there && st.settings.closed_battery.shows(battery::is_low(&st.power))).then(|| battery::width(st.battery_style()))
+}
+
+/// Lo que suena, si el notch cerrado enseña su ecualizador.
+fn closed_bars(st: &AppState) -> Option<&crate::state::MediaSession> {
+    st.media.as_ref().filter(|_| st.settings.equalizer)
+}
+
+/// Lo que se reserva a cada lado del texto del notch cerrado: lo mismo en los
+/// dos, para que quede en el centro.
 pub fn closed_side(st: &AppState) -> f32 {
-    if closed_video(st).is_some() {
-        CLOSED_VIDEO_SIDE
-    } else {
-        CLOSED_SIDE
-    }
+    let left = match closed_video(st) {
+        Some(_) => CLOSED_VIDEO_SIDE,
+        None => closed_battery(st).map_or(CLOSED_SIDE, |w| CLOSED_BATTERY_X + w + CLOSED_BATTERY_GAP),
+    };
+    let moon = st.settings.dnd && closed_bars(st).is_some();
+    left.max(if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE })
 }
 
 /// El texto del notch cerrado: la hora o, con `clock_date`, la fecha y la hora.
@@ -531,21 +554,30 @@ mod tests {
         assert_eq!(closed_side(&st), CLOSED_SIDE, "sin miniatura, la pila");
         play(r#"{"media":{"title":"Canción","art":"square"}}"#, &mut st);
         assert_eq!(closed_side(&st), CLOSED_SIDE, "una canción, como siempre");
+        st.settings.dnd = true;
+        assert_eq!(closed_side(&st), CLOSED_SIDE, "sin ecualizador, la luna va en su sitio");
+        st.settings.equalizer = true;
+        assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON);
     }
 
     #[test]
-    fn the_battery_is_low_only_off_the_charger() {
-        let p = |percent, charging| PowerState {
+    fn the_closed_notch_makes_room_for_a_wide_battery() {
+        use notchi_core::settings::{BatteryStyle::*, ClosedBattery};
+        let mut st = AppState::new(Default::default(), Default::default());
+        st.power = crate::state::PowerState {
             has_battery: true,
-            charging,
-            percent,
-            ac_online: charging,
+            percent: Some(80),
+            ..Default::default()
         };
-        assert!(battery_low(&p(Some(LOW_BATTERY), false)));
-        assert!(!battery_low(&p(Some(LOW_BATTERY), true)), "cargando");
-        assert!(!battery_low(&p(Some(LOW_BATTERY + 1), false)));
-        assert!(!battery_low(&p(None, false)), "sin porcentaje no se sabe");
-        assert!(!battery_low(&PowerState::default()), "un PC sin batería");
+        for style in [Ring, Block, Symbol, Level] {
+            st.settings.battery_style = style;
+            let (side, w) = (closed_side(&st), battery::width(style));
+            assert!(side >= CLOSED_SIDE && side >= CLOSED_BATTERY_X + w, "{style:?}");
+            assert_eq!(closed_width(38.0, side), CLOSED_W, "{style:?}: la hora cabe en lo de siempre");
+        }
+        st.settings.battery_style = Block;
+        st.settings.closed_battery = ClosedBattery::Never;
+        assert_eq!(closed_side(&st), CLOSED_SIDE, "sin batería, sin hueco");
     }
 
     #[test]

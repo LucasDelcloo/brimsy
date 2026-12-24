@@ -72,6 +72,28 @@ fn menu_rect(anchor: Rect, n: usize, size: (f32, f32)) -> Rect {
     Rect::new(x, y, w, h)
 }
 
+/// La casilla de un atajo que espera sus teclas.
+pub struct Record {
+    pub action: notchi_core::shortcuts::Action,
+    /// Los modificadores que se mantienen pulsados.
+    pub held: u8,
+    /// Ya está: estas teclas, o ninguna.
+    pub done: Option<Option<notchi_core::shortcuts::Chord>>,
+    /// Por qué no valen las que se pulsaron.
+    pub wrong: Option<String>,
+}
+
+impl Record {
+    pub fn new(action: notchi_core::shortcuts::Action) -> Self {
+        Self {
+            action,
+            held: 0,
+            done: None,
+            wrong: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Ctl {
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
@@ -113,6 +135,10 @@ pub struct Ctl {
     /// cristal arrastrándose): la app dibuja el notch con ellos sin guardar
     /// (D133).
     pub preview: Option<notchi_core::settings::Settings>,
+    /// La casilla que escucha, si hay.
+    pub record: Option<Record>,
+    /// Los atajos que ya tenía otro programa.
+    pub taken: Vec<notchi_core::shortcuts::Action>,
 }
 
 impl Ctl {
@@ -192,7 +218,7 @@ impl Ctl {
 
     /// El turno de un control enfocable: si tiene el foco, deja su anillo
     /// para el final y devuelve la tecla que le toca.
-    fn focus(&mut self, r: Rect, radius: f32) -> (bool, Option<CtlKey>) {
+    pub fn focus(&mut self, r: Rect, radius: f32) -> (bool, Option<CtlKey>) {
         if self.off.is_some() {
             return (false, None);
         }

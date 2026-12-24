@@ -15,6 +15,7 @@ mod agent_link;
 mod agent_peek;
 mod app;
 mod autostart;
+mod battery;
 mod clock;
 mod commands;
 mod crowd;

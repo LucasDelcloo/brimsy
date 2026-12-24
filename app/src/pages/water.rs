@@ -15,9 +15,6 @@ use notchi_core::water_roll::{Roll, ONES};
 
 // Textos de la interfaz (en español, D111).
 const DRINK: Text = Text::new("Beber", "Drink");
-// "Avisos" y no "Recordatorios", que no cabe en los 56 dp del rótulo; en la
-// ventana de ajustes, con sitio, sí se llama así (D111).
-const REMINDERS: Text = Text::new("Avisos", "Reminders");
 
 /// Litros de hoy, objetivo y porcentaje, barra.
 const AMOUNT: (f32, f32, f32, f32) = (48.0, 44.0, 150.0, 26.0);
@@ -25,11 +22,13 @@ const AMOUNT_SIZE: f32 = 22.0;
 const GOAL: (f32, f32, f32, f32) = (48.0, 70.0, 150.0, 14.0);
 const GOAL_SIZE: f32 = 11.5;
 const BAR: (f32, f32, f32, f32) = (48.0, 88.0, 150.0, 4.0);
-/// Drink, la etiqueta del interruptor y el interruptor.
+/// Drink y, al otro extremo, la campana de los recordatorios con su
+/// interruptor (sin rótulo: no cabía sin apretarse).
 const DRINK_PILL: (f32, f32, f32, f32) = (48.0, 100.0, 76.0, 22.0);
-const REMINDERS_LABEL: (f32, f32, f32, f32) = (130.0, 100.0, 56.0, 22.0);
+const BELL: (f32, f32, f32, f32) = (140.0, 100.0, 24.0, 22.0);
+const BELL_ICON: f32 = 14.0;
+const SWITCH: (f32, f32, f32, f32) = (168.0, 103.0, 30.0, 16.0);
 const SMALL_SIZE: f32 = 9.5;
-const SWITCH: (f32, f32, f32, f32) = (190.0, 103.0, 30.0, 16.0);
 /// Gráfico por horas: área, ancho de barra, marcas de hora debajo.
 const CHART: (f32, f32, f32, f32) = (236.0, 46.0, 140.0, 62.0);
 const CHART_BAR_W: f32 = 4.0;
@@ -129,8 +128,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         cmds.push(Command::Drink);
     }
     let small = TextStyle::new(SMALL_SIZE).color(palette::TEXT_DIM);
-    ui.c.text(&REMINDERS, at(REMINDERS_LABEL), &small.right());
-    if ui.switch(wid("water.reminders"), at(SWITCH), cfg.reminders, palette::WATER) {
+    let lit = if cfg.reminders { palette::WATER } else { palette::TEXT_FAINT };
+    let bell = ui.icon_button(wid("water.bell"), at(BELL), Icon::Bell, lit, BELL_ICON);
+    if ui.switch(wid("water.reminders"), at(SWITCH), cfg.reminders, palette::WATER) || bell.clicked {
         cmds.push(Command::SetWaterReminders(!cfg.reminders));
     }
 

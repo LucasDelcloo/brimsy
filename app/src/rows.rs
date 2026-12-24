@@ -6,6 +6,7 @@ use crate::ui::Ui;
 use notchi_core::geom::{Color, Point, Rect};
 use notchi_core::planner_layout::is_drag;
 use notchi_core::row_scroll::RowScroll;
+use notchi_core::shuffle::Shuffle;
 use notchi_core::wave::Wave;
 
 /// Cuánto crece la fila bajo el puntero, y hasta dónde llega a las de al lado
@@ -18,10 +19,11 @@ const DIM: f32 = 0.3;
 const SPILL: f32 = 2.0;
 
 /// Lo que una lista recuerda entre frames.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SoftRows {
     scroll: RowScroll,
     lens: Wave,
+    shuffle: Shuffle,
 }
 
 /// La lista en este frame.
@@ -32,6 +34,8 @@ pub struct RowsView<'a> {
     lens: Wave,
     reach: f32,
     calm: bool,
+    /// Mientras cambian de sitio: cuánto se aparta cada fila y cuánto se ve.
+    slides: Vec<(f32, f32)>,
     moving: bool,
 }
 
@@ -76,10 +80,17 @@ impl SoftRows {
     /// Otra lista: empieza arriba, sin deslizarse.
     pub fn reset(&mut self) {
         self.scroll = RowScroll::default();
+        self.shuffle = Shuffle::default();
     }
 
     pub fn back_up(&mut self) {
         self.scroll.back_up();
+    }
+
+    /// Antes de [`SoftRows::begin`]: qué hay en cada fila. Las que cambian de
+    /// sitio se deslizan hasta el suyo.
+    pub fn arrange(&mut self, ids: &[u64], edges: &[f32], now: f64) {
+        self.shuffle.place(ids, edges, now);
     }
 
     /// Atiende la rueda, avanza y empieza a dibujar en `list`: recorta y pinta
@@ -109,7 +120,12 @@ impl SoftRows {
             .filter(|i| picks(*i));
         let to = under.map(|i| (edges[i] + edges[i + 1]) / 2.0);
         let lens_moves = self.lens.step(to, now, calm);
-        let moving = gliding || lens_moves;
+        let sliding = !calm && self.shuffle.moving(now);
+        let slides = match sliding {
+            true => (0..edges.len()).map(|i| self.shuffle.at(i, now)).collect(),
+            false => Vec::new(),
+        };
+        let moving = gliding || lens_moves || sliding;
         if moving {
             ui.request_anim();
         }
@@ -124,6 +140,7 @@ impl SoftRows {
             lens: self.lens,
             reach: row * REACH,
             calm,
+            slides,
             moving,
         }
     }
@@ -133,13 +150,14 @@ impl RowsView<'_> {
     /// La fila `i`, o `None` si no se ve.
     pub fn row(&self, i: usize) -> Option<RowLook> {
         let (from, to) = (self.edges[i], self.edges[i + 1]);
-        let r = Rect::new(self.list.x, self.list.y + from - self.scroll, self.list.w, to - from);
+        let (dy, fresh) = self.slides.get(i).copied().unwrap_or((0.0, 1.0));
+        let r = Rect::new(self.list.x, self.list.y + from - self.scroll + dy, self.list.w, to - from);
         let (top, bottom) = (r.y.max(self.list.y), r.bottom().min(self.list.bottom()));
         if bottom - top < 0.5 {
             return None;
         }
         // Se desvanece al salir de la lista.
-        let shown = ((bottom - top) / r.h).min(1.0);
+        let shown = ((bottom - top) / r.h).min(1.0) * fresh;
         let near = self.lens.near((from + to) / 2.0, self.reach);
         Some(RowLook {
             r,

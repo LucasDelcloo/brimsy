@@ -60,6 +60,8 @@ pub enum MenuCmd {
     Settings,
     /// Start with Windows: ponerlo a este valor.
     Autostart(bool),
+    /// "No molestar".
+    Dnd(bool),
     /// La mascota en reposo (D102).
     Mascot(bool),
     /// El notch cerrado como una raya de 150×6 (D102).
@@ -81,7 +83,7 @@ fn item(label: &str, cmd: MenuCmd, checked: bool) -> MenuItem {
     }
 }
 
-/// El menú (en el idioma activo, D147): Ajustes…, Arrancar con Windows (marcado según `autostart`, lo
+/// El menú (en el idioma activo, D147): Ajustes…, No molestar, Arrancar con Windows (marcado según `autostart`, lo
 /// que dice la clave Run o, hasta leerla, los ajustes), Mascota, Minimalista
 /// y Salir (D102, D111).
 pub fn menu_items(s: &Settings, autostart: Option<bool>) -> Vec<MenuItem> {
@@ -92,6 +94,7 @@ pub fn menu_items(s: &Settings, autostart: Option<bool>) -> Vec<MenuItem> {
             MenuCmd::Settings,
             false,
         ),
+        item(notchi_core::t!("No molestar", "Do not disturb"), MenuCmd::Dnd(!s.dnd), s.dnd),
         MenuItem::Separator,
         item(
             notchi_core::t!("Iniciar con Windows", "Start with Windows"),
@@ -154,14 +157,15 @@ mod tests {
     fn menu_starts_with_settings() {
         let items = menu_items(&Settings::default(), None);
         assert_eq!(items[0], item("Configuración\u{2026}", MenuCmd::Settings, false));
-        assert_eq!(items[1], MenuItem::Separator);
-        assert_eq!(items.len(), 7);
+        assert_eq!(items[1], item("No molestar", MenuCmd::Dnd(true), false));
+        assert_eq!(items[2], MenuItem::Separator);
+        assert_eq!(items.len(), 8);
     }
 
     #[test]
     fn menu_has_autostart_mascot_minimal_then_exit() {
         let s = Settings::default();
-        let items = &menu_items(&s, None)[2..];
+        let items = &menu_items(&s, None)[3..];
         assert_eq!(items.len(), 5);
         assert_eq!(
             items[0],
@@ -184,13 +188,23 @@ mod tests {
                 MenuItem::Separator => None,
             })
             .collect();
-        assert_eq!(labels, ["Settings\u{2026}", "Start with Windows", "Mascot", "Minimal", "Quit"]);
+        assert_eq!(
+            labels,
+            [
+                "Settings\u{2026}",
+                "Do not disturb",
+                "Start with Windows",
+                "Mascot",
+                "Minimal",
+                "Quit"
+            ]
+        );
     }
 
     #[test]
     fn the_run_key_wins_over_the_settings() {
         let s = Settings::default();
         let items = menu_items(&s, Some(false));
-        assert_eq!(items[2], item("Iniciar con Windows", MenuCmd::Autostart(true), false));
+        assert_eq!(items[3], item("Iniciar con Windows", MenuCmd::Autostart(true), false));
     }
 }

@@ -75,6 +75,28 @@ fn rusty_files_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("APPDATA").map(|a| Path::new(&a).join("rustyfiles")))
 }
 
+/// Si el notch sigue la skin de Rusty Files: como complemento, de serie; por
+/// su cuenta, si se eligió y Rusty Files está en este PC.
+pub fn follows_rusty_files(s: &notchi_core::settings::Settings) -> bool {
+    if layout().is_addon() {
+        s.follow_rusty_skin
+    } else {
+        s.follow_rusty_alone && rusty_files_here()
+    }
+}
+
+/// Si Rusty Files está en este PC (o es quien nos abrió): dejó sus ajustes.
+pub fn rusty_files_here() -> bool {
+    layout().is_addon() || rusty_files_dir().is_some_and(|d| d.join("settings.toml").is_file())
+}
+
+/// El bloque y el porcentaje de la batería de su dock; `None` sin Rusty Files.
+pub fn rusty_battery() -> Option<(bool, bool)> {
+    let toml = std::fs::read_to_string(rusty_files_dir()?.join("settings.toml")).ok()?;
+    let on = |key| notchi_core::addon::rusty_files_value(&toml, key) == Some("true");
+    Some((on("dock_battery_block"), on("dock_battery_level")))
+}
+
 /// La skin de Rusty Files (D157): su lado (claro u oscuro, también cuando
 /// sigue a Windows) y su énfasis, del tema de la tienda que tenga puesto, de
 /// su color propio o de la paleta de Windows. Solo se lee: unos pocos KB del

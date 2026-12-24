@@ -15,6 +15,7 @@ mod agents;
 mod general;
 mod glass_controls;
 pub mod reset;
+pub mod shortcuts;
 mod updates;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
@@ -23,7 +24,8 @@ use crate::window::Display;
 use notchi_core::geom::{Color, Point, Rect};
 use notchi_core::pomodoro::{phase_name, Phase, Preset};
 use notchi_core::settings::{
-    choose_monitor, ClosedBattery, DateFormat, MonitorChoice, Settings, Style, TimeFormat, MASCOT_AFTER_OPTIONS, PHASE_NAME_MAX,
+    choose_monitor, BatteryStyle, ClosedBattery, DateFormat, MonitorChoice, Settings, Style, TimeFormat, MASCOT_AFTER_OPTIONS,
+    PHASE_NAME_MAX,
 };
 use notchi_core::settings_layout::{fit_monitors, lay_out, water_hour_ranges, CardSpec, RowKind, CARD_GAP, PAD};
 
@@ -44,6 +46,7 @@ const MOVE_W: f32 = 62.0;
 /// Alto del dibujo de los monitores y de la miniatura del estilo.
 const MONITORS_H: f32 = 170.0;
 const STYLE_H: f32 = 112.0;
+const BATTERY_H: f32 = 98.0;
 /// Donde empieza la primera tarjeta, bajo el título de la sección.
 const TOP: f32 = 84.0;
 
@@ -157,6 +160,7 @@ pub fn draw(
     };
     match section {
         Section::General => general::general(ui, ctl, &mut p, &mut s),
+        Section::Shortcuts => shortcuts::shortcuts(ui, ctl, &mut p, &mut s),
         Section::Display => display(ui, ctl, &mut p, &mut s, displays),
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
         Section::Shape => shape(ui, ctl, &mut p, &mut s),
@@ -291,9 +295,11 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         (Style::Liquid, Text::new("Líquido", "Liquid")),
         (Style::Light, Text::new("Claro", "Light")),
     ];
+    // Por su cuenta, sale si Rusty Files está en este PC.
     let addon = crate::addon::layout().is_addon();
+    let rusty = crate::addon::rusty_files_here();
     let following = follows_rusty_skin(s);
-    let n = STYLES.len() + usize::from(addon);
+    let n = STYLES.len() + usize::from(rusty);
     let gap = 12.0;
     let w = ((area.w - 36.0 - gap * (n - 1) as f32) / n as f32).min(110.0);
     let h = (w * 0.62).round();
@@ -304,25 +310,34 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         let st = TextStyle::new(12.0).weight(weight).color(c.text).center();
         ui.c.text(name, Rect::new(r.x - 6.0, r.bottom() + 8.0, r.w + 12.0, 18.0), &st);
     };
-    if addon {
+    if rusty {
         let r = tile(0);
         if choice_tile(ui, ctl, wid("set.style.rusty"), r, following) {
-            s.follow_rusty_skin = true;
+            follow_rusty(s, addon, true);
         }
         rusty_preview(ui, r, c.on);
         name_at(ui, r, "Rusty Files", following);
     }
     for (i, (style, name)) in STYLES.iter().enumerate() {
-        let r = tile(i + usize::from(addon));
+        let r = tile(i + usize::from(rusty));
         let chosen = !following && s.style == *style;
         if choice_tile(ui, ctl, wid_n("set.style", i as u64), r, chosen) {
-            s.follow_rusty_skin = false;
+            follow_rusty(s, addon, false);
             s.choose_style(*style);
         }
         style_preview(ui, r, *style);
         name_at(ui, r, name, chosen);
     }
-    if following {
+    if following && !addon {
+        p.note(
+            ui,
+            ctl,
+            t!(
+                "Brimsy toma de Rusty Files el lado claro u oscuro, el color y el fondo, y los mira cada vez que se abre el notch. Su estilo y su cristal de aquí se guardan para cuando elija otro.",
+                "Brimsy takes light or dark, the accent colour and the backdrop from Rusty Files, and checks them each time the notch opens. Your own style and glass here are kept for when you pick another one."
+            ),
+        );
+    } else if following {
         p.note(
             ui,
             ctl,
@@ -355,10 +370,18 @@ fn rusty_preview(ui: &mut Ui, r: Rect, accent: Color) {
     ui.c.unclip();
 }
 
-/// Si el notch sigue la skin de Rusty Files (D157): como complemento y con
-/// su miniatura elegida.
+/// Si el notch sigue la skin de Rusty Files (D157): con su miniatura elegida.
 fn follows_rusty_skin(s: &Settings) -> bool {
-    s.follow_rusty_skin && crate::addon::layout().is_addon()
+    crate::addon::follows_rusty_files(s)
+}
+
+/// Seguirla o no: como complemento y por su cuenta se eligen aparte.
+fn follow_rusty(s: &mut Settings, addon: bool, on: bool) {
+    if addon {
+        s.follow_rusty_skin = on;
+    } else {
+        s.follow_rusty_alone = on;
+    }
 }
 
 fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
@@ -386,6 +409,7 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if let Some(v) = slider(ui, ctl, wid("set.scale"), slot, s.scale, (0.8, 1.6, 0.05)) {
         s.scale = (v * 100.0).round() / 100.0;
     }
+    battery(ui, ctl, p, s);
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
@@ -402,8 +426,8 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         rows[1],
         None,
-        t!("Anillo de batería", "Battery ring"),
-        Some(t!("El de su PC", "Your PC's battery")),
+        t!("Batería", "Battery"),
+        Some(t!("La de su PC, con el notch cerrado", "Your PC's, on the closed notch")),
         SEGMENTED_W,
         ctl.c(),
     );
@@ -418,6 +442,61 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         at,
     ) {
         s.closed_battery = BATTERY[i];
+    }
+}
+
+/// Cómo se dibuja la batería, cada una con su muestra.
+fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let c = ctl.c();
+    p.header(ui, ctl, t!("Batería", "Battery"));
+    let area = p.free_card(ui, ctl, BATTERY_H);
+    const STYLES: [(BatteryStyle, Text); 5] = [
+        (BatteryStyle::Ring, Text::new("Anillo", "Ring")),
+        (BatteryStyle::Block, Text::new("Bloque", "Block")),
+        (BatteryStyle::Symbol, Text::new("Pila", "Symbol")),
+        (BatteryStyle::Level, Text::new("Porcentaje", "Percent")),
+        (BatteryStyle::Rusty, Text::new("Rusty Files", "Rusty Files")),
+    ];
+    let rusty = crate::addon::rusty_battery();
+    let n = STYLES.len() - usize::from(rusty.is_none());
+    let gap = 12.0;
+    let w = ((area.w - 36.0 - gap * (n - 1) as f32) / n as f32).min(110.0);
+    let x0 = area.x + (area.w - (w * n as f32 + gap * (n - 1) as f32)) / 2.0;
+    // Sin Rusty Files, la suya se ve como el anillo.
+    let chosen = if rusty.is_none() {
+        s.battery_style.drawn(None)
+    } else {
+        s.battery_style
+    };
+    let sample = crate::state::PowerState {
+        has_battery: true,
+        percent: Some(72),
+        ..Default::default()
+    };
+    for (i, (style, name)) in STYLES.iter().take(n).enumerate() {
+        let r = Rect::new(x0 + i as f32 * (w + gap), area.y + 18.0, w, 44.0);
+        let on = chosen == *style;
+        if choice_tile(ui, ctl, wid_n("set.battery", i as u64), r, on) {
+            s.battery_style = *style;
+        }
+        // Como en el notch: sobre negro.
+        ui.c.fill_rrect(r, 10.0, Color::black(1.0));
+        crate::battery::draw(ui, &sample, style.drawn(rusty), r.center());
+        let st = TextStyle::new(12.0)
+            .weight(if on { Weight::Semibold } else { Weight::Regular })
+            .color(c.text)
+            .center();
+        ui.c.text(name, Rect::new(r.x - 6.0, r.bottom() + 7.0, r.w + 12.0, 18.0), &st);
+    }
+    if chosen == BatteryStyle::Rusty {
+        p.note(
+            ui,
+            ctl,
+            t!(
+                "La que tenga puesta el dock de Rusty Files; si la cambia allí, aquí también.",
+                "The one Rusty Files' dock shows; change it there and it changes here too."
+            ),
+        );
     }
 }
 
@@ -781,6 +860,20 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
 }
 
 fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let r = p.card(ui, ctl, &[RowKind::TwoLine])[0];
+    switch_row(
+        ui,
+        ctl,
+        r,
+        "set.dnd",
+        Some((Icon::Moon, Color::hex(0xBF5AF2))),
+        t!("No molestar", "Do not disturb"),
+        Some(t!(
+            "Nada sale ni suena; los recordatorios esperan",
+            "Nothing pops up or rings; reminders wait"
+        )),
+        &mut s.dnd,
+    );
     p.header(ui, ctl, t!("Avisos", "Notifications"));
     let rows = p.card(ui, ctl, &[RowKind::Plain; 3]);
     let n = &mut s.notices;

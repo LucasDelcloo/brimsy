@@ -88,12 +88,14 @@ pub enum Section {
     Water,
     Todo,
     About,
+    Shortcuts,
 }
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 16] = [
+    pub const ALL: [Section; 17] = [
         Section::General,
+        Section::Shortcuts,
         Section::Display,
         Section::Appearance,
         Section::Shape,
@@ -114,6 +116,7 @@ impl Section {
     pub fn title(self) -> &'static str {
         match self {
             Section::General => t!("General", "General"),
+            Section::Shortcuts => t!("Atajos de teclado", "Shortcuts"),
             Section::Display => t!("Pantalla", "Display"),
             Section::Appearance => t!("Apariencia", "Appearance"),
             Section::Shape => t!("Tamaño y contenido", "Size and content"),
@@ -135,6 +138,7 @@ impl Section {
     pub fn icon(self) -> Icon {
         match self {
             Section::General => Icon::Gear,
+            Section::Shortcuts => Icon::Keyboard,
             Section::Display => Icon::Monitor,
             Section::Appearance => Icon::Palette,
             Section::Shape => Icon::Expand,
@@ -227,6 +231,8 @@ pub struct SettingsWindow {
     simulate: bool,
     tracking: bool,
     ctl: Ctl,
+    /// Las teclas del atajo recién elegido siguen pulsadas.
+    settling: bool,
     /// Los ajustes provisionales del último pintado (D133).
     preview: Option<Settings>,
     /// Cuánto se ha desplazado la página (dp): todas las secciones del grupo
@@ -296,6 +302,7 @@ impl SettingsWindow {
             simulate,
             tracking: false,
             ctl: Ctl::default(),
+            settling: false,
             preview: None,
             scroll: 0.0,
             content_h: 0.0,
@@ -459,7 +466,14 @@ impl SettingsWindow {
     /// pidió cerrarla. La pintura la pide la app (`paint`), que tiene los
     /// ajustes.
     pub fn handle(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> (Option<LRESULT>, bool) {
+        if self.recording() && self.record_key(msg, wp.0 as u8, lp.0 & (1 << 30) != 0) {
+            return (Some(LRESULT(0)), false);
+        }
         match msg {
+            WM_KILLFOCUS => {
+                self.stop_recording();
+                (None, false)
+            }
             WM_MOUSEMOVE => {
                 if !self.tracking {
                     self.tracking = true;
@@ -495,6 +509,11 @@ impl SettingsWindow {
                 self.ctl.focus = None;
                 self.keyboard = false;
                 let p = self.dip(lp);
+                // Un clic fuera de la casilla que escucha la deja como estaba.
+                let on = self.ctl.record.as_ref().map(|r| sections::shortcuts::field_id(r.action));
+                if on.is_some() && self.hit_at(p).map(|h| h.id) != on {
+                    self.stop_recording();
+                }
                 // Un clic fuera del campo enfocado lo suelta.
                 if self.input.focused.is_some() && self.hit_at(p).map(|h| h.id) != self.input.focused {
                     self.input.focused = None;
@@ -626,6 +645,59 @@ impl SettingsWindow {
             }
             _ => (None, false),
         }
+    }
+
+    /// Si las teclas son para un atajo: los de la app esperan.
+    pub fn recording(&self) -> bool {
+        self.ctl.record.is_some() || self.settling
+    }
+
+    pub fn set_taken(&mut self, taken: &[notchi_core::shortcuts::Action]) {
+        if self.ctl.taken != taken {
+            self.ctl.taken = taken.to_vec();
+        }
+    }
+
+    fn stop_recording(&mut self) {
+        self.settling = false;
+        if self.ctl.record.take().is_some() {
+            self.invalidate();
+        }
+    }
+
+    /// Una tecla mientras se elige un atajo; devuelve si era suya. `repeat`:
+    /// ya estaba pulsada. Escape lo deja como estaba y Retroceso lo quita.
+    fn record_key(&mut self, msg: u32, vk: u8, repeat: bool) -> bool {
+        use notchi_core::shortcuts::Chord;
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let down = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
+        if !down && !matches!(msg, WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR) {
+            return false;
+        }
+        let held = crate::services::hotkeys::held();
+        let Some(rec) = self.ctl.record.as_mut() else {
+            // Aún se sueltan las del que se acaba de elegir.
+            self.settling = held != 0 || (down && repeat);
+            return down || !matches!(msg, WM_KEYUP | WM_SYSKEYUP);
+        };
+        rec.held = held;
+        if down && !repeat {
+            match VIRTUAL_KEY(vk as u16) {
+                VK_ESCAPE => self.ctl.record = None,
+                VK_BACK if held == 0 => rec.done = Some(None),
+                VK_SHIFT | VK_CONTROL | VK_MENU | VK_LWIN | VK_RWIN | VK_CAPITAL => {}
+                _ => {
+                    let keys = Chord { mods: held, vk };
+                    rec.wrong = sections::shortcuts::why_not(keys);
+                    if rec.wrong.is_none() {
+                        rec.done = Some(Some(keys));
+                        self.settling = true;
+                    }
+                }
+            }
+        }
+        self.invalidate();
+        true
     }
 
     /// Ctrl+F busca; con resultados a la vista, las flechas, Enter y Escape
@@ -1023,6 +1095,7 @@ mod tests {
             t,
             [
                 "General",
+                "Shortcuts",
                 "Display",
                 "Appearance",
                 "Size and content",

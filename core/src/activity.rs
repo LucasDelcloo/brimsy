@@ -10,6 +10,8 @@ pub enum HudTag {
     Brightness,
     CapsLock,
     Language,
+    /// La respuesta a un atajo de teclado.
+    Did,
 }
 
 /// Lo que se ve ahora con el notch cerrado.

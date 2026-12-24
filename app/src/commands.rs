@@ -107,6 +107,8 @@ pub enum Command {
     Drink,
     /// Enciende o apaga los recordatorios de agua y guarda los ajustes.
     SetWaterReminders(bool),
+    /// "No molestar".
+    SetDnd(bool),
     Todo(TodoCmd),
     Shelf(ShelfCmd),
     /// Abre el planificador, con esta tarea en el editor si se da.

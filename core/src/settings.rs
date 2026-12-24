@@ -371,6 +371,36 @@ impl ClosedBattery {
     }
 }
 
+/// Cómo se dibuja la batería del PC. Menos el anillo, son las tres del dock de
+/// Rusty Files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BatteryStyle {
+    #[default]
+    Ring,
+    /// Un bloque que se llena, con el número dentro.
+    Block,
+    /// La pila sola.
+    Symbol,
+    /// La pila con el porcentaje debajo.
+    Level,
+    /// La que tenga puesta Rusty Files.
+    Rusty,
+}
+
+impl BatteryStyle {
+    /// La que se dibuja, nunca `Rusty`. `rusty` son el bloque y el porcentaje
+    /// de los ajustes de Rusty Files; `None`, si no está en este PC.
+    pub fn drawn(self, rusty: Option<(bool, bool)>) -> BatteryStyle {
+        match (self, rusty) {
+            (BatteryStyle::Rusty, None) => BatteryStyle::Ring,
+            (BatteryStyle::Rusty, Some((true, _))) => BatteryStyle::Block,
+            (BatteryStyle::Rusty, Some((_, true))) => BatteryStyle::Level,
+            (BatteryStyle::Rusty, Some(_)) => BatteryStyle::Symbol,
+            (own, _) => own,
+        }
+    }
+}
+
 /// El estilo del notch (spec de ajustes, 7; los pinta el plan C).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Style {
@@ -850,6 +880,10 @@ pub struct Settings {
     /// ajustes propios del estilo y del cristal se guardan.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub follow_rusty_skin: bool,
+    /// Lo mismo cuando Brimsy va por su cuenta, con Rusty Files en el mismo
+    /// PC. Apagado de serie: nadie espera que otro programa lo cambie.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub follow_rusty_alone: bool,
     #[serde(deserialize_with = "lenient")]
     pub monitor: MonitorChoice,
     #[serde(deserialize_with = "lenient")]
@@ -918,6 +952,14 @@ pub struct Settings {
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
     pub closed_battery: ClosedBattery,
+    #[serde(deserialize_with = "lenient")]
+    pub battery_style: BatteryStyle,
+    /// "No molestar": nada sale del notch por su cuenta.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub dnd: bool,
+    /// Los atajos que valen desde cualquier programa.
+    #[serde(deserialize_with = "lenient")]
+    pub shortcuts: crate::shortcuts::Shortcuts,
     /// La fecha completa junto a la hora en el notch cerrado (D126).
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub clock_date: bool,
@@ -966,6 +1008,7 @@ impl Default for Settings {
             hide_fullscreen: true,
             hide_in_capture: false,
             follow_rusty_skin: true,
+            follow_rusty_alone: false,
             monitor: MonitorChoice::Primary,
             aside: Default::default(),
             pomodoro: PomodoroSettings::default(),
@@ -996,6 +1039,9 @@ impl Default for Settings {
             custom_helpers: Vec::new(),
             video_thumb: true,
             closed_battery: ClosedBattery::Always,
+            battery_style: BatteryStyle::Ring,
+            dnd: false,
+            shortcuts: Default::default(),
             clock_date: false,
             time_format: TimeFormat::System,
             date_format: DateFormat::Full,
@@ -1252,6 +1298,16 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_battery_of_rusty_files_is_the_one_its_dock_shows() {
+        use BatteryStyle::*;
+        assert_eq!(Rusty.drawn(Some((true, true))), Block, "el bloque manda, como allí");
+        assert_eq!(Rusty.drawn(Some((false, true))), Level);
+        assert_eq!(Rusty.drawn(Some((false, false))), Symbol);
+        assert_eq!(Rusty.drawn(None), Ring, "sin Rusty Files, la de siempre");
+        assert_eq!(Symbol.drawn(Some((true, true))), Symbol, "la elegida aquí no cambia");
+    }
 
     #[test]
     fn defaults_match_spec() {

@@ -50,6 +50,8 @@ pub mod settings_tree;
 pub mod shelf;
 pub mod shelf_layout;
 pub mod shell_app;
+pub mod shortcuts;
+pub mod shuffle;
 pub mod spring;
 pub mod step_aside;
 pub mod store;

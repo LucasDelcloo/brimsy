@@ -14,7 +14,7 @@ use crate::pages::{self, PageKind};
 use crate::saver::Saver;
 use crate::services;
 use crate::services::shelf_worker;
-use crate::state::{self, AppState, HudKind, LyricsStatus, Mode, PeekKind};
+use crate::state::{self, AppState, Did, HudKind, LyricsStatus, Mode, PeekKind};
 use crate::tray::{self, Tray};
 use crate::ui::{map_key, CursorKind, Hit, Input, KeyInput, MouseButton, Ui};
 use crate::window::{self, FrameClock, FrameTick, MonitorInfo};
@@ -35,6 +35,7 @@ use notchi_core::mascot::{can_rest, rest_wait, Mascot, RestBlockers, SLEEP_AFTER
 use notchi_core::pageslide::{is_forward, PageSlide};
 use notchi_core::settings::{needs, next_monitor, RightClick, Settings};
 use notchi_core::shelf::PathInfo;
+use notchi_core::shortcuts::Action;
 use notchi_core::store::{load_json, save_json_atomic, LoadOutcome, Store};
 use notchi_core::swipe::Swipe;
 use notchi_core::sysnews::{quiet, ChargerWatch, NetNews, NetWatch, BRIGHTNESS_QUIET_S, RESUME_QUIET_S};
@@ -528,6 +529,8 @@ pub struct App {
     /// Una fase del Pomodoro terminó a pantalla completa: suena y se abre al
     /// salir (D93).
     pomodoro_pending: bool,
+    /// Los atajos de teclado puestos.
+    hotkeys: services::hotkeys::Hotkeys,
     /// Cuántas veces se volvió a mirar la pantalla completa desde que se
     /// escondió el notch (D93).
     fullscreen_rechecks: u32,
@@ -668,6 +671,7 @@ impl App {
             aside_spot: Rect::new(0.0, 0.0, 0.0, 0.0),
             side_button: None,
             pomodoro_pending: false,
+            hotkeys: services::hotkeys::Hotkeys::new(helper),
             fullscreen_rechecks: 0,
             charger: ChargerWatch::default(),
             net: NetWatch::default(),
@@ -729,6 +733,7 @@ impl App {
         // `notchi.exe --settings` sin otra instancia: arranca y abre Ajustes
         // (con otra, la orden va a esa; D141).
         self.sync_clip_listener();
+        self.hotkeys.set(&self.st.settings.shortcuts, false);
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         }
@@ -791,6 +796,7 @@ impl App {
                 self.check_rest();
                 self.request_frame();
             }
+            tray::MenuCmd::Dnd(on) => self.set_dnd(on),
             tray::MenuCmd::Minimal(on) => self.set_minimal(on, "tray"),
             tray::MenuCmd::Settings => self.open_settings(),
             tray::MenuCmd::Exit => self.st.cmd(Command::Quit),
@@ -1431,6 +1437,12 @@ impl App {
                     None => pwarn!("sim: unknown event"),
                 }
                 Some(LRESULT(1))
+            }
+            WM_HOTKEY => {
+                if let Some(a) = Action::ALL.get(wp.0) {
+                    self.on_shortcut(*a);
+                }
+                Some(LRESULT(0))
             }
             WM_CLIPBOARDUPDATE => {
                 self.on_clipboard_update();
@@ -2776,7 +2788,8 @@ impl App {
         self.run_commands();
         if self.blur_on_release && !self.input.down {
             self.blur_on_release = false;
-            if !self.planner_open {
+            // Lo que se pulsó pudo poner el cursor en otro campo.
+            if !self.planner_open && self.input.focused.is_none() {
                 self.blur_text();
             }
         }
@@ -3109,7 +3122,12 @@ impl App {
         if !hud_allowed(&k, &self.st.settings) {
             return;
         }
-        match arrive(self.blocked(), self.showing(), Incoming::Hud(hud_tag(&k))) {
+        // A un atajo se le contesta también con "No molestar".
+        let blocked = match k {
+            HudKind::Did(_) => self.covered(),
+            _ => self.blocked(),
+        };
+        match arrive(blocked, self.showing(), Incoming::Hud(hud_tag(&k))) {
             Verdict::Show | Verdict::Restart => {
                 if self.hud.as_ref() != Some(&k) {
                     pinfo!("hud: {}", hud_log(&k));
@@ -3208,7 +3226,10 @@ impl App {
 
     /// En una prueba, el Rusty Files de este PC no cuenta: solo un aspecto que se le dé.
     fn sees_rusty_files(&self) -> bool {
-        !self.simulate || std::env::var_os("RUSTYFILES_LOOK").is_some()
+        !self.simulate
+            || ["RUSTYFILES_LOOK", "RUSTYFILES_CONFIG_DIR"]
+                .iter()
+                .any(|v| std::env::var_os(v).is_some())
     }
 
     /// Lee otra vez la skin de Rusty Files (D157): al arrancar, al abrir el
@@ -3216,7 +3237,9 @@ impl App {
     /// Rusty Files escribe su `look.json` y al tocar el interruptor. En una
     /// prueba, solo si se le da ese archivo.
     fn refresh_skin(&mut self) {
-        let on = self.st.settings.follow_rusty_skin && crate::addon::layout().is_addon() && self.sees_rusty_files();
+        let sees = self.sees_rusty_files();
+        self.st.rusty_battery = if sees { crate::addon::rusty_battery() } else { None };
+        let on = sees && crate::addon::follows_rusty_files(&self.st.settings);
         let skin = on.then(crate::addon::rusty_skin);
         if skin == self.skin {
             return;
@@ -3256,9 +3279,121 @@ impl App {
     }
 
     /// Notch abierto o en pantalla completa: los recordatorios esperan y lo
-    /// demás se pierde (D88).
+    /// demás se pierde (D88). Con "No molestar", también.
     fn blocked(&self) -> bool {
+        self.covered() || self.st.settings.dnd
+    }
+
+    /// Lo mismo, sin contar "No molestar".
+    fn covered(&self) -> bool {
         blocked_by(self.expanded, self.fullscreen) || self.aside.away()
+    }
+
+    /// "No molestar" desde la bandeja, la cabecera o un atajo: cerrado, el
+    /// notch dice cómo queda.
+    fn set_dnd(&mut self, on: bool) {
+        let mut s = self.st.settings.clone();
+        s.dnd = on;
+        // Al quitarlo sale lo que esperaba: antes, la respuesta.
+        if !on {
+            self.offer_hud(HudKind::Did(Did::Dnd(on)));
+        }
+        self.apply_settings(s);
+        if on {
+            self.offer_hud(HudKind::Did(Did::Dnd(on)));
+        }
+    }
+
+    /// Con "No molestar" recién puesto, lo que se veía vuelve a su cola; al
+    /// quitarlo sale lo que esperaba.
+    fn dnd_changed(&mut self) {
+        if self.st.settings.dnd {
+            self.requeue_peek();
+            self.dismiss_peek();
+            self.st.visits.clear();
+            self.st.crowd.clear();
+        } else {
+            self.release_pomodoro();
+            self.show_next_alert();
+        }
+        self.waiting_visit();
+    }
+
+    /// El recordatorio que se ve volverá a salir (sin sonar otra vez).
+    fn requeue_peek(&mut self) {
+        match self.peek {
+            Some(PeekKind::Water) => self.water_queue.hidden_by_auto_open(),
+            Some(PeekKind::Task(id)) => self.task_alerts.requeue_front(id),
+            _ => {}
+        }
+    }
+
+    /// El fin de fase que esperaba a que se pudiera avisar.
+    fn release_pomodoro(&mut self) {
+        if !self.fullscreen && !self.st.settings.dnd && std::mem::take(&mut self.pomodoro_pending) {
+            self.pomodoro_alert();
+        }
+    }
+
+    /// Un atajo de teclado. Los que abren algo no hacen nada con el notch
+    /// escondido (a pantalla completa) o apartado.
+    fn on_shortcut(&mut self, a: Action) {
+        pinfo!("hotkeys: {a:?}");
+        let away = self.fullscreen || self.aside.away();
+        let pages = self.st.settings.pages;
+        match a {
+            Action::Dnd => self.set_dnd(!self.st.settings.dnd),
+            Action::Timer if pages.pomodoro => {
+                self.st.pomodoro.toggle(clock::wall());
+                self.schedule_pomodoro();
+                self.offer_hud(HudKind::Did(Did::Timer(self.st.pomodoro.is_running())));
+            }
+            Action::Drink if pages.water => {
+                self.drink();
+                let today = water::today_ml(&self.st.store.water, &clock::local_now());
+                self.offer_hud(HudKind::Did(Did::Drank(today, self.st.settings.water.goal_ml)));
+            }
+            Action::Settings => self.open_settings(),
+            Action::Close => self.collapse(),
+            Action::Open if !away => match self.expanded {
+                true => self.collapse(),
+                false => self.expand(),
+            },
+            Action::Page(i) if !away => {
+                if let Some(p) = PageKind::ALL.get(i as usize).filter(|p| p.enabled(&pages)) {
+                    self.toggle_page(*p);
+                }
+            }
+            Action::Planner if !away && pages.todo => match self.planner_open {
+                true => self.collapse(),
+                false => self.open_planner(None),
+            },
+            Action::NewTask if !away && pages.todo => {
+                if self.expanded && self.text_focus && self.st.page == PageKind::Todo && !self.planner_open {
+                    self.collapse();
+                } else {
+                    self.close_planner(true);
+                    self.set_page(PageKind::Todo);
+                    self.expand();
+                    let text = self.st.ui.todo.add_buf.clone();
+                    self.input
+                        .focus_field(crate::ui::wid("todo.add"), &text, notchi_core::todo::MAX_TITLE);
+                    self.focus_text();
+                }
+            }
+            _ => {}
+        }
+        self.request_frame();
+    }
+
+    /// Abre el notch en `p`; si ya está en ella, lo cierra.
+    fn toggle_page(&mut self, p: PageKind) {
+        if self.expanded && self.st.page == p && !self.planner_open {
+            return self.collapse();
+        }
+        self.close_planner(true);
+        self.set_page(p);
+        self.expand();
     }
 
     /// Mira la tecla, el botón y el puntero, y aparta el notch o lo devuelve.
@@ -3350,11 +3485,7 @@ impl App {
             if self.expanded {
                 self.collapse();
             }
-            match self.peek {
-                Some(PeekKind::Water) => self.water_queue.hidden_by_auto_open(),
-                Some(PeekKind::Task(id)) => self.task_alerts.requeue_front(id),
-                _ => {}
-            }
+            self.requeue_peek();
             self.dismiss_peek();
             self.dismiss_hud();
             // Un hover en marcha no abrirá nada escondido, y al volver el
@@ -3386,9 +3517,7 @@ impl App {
             self.shown = true;
             self.raise();
             pinfo!("fullscreen: notch shown");
-            if std::mem::take(&mut self.pomodoro_pending) {
-                self.pomodoro_alert();
-            }
+            self.release_pomodoro();
             self.show_next_alert();
             self.schedule_rest();
         }
@@ -3485,13 +3614,16 @@ impl App {
         if msg == WM_PAINT {
             let settings = shown_settings(&self.st.settings, self.st.autostart);
             win.set_devices(self.st.devices.all());
+            win.set_taken(self.hotkeys.taken());
             let new = win.paint(&settings, clock::mono());
             // Un deslizador del cristal que se arrastra: el notch lo enseña
             // sin guardarlo; al soltarlo, `apply_settings` lo aplica (D133).
             let preview = win.take_preview().and_then(|s| s.glass_prefs(s.style).copied());
+            let recording = win.recording();
             if let Some(new) = new {
                 self.apply_settings(new);
             }
+            self.sync_hotkeys(recording);
             if preview != self.glass_preview {
                 self.glass_preview = preview;
                 self.request_frame();
@@ -3499,6 +3631,8 @@ impl App {
             return Some(LRESULT(0));
         }
         let (res, close) = win.handle(msg, wp, lp);
+        let recording = win.recording() && !close;
+        self.sync_hotkeys(recording);
         if close {
             self.settings_win = None;
             pinfo!("settings: closed");
@@ -3521,6 +3655,15 @@ impl App {
         if now != before {
             self.st.store_rev += 1;
             self.request_frame();
+        }
+    }
+
+    /// Los atajos de los ajustes, o ninguno mientras se elige uno.
+    fn sync_hotkeys(&mut self, recording: bool) {
+        let before = self.hotkeys.taken().to_vec();
+        self.hotkeys.set(&self.st.settings.shortcuts, recording);
+        if before != self.hotkeys.taken() {
+            self.refresh_settings_window();
         }
     }
 
@@ -3565,7 +3708,7 @@ impl App {
             }
             self.play_along();
         }
-        if old.follow_rusty_skin != new.follow_rusty_skin {
+        if (old.follow_rusty_skin, old.follow_rusty_alone) != (new.follow_rusty_skin, new.follow_rusty_alone) {
             self.refresh_skin();
         }
         if (old.agents.show, old.agents.several, old.mascot) != (new.agents.show, new.agents.several, new.mascot) {
@@ -3673,6 +3816,9 @@ impl App {
             if old.agent_links.get(h) != on {
                 self.st.cmd(Command::SetAgentLink(h, on));
             }
+        }
+        if old.dnd != new.dnd {
+            self.dnd_changed();
         }
         self.check_rest();
         self.st.cmd(Command::SaveSettings);
@@ -4202,7 +4348,7 @@ impl App {
             e.next,
             if e.auto_started { "started" } else { "waiting" }
         );
-        match pomodoro_on_phase_end(self.fullscreen) {
+        match pomodoro_on_phase_end(self.fullscreen || self.st.settings.dnd) {
             PomodoroAction::Alert => self.pomodoro_alert(),
             PomodoroAction::Defer => self.pomodoro_pending = true,
         }
@@ -4226,11 +4372,7 @@ impl App {
         // Abierto, el usuario ya lo está mirando: solo suena.
         if !self.expanded && self.st.settings.pomodoro.open_on_end {
             // El aviso que se veía vuelve a salir al cerrar, sin sonar (D53, D75).
-            match self.peek {
-                Some(PeekKind::Water) => self.water_queue.hidden_by_auto_open(),
-                Some(PeekKind::Task(id)) => self.task_alerts.requeue_front(id),
-                _ => {}
-            }
+            self.requeue_peek();
             self.set_page(PageKind::Pomodoro);
             self.expand();
             unsafe {
@@ -4316,6 +4458,7 @@ impl App {
                 Command::DismissPeek => self.end_peek(),
                 Command::SetPage(p) => self.set_page(p),
                 Command::Drink => self.drink(),
+                Command::SetDnd(on) => self.set_dnd(on),
                 Command::RefreshDevices => {
                     if let Some(s) = &self.services {
                         s.refresh_devices();
@@ -4780,12 +4923,13 @@ fn blocked_by(expanded: bool, fullscreen: bool) -> bool {
 enum PomodoroAction {
     /// Sonar y abrirse 3 s (D47).
     Alert,
-    /// A pantalla completa: ni suena ni se abre hasta salir (D93).
+    /// A pantalla completa o con "No molestar": ni suena ni se abre hasta
+    /// que acabe (D93).
     Defer,
 }
 
-fn pomodoro_on_phase_end(fullscreen: bool) -> PomodoroAction {
-    if fullscreen {
+fn pomodoro_on_phase_end(quiet: bool) -> PomodoroAction {
+    if quiet {
         PomodoroAction::Defer
     } else {
         PomodoroAction::Alert
@@ -4974,6 +5118,7 @@ fn hud_tag(k: &HudKind) -> HudTag {
         HudKind::Brightness(_) => HudTag::Brightness,
         HudKind::CapsLock(_) => HudTag::CapsLock,
         HudKind::Language { .. } => HudTag::Language,
+        HudKind::Did(_) => HudTag::Did,
     }
 }
 
@@ -4984,6 +5129,7 @@ fn hud_allowed(k: &HudKind, s: &Settings) -> bool {
         HudKind::Brightness(_) => s.huds.brightness,
         HudKind::CapsLock(_) => s.huds.caps_lock,
         HudKind::Language { .. } => s.huds.language,
+        HudKind::Did(_) => true,
     }
 }
 
@@ -5076,6 +5222,7 @@ fn hud_log(k: &HudKind) -> String {
         HudKind::Brightness(n) => format!("brightness {n}"),
         HudKind::CapsLock(on) => format!("caps {}", if *on { "on" } else { "off" }),
         HudKind::Language { short, .. } => format!("language {short}"),
+        HudKind::Did(d) => format!("{d:?}"),
     }
 }
 

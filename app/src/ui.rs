@@ -167,6 +167,20 @@ pub struct Input {
 }
 
 impl Input {
+    /// Pone el cursor en el campo `id`, que dice `text`, con todo elegido.
+    /// Quien lo llama consigue el teclado para la ventana.
+    pub fn focus_field(&mut self, id: WidgetId, text: &str, max_chars: usize) {
+        let mut edit = TextEdit::new(text, max_chars);
+        edit.select_all();
+        self.focused = Some(id);
+        self.edit = Some(FieldEdit {
+            id,
+            edit,
+            scroll: 0.0,
+            measures: Memo::default(),
+        });
+    }
+
     /// Called after each frame: one-shot inputs are consumed.
     pub fn end_frame(&mut self) {
         self.clicked = None;
@@ -547,6 +561,19 @@ impl<'a, 'g> Ui<'a, 'g> {
         } else {
             0.0
         }
+    }
+
+    /// [`Input::focus_field`] desde una página: el campo que se dibujará en el
+    /// fotograma siguiente ya tiene el cursor.
+    pub fn focus_field(&mut self, id: WidgetId, text: &str, max_chars: usize) {
+        self.input.focus_field(id, text, max_chars);
+        self.wants_focus = Some(true);
+        self.repaint = true;
+    }
+
+    /// Cuánto se ve algo que sale al pasar el ratón (0 a 1).
+    pub fn fade_in(&mut self, key: WidgetId, on: bool) -> f32 {
+        self.ease(key, 0.0, if on { 1.0 } else { 0.0 }, HOVER_S)
     }
 
     /// Campo de texto de una línea (D54). Una pulsación lo enfoca y pone el

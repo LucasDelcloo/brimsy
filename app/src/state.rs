@@ -79,6 +79,18 @@ pub enum HudKind {
         short: String,
         layout: String,
     },
+    /// Lo que hizo un atajo de teclado con el notch cerrado.
+    Did(Did),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Did {
+    /// "No molestar", activado o no.
+    Dnd(bool),
+    /// El temporizador, en marcha o en pausa.
+    Timer(bool),
+    /// Un trago: lo que va hoy y el objetivo (ml).
+    Drank(u32, u32),
 }
 
 /// Estado de energía del PC (batería y cargador).
@@ -264,6 +276,9 @@ pub struct AppState {
     /// Lo que mide el texto del notch cerrado con la fecha (D126): lo apunta
     /// el dibujo y lo usa la geometría del frame siguiente.
     pub closed_text_w: f32,
+    /// El bloque y el porcentaje de la batería del dock de Rusty Files, como los
+    /// tiene allí; `None` si no está en este PC.
+    pub rusty_battery: Option<(bool, bool)>,
     /// Segundos monotónicos del frame actual.
     pub now: f64,
     /// Hora local del frame actual.
@@ -336,6 +351,7 @@ impl AppState {
             cmds: Vec::new(),
             store_rev: 0,
             closed_text_w: 0.0,
+            rusty_battery: None,
             now: 0.0,
             local: LocalDateTime::default(),
             wall: 0.0,
@@ -359,6 +375,11 @@ impl AppState {
             shelf_thumbs: std::collections::HashMap::new(),
             clips: Default::default(),
         }
+    }
+
+    /// La batería que se dibuja, nunca `Rusty`.
+    pub fn battery_style(&self) -> notchi_core::settings::BatteryStyle {
+        self.settings.battery_style.drawn(self.rusty_battery)
     }
 
     pub fn cmd(&mut self, c: Command) {
