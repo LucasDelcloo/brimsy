@@ -17,6 +17,7 @@ pub enum Helper {
     Copilot,
     Antigravity,
     Qwen,
+    Junie,
 }
 
 /// Un momento que interesa, y su filtro.
@@ -38,13 +39,14 @@ const NAME: &str = "brimling";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
-    pub const ALL: [Helper; 6] = [
+    pub const ALL: [Helper; 7] = [
         Helper::Claude,
         Helper::Codex,
         Helper::Cursor,
         Helper::Copilot,
         Helper::Antigravity,
         Helper::Qwen,
+        Helper::Junie,
     ];
 
     /// El de un aviso, que lleva su `id` con mayúscula.
@@ -61,6 +63,7 @@ impl Helper {
             Helper::Copilot => "copilot",
             Helper::Antigravity => "antigravity",
             Helper::Qwen => "qwen",
+            Helper::Junie => "junie",
         }
     }
 
@@ -72,6 +75,7 @@ impl Helper {
             Helper::Copilot => "GitHub Copilot",
             Helper::Antigravity => "Antigravity",
             Helper::Qwen => "Qwen Code",
+            Helper::Junie => "Junie",
         }
     }
 
@@ -86,6 +90,7 @@ impl Helper {
             Helper::Antigravity => (None, ".gemini/config"),
             // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/configuration/settings.md
             Helper::Qwen => (Some("QWEN_HOME"), ".qwen"),
+            Helper::Junie => (None, ".junie"),
         }
     }
 
@@ -93,6 +98,7 @@ impl Helper {
     pub fn file(self) -> &'static str {
         match self {
             Helper::Claude | Helper::Qwen => "settings.json",
+            Helper::Junie => "config.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
             Helper::Copilot => "hooks/brimling.json",
@@ -101,7 +107,7 @@ impl Helper {
 
     fn shape(self) -> Shape {
         match self {
-            Helper::Claude | Helper::Codex | Helper::Qwen => Shape::Groups,
+            Helper::Claude | Helper::Codex | Helper::Qwen | Helper::Junie => Shape::Groups,
             Helper::Cursor | Helper::Copilot => Shape::Plain,
             Helper::Antigravity => Shape::Named,
         }
@@ -159,6 +165,17 @@ impl Helper {
                 ("StopFailure", None),
                 ("SessionEnd", None),
             ],
+            // https://junie.jetbrains.com/docs/junie-cli-hooks.html
+            // Sin `PermissionRequest`: allí, acabar bien sin decir nada aprueba
+            // la acción. Por eso no avisa cuando Junie pide permiso.
+            Helper::Junie => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolUse", None),
+                ("Stop", None),
+                ("StopFailure", None),
+                ("SessionEnd", None),
+            ],
         }
     }
 
@@ -178,6 +195,12 @@ impl Helper {
                 json!({ "type": "command", "command": cmd_line(exe, id), "timeout": timeout })
             }
             Helper::Antigravity => json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 }),
+            // En Windows va por `cmd /c`. Con `async` no puede frenar nada; el
+            // de `SessionEnd` no admite más de 2 s.
+            Helper::Junie => {
+                let timeout = if event == "SessionEnd" { 2 } else { 10 };
+                json!({ "type": "command", "command": cmd_line(exe, id), "async": true, "timeout": timeout })
+            }
             Helper::Cursor => json!({ "command": powershell_line(exe, id), "timeout": 10 }),
             Helper::Copilot => json!({ "type": "command", "powershell": powershell_line(exe, id), "timeoutSec": 10 }),
         }
@@ -194,6 +217,7 @@ pub struct Links {
     copilot: bool,
     antigravity: bool,
     qwen: bool,
+    junie: bool,
 }
 
 impl Links {
@@ -209,6 +233,7 @@ impl Links {
             Helper::Copilot => &mut self.copilot,
             Helper::Antigravity => &mut self.antigravity,
             Helper::Qwen => &mut self.qwen,
+            Helper::Junie => &mut self.junie,
         }
     }
 
@@ -626,6 +651,33 @@ mod tests {
         assert_eq!((ours["command"].as_str(), ours["async"].as_bool()), (Some(EXE), Some(true)));
         assert_eq!(ours["args"], json!(["--helper", "qwen"]));
         assert_eq!(v["hooks"]["Notification"][0]["matcher"], "permission_prompt|idle_prompt");
+    }
+
+    #[test]
+    fn junie() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "\"$JUNIE_PROJECT_DIR\"/.junie/hooks/check.sh" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "notchi.exe --agent junie" } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Junie, theirs);
+        let run = format!("{EXE} --helper junie");
+        for (event, _) in Helper::Junie.events() {
+            let h = &v["hooks"][event].as_array().unwrap().last().unwrap()["hooks"][0];
+            assert_eq!(
+                (h["command"].as_str(), h["async"].as_bool()),
+                (Some(run.as_str()), Some(true)),
+                "{event}"
+            );
+        }
+        assert_eq!(v["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 2);
+        assert!(v["hooks"].get("PermissionRequest").is_none(), "aprobaría por el usuario");
     }
 
     #[test]

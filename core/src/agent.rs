@@ -195,7 +195,8 @@ impl Signal {
             "PreToolUse" => step()?,
             // Acabó lo que hacía: vuelve a pensar.
             "PostToolBatch" => Act::Think,
-            "PostToolUse" if who == "codex" => Act::Think,
+            // Estos dos ya avisan antes de cada herramienta.
+            "PostToolUse" if matches!(who, "codex" | "junie") => Act::Think,
             // Los que solo avisan después: lo que acaban de hacer. Si era
             // preguntar, ya le contestaron.
             "PostToolUse" | "postToolUse" => match step() {
@@ -788,6 +789,15 @@ mod tests {
         let stop = r#"{"hook_event_name":"Stop","background_tasks":[{"id":"1","status":"running","agent_type":"x"}]}"#;
         assert_eq!(act(stop), Some(Act::Think));
         assert_eq!(act(&stop.replace("running", "completed")), Some(Act::Done));
+    }
+
+    #[test]
+    fn junie() {
+        let json = r#"{"hook_event_name":"PreToolUse","session_id":"s","cwd":"C:\\w\\app","tool_name":"apply_patch"}"#;
+        let s = Signal::from_hook("junie", json.as_bytes()).unwrap();
+        assert_eq!((s.who.as_str(), s.act, s.folder.as_str()), ("Junie", Act::Write, "app"));
+        let after = json.replace("PreToolUse", "PostToolUse");
+        assert_eq!(Signal::from_hook("junie", after.as_bytes()).unwrap().act, Act::Think);
     }
 
     #[test]
