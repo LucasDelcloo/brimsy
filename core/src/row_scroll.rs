@@ -27,17 +27,18 @@ impl RowScroll {
         self.wheel_t = now;
     }
 
-    pub fn to_top(&mut self) {
+    pub fn back_up(&mut self) {
         self.to = 0.0;
     }
 
-    /// Avanza. Devuelve si sigue moviéndose.
-    pub fn step(&mut self, row: f32, max: f32, now: f64, calm: bool) -> bool {
+    /// Avanza. Al parar la rueda va a donde diga `settle`, el borde de una
+    /// fila. Devuelve si sigue moviéndose.
+    pub fn step(&mut self, max: f32, now: f64, calm: bool, settle: impl Fn(f32) -> f32) -> bool {
         let dt = (now - self.last_t).clamp(0.0, 0.05) as f32;
         self.last_t = now;
         let waiting = now - self.wheel_t < SETTLE_S;
         if !waiting {
-            self.to = (self.to / row).round() * row;
+            self.to = settle(self.to);
         }
         self.to = self.to.clamp(0.0, max);
         self.at = self.at.min(max);
@@ -46,7 +47,7 @@ impl RowScroll {
             self.at = self.to;
         }
         // Mientras falte cuadrar la fila hacen falta más frames.
-        self.at != self.to || (waiting && self.to % row != 0.0)
+        self.at != self.to || (waiting && settle(self.to) != self.to)
     }
 }
 
@@ -56,10 +57,14 @@ mod tests {
 
     const ROW: f32 = 22.0;
 
+    fn whole(y: f32) -> f32 {
+        (y / ROW).round() * ROW
+    }
+
     fn rest(s: &mut RowScroll, max: f32, t: &mut f64) {
         for _ in 0..240 {
             *t += 1.0 / 60.0;
-            if !s.step(ROW, max, *t, false) {
+            if !s.step(max, *t, false, whole) {
                 return;
             }
         }
@@ -73,7 +78,7 @@ mod tests {
             for _ in 0..parts {
                 t += 0.008;
                 s.wheel(-1.0 / parts as f32, ROW, 200.0, t);
-                s.step(ROW, 200.0, t, false);
+                s.step(200.0, t, false, whole);
             }
             rest(&mut s, 200.0, &mut t);
             assert_eq!(s.at(), ROW, "en {parts} partes");
@@ -87,7 +92,7 @@ mod tests {
         let mut last = 0.0;
         for _ in 0..6 {
             t += 1.0 / 60.0;
-            assert!(s.step(ROW, 200.0, t, false));
+            assert!(s.step(200.0, t, false, whole));
             assert!(s.at() > last && s.at() < 2.4 * ROW);
             last = s.at();
         }
@@ -112,7 +117,7 @@ mod tests {
     fn without_animations_it_does_not_glide() {
         let mut s = RowScroll::default();
         s.wheel(-1.0, ROW, 200.0, 5.0);
-        assert!(!s.step(ROW, 200.0, 5.0, true));
+        assert!(!s.step(200.0, 5.0, true, whole));
         assert_eq!(s.at(), ROW);
     }
 }

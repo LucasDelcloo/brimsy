@@ -6,13 +6,12 @@
 use crate::commands::{ClipCmd, Command};
 use crate::gfx::TextStyle;
 use crate::icons::Icon;
+use crate::rows::{even, SoftRows};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, CursorKind, PillStyle, Ui};
 use notchi_core::cliphist::age_label;
-use notchi_core::geom::{palette, Color, Point, Rect};
+use notchi_core::geom::{palette, Color, Rect};
 use notchi_core::i18n::Text;
-use notchi_core::row_scroll::RowScroll;
-use notchi_core::wave::Wave;
 
 // Textos de la interfaz.
 const EMPTY: Text = Text::new("Todavía no se ha copiado nada", "Nothing copied yet");
@@ -26,8 +25,6 @@ const SURE: Text = Text::new("¿Seguro?", "Sure?");
 const TOP_ROW: Rect = Rect::new(40.0, 36.0, 340.0, 18.0);
 const LIST: Rect = Rect::new(40.0, 58.0, 340.0, 66.0);
 const ROW_H: f32 = 22.0;
-/// Filas que caben en la lista.
-const VISIBLE: usize = 3;
 const AGE_W: f32 = 40.0;
 const BTN: f32 = 18.0;
 const ICON: f32 = 11.0;
@@ -35,11 +32,6 @@ const EMPTY_ICON: f32 = 18.0;
 const TEXT_SIZE: f32 = 11.5;
 const AGE_SIZE: f32 = 9.5;
 const PILL_H: f32 = 20.0;
-/// Cuánto crece la fila bajo el puntero, y hasta dónde llega a las de al lado.
-const GROW: f32 = 0.13;
-const REACH: f32 = ROW_H * 0.85;
-/// Lo que la fila crecida asoma de la lista.
-const SPILL: f32 = 2.0;
 /// Cuánto dura Vaciar armado y cuánto se ve "Copiado".
 const CLEAR_ARM_S: f64 = 3.0;
 const COPIED_S: f64 = 1.5;
@@ -50,20 +42,11 @@ pub const ACCENT: Color = Color::hex(0x0A84FF);
 /// Estado transitorio de la página.
 #[derive(Debug, Default)]
 pub struct ClipUi {
-    scroll: RowScroll,
-    /// La fila bajo el puntero se ve mayor; al pasar a otra, se desliza.
-    lens: Wave,
+    rows: SoftRows,
     /// Hasta cuándo un clic en Vaciar vacía (0: no está armado).
     pub clear_armed_until: f64,
     /// Hasta cuándo la fila de arriba dice "Copiado".
     pub copied_until: f64,
-}
-
-/// La fila que hay en `y` (dp desde lo alto de la lista) con la lista
-/// desplazada `scroll`, de `n`.
-fn row_at(y: f32, scroll: f32, n: usize) -> Option<usize> {
-    let i = ((y + scroll) / ROW_H).floor();
-    (i >= 0.0 && (i as usize) < n).then_some(i as usize)
 }
 
 /// Lo que dice la fila de arriba sin nada más que contar.
@@ -81,7 +64,6 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let now = ui.now;
     let wall = st.wall as i64;
     let mut cmds = Vec::new();
-    let calm = st.ui.calm;
     let cu = &mut st.ui.clipboard;
     if cu.clear_armed_until != 0.0 && now > cu.clear_armed_until {
         cu.clear_armed_until = 0.0;
@@ -90,7 +72,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let n = st.clips.items.len();
     let list = at(LIST);
     if n == 0 {
-        cu.scroll = RowScroll::default();
+        cu.rows.reset();
         let content = Rect::new(list.x, at(TOP_ROW).y, list.w, list.bottom() - at(TOP_ROW).y);
         let icon = Rect::new(
             content.center().x - EMPTY_ICON / 2.0,
@@ -104,48 +86,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         return;
     }
 
-    // La rueda solo desplaza si no caben todas; si caben, cambia de página.
-    let max = n.saturating_sub(VISIBLE) as f32 * ROW_H;
-    if n > VISIBLE {
-        let w = ui.wheel_in(list);
-        if w != 0.0 {
-            cu.scroll.wheel(w, ROW_H, max, now);
-        }
-    }
-    let gliding = cu.scroll.step(ROW_H, max, now, calm);
-    // En píxeles enteros: a medias, el texto tiembla al deslizarse.
-    let s = ui.c.scale();
-    let scroll = (cu.scroll.at() * s).round() / s;
-    let under = ui
-        .input
-        .mouse
-        .filter(|m| list.contains(*m))
-        .and_then(|m| row_at(m.y - list.y, scroll, n));
-    let lens_moves = cu.lens.step(under.map(|i| (i as f32 + 0.5) * ROW_H), now, calm);
-    let lens = cu.lens;
-    if gliding || lens_moves {
-        ui.request_anim();
-    }
-
-    let outer = ui.c.save_transform();
-    ui.c.clip(list.inset(-SPILL, -SPILL));
-    // Un solo resalte, que va de fila en fila con el puntero.
-    let glow = Rect::new(list.x, list.y + lens.at() - ROW_H / 2.0 - scroll, list.w, ROW_H);
-    ui.c.fill_rrect(glow.inset(-SPILL, -SPILL / 2.0), 8.0, Color::white(0.08 * lens.on()));
-    let first = (scroll / ROW_H) as usize;
-    for (i, clip) in st.clips.ordered().enumerate().skip(first).take(VISIBLE + 1) {
-        let mid = (i as f32 + 0.5) * ROW_H;
-        let r = Rect::new(list.x, list.y + mid - ROW_H / 2.0 - scroll, list.w, ROW_H);
-        // Lo que asoma de la fila: solo ahí se pulsa, y se desvanece al salir.
-        let (top, bottom) = (r.y.max(list.y), r.bottom().min(list.bottom()));
-        if bottom - top < 0.5 {
-            continue;
-        }
-        let shown = (bottom - top) / ROW_H;
-        let near = lens.near(mid, REACH);
-        let alpha = shown * (1.0 - 0.3 * lens.on() * (1.0 - near));
+    let edges = even(n, ROW_H);
+    let view = cu.rows.begin(ui, list, ROW_H, &edges, |_| true);
+    for (i, clip) in st.clips.ordered().enumerate() {
+        let Some(look) = view.row(i) else { continue };
+        let (r, shown) = (look.r, look.shown);
         let id = clip.id;
-        let resp = ui.interact(wid_n("clip.row", id), Rect::new(r.x, top, r.w, bottom - top), CursorKind::Hand);
+        let resp = ui.interact(wid_n("clip.row", id), look.seen(r), CursorKind::Hand);
         let pin_r = Rect::new(r.x, r.center().y - BTN / 2.0, BTN, BTN);
         let close_r = Rect::new(r.right() - BTN, r.center().y - BTN / 2.0, BTN, BTN);
         let over = resp.hovered;
@@ -167,18 +114,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         let right = if over { close_r.x - 4.0 } else { r.right() };
         let age_r = Rect::new(right - AGE_W, r.y, AGE_W, r.h);
         let text_r = Rect::new(text_x, r.y, (age_r.x - 6.0 - text_x).max(0.0), r.h);
-        // La fila cercana crece desde su borde izquierdo; el texto que no cabe
-        // se corta antes, para no pisar la hora.
-        let grow = if calm { 1.0 } else { 1.0 + GROW * near };
-        let snap = ui.c.set_text_snap(!(gliding || lens_moves) && near < 0.01);
-        ui.c.scale_about(Point::new(text_r.x, text_r.center().y), grow);
-        ui.c.text(
-            &clip.line,
-            Rect::new(text_r.x, text_r.y, text_r.w / grow, text_r.h),
-            &TextStyle::new(TEXT_SIZE).color(palette::TEXT.mul_alpha(alpha)),
-        );
-        ui.c.restore_transform(outer);
-        ui.c.set_text_snap(snap);
+        let style = TextStyle::new(TEXT_SIZE).color(palette::TEXT.mul_alpha(look.alpha));
+        look.text(ui, text_r, |ui, r| ui.c.text(&clip.line, r, &style));
         ui.c.text(
             &age_label(wall, clip.at),
             age_r,
@@ -195,7 +132,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
             st.ui.clipboard.copied_until = now + COPIED_S;
         }
     }
-    ui.c.unclip();
+    view.end(ui);
 
     // La fila de arriba: el contador (o "Copiado") y Vaciar si hay sin fijar.
     let cu = &mut st.ui.clipboard;
@@ -214,7 +151,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         if ui.pill(wid("clip.clear"), r, &label, None, style).clicked {
             if armed {
                 cu.clear_armed_until = 0.0;
-                cu.scroll.to_top();
+                cu.rows.back_up();
                 cmds.push(Command::Clip(ClipCmd::Clear));
             } else {
                 cu.clear_armed_until = now + CLEAR_ARM_S;
@@ -235,14 +172,6 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_row_under_the_pointer_follows_the_scroll() {
-        assert_eq!(row_at(0.0, 0.0, 5), Some(0));
-        assert_eq!(row_at(ROW_H * 1.5, 0.0, 5), Some(1));
-        assert_eq!(row_at(ROW_H * 1.5, ROW_H * 0.6, 5), Some(2), "a medio desplazar");
-        assert_eq!(row_at(ROW_H * 2.5, 0.0, 2), None, "debajo de la última");
-    }
 
     #[test]
     fn the_count_is_singular_for_one() {

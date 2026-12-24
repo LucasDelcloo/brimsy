@@ -162,6 +162,8 @@ pub struct Input {
     pub caret_rect: Option<Rect>,
     /// El resalte y la pulsación de cada botón, mientras cambian.
     pub fades: Fades,
+    /// Windows tiene apagados los efectos de animación.
+    pub calm: bool,
 }
 
 impl Input {

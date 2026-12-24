@@ -31,6 +31,7 @@ mod mascot;
 mod move_peek;
 mod pages;
 mod paths;
+mod rows;
 mod saver;
 mod services;
 mod settings_window;

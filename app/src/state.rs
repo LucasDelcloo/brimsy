@@ -241,8 +241,6 @@ pub fn apply_lyrics(st: &mut AppState, track_key: &str, result: LyricsResult) {
 /// Estado transitorio de las páginas (desplazamientos, campos de texto…).
 #[derive(Debug, Default)]
 pub struct PageUiState {
-    /// Windows tiene apagados los efectos de animación.
-    pub calm: bool,
     pub header: crate::pages::header::HeaderUi,
     pub music: crate::pages::music::MusicUi,
     pub water: crate::pages::water::WaterUi,

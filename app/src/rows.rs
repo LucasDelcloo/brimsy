@@ -1,0 +1,208 @@
+//! Las filas de una lista que se desliza: siguen a la rueda o a los dedos, y
+//! la que está bajo el puntero crece un poco. Las usan el portapapeles, la
+//! página To-do y el planificador, para que las tres se sientan igual.
+
+use crate::ui::Ui;
+use notchi_core::geom::{Color, Point, Rect};
+use notchi_core::planner_layout::is_drag;
+use notchi_core::row_scroll::RowScroll;
+use notchi_core::wave::Wave;
+
+/// Cuánto crece la fila bajo el puntero, y hasta dónde llega a las de al lado
+/// (en filas).
+const GROW: f32 = 0.13;
+const REACH: f32 = 0.85;
+/// Cuánto se apagan las demás.
+const DIM: f32 = 0.3;
+/// Lo que la fila crecida asoma de la lista (dp).
+const SPILL: f32 = 2.0;
+
+/// Lo que una lista recuerda entre frames.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SoftRows {
+    scroll: RowScroll,
+    lens: Wave,
+}
+
+/// La lista en este frame.
+pub struct RowsView<'a> {
+    list: Rect,
+    edges: &'a [f32],
+    scroll: f32,
+    lens: Wave,
+    reach: f32,
+    calm: bool,
+    moving: bool,
+}
+
+/// Una fila a la vista.
+#[derive(Clone, Copy, Debug)]
+pub struct RowLook {
+    pub r: Rect,
+    /// Lo que asoma de ella (0..=1), y lo encendido que va su texto.
+    pub shown: f32,
+    pub alpha: f32,
+    /// La parte que se ve: solo ahí se pulsa.
+    seen: Rect,
+    grow: f32,
+    /// Quieta y sin crecer: el texto se ajusta a los píxeles.
+    still: bool,
+}
+
+/// Los bordes de `n` filas iguales: el de cada una y el final.
+pub fn even(n: usize, row: f32) -> Vec<f32> {
+    (0..=n).map(|i| i as f32 * row).collect()
+}
+
+/// Lo más que se desplaza una lista de alto `h`: hasta la primera fila desde
+/// la que cabe todo lo que queda.
+fn furthest(edges: &[f32], h: f32) -> f32 {
+    let end = edges.last().copied().unwrap_or(0.0);
+    edges.iter().copied().find(|e| end - e <= h + 0.5).unwrap_or(0.0)
+}
+
+/// El borde más cercano a `y`, sin pasar de `max`.
+fn nearest(edges: &[f32], y: f32, max: f32) -> f32 {
+    let near = |best: f32, e: f32| if (e - y).abs() < (best - y).abs() { e } else { best };
+    edges.iter().copied().filter(|e| *e <= max).fold(0.0, near)
+}
+
+/// La fila que hay en `y` (dp desde el principio de la lista).
+fn row_at(edges: &[f32], y: f32) -> Option<usize> {
+    edges.windows(2).position(|e| e[0] <= y && y < e[1])
+}
+
+impl SoftRows {
+    /// Otra lista: empieza arriba, sin deslizarse.
+    pub fn reset(&mut self) {
+        self.scroll = RowScroll::default();
+    }
+
+    pub fn back_up(&mut self) {
+        self.scroll.back_up();
+    }
+
+    /// Atiende la rueda, avanza y empieza a dibujar en `list`: recorta y pinta
+    /// el resalte. `edges` son los bordes de las filas ([`even`]); `picks` dice
+    /// cuáles se resaltan. Se cierra con [`RowsView::end`].
+    pub fn begin<'a>(&mut self, ui: &mut Ui, list: Rect, row: f32, edges: &'a [f32], picks: impl Fn(usize) -> bool) -> RowsView<'a> {
+        let (now, calm) = (ui.now, ui.input.calm);
+        let max = furthest(edges, list.h);
+        // La rueda solo desplaza si no caben todas; si caben, cambia de página.
+        if max > 0.0 {
+            let w = ui.wheel_in(list);
+            if w != 0.0 {
+                self.scroll.wheel(w, row, max, now);
+            }
+        }
+        let gliding = self.scroll.step(max, now, calm, |y| nearest(edges, y, max));
+        // En píxeles enteros: a medias, el texto tiembla al deslizarse.
+        let s = ui.c.scale();
+        let scroll = (self.scroll.at() * s).round() / s;
+        // Mientras se arrastra algo, lo que hay debajo no se resalta.
+        let dragging = ui.input.down && matches!((ui.input.press_pos, ui.input.mouse), (Some(a), Some(b)) if is_drag(b.x - a.x, b.y - a.y));
+        let under = ui
+            .input
+            .mouse
+            .filter(|m| list.contains(*m) && !dragging)
+            .and_then(|m| row_at(edges, m.y - list.y + scroll))
+            .filter(|i| picks(*i));
+        let to = under.map(|i| (edges[i] + edges[i + 1]) / 2.0);
+        let lens_moves = self.lens.step(to, now, calm);
+        let moving = gliding || lens_moves;
+        if moving {
+            ui.request_anim();
+        }
+        ui.c.clip(list.inset(-SPILL, -SPILL));
+        // Un solo resalte, que va de fila en fila con el puntero.
+        let glow = Rect::new(list.x, list.y + self.lens.at() - row / 2.0 - scroll, list.w, row);
+        ui.c.fill_rrect(glow.inset(-SPILL, -SPILL / 2.0), 8.0, Color::white(0.08 * self.lens.on()));
+        RowsView {
+            list,
+            edges,
+            scroll,
+            lens: self.lens,
+            reach: row * REACH,
+            calm,
+            moving,
+        }
+    }
+}
+
+impl RowsView<'_> {
+    /// La fila `i`, o `None` si no se ve.
+    pub fn row(&self, i: usize) -> Option<RowLook> {
+        let (from, to) = (self.edges[i], self.edges[i + 1]);
+        let r = Rect::new(self.list.x, self.list.y + from - self.scroll, self.list.w, to - from);
+        let (top, bottom) = (r.y.max(self.list.y), r.bottom().min(self.list.bottom()));
+        if bottom - top < 0.5 {
+            return None;
+        }
+        // Se desvanece al salir de la lista.
+        let shown = ((bottom - top) / r.h).min(1.0);
+        let near = self.lens.near((from + to) / 2.0, self.reach);
+        Some(RowLook {
+            r,
+            shown,
+            alpha: shown * (1.0 - DIM * self.lens.on() * (1.0 - near)),
+            seen: Rect::new(r.x, top, r.w, bottom - top),
+            grow: if self.calm { 1.0 } else { 1.0 + GROW * near },
+            still: !self.moving && near < 0.01,
+        })
+    }
+
+    pub fn end(self, ui: &mut Ui) {
+        ui.c.unclip();
+    }
+}
+
+impl RowLook {
+    /// La parte de `r` que se ve, para pulsarla.
+    pub fn seen(&self, r: Rect) -> Rect {
+        let top = r.y.max(self.seen.y);
+        Rect::new(r.x, top, r.w, (r.bottom().min(self.seen.bottom()) - top).max(0.0))
+    }
+
+    /// Dibuja el texto de `r`, crecido desde su borde izquierdo. `draw` recibe
+    /// su sitio, más estrecho cuanto más crece: así no pisa lo de la derecha.
+    pub fn text(&self, ui: &mut Ui, r: Rect, draw: impl FnOnce(&mut Ui, Rect)) {
+        let outer = ui.c.save_transform();
+        let snap = ui.c.set_text_snap(self.still);
+        ui.c.scale_about(Point::new(r.x, r.center().y), self.grow);
+        draw(ui, Rect::new(r.x, r.y, r.w / self.grow, r.h));
+        ui.c.restore_transform(outer);
+        ui.c.set_text_snap(snap);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_scrolls_until_the_rest_fits() {
+        assert_eq!(furthest(&even(10, 20.0), 60.0), 140.0);
+        assert_eq!(furthest(&even(3, 20.0), 60.0), 0.0);
+        assert_eq!(furthest(&even(0, 20.0), 60.0), 0.0);
+        // Encabezados de 22 entre filas de 26: 22+26+26+22+26 en 80.
+        let edges = [0.0, 22.0, 48.0, 74.0, 96.0, 122.0];
+        assert_eq!(furthest(&edges, 80.0), 48.0);
+    }
+
+    #[test]
+    fn it_rests_on_the_edge_of_a_row() {
+        let edges = [0.0, 22.0, 48.0, 74.0, 96.0, 122.0];
+        assert_eq!(nearest(&edges, 26.0, 48.0), 22.0);
+        assert_eq!(nearest(&edges, 40.0, 48.0), 48.0);
+        assert_eq!(nearest(&edges, 90.0, 48.0), 48.0, "no pasa del final");
+    }
+
+    #[test]
+    fn the_row_under_the_pointer() {
+        let edges = even(5, 20.0);
+        assert_eq!(row_at(&edges, 0.0), Some(0));
+        assert_eq!(row_at(&edges, 39.9), Some(1));
+        assert_eq!(row_at(&edges, 100.0), None, "debajo de la última");
+        assert_eq!(row_at(&edges, -1.0), None);
+    }
+}

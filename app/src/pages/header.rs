@@ -336,7 +336,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 
     // --- puntos y barra de iconos
-    let calm = st.ui.calm;
+    let calm = ui.input.calm;
     let h = &mut st.ui.header;
     let hover_zone = dots_hover_zone(body, pages.len());
     let hovered = ui.hovered(hover_zone);

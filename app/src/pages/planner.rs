@@ -7,6 +7,7 @@ use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::pages::todo::{check_cmd, entry_row, RowResp};
+use crate::rows::{even, SoftRows};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, CursorKind, PillStyle, Ui, WidgetId};
 use notchi_core::datetime::{add_months, month_grid, Date};
@@ -94,9 +95,9 @@ pub struct PlannerUi {
     /// Lo que se escribe en "Add to …" y en "Add without a date…".
     pub day_buf: String,
     pub nodate_buf: String,
-    /// Primera fila visible de cada lista.
-    pub day_scroll: usize,
-    pub nodate_scroll: usize,
+    /// Lo desplazada que está cada lista.
+    pub day_rows: SoftRows,
+    pub nodate_rows: SoftRows,
     /// La tarea abierta en el editor, y la que cargó sus campos.
     pub editing: Option<u64>,
     pub loaded: Option<u64>,
@@ -105,7 +106,7 @@ pub struct PlannerUi {
     pub note_buf: String,
     /// La vista de la columna derecha, y lo desplazada que está la agenda.
     pub view: PlannerView,
-    pub agenda_scroll: usize,
+    pub agenda_rows: SoftRows,
     /// La fila que se está arrastrando (D74).
     pub drag: Option<Drag>,
     /// El menú desplegable abierto en el editor, si hay.
@@ -205,7 +206,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
     let full = st.store.todo.open_count() >= MAX_OPEN;
     let entries = st.store.todo.day_view(p.selected, today);
     let day_rows = at(l.day_rows);
-    let day = list(ui, "planner.day", &entries, day_rows, &mut p.day_scroll, (today, p.selected), cmds);
+    let day = list(ui, "planner.day", &entries, day_rows, &mut p.day_rows, (today, p.selected), cmds);
     if entries.is_empty() {
         let empty = TextStyle::new(SECTION_SIZE).color(palette::TEXT_DIM).center();
         ui.c.text(&NOTHING_ON_DAY, at(l.day_rows), &empty);
@@ -231,7 +232,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
         "planner.nodate",
         &entries,
         nodate_rows,
-        &mut p.nodate_scroll,
+        &mut p.nodate_rows,
         (today, today),
         cmds,
     );
@@ -539,7 +540,7 @@ fn overlays(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, id: u
 
 /// "Next 7 days" (D73): la columna derecha es una agenda de hoy (con sus
 /// atrasadas) a dentro de 6 días, con un encabezado por día y sin los días
-/// vacíos; la rueda la desplaza de elemento en elemento.
+/// vacíos; la rueda la desplaza.
 fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Date, cmds: &mut Vec<Command>) {
     let r = l.agenda.offset(body.x, body.y);
     let days = st.store.todo.agenda(today, 7);
@@ -554,35 +555,22 @@ fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Da
         .iter()
         .flat_map(|(d, entries)| std::iter::once((*d, None)).chain(entries.iter().map(move |e| (*d, Some(e)))))
         .collect();
-    let height = |item: &(Date, Option<&DayEntry>)| if item.1.is_some() { ROW_H } else { AGENDA_HEADER_H };
-    // El desplazamiento más grande deja el último elemento a la vista.
-    let mut max_scroll = items.len();
-    let mut tail = 0.0;
-    while max_scroll > 0 && tail + height(&items[max_scroll - 1]) <= r.h {
-        max_scroll -= 1;
-        tail += height(&items[max_scroll]);
+    let mut edges = vec![0.0];
+    for (_, e) in &items {
+        let h = if e.is_some() { ROW_H } else { AGENDA_HEADER_H };
+        edges.push(edges[edges.len() - 1] + h);
     }
-    if max_scroll > 0 {
-        let w = ui.wheel_in(r);
-        if w > 0.0 {
-            p.agenda_scroll = p.agenda_scroll.saturating_sub(1);
-        } else if w < 0.0 {
-            p.agenda_scroll += 1;
-        }
-    }
-    p.agenda_scroll = p.agenda_scroll.min(max_scroll);
-    let heading = TextStyle::new(SECTION_SIZE).weight(Weight::Semibold).color(palette::TEXT_DIM);
-    let mut y = r.y;
-    for item in items.iter().skip(p.agenda_scroll) {
-        let h = height(item);
-        if y + h > r.bottom() + 0.5 {
-            break;
-        }
-        let row = Rect::new(r.x, y, r.w, h);
+    let view = p.agenda_rows.begin(ui, r, ROW_H, &edges, |i| items[i].1.is_some());
+    let heading = TextStyle::new(SECTION_SIZE).weight(Weight::Semibold);
+    for (i, item) in items.iter().enumerate() {
+        let Some(look) = view.row(i) else { continue };
         match item {
-            (d, None) => ui.c.text(&fmt_heading(*d), row, &heading),
+            (d, None) => {
+                let faded = heading.color(palette::TEXT_DIM.mul_alpha(look.shown));
+                ui.c.text(&fmt_heading(*d), look.r, &faded);
+            }
             (d, Some(e)) => {
-                let resp = entry_row(ui, wid_n("planner.week", d.days() as u64), e, row, today, ROW_SIZE);
+                let resp = entry_row(ui, wid_n("planner.week", d.days() as u64), e, &look, today, ROW_SIZE);
                 let EntrySource::Task(id) = e.source;
                 if resp.toggled {
                     cmds.extend(check_cmd(e, *d));
@@ -595,8 +583,8 @@ fn week(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: Da
                 }
             }
         }
-        y += h;
     }
+    view.end(ui);
 }
 
 /// Lo que pasó en una lista este frame: el título que se pulsó y la fila que
@@ -712,7 +700,7 @@ fn top_bar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today:
         };
         if ui.pill(wid(key), at(rect), &text, None, style).clicked {
             p.view = view;
-            p.agenda_scroll = 0;
+            p.agenda_rows.reset();
         }
     }
     if ui
@@ -775,7 +763,7 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
     }
     if let Some(day) = picked {
         p.select(day);
-        p.day_scroll = 0;
+        p.day_rows.reset();
         // Elegir un día vuelve a la vista Mes, con su lista (D73).
         p.view = PlannerView::Month;
         if let Some(id) = p.editing {
@@ -784,7 +772,7 @@ fn calendar(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today
     }
 }
 
-/// Las filas de una lista que caben en `r`, con la rueda si no caben todas.
+/// Las filas de una lista en `r`, con la rueda si no caben todas.
 /// `days` es (hoy, el día de la lista), para las fechas y para deshacer lo
 /// hecho ese día. Devuelve el título que se pulsó y la fila que empieza a
 /// arrastrarse.
@@ -793,26 +781,20 @@ fn list(
     key: &str,
     entries: &[DayEntry],
     r: Rect,
-    scroll: &mut usize,
+    rows: &mut SoftRows,
     days: (Date, Date),
     cmds: &mut Vec<Command>,
 ) -> ListResp {
     let (today, day) = days;
-    let fit = (r.h / ROW_H).floor().max(0.0) as usize;
-    let max_scroll = entries.len().saturating_sub(fit);
-    if max_scroll > 0 {
-        let w = ui.wheel_in(r);
-        if w > 0.0 {
-            *scroll = scroll.saturating_sub(1);
-        } else if w < 0.0 {
-            *scroll += 1;
-        }
-    }
-    *scroll = (*scroll).min(max_scroll);
+    // Solo filas enteras.
+    let fit = (r.h / ROW_H).floor().max(0.0);
+    let r = Rect::new(r.x, r.y, r.w, fit * ROW_H);
+    let edges = even(entries.len(), ROW_H);
+    let view = rows.begin(ui, r, ROW_H, &edges, |_| true);
     let mut out = ListResp::default();
-    for (i, e) in entries.iter().skip(*scroll).take(fit).enumerate() {
-        let row = Rect::new(r.x, r.y + i as f32 * ROW_H, r.w, ROW_H);
-        let resp = entry_row(ui, wid(key), e, row, today, ROW_SIZE);
+    for (i, e) in entries.iter().enumerate() {
+        let Some(look) = view.row(i) else { continue };
+        let resp = entry_row(ui, wid(key), e, &look, today, ROW_SIZE);
         let EntrySource::Task(id) = e.source;
         if resp.toggled {
             cmds.extend(check_cmd(e, day));
@@ -822,6 +804,7 @@ fn list(
         }
         out.drag = out.drag.or(drag_start(e, &resp));
     }
+    view.end(ui);
     out
 }
 
