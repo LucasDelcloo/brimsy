@@ -58,6 +58,7 @@ pub mod store;
 pub mod svgpath;
 pub mod swipe;
 pub mod sysnews;
+pub mod taskbar_row;
 pub mod textedit;
 pub mod timeline;
 pub mod todo;

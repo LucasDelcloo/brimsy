@@ -260,6 +260,11 @@ pub static TABLE: &[Entry] = &[
     ("Deshacer", "Undo reset", "Rückgängig"),
     // settings_window/sections.rs
     ("Notch cerrado", "Closed notch", "Geschlossener Notch"),
+    ("Fila de arriba", "Top row", "Obere Zeile"),
+    ("Barra de tareas en el notch (en prueba)", "Taskbar in the notch (experimental)", "Taskleiste im Notch (Test)"),
+    ("Inicio, iconos del sistema, reloj y avisos", "Start, system icons, clock and notifications", "Start, Systemsymbole, Uhr und Benachrichtigungen"),
+    ("Buscador en la fila", "Search field in the row", "Suchfeld in der Zeile"),
+    ("Junto al botón de Inicio", "Beside the Start button", "Neben der Starttaste"),
     ("Cerrado, queda en una raya", "Closed, it's a thin line", "Geschlossen nur eine dünne Linie"),
     ("Junto a la hora", "Next to the time", "Neben der Uhrzeit"),
     ("Fecha y hora", "Date and time", "Datum und Uhrzeit"),

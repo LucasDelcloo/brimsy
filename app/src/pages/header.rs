@@ -45,7 +45,7 @@ const ARROW_REACH: f32 = 30.0;
 /// Lo que la barra de estado deja libre a cada lado.
 const STATUS_MARGIN: f32 = 41.0;
 /// La luna de "No molestar".
-const MOON: f32 = 18.0;
+pub const MOON: f32 = 18.0;
 /// Zona en la que pasar el ratón despliega la barra de iconos.
 /// Media anchura y media altura de la zona que despliega la barra de iconos.
 const DOTS_HOVER_HALF: (f32, f32) = (90.0, 12.0);
@@ -146,6 +146,8 @@ pub struct HeaderUi {
     wave: Wave,
     /// Lo mismo en cada flecha, según lo lejos que está el puntero.
     arrows: [Wave; 2],
+    /// Y en la fila de la barra de tareas.
+    row: Wave,
     /// Cuánto se aparta la barra de estado para la miniatura de un vídeo.
     shift: Spring,
     /// El notch se acaba de abrir: la barra de estado ya está en su sitio.
@@ -161,6 +163,7 @@ impl Default for HeaderUi {
             reveal: Spring::smooth(0.0),
             wave: Wave::default(),
             arrows: [Wave::default(); 2],
+            row: Wave::default(),
             shift: Spring::smooth(0.0),
             just_opened: true,
             last_t: 0.0,
@@ -300,7 +303,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let cy = body.y + TOP_Y;
     let lyrics = body.w > BASE_W;
     // En el modo Letras no hay sitio a la izquierda (la carátula).
-    let bar = if lyrics { None } else { device_bar(st) };
+    let row = st.settings.taskbar_row && !lyrics;
+    let bar = if lyrics || row { None } else { device_bar(st) };
     let pc = pc_battery(st);
     let video = page == PageKind::Music && st.media.as_ref().is_some_and(|m| m.is_video());
     let now = ui.now;
@@ -315,30 +319,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         h.step_shift(None, dt);
         status_shift(body.w, pc)
     } else {
-        let to = if video { video_shift(status_left(pc, bar.as_ref())) } else { 0.0 };
+        let to = if video && !row {
+            video_shift(status_left(pc, bar.as_ref()))
+        } else {
+            0.0
+        };
         let h = &mut st.ui.header;
         h.step_shift(Some(to), dt);
         h.shift.value
     };
-    crate::battery::draw(ui, &st.power, st.battery_style(), Point::new(body.x + shift + BATTERY_X, cy));
-    if let Some(bar) = bar {
-        draw_device_rings(ui, st, &bar, Point::new(body.x + shift, body.y));
-    }
-    let date = winfmt::date_short(&st.local);
-    let time = winfmt::time_short(&st.local, st.settings.time_format);
-    let date_st = TextStyle::footnote().color(palette::TEXT_DIM);
-    let time_st = TextStyle::footnote().weight(crate::gfx::Weight::Semibold).tabular();
-    let dw = ui.c.measure(&date, &date_st, 200.0).0;
-    let x0 = body.x + shift + date_x(pc);
-    ui.c.text(&date, Rect::new(x0, cy - 10.0, dw + 2.0, 20.0), &date_st);
-    ui.c.text(&time, Rect::new(x0 + dw + 6.0, cy - 10.0, 80.0, 20.0), &time_st);
-    // "No molestar": la luna tras la hora, y un clic lo quita.
-    let moon_x = x0 + dw + 6.0 + ui.c.measure(&time, &time_st, 80.0).0 + 5.0;
-    if st.settings.dnd && (!lyrics || moon_x + MOON < body.x + notchi_core::music_layout::LYRICS_SPLIT_X) {
-        let r = Rect::new(moon_x, cy - MOON / 2.0, MOON, MOON);
-        if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
-            st.cmd(Command::SetDnd(false));
-        }
+    if row {
+        taskbar_row(ui, st, body, cy);
+    } else {
+        status_bar(ui, st, body, cy, shift, pc, bar);
     }
 
     // --- flechas laterales
@@ -446,6 +439,57 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
         if let Some(p) = go {
             st.cmd(Command::SetPage(p));
+        }
+    }
+}
+
+/// La barra de estado de siempre: batería, dispositivos, fecha, hora y la luna.
+fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, pc: Option<f32>, bar: Option<DeviceBar>) {
+    crate::battery::draw(ui, &st.power, st.battery_style(), Point::new(body.x + shift + BATTERY_X, cy));
+    if let Some(bar) = bar {
+        draw_device_rings(ui, st, &bar, Point::new(body.x + shift, body.y));
+    }
+    let date = winfmt::date_short(&st.local);
+    let time = winfmt::time_short(&st.local, st.settings.time_format);
+    let date_st = TextStyle::footnote().color(palette::TEXT_DIM);
+    let time_st = TextStyle::footnote().weight(crate::gfx::Weight::Semibold).tabular();
+    let dw = ui.c.measure(&date, &date_st, 200.0).0;
+    let x0 = body.x + shift + date_x(pc);
+    ui.c.text(&date, Rect::new(x0, cy - 10.0, dw + 2.0, 20.0), &date_st);
+    ui.c.text(&time, Rect::new(x0 + dw + 6.0, cy - 10.0, 80.0, 20.0), &time_st);
+    // "No molestar": la luna tras la hora, y un clic lo quita.
+    let moon_x = x0 + dw + 6.0 + ui.c.measure(&time, &time_st, 80.0).0 + 5.0;
+    if st.settings.dnd && (body.w <= BASE_W || moon_x + MOON < body.x + notchi_core::music_layout::LYRICS_SPLIT_X) {
+        let r = Rect::new(moon_x, cy - MOON / 2.0, MOON, MOON);
+        if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
+            st.cmd(Command::SetDnd(false));
+        }
+    }
+}
+
+/// La fila de la barra de tareas en su lugar; los anillos de los dispositivos
+/// y la luna, junto al chevrón si caben.
+fn taskbar_row(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
+    let mut wave = st.ui.header.row;
+    let l = crate::pages::taskbar::draw(ui, st, body, cy, &mut wave);
+    st.ui.header.row = wave;
+    let mut right = l.chevron.x;
+    if st.settings.dnd {
+        let r = Rect::new(right - MOON, cy - MOON / 2.0, MOON, MOON);
+        if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
+            st.cmd(Command::SetDnd(false));
+        }
+        right = r.x;
+    }
+    // Con el buscador no queda sitio para sus anillos.
+    if l.search.is_none() {
+        let s = &st.settings.devices;
+        if s.enabled && s.in_bar {
+            let (shown, rest) = st.devices.bar(&s.hidden, BAR_DEVICES);
+            if !shown.is_empty() {
+                let bar = device_ring_rects(right - body.x - 4.0, TOP_Y, shown.len(), rest);
+                draw_device_rings(ui, st, &bar, Point::new(body.x, body.y));
+            }
         }
     }
 }

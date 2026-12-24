@@ -19,7 +19,7 @@ thread_local! {
     static USER_LANG: std::cell::OnceCell<Lang> = const { std::cell::OnceCell::new() };
 }
 
-/// El locale con el que se formatean la hora y la fecha (D147): el del
+/// El locale con el que se formatean las fechas con palabras (D147): el del
 /// usuario si habla el idioma de la interfaz (conserva sus preferencias, como
 /// el orden de día y mes de su región); si no, uno de ese idioma, para que
 /// una interfaz en inglés no enseñe "martes, 3 de noviembre".
@@ -170,15 +170,17 @@ fn format_date_long(t: &LocalDateTime, f: DateFormat) -> String {
 
 fn format_time(t: &LocalDateTime, f: TimeFormat) -> String {
     let st = systemtime(t);
-    let get = |flags: TIME_FORMAT_FLAGS, picture: PCWSTR| {
+    let get = |of: PCWSTR, flags: TIME_FORMAT_FLAGS, picture: PCWSTR| {
         let mut buf = [0u16; 64];
-        let n = unsafe { GetTimeFormatEx(locale(), flags, Some(&st), picture, Some(&mut buf)) };
+        let n = unsafe { GetTimeFormatEx(of, flags, Some(&st), picture, Some(&mut buf)) };
         utf16_to_string(&buf, n)
     };
-    let plain = |p: PCWSTR| get(TIME_FORMAT_FLAGS(0), p);
+    let plain = |p: PCWSTR| get(locale(), TIME_FORMAT_FLAGS(0), p);
     let fallback = || format!("{:02}:{:02}", t.hour, t.minute);
     match f {
-        TimeFormat::System => get(TIME_NOSECONDS, PCWSTR::null()).unwrap_or_else(fallback),
+        // La de Windows es la de su región, sea cual sea el idioma de la
+        // interfaz: en Bélgica son las 17:28 también en inglés.
+        TimeFormat::System => get(USER_LOCALE, TIME_NOSECONDS, PCWSTR::null()).unwrap_or_else(fallback),
         TimeFormat::H24 => plain(windows::core::w!("HH':'mm")).unwrap_or_else(fallback),
         TimeFormat::H12 => {
             let hm = plain(windows::core::w!("h':'mm")).unwrap_or_else(fallback);
@@ -201,8 +203,9 @@ fn format_date(t: &LocalDateTime) -> String {
     let st = systemtime(t);
     let mut buf = [0u16; 96];
     let n = unsafe {
+        // Solo cifras: también el orden de su región.
         GetDateFormatEx(
-            locale(),
+            USER_LOCALE,
             ENUM_DATE_FORMATS_FLAGS(DATE_AUTOLAYOUT.0 | DATE_SHORTDATE.0),
             Some(&st),
             PCWSTR::null(),
@@ -240,6 +243,24 @@ mod tests {
             s,
             "cambiar de formato no deja el anterior en la caché"
         );
+    }
+
+    #[test]
+    fn windows_time_does_not_depend_on_the_language() {
+        let t = LocalDateTime {
+            year: 2026,
+            month: 12,
+            day: 24,
+            hour: 17,
+            minute: 28,
+            second: 0,
+        };
+        let both = |l: Lang| {
+            let _lang = i18n::scoped(l);
+            (format_time(&t, TimeFormat::System), format_date(&t))
+        };
+        let (en, nl) = (both(Lang::En), both(Lang::Nl));
+        assert_eq!(en, nl);
     }
 
     #[test]

@@ -109,6 +109,8 @@ pub enum Command {
     SetWaterReminders(bool),
     /// "No molestar".
     SetDnd(bool),
+    /// Un panel del dock de Rusty Files (o el de Windows).
+    OpenPanel(crate::services::rusty_dock::Panel),
     Todo(TodoCmd),
     Shelf(ShelfCmd),
     /// Abre el planificador, con esta tarea en el editor si se da.

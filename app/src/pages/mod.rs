@@ -9,6 +9,7 @@ pub mod music;
 pub mod planner;
 pub mod pomodoro;
 pub mod shelf;
+pub mod taskbar;
 pub mod todo;
 pub mod water;
 

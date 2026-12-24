@@ -297,6 +297,10 @@ pub struct AppState {
     pub media: Option<MediaSession>,
     pub lyrics: LyricsState,
     pub volume: VolumeState,
+    /// Lo que cuenta el dock de Rusty Files para la fila de arriba.
+    pub dock_row: Option<notchi_core::taskbar_row::RustyRow>,
+    /// Si hay Internet, y si es por Wi-Fi. `None` hasta que se sabe.
+    pub online: Option<(bool, bool)>,
     /// Tamaño del planificador en dp: 760×460, o menos si no cabe en el área
     /// de trabajo del monitor (lo calcula `layout_surface`).
     pub planner_size: (f32, f32),
@@ -366,6 +370,8 @@ impl AppState {
             media: None,
             lyrics: LyricsState::default(),
             volume: VolumeState::default(),
+            dock_row: None,
+            online: None,
             planner_size: (crate::pages::PLANNER_W, crate::pages::PLANNER_H),
             shelf_info: std::collections::HashMap::new(),
             moves: Default::default(),

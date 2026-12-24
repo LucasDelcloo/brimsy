@@ -75,6 +75,11 @@ fn rusty_files_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("APPDATA").map(|a| Path::new(&a).join("rustyfiles")))
 }
 
+/// Donde el dock de Rusty Files cuenta lo que hay en su isla derecha.
+pub fn dock_row_path() -> Option<PathBuf> {
+    Some(rusty_files_dir()?.join("dock.json"))
+}
+
 /// Si el notch sigue la skin de Rusty Files: como complemento, de serie; por
 /// su cuenta, si se eligió y Rusty Files está en este PC.
 pub fn follows_rusty_files(s: &notchi_core::settings::Settings) -> bool {

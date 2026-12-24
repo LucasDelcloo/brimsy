@@ -86,6 +86,13 @@ pub enum Icon {
     Pencil,
     /// Una hoja: el ahorro de energía (Lucide).
     Leaf,
+    /// La fila de la barra de tareas: Inicio, buscar, seguridad, red por
+    /// cable y expulsar.
+    Windows,
+    Search,
+    Shield,
+    Wired,
+    Eject,
     /// "No molestar".
     Moon,
     MoonFill,
@@ -257,6 +264,19 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"),
             s("M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"),
         ],
+        Windows => p![
+            f("M4.5 3.5h6a.75.75 0 0 1 .75.75v7h-7.5v-7A.75.75 0 0 1 4.5 3.5z"),
+            f("M12.75 3.5h6.75a.75.75 0 0 1 .75.75v7h-7.5z"),
+            f("M3.75 12.75h7.5v7.5H4.5a.75.75 0 0 1-.75-.75z"),
+            f("M12.75 12.75h7.5v6.75a.75.75 0 0 1-.75.75h-6.75z"),
+        ],
+        Search => p![s("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0"), s("M15.3 15.3L20 20")],
+        Shield => p![s("M12 3l7.5 2.8v5.7c0 4.6-3.2 7.9-7.5 9.5-4.3-1.6-7.5-4.9-7.5-9.5V5.8z")],
+        Wired => p![
+            s("M15 20l3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z"),
+            s("M6 8v1.5M10 8v1.5M14 8v1.5M18 8v1.5"),
+        ],
+        Eject => p![s("M12 5l7.5 9h-15z"), s("M4.5 18.5h15")],
         Bell => p![s("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"), s("M10 20.5a2 2 0 0 0 4 0")],
         Face => p![
             f("M6.6 9.5a1.9 2.4 0 1 0 3.8 0a1.9 2.4 0 1 0-3.8 0"),

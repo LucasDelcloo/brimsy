@@ -258,6 +258,11 @@ pub static TABLE: &[Entry] = &[
     ("Deshacer", "Undo reset", "Ongedaan maken"),
     // settings_window/sections.rs
     ("Notch cerrado", "Closed notch", "Gesloten notch"),
+    ("Fila de arriba", "Top row", "Bovenste rij"),
+    ("Barra de tareas en el notch (en prueba)", "Taskbar in the notch (experimental)", "Taakbalk in de notch (proef)"),
+    ("Inicio, iconos del sistema, reloj y avisos", "Start, system icons, clock and notifications", "Start, systeemtekens, klok en meldingen"),
+    ("Buscador en la fila", "Search field in the row", "Zoekveld in de rij"),
+    ("Junto al botón de Inicio", "Beside the Start button", "Naast de startknop"),
     ("Cerrado, queda en una raya", "Closed, it's a thin line", "Gesloten is het een smalle streep"),
     ("Junto a la hora", "Next to the time", "Naast de tijd"),
     ("Fecha y hora", "Date and time", "Datum en tijd"),

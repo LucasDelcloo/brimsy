@@ -67,6 +67,8 @@ pub enum AppEvent {
     Power(PowerState),
     /// Rusty Files escribió otro aspecto (`look.json`).
     RustyLook,
+    /// El dock de Rusty Files escribió su `dock.json`.
+    RustyRow,
     /// Start with Windows está activado (true) o no, leído de la clave Run.
     Autostart(bool),
     /// La sesión multimedia cambió (None: nada suena). Cada informe trae los

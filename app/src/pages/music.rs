@@ -58,6 +58,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
     // En modo Letras no hay sitio para la miniatura entera ni para ±10 s.
     let video = !lyrics_mode && st.media.as_ref().is_some_and(|m| m.is_video());
     let l = if video { video_layout(body) } else { layout(body, lyrics_mode) };
+    let l = if st.settings.taskbar_row && !lyrics_mode {
+        notchi_core::music_layout::below_row(l, body)
+    } else {
+        l
+    };
     let mu = &mut st.ui.music;
     let dt = if mu.last_t == 0.0 {
         0.0

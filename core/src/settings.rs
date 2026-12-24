@@ -982,6 +982,12 @@ pub struct Settings {
     pub closed_battery: ClosedBattery,
     #[serde(deserialize_with = "lenient")]
     pub battery_style: BatteryStyle,
+    /// En prueba: la fila de arriba hace de barra de tareas (Inicio, iconos
+    /// del sistema, reloj y avisos), y si lleva buscador.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub taskbar_row: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar_search: bool,
     /// "No molestar": nada sale del notch por su cuenta.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub dnd: bool,
@@ -1068,6 +1074,8 @@ impl Default for Settings {
             video_thumb: true,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Ring,
+            taskbar_row: false,
+            taskbar_search: true,
             dnd: false,
             shortcuts: Default::default(),
             clock_date: false,
@@ -1118,10 +1126,10 @@ pub struct ServiceNeeds {
 pub fn needs(s: &Settings) -> ServiceNeeds {
     ServiceNeeds {
         media: s.pages.music || s.equalizer,
-        audio: s.huds.volume || s.pages.music,
+        audio: s.huds.volume || s.pages.music || s.taskbar_row,
         lyrics: s.pages.music && s.lyrics_online,
         bluetooth: s.notices.headphones || s.devices.enabled,
-        network: s.notices.network,
+        network: s.notices.network || s.taskbar_row,
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some(),
         devices: s.devices.enabled,
@@ -1618,6 +1626,18 @@ b	c"
         assert!(needs(&v).audio, "la página Música tiene su volumen");
         v.pages.music = false;
         assert!(!needs(&v).audio, "sin HUD ni Música, sin servicio de volumen");
+    }
+
+    #[test]
+    fn the_taskbar_row_is_off_and_brings_what_it_shows() {
+        let mut s = Settings::default();
+        assert!(!s.taskbar_row && s.taskbar_search);
+        s.huds.volume = false;
+        s.pages.music = false;
+        s.notices.network = false;
+        assert!(!needs(&s).audio && !needs(&s).network);
+        s.taskbar_row = true;
+        assert!(needs(&s).audio && needs(&s).network);
     }
 
     #[test]

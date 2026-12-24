@@ -160,6 +160,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::Power(_) => "power",
         AppEvent::Bluetooth { .. } => "bluetooth",
         AppEvent::Network { .. } => "network",
+        AppEvent::RustyRow => "row",
         AppEvent::AsideButton(_) => "aside",
         AppEvent::Brightness(_) => "brightness",
         AppEvent::Resumed => "resume",

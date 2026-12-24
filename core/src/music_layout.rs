@@ -123,6 +123,26 @@ pub fn video_layout(body: Rect) -> Layout {
     }
 }
 
+/// Alto de la imagen bajo la fila de la barra de tareas, y dónde empieza.
+const LOW_ART: f32 = 40.0;
+const LOW_ART_Y: f32 = 36.0;
+/// Lo que separa esa imagen de los textos.
+const LOW_ART_GAP: f32 = 14.0;
+
+/// La misma disposición con la fila de la barra de tareas encima: la imagen se
+/// hace pequeña y baja junto a los textos, y nada más se mueve.
+pub fn below_row(l: Layout, body: Rect) -> Layout {
+    let art = Rect::new(l.art.x, body.y + LOW_ART_Y, l.art.w * LOW_ART / l.art.h, LOW_ART);
+    let x = art.right() + LOW_ART_GAP;
+    let text = |r: Rect| Rect::new(x, r.y, r.right() - x, r.h);
+    Layout {
+        art,
+        title: text(l.title),
+        artist: text(l.artist),
+        ..l
+    }
+}
+
 /// Adónde saltar al pulsar −10 o +10, sin salirse del vídeo; None sin duración
 /// (un directo).
 pub fn skip_target(t: &Timeline, now: f64, delta_s: f64) -> Option<f64> {
@@ -191,6 +211,19 @@ pub fn progress_fps(bar_dp: f32, duration_s: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_picture_leaves_the_taskbar_row_free() {
+        let body = Rect::new(10.0, 5.0, 420.0, 140.0);
+        for l in [layout(body, false), video_layout(body)] {
+            let low = below_row(l.clone(), body);
+            assert!(low.art.y >= body.y + 18.0 + crate::taskbar_row::H / 2.0, "{:?}", low.art);
+            assert!(low.art.bottom() <= low.bar.y);
+            assert!((low.art.w / low.art.h - l.art.w / l.art.h).abs() < 1e-3, "sin deformarse");
+            assert!(low.title.x > low.art.right() && low.title.right() == l.title.right());
+            assert_eq!(low.play, l.play);
+        }
+    }
 
     #[test]
     fn the_progress_bar_asks_only_the_frames_it_needs() {

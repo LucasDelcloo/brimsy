@@ -443,6 +443,31 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.closed_battery = BATTERY[i];
     }
+    p.header(ui, ctl, t!("Fila de arriba", "Top row"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.taskbar_row",
+        None,
+        t!("Barra de tareas en el notch (en prueba)", "Taskbar in the notch (experimental)"),
+        Some(t!(
+            "Inicio, iconos del sistema, reloj y avisos",
+            "Start, system icons, clock and notifications"
+        )),
+        &mut s.taskbar_row,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.taskbar_search",
+        None,
+        t!("Buscador en la fila", "Search field in the row"),
+        Some(t!("Junto al botón de Inicio", "Beside the Start button")),
+        &mut s.taskbar_search,
+    );
 }
 
 /// Cómo se dibuja la batería, cada una con su muestra.

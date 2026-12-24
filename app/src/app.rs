@@ -543,6 +543,8 @@ pub struct App {
     net: NetWatch,
     /// La última Wi-Fi conocida, para "Back online" (D95).
     last_wifi: Option<String>,
+    /// Ya hay un hilo atento al `dock.json` de Rusty Files.
+    row_watched: bool,
     /// El último brillo conocido (el primero se guarda sin HUD, D97).
     brightness: Option<u8>,
     /// Bloq Mayús y la distribución de teclado conocidos (D98).
@@ -679,6 +681,7 @@ impl App {
             charger: ChargerWatch::default(),
             net: NetWatch::default(),
             last_wifi: None,
+            row_watched: false,
             brightness: None,
             caps: None,
             lang: None,
@@ -704,6 +707,7 @@ impl App {
         if let Some(file) = crate::addon::look_path().filter(|_| self.sees_rusty_files()) {
             services::look_watch::start(file, self.sink.clone());
         }
+        self.watch_row();
         self.refresh_motion();
         self.st.power = services::power::query();
         // El primer valor se guarda sin avisar (D89).
@@ -1764,6 +1768,10 @@ impl App {
                     self.offer_visit(m);
                 }
             }
+            AppEvent::RustyRow => {
+                self.st.dock_row = services::rusty_dock::read();
+                self.request_frame();
+            }
             AppEvent::RustyLook => {
                 self.refresh_skin();
                 self.reapply_language();
@@ -1967,6 +1975,7 @@ impl App {
                 self.st.devices.gone(&id, source);
             }
             AppEvent::Network { online, wifi } => {
+                self.st.online = Some((online, wifi.is_some()));
                 if online {
                     self.last_wifi = wifi;
                 }
@@ -2002,6 +2011,18 @@ impl App {
     }
 
     // ------------------------------------------------------------ hover
+
+    /// Con la fila de la barra de tareas puesta, sigue lo que cuenta el dock de
+    /// Rusty Files (una vez: el hilo dura lo que el proceso).
+    fn watch_row(&mut self) {
+        if self.row_watched || !self.st.settings.taskbar_row || !self.sees_rusty_files() {
+            return;
+        }
+        if let Some(file) = crate::addon::dock_row_path() {
+            self.row_watched = true;
+            services::look_watch::start_row(file, self.sink.clone());
+        }
+    }
 
     /// Lo que espera y lo deprisa que va el notch al abrirse y cerrarse.
     fn set_pace(&mut self) {
@@ -3790,6 +3811,7 @@ impl App {
             state::apply_media(&mut self.st, None);
         }
         self.set_pace();
+        self.watch_row();
         if !self.rest_env {
             self.rest_after = new.mascot_after_s as f64;
         }
@@ -4520,6 +4542,11 @@ impl App {
                     // Desde el engranaje: el notch se cierra y sale la ventana.
                     self.collapse();
                     self.open_settings();
+                }
+                Command::OpenPanel(panel) => {
+                    // Como el engranaje: el notch deja sitio a lo que se abre.
+                    self.collapse();
+                    services::rusty_dock::open(panel, self.st.dock_row.as_ref());
                 }
                 Command::ClosePlanner => self.close_planner(true),
                 Command::SetWaterReminders(on) => {

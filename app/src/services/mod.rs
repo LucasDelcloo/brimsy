@@ -18,6 +18,7 @@ pub mod lyrics;
 pub mod media;
 pub mod network;
 pub mod power;
+pub mod rusty_dock;
 pub mod shelf_worker;
 pub mod side_button;
 pub mod sound;

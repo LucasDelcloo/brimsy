@@ -1,0 +1,238 @@
+//! La fila de la barra de tareas dentro del notch: el botón de Inicio (y un
+//! buscador) a la izquierda y, a la derecha, lo mismo que la isla derecha de
+//! Rusty Files y en su orden. Aquí, lo que cuenta su dock (`dock.json`) y
+//! dónde va cada cosa; dibujarlo y pulsarlo es de la app.
+
+use crate::geom::Rect;
+
+/// Un botón de estado, con el nombre que le da Rusty Files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Eject,
+    Security,
+    Network,
+    Volume,
+    Battery,
+}
+
+impl Button {
+    pub fn key(self) -> &'static str {
+        match self {
+            Button::Eject => "eject",
+            Button::Security => "security",
+            Button::Network => "network",
+            Button::Volume => "volume",
+            Button::Battery => "battery",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        use Button::*;
+        [Eject, Security, Network, Volume, Battery].into_iter().find(|b| b.key() == key)
+    }
+}
+
+/// Sin el dock de Rusty Files (o uno que no lo cuenta): los de siempre.
+pub const USUAL: [Button; 4] = [Button::Security, Button::Network, Button::Volume, Button::Battery];
+
+/// Lo que cuenta el dock de Rusty Files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RustyRow {
+    /// La tubería en la que escucha.
+    pub pipe: String,
+    pub buttons: Vec<Button>,
+    pub notifications: u32,
+}
+
+/// Solo se le habla a la tubería de su dock, no a la que diga un archivo.
+const PIPE: &str = r"\\.\pipe\rustyfiles-dock-";
+
+pub fn parse(json: &str) -> Option<RustyRow> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let pipe = v.get("pipe")?.as_str()?;
+    if pipe.strip_prefix(PIPE)?.contains(['\\', '/']) {
+        return None;
+    }
+    let mut buttons = Vec::new();
+    for b in v.get("buttons")?.as_array()?.iter().filter_map(|b| Button::from_key(b.as_str()?)) {
+        if !buttons.contains(&b) {
+            buttons.push(b);
+        }
+    }
+    let count = v.get("notifications").and_then(|n| n.as_u64()).unwrap_or(0);
+    Some(RustyRow {
+        pipe: pipe.to_string(),
+        buttons,
+        notifications: count.min(u32::MAX as u64) as u32,
+    })
+}
+
+/// El número sobre la campana, como en el dock; nada sin avisos.
+pub fn badge(count: u32) -> Option<String> {
+    match count {
+        0 => None,
+        1..=99 => Some(count.to_string()),
+        _ => Some("99+".into()),
+    }
+}
+
+/// El volumen tras `notches` pasos de rueda: un 2 % cada uno, como en Windows.
+pub fn volume_after(level: f32, notches: f32) -> f32 {
+    ((level * 50.0).round() + notches).clamp(0.0, 50.0) / 50.0
+}
+
+/// Lo que se pulsa: alto de la fila y ancho de cada botón.
+pub const H: f32 = 28.0;
+pub const BUTTON: f32 = 22.0;
+const CHEVRON: f32 = 18.0;
+const BELL: f32 = 24.0;
+const START: f32 = 26.0;
+/// Del borde del notch a la fila, y a los lados de la raya.
+const MARGIN: f32 = 14.0;
+const SEP_GAP: f32 = 5.0;
+/// El buscador: su alto, y entre qué anchos se enseña.
+const SEARCH_H: f32 = 22.0;
+const SEARCH_W: (f32, f32) = (64.0, 150.0);
+const SEARCH_GAP: f32 = 8.0;
+
+/// Dónde va cada cosa, en dp.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub start: Rect,
+    pub search: Option<Rect>,
+    pub chevron: Rect,
+    pub buttons: Vec<(Button, Rect)>,
+    /// La raya antes del reloj; sin botones no la hay.
+    pub separator: Option<f32>,
+    pub clock: Rect,
+    pub bell: Rect,
+}
+
+/// Lo que hay que saber para colocarla.
+pub struct Fit<'a> {
+    pub body: Rect,
+    /// Centro vertical de la fila.
+    pub cy: f32,
+    /// Lo que se deja libre antes del chevrón (la luna).
+    pub aside: f32,
+    pub buttons: &'a [Button],
+    pub battery_w: f32,
+    pub clock_w: f32,
+    pub search: bool,
+}
+
+/// De derecha a izquierda, como la isla: campana, reloj, raya, botones y el
+/// chevrón; el Inicio, a la izquierda, y el buscador en lo que quede.
+pub fn layout(f: Fit) -> Layout {
+    let slot = |x: f32, w: f32| Rect::new(x, f.cy - H / 2.0, w, H);
+    let mut x = f.body.right() - MARGIN - BELL + 2.0;
+    let bell = slot(x, BELL);
+    x -= f.clock_w;
+    let clock = slot(x, f.clock_w);
+    let separator = (!f.buttons.is_empty()).then(|| {
+        x -= SEP_GAP;
+        let at = x;
+        x -= SEP_GAP;
+        at
+    });
+    let mut buttons: Vec<(Button, Rect)> = Vec::with_capacity(f.buttons.len());
+    for b in f.buttons.iter().rev() {
+        let w = if *b == Button::Battery { f.battery_w + 6.0 } else { BUTTON };
+        x -= w;
+        buttons.push((*b, slot(x, w)));
+    }
+    buttons.reverse();
+    let chevron = slot(x - CHEVRON, CHEVRON);
+    let start = slot(f.body.x + MARGIN - 4.0, START);
+    let room = chevron.x - f.aside - SEARCH_GAP - (start.right() + SEARCH_GAP);
+    let search = (f.search && room >= SEARCH_W.0)
+        .then(|| Rect::new(start.right() + SEARCH_GAP, f.cy - SEARCH_H / 2.0, room.min(SEARCH_W.1), SEARCH_H));
+    Layout {
+        start,
+        search,
+        chevron,
+        buttons,
+        separator,
+        clock,
+        bell,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_docks_row_is_read_in_its_order() {
+        let r = parse(
+            r#"{"pipe":"\\\\.\\pipe\\rustyfiles-dock-me","buttons":["volume","ime-mode","network","volume"],"notifications":2,"more":1}"#,
+        )
+        .unwrap();
+        assert_eq!(r.buttons, [Button::Volume, Button::Network], "lo que no se conoce no estorba");
+        assert_eq!(r.notifications, 2);
+    }
+
+    #[test]
+    fn only_the_docks_own_pipe_is_spoken_to() {
+        for pipe in [
+            r"\\\\.\\pipe\\other",
+            r"\\\\server\\pipe\\rustyfiles-dock-me",
+            r"\\\\.\\pipe\\rustyfiles-dock-a\\..\\b",
+        ] {
+            let json = format!(r#"{{"pipe":"{pipe}","buttons":[],"notifications":0}}"#);
+            assert_eq!(parse(&json), None, "{pipe}");
+        }
+        assert_eq!(parse("{"), None);
+    }
+
+    #[test]
+    fn the_badge_stops_at_99() {
+        assert_eq!(badge(0), None);
+        assert_eq!(badge(2).as_deref(), Some("2"));
+        assert_eq!(badge(100).as_deref(), Some("99+"));
+    }
+
+    #[test]
+    fn the_wheel_moves_the_volume_two_percent() {
+        assert!((volume_after(0.5, 1.0) - 0.52).abs() < 1e-6);
+        assert_eq!(volume_after(0.01, -3.0), 0.0);
+        assert_eq!(volume_after(1.0, 2.0), 1.0);
+    }
+
+    fn fit(buttons: &[Button], aside: f32, search: bool) -> Layout {
+        layout(Fit {
+            body: Rect::new(0.0, 0.0, 420.0, 140.0),
+            cy: 18.0,
+            aside,
+            buttons,
+            battery_w: 31.0,
+            clock_w: 60.0,
+            search,
+        })
+    }
+
+    #[test]
+    fn nothing_overlaps() {
+        let all = [Button::Eject, Button::Security, Button::Network, Button::Volume, Button::Battery];
+        for (aside, search) in [(0.0, true), (0.0, false), (18.0, true)] {
+            let l = fit(&all, aside, search);
+            let mut row = vec![l.start];
+            row.extend(l.search);
+            row.push(l.chevron);
+            row.extend(l.buttons.iter().map(|b| b.1));
+            row.push(l.clock);
+            row.push(l.bell);
+            assert!(row.windows(2).all(|w| w[0].right() <= w[1].x + 0.01), "{row:?}");
+            assert!(l.bell.right() <= 420.0 - 8.0);
+            assert_eq!(l.search.is_some(), search, "cabe con todos los botones");
+            assert!(l.search.is_none_or(|s| s.right() <= l.chevron.x - aside));
+        }
+    }
+
+    #[test]
+    fn without_buttons_there_is_no_line() {
+        let l = fit(&[], 0.0, false);
+        assert_eq!(l.separator, None);
+        assert_eq!(l.chevron.right(), l.clock.x);
+    }
+}
