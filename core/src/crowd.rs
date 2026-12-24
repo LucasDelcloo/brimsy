@@ -2,8 +2,7 @@
 //! una llega, cambia de paso y se va por su cuenta; las demás se corren para
 //! hacerle sitio o cerrar el hueco.
 
-use crate::agent::Act;
-use crate::agent_hooks::Helper;
+use crate::agent::{Act, Who};
 use crate::visit::{Visit, Visits};
 
 /// Las que se ven a la vez; de las demás, solo cuántas son.
@@ -21,7 +20,7 @@ pub const MORE_W: f32 = 22.0;
 const SLIDE_S: f64 = 0.3;
 
 /// Lo que hace uno: su sesión, su mascota propia si la tiene, y el paso.
-pub type Doing = (u64, Option<Helper>, Act);
+pub type Doing = (u64, Option<Who>, Act);
 
 #[derive(Debug)]
 struct Member {
@@ -187,10 +186,11 @@ impl Crowd {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent_hooks::Helper;
     use crate::visit::Moment;
 
     const A: Doing = (1, None, Act::Read);
-    const B: Doing = (2, Some(Helper::Codex), Act::Run);
+    const B: Doing = (2, Some(Who::Built(Helper::Codex)), Act::Run);
     const C: Doing = (3, None, Act::Think);
     const D: Doing = (4, None, Act::Web);
 

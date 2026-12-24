@@ -7,7 +7,6 @@ use crate::icons::Icon;
 use crate::state::{AppState, PeekKind};
 use crate::ui::Ui;
 use notchi_core::agent::{Notice, NoticeKind};
-use notchi_core::agent_hooks::Helper;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::mascot::Pose;
 use notchi_core::settings::{MascotLook, Settings};
@@ -18,9 +17,8 @@ fn teller(s: &Settings, n: &Notice) -> Option<MascotLook> {
     if !s.mascot || matches!(n.kind, NoticeKind::NotFound | NoticeKind::Unreadable) {
         return None;
     }
-    let who = Helper::of(&n.who);
-    let look = s.mascot_look(who);
-    let own = who.is_some_and(|h| s.agent_mascots.get(h).is_some());
+    let look = s.mascot_look(Some(n.from));
+    let own = s.own_mascot(n.from).is_some();
     (own || !look.name.trim().is_empty()).then_some(look)
 }
 
@@ -38,6 +36,7 @@ fn told(n: &Notice, name: &str) -> (String, String) {
         who: name.to_string(),
         folder,
         kind: n.kind,
+        from: n.from,
     }))
 }
 
@@ -68,6 +67,8 @@ pub fn draw(ui: &mut Ui, st: &AppState, body: Rect, n: &Notice) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notchi_core::agent::Who;
+    use notchi_core::agent_hooks::Helper;
     use notchi_core::settings::MascotKind;
 
     fn notice(folder: &str, kind: NoticeKind) -> Notice {
@@ -75,6 +76,7 @@ mod tests {
             who: "Claude".into(),
             folder: folder.into(),
             kind,
+            from: Who::Built(Helper::Claude),
         }
     }
 
@@ -99,5 +101,19 @@ mod tests {
         assert_eq!(teller(&s, &notice("", NoticeKind::NotFound)), None);
         s.mascot = false;
         assert_eq!(teller(&s, &n), None);
+    }
+
+    #[test]
+    fn a_tool_of_your_own_tells_it_with_its_mascot() {
+        let mut s = Settings::default();
+        assert!(s.add_custom("My tool"));
+        let n = Notice {
+            who: "My tool".into(),
+            from: s.custom_helpers[0].who(),
+            ..notice("", NoticeKind::Wait)
+        };
+        assert_eq!(teller(&s, &n), None);
+        s.custom_helpers[0].turn_mascot(true, MascotKind::Michi);
+        assert_eq!(teller(&s, &n).unwrap().kind, MascotKind::Michi);
     }
 }

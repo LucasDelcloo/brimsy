@@ -202,6 +202,17 @@ fn powershell_line(exe: &str, id: &str) -> String {
     format!("& '{}' --helper {id}", exe.replace('\'', "''"))
 }
 
+/// La orden para una herramienta del usuario, para pegar en PowerShell. Entre
+/// comillas simples si dentro de las dobles cambiaría algo del camino.
+pub fn event_command(exe: &str, id: &str) -> String {
+    let exe = if exe.contains(['$', '`']) {
+        format!("'{}'", exe.replace('\'', "''"))
+    } else {
+        format!("\"{exe}\"")
+    };
+    format!("& {exe} --helper {id} --event done")
+}
+
 /// El programa de una orden, si es de Notchi.
 fn our_exe(handler: &Value, h: Helper) -> Option<String> {
     let text = |k: &str| handler.get(k).and_then(Value::as_str);
@@ -545,6 +556,18 @@ mod tests {
         assert_eq!(
             powershell_line(r"C:\O'Neil\n.exe", "cursor"),
             r"& 'C:\O''Neil\n.exe' --helper cursor"
+        );
+    }
+
+    #[test]
+    fn the_command_to_copy() {
+        assert_eq!(
+            event_command(r"C:\a b\brimling.exe", "mytool"),
+            r#"& "C:\a b\brimling.exe" --helper mytool --event done"#
+        );
+        assert_eq!(
+            event_command(r"C:\$x\O'Neil\brimling.exe", "t"),
+            r"& 'C:\$x\O''Neil\brimling.exe' --helper t --event done"
         );
     }
 

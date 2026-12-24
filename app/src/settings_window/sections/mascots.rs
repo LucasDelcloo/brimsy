@@ -6,6 +6,7 @@ use crate::gfx::{TextStyle, Weight};
 use crate::mascot::{draw_look, tint_color};
 use crate::settings_window::controls::{choice_tile, row, Ctl};
 use crate::ui::{wid, wid_n, Ui};
+use notchi_core::agent::Who;
 use notchi_core::agent_hooks::Helper;
 use notchi_core::geom::{Color, Point, Rect};
 use notchi_core::i18n::Text;
@@ -39,18 +40,32 @@ const DOT: f32 = 16.0;
 
 thread_local! {
     /// De quién es la que se está eligiendo; `None`, la de todo.
-    static WHOSE: Cell<Option<Helper>> = const { Cell::new(None) };
+    static WHOSE: Cell<Option<Who>> = const { Cell::new(None) };
+}
+
+/// Casillas por fila, y lo que baja cada fila de más.
+const PER_ROW: usize = 6;
+const ROW_STEP: f32 = 78.0;
+
+/// Cómo se llama un ayudante.
+fn who_name(s: &Settings, who: Who) -> String {
+    match who {
+        Who::Built(h) => h.name().to_string(),
+        Who::Own(_) => s.custom(who).map(|c| c.shown_name().to_string()).unwrap_or_default(),
+    }
 }
 
 pub fn mascots(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Elija su mascota", "Choose your mascot"));
-    let linked: Vec<Helper> = Helper::ALL.into_iter().filter(|h| s.agent_links.get(*h)).collect();
-    let whose = WHOSE.get().filter(|h| linked.contains(h));
+    let built = Helper::ALL.into_iter().filter(|h| s.agent_links.get(*h)).map(Who::Built);
+    let tools = s.custom_helpers.iter().filter(|c| c.on).map(|c| c.who());
+    let linked: Vec<Who> = built.chain(tools).collect();
+    let whose = WHOSE.get().filter(|w| linked.contains(w));
     if !linked.is_empty() {
         strip(ui, ctl, p, s, &linked, whose);
     }
-    if let Some(h) = whose {
-        let mut on = s.agent_mascots.get(h).is_some();
+    if let Some(who) = whose {
+        let mut on = s.own_mascot(who).is_some();
         let was = on;
         let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
         switch_row(
@@ -59,7 +74,7 @@ pub fn mascots(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             rows[0],
             "set.mascot.own",
             None,
-            &notchi_core::tf!("Mascota propia para {}", "Own mascot for {}", h.name()),
+            &notchi_core::tf!("Mascota propia para {}", "Own mascot for {}", who_name(s, who)),
             Some(if on {
                 t!(
                     "Sale cuando trabaja, y da sus avisos",
@@ -71,7 +86,15 @@ pub fn mascots(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             &mut on,
         );
         if on != was {
-            s.agent_mascots.turn(h, on, s.mascot_kind);
+            let kind = s.mascot_kind;
+            match who {
+                Who::Built(h) => s.agent_mascots.turn(h, on, kind),
+                Who::Own(_) => {
+                    if let Some(c) = s.custom_helpers.iter_mut().find(|c| c.who() == who) {
+                        c.turn_mascot(on, kind);
+                    }
+                }
+            }
         }
         if !on {
             return;
@@ -109,22 +132,40 @@ fn slots(area: Rect, n: usize, gap: f32) -> impl Iterator<Item = Rect> {
 }
 
 /// Para qué es: todo, o uno de los ayudantes. Cada uno enseña la que tiene.
-fn strip(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings, linked: &[Helper], whose: Option<Helper>) {
-    let area = p.free_card(ui, ctl, 92.0);
-    let all: Vec<Option<Helper>> = std::iter::once(None).chain(linked.iter().copied().map(Some)).collect();
-    for (h, r) in all.iter().copied().zip(slots(area, all.len(), 14.0)) {
-        let look = s.mascot_look(h);
-        let name = h.map_or(t!("Todo", "Everything"), Helper::name);
-        let id = wid_n("set.mascot.for", h.map_or(0, |h| 1 + h as u64));
-        if tile(ui, ctl, id, r, h == whose, Pose::awake(), (look.kind, look.tint), name) {
-            WHOSE.set(h);
+fn strip(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings, linked: &[Who], whose: Option<Who>) {
+    let all: Vec<Option<Who>> = std::iter::once(None).chain(linked.iter().copied().map(Some)).collect();
+    let rows = all.len().div_ceil(PER_ROW);
+    let area = p.free_card(ui, ctl, 92.0 + ROW_STEP * (rows - 1) as f32);
+    let per_row = all.len().min(PER_ROW);
+    for (i, who) in all.iter().copied().enumerate() {
+        // Los huecos de una fila llena, para que todas cuadren.
+        let Some(mut r) = slots(area, per_row, 14.0).nth(i % PER_ROW) else {
+            continue;
+        };
+        r.y += ROW_STEP * (i / PER_ROW) as f32;
+        let look = s.mascot_look(who);
+        let name = who.map_or_else(|| t!("Todo", "Everything").to_string(), |w| who_name(s, w));
+        let n = match who {
+            None => 0,
+            Some(Who::Built(h)) => 1 + h as u64,
+            Some(Who::Own(key)) => key,
+        };
+        let id = wid_n("set.mascot.for", n);
+        if tile(ui, ctl, id, r, who == whose, Pose::awake(), (look.kind, look.tint), &name) {
+            WHOSE.set(who);
         }
     }
 }
 
 /// Cuál es, de qué color y cómo se llama.
-fn editor(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, whose: Option<Helper>) {
-    let (kind, tint, name) = match whose.and_then(|h| s.agent_mascots.at(h).as_mut()) {
+fn editor(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, whose: Option<Who>) {
+    let linked = s.agent_links.any() || s.custom_helpers.iter().any(|c| c.on);
+    let own = match whose {
+        None => None,
+        Some(Who::Built(h)) => s.agent_mascots.at(h).as_mut(),
+        Some(who) => s.custom_helpers.iter_mut().find(|c| c.who() == who).and_then(|c| c.mascot.as_mut()),
+    };
+    let (kind, tint, name) = match own {
         Some(m) => (&mut m.look.kind, &mut m.look.tint, &mut m.look.name),
         None => (&mut s.mascot_kind, &mut s.mascot_tint, &mut s.mascot_name),
     };
@@ -151,11 +192,15 @@ fn editor(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, whose: Op
     let slot = row(ui, rows[1], None, t!("Nombre", "Name"), None, FIELD_W, ctl.c());
     let field = Rect::new(slot.right() - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
     let hint = KINDS.iter().find(|(k, _)| k == kind).map_or("", |(_, n)| n);
-    let key = whose.map_or("set.mascot.name".to_string(), |h| format!("set.mascot.name.{}", h.id()));
+    let key = match whose {
+        None => "set.mascot.name".to_string(),
+        Some(Who::Built(h)) => format!("set.mascot.name.{}", h.id()),
+        Some(Who::Own(key)) => format!("set.mascot.name.{key}"),
+    };
     ui.text_field_with(wid(&key), field, name, hint, MASCOT_NAME_MAX, &field_look(ctl));
     if whose.is_some() {
         p.note(ui, ctl, t!("Los avisos llevan su nombre.", "The notices carry its name."));
-    } else if s.agent_links.any() {
+    } else if linked {
         p.note(
             ui,
             ctl,

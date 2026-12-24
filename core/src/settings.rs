@@ -4,9 +4,10 @@
 //! archivo, D103) y un saneado que acota lo que esté fuera de rango, para que
 //! un archivo editado a mano nunca rompa la app.
 
+use crate::agent::{own_key, visible, Who};
 use crate::agent_hooks::Helper;
 use crate::glass_prefs::GlassPrefs;
-use crate::todo::lenient;
+use crate::todo::{lenient, lenient_list};
 use serde::{Deserialize, Serialize};
 
 pub const SETTINGS_VERSION: u32 = 6;
@@ -179,6 +180,92 @@ impl AgentMascots {
         };
         self.at(h).get_or_insert(AgentMascot { on, look }).on = on;
     }
+}
+
+/// Como mucho, tantas herramientas del usuario.
+pub const CUSTOM_MAX: usize = 8;
+pub const CUSTOM_NAME_MAX: usize = 20;
+
+/// Una herramienta del usuario que avisa con `--helper <id>`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomHelper {
+    /// Lo que va detrás de `--helper`. Sale del nombre al crearla y no cambia.
+    #[serde(deserialize_with = "or_string")]
+    pub id: String,
+    #[serde(deserialize_with = "or_string")]
+    pub name: String,
+    /// Apagada, lo que mande no se enseña.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub on: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub mascot: Option<AgentMascot>,
+}
+
+impl Default for CustomHelper {
+    /// Encendida: al que la escribe a mano no hay que pedirle el `on`.
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            on: true,
+            mascot: None,
+        }
+    }
+}
+
+impl CustomHelper {
+    pub fn who(&self) -> Who {
+        Who::Own(own_key(&self.id))
+    }
+
+    /// El que se enseña: sin nombre, su `id`.
+    pub fn shown_name(&self) -> &str {
+        match self.name.trim() {
+            "" => &self.id,
+            name => name,
+        }
+    }
+
+    /// Enciende o apaga su mascota, como `AgentMascots::turn`.
+    pub fn turn_mascot(&mut self, on: bool, kind: MascotKind) {
+        let look = MascotLook {
+            kind,
+            tint: MascotTint::Pink,
+            name: String::new(),
+        };
+        self.mascot.get_or_insert(AgentMascot { on, look }).on = on;
+    }
+}
+
+/// El `id` de un nombre: letras y números en minúscula, con guiones.
+fn slug(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let id: String = words.join("-").chars().take(CUSTOM_NAME_MAX).collect();
+    match id.trim_end_matches('-') {
+        "" => "tool".into(),
+        id => id.into(),
+    }
+}
+
+/// Los `id` que ya son de alguien: los de serie, y el de quien no dice el suyo.
+fn taken_id(id: &str) -> bool {
+    id == "agent" || Helper::of(id).is_some()
+}
+
+fn valid_id(id: &str) -> bool {
+    let ok = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    !id.is_empty() && id.len() <= CUSTOM_NAME_MAX && id.chars().all(ok)
+}
+
+/// Un nombre sin lo que no se ve, de `max` caracteres como mucho. Los espacios
+/// se quedan: se limpia en cada tecla.
+fn short_name(s: &str, max: usize) -> String {
+    s.chars().filter(|c| visible(*c)).take(max).collect()
 }
 
 /// Cuánto se deja ver la mascota mientras se usa el PC.
@@ -463,6 +550,8 @@ pub enum Several {
     Latest,
     /// A este mientras trabaje; si no, como `Latest`.
     First(Helper),
+    /// Lo mismo con una herramienta del usuario, por su clave.
+    FirstOwn(u64),
 }
 
 /// Lo que se dice de un ayudante de IA.
@@ -800,6 +889,9 @@ pub struct Settings {
     pub agent_links: crate::agent_hooks::Links,
     #[serde(deserialize_with = "lenient")]
     pub agents: AgentSettings,
+    /// Las herramientas del usuario.
+    #[serde(deserialize_with = "lenient_list")]
+    pub custom_helpers: Vec<CustomHelper>,
     /// La miniatura del vídeo que suena en el notch cerrado (D161).
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub video_thumb: bool,
@@ -876,6 +968,7 @@ impl Default for Settings {
             equalizer: true,
             agent_links: crate::agent_hooks::Links::default(),
             agents: AgentSettings::default(),
+            custom_helpers: Vec::new(),
             video_thumb: true,
             closed_battery: ClosedBattery::Always,
             clock_date: false,
@@ -1004,17 +1097,68 @@ impl Settings {
     /// Acota lo que esté fuera de rango y fija la versión del esquema
     /// (spec de ajustes, 5.4; D103).
     /// La mascota de un ayudante; `None`, o si no tiene la suya, la de todo.
-    pub fn mascot_look(&self, h: Option<Helper>) -> MascotLook {
-        h.and_then(|h| self.agent_mascots.get(h)).cloned().unwrap_or_else(|| MascotLook {
+    pub fn mascot_look(&self, who: Option<Who>) -> MascotLook {
+        who.and_then(|w| self.own_mascot(w)).cloned().unwrap_or_else(|| MascotLook {
             kind: self.mascot_kind,
             tint: self.mascot_tint,
             name: self.mascot_name.clone(),
         })
     }
 
+    /// La suya, si la tiene y está encendida.
+    pub fn own_mascot(&self, who: Who) -> Option<&MascotLook> {
+        match who {
+            Who::Built(h) => self.agent_mascots.get(h),
+            Who::Own(_) => self.custom(who)?.mascot.as_ref().filter(|m| m.on).map(|m| &m.look),
+        }
+    }
+
+    /// La herramienta del usuario que es `who`, si la apuntó.
+    pub fn custom(&self, who: Who) -> Option<&CustomHelper> {
+        self.custom_helpers.iter().find(|c| c.who() == who)
+    }
+
+    /// Apunta una herramienta con ese nombre; `false` si no tiene ninguno o ya
+    /// no caben más.
+    pub fn add_custom(&mut self, name: &str) -> bool {
+        let name = short_name(name.trim(), CUSTOM_NAME_MAX).trim().to_string();
+        if name.is_empty() || self.custom_helpers.len() >= CUSTOM_MAX {
+            return false;
+        }
+        let base = slug(&name);
+        let free = |id: &String| !taken_id(id) && self.custom_helpers.iter().all(|c| c.id != *id);
+        let numbered = (2..).map(|n| {
+            let end = format!("-{n}");
+            let start: String = base.chars().take(CUSTOM_NAME_MAX - end.len()).collect();
+            format!("{}{end}", start.trim_end_matches('-'))
+        });
+        let id = std::iter::once(base.clone()).chain(numbered).find(free).unwrap_or_default();
+        self.custom_helpers.push(CustomHelper {
+            id,
+            name,
+            on: true,
+            mascot: None,
+        });
+        true
+    }
+
     pub fn sanitized(mut self) -> Self {
-        let short = |s: &str| s.chars().filter(|c| !c.is_control()).take(MASCOT_NAME_MAX).collect();
+        let short = |s: &str| short_name(s, MASCOT_NAME_MAX);
         self.mascot_name = short(&self.mascot_name);
+        // A mano puede haber `id` que no valen o repetidos.
+        let mut seen: Vec<String> = Vec::new();
+        self.custom_helpers.retain(|c| {
+            let ok = valid_id(&c.id) && !taken_id(&c.id) && !seen.contains(&c.id);
+            seen.push(c.id.clone());
+            ok
+        });
+        self.custom_helpers.truncate(CUSTOM_MAX);
+        for c in &mut self.custom_helpers {
+            c.name = short_name(&c.name, CUSTOM_NAME_MAX);
+            if let Some(m) = &mut c.mascot {
+                m.look.name = short(&m.look.name);
+            }
+        }
         for h in Helper::ALL {
             if let Some(m) = self.agent_mascots.at(h) {
                 m.look.name = short(&m.look.name);
@@ -1476,25 +1620,25 @@ b	c"
             mascot_name: "Pip".into(),
             ..Settings::default()
         };
-        assert_eq!(s.mascot_look(Some(Helper::Claude)), s.mascot_look(None));
+        assert_eq!(s.mascot_look(Some(Helper::Claude.into())), s.mascot_look(None));
         s.agent_mascots.turn(Helper::Claude, true, s.mascot_kind);
-        let own = s.mascot_look(Some(Helper::Claude));
+        let own = s.mascot_look(Some(Helper::Claude.into()));
         assert_eq!((own.kind, own.tint, own.name.as_str()), (MascotKind::Pixel, MascotTint::Orange, ""));
         s.agent_mascots.at(Helper::Claude).as_mut().unwrap().look.name = "Clem\n and a very long name".into();
         s = s.sanitized();
-        assert_eq!(s.mascot_look(Some(Helper::Claude)).name, "Clem and a very ");
-        assert_eq!(s.mascot_look(Some(Helper::Codex)).name, "Pip");
+        assert_eq!(s.mascot_look(Some(Helper::Claude.into())).name, "Clem and a very ");
+        assert_eq!(s.mascot_look(Some(Helper::Codex.into())).name, "Pip");
         // Apagada se guarda.
         s.agent_mascots.turn(Helper::Claude, false, MascotKind::Bolitas);
-        assert_eq!(s.mascot_look(Some(Helper::Claude)).name, "Pip");
+        assert_eq!(s.mascot_look(Some(Helper::Claude.into())).name, "Pip");
         let mut back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
         back.agent_mascots.turn(Helper::Claude, true, MascotKind::Bolitas);
-        assert_eq!(back.mascot_look(Some(Helper::Claude)).kind, MascotKind::Pixel);
+        assert_eq!(back.mascot_look(Some(Helper::Claude.into())).kind, MascotKind::Pixel);
         let odd = r#"{"mascot_tint":"Plaid","agent_mascots":{"claude":3,"codex":{"on":true,"tint":"Plaid","kind":"Buh"}}}"#;
         let odd: Settings = serde_json::from_str(odd).unwrap();
         assert_eq!((odd.mascot_tint, odd.agent_mascots.get(Helper::Claude)), (MascotTint::Own, None));
-        assert_eq!(odd.mascot_look(Some(Helper::Codex)).kind, MascotKind::Buh);
+        assert_eq!(odd.mascot_look(Some(Helper::Codex.into())).kind, MascotKind::Buh);
     }
 
     #[test]
@@ -1639,5 +1783,55 @@ b	c"
             ..Default::default()
         };
         assert_eq!(read(&serde_json::to_string(&s).unwrap()), s.several);
+        // Los de serie se escriben como siempre, y los del usuario por su clave.
+        assert_eq!(read(r#"{"several":{"First":"Codex"}}"#), Several::First(Helper::Codex));
+        let own = Who::of("bot");
+        let Who::Own(key) = own else { panic!("{own:?}") };
+        let s = AgentSettings {
+            several: Several::FirstOwn(key),
+            ..s
+        };
+        assert_eq!(read(&serde_json::to_string(&s).unwrap()), s.several);
+    }
+
+    #[test]
+    fn your_own_tools_get_an_id_of_their_own() {
+        let mut s = Settings::default();
+        assert!(!s.add_custom("  \u{200b} "));
+        for name in [
+            "My Tool!",
+            "my tool",
+            "Claude",
+            "¿¿??",
+            "A very long name for a tool that goes on",
+            "Ab",
+        ] {
+            assert!(s.add_custom(name), "{name}");
+        }
+        let ids: Vec<&str> = s.custom_helpers.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["my-tool", "my-tool-2", "claude-2", "tool", "a-very-long-name-for", "ab"]);
+        assert!(s.custom_helpers.iter().all(|c| c.name.chars().count() <= CUSTOM_NAME_MAX && c.on));
+        assert!(s.add_custom("g") && s.add_custom("h") && !s.add_custom("i"), "como mucho ocho");
+        // El aviso llega con la primera en mayúscula.
+        assert_eq!(s.custom(Who::of("My-tool")).map(CustomHelper::shown_name), Some("My Tool!"));
+        let who = s.custom_helpers[0].who();
+        assert_eq!(s.mascot_look(Some(who)), s.mascot_look(None));
+        s.custom_helpers[0].turn_mascot(true, MascotKind::Buh);
+        assert_eq!(s.mascot_look(Some(who)).kind, MascotKind::Buh);
+        s.custom_helpers[0].turn_mascot(false, MascotKind::Michi);
+        assert_eq!(s.own_mascot(who), None);
+    }
+
+    #[test]
+    fn a_damaged_list_of_tools_loses_only_what_is_wrong() {
+        let json = r#"{"custom_helpers":[{"id":"a","name":"A\u202e","mascot":7},{"id":"a","name":"twice"},
+            {"id":"codex"},{"id":"No Way"},3,{"id":"b","name":null,"on":"yes"}]}"#;
+        let s = serde_json::from_str::<Settings>(json).unwrap().sanitized();
+        let kept: Vec<_> = s.custom_helpers.iter().map(|c| (c.id.as_str(), c.shown_name(), c.on)).collect();
+        assert_eq!(kept, [("a", "A", true), ("b", "b", true)]);
+        assert!(serde_json::from_str::<Settings>(r#"{"custom_helpers":{}}"#)
+            .unwrap()
+            .custom_helpers
+            .is_empty());
     }
 }

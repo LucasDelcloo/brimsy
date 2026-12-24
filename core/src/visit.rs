@@ -4,6 +4,8 @@
 //! hay nada que mover ni temporizador en marcha.
 
 use crate::agent::Act;
+use crate::agent::Who;
+#[cfg(test)]
 use crate::agent_hooks::Helper;
 use crate::mascot::{ducking, hops, rising, Extra, Pose, DUCK_S, ENTER_S, MORPH_S};
 use crate::settings::MascotMood;
@@ -266,7 +268,7 @@ fn smooth(t: f32) -> f32 {
 pub struct Visit {
     pub moment: Moment,
     /// El ayudante de IA que la manda, si tiene mascota propia.
-    pub who: Option<Helper>,
+    pub who: Option<Who>,
     t0: f64,
     until: f64,
     /// La visita que interrumpió, por dónde iba y lo escondida que estaba:
@@ -341,9 +343,9 @@ pub struct Visits {
     /// La mascota ya se ve, en reposo: las visitas ni llegan ni se van.
     pub here: bool,
     /// De qué ayudante es la próxima: la de otro no sigue desde su cara.
-    pub who: Option<Helper>,
+    pub who: Option<Who>,
     showing: Option<Visit>,
-    waiting: Option<(Moment, Option<Helper>, f64)>,
+    waiting: Option<(Moment, Option<Who>, f64)>,
     pets: Vec<f64>,
     last_music: Option<f64>,
     last_work: Option<(Act, f64)>,
@@ -704,28 +706,28 @@ mod tests {
     #[test]
     fn the_mascot_of_another_helper_waits_for_this_one_to_leave() {
         let mut v = Visits {
-            who: Some(Helper::Claude),
+            who: Some(Helper::Claude.into()),
             ..Visits::default()
         };
         assert!(v.stay(Act::Read, 0.0));
-        v.who = Some(Helper::Codex);
+        v.who = Some(Helper::Codex.into());
         assert!(v.stay(Act::Read, 10.0), "se agacha");
         assert!(!v.stay(Act::Read, 10.1));
-        assert_eq!(v.showing().unwrap().who, Some(Helper::Claude));
+        assert_eq!(v.showing().unwrap().who, Some(Helper::Claude.into()));
         assert!(v.tick(10.0 + DUCK_S) && v.stay(Act::Read, 11.0));
         let codex = v.showing().unwrap();
-        assert_eq!((codex.who, codex.pose(11.0, (0.0, 0.0)).hidden), (Some(Helper::Codex), 1.0));
+        assert_eq!((codex.who, codex.pose(11.0, (0.0, 0.0)).hidden), (Some(Helper::Codex.into()), 1.0));
         // La caricia es para la que está.
         v.who = None;
         v.pet(12.0);
-        assert_eq!(v.showing().unwrap().who, Some(Helper::Codex));
+        assert_eq!(v.showing().unwrap().who, Some(Helper::Codex.into()));
         // Y la que esperó su turno sigue siendo de quien la mandó.
         let mut v = Visits::default();
-        v.who = Some(Helper::Cursor);
+        v.who = Some(Helper::Cursor.into());
         v.offer(Moment::Proud, Normal, false, 0.0);
         v.who = None;
         assert!(v.now_free(1.0));
-        assert_eq!(v.showing().unwrap().who, Some(Helper::Cursor));
+        assert_eq!(v.showing().unwrap().who, Some(Helper::Cursor.into()));
     }
 
     #[test]
