@@ -48,8 +48,19 @@ pub fn has_menu(id: crate::ui::WidgetId) -> bool {
     [START, CLOCK, BELL].into_iter().chain(buttons).any(|n| wid_n("bar.item", n) == id)
 }
 
-/// Lo que dice el rótulo de cada icono.
+/// Lo que dice el rótulo de cada icono; en el del sonido, también quién
+/// escucha o mira.
 fn tip_for(st: &AppState, panel: Panel) -> String {
+    let mut text = name_for(st, panel);
+    if panel == Panel::Button(Button::Volume) {
+        for (what, who) in super::panels::in_use(st) {
+            text.push_str(&format!(", {what}: {who}"));
+        }
+    }
+    text
+}
+
+fn name_for(st: &AppState, panel: Panel) -> String {
     use notchi_core::i18n::percent;
     use notchi_core::tf;
     let count = st.dock_row.as_ref().map_or(0, |r| r.notifications);
@@ -164,7 +175,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             Button::Eject => press(ui, id, *r, panel, &mut icon(Icon::Eject)),
             Button::Security => press(ui, id, *r, panel, &mut icon(Icon::Shield)),
             Button::Network => press(ui, id, *r, panel, &mut icon(network_icon(st))),
-            Button::Volume => press(ui, id, *r, panel, &mut icon(volume_icon(st))),
+            Button::Volume => press(ui, id, *r, panel, &mut |ui, c, color| {
+                icon(volume_icon(st))(ui, c, color);
+                crate::activities::in_use_dots(ui, st, Point::new(c.x + 9.5, c.y - 5.5), 2.0);
+            }),
         }
     }
     if let Some(x) = l.separator {

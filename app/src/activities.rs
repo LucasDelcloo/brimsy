@@ -459,14 +459,34 @@ pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
     let side = closed_side(st);
     let box_w = (body.w - 2.0 * side).max(0.0);
     ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style());
+    // Con un punto de micrófono o cámara, lo demás le deja sitio.
+    let dots = closed_dots(st);
+    let edge = body.right() - if dots { CLOSED_DOTS } else { 0.0 };
     let bars = closed_bars(st);
     if let Some(m) = bars {
-        draw_equalizer(ui, Point::new(body.right() - 19.0, cy), m.is_playing(), st.now);
+        draw_equalizer(ui, Point::new(edge - 19.0, cy), m.is_playing(), st.now);
     }
     if st.settings.dnd {
         let x = if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
-        let r = Rect::from_center(Point::new(body.right() - x, cy), 12.0, 12.0);
+        let r = Rect::from_center(Point::new(edge - x, cy), 12.0, 12.0);
         ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
+    }
+    if dots {
+        in_use_dots(ui, st, Point::new(body.right() - 8.0, cy), 2.0);
+    }
+}
+
+/// Los puntos de que algo usa el micrófono (naranja) y la cámara (verde), los
+/// colores que ya les dan los teléfonos. Juntos, uno sobre otro.
+pub fn in_use_dots(ui: &mut Ui, st: &AppState, c: Point, r: f32) {
+    let lit = [
+        (!st.in_use.microphone.is_empty(), palette::ORANGE),
+        (!st.in_use.camera.is_empty(), palette::GREEN),
+    ];
+    let n = lit.iter().filter(|l| l.0).count();
+    for (i, (_, color)) in lit.iter().filter(|l| l.0).enumerate() {
+        let y = c.y + (i as f32 - (n - 1) as f32 / 2.0) * r * 3.0;
+        ui.c.fill_circle(Point::new(c.x, y), r, *color);
     }
 }
 
@@ -484,6 +504,8 @@ const CLOSED_BATTERY_X: f32 = 12.5;
 const CLOSED_BATTERY_GAP: f32 = 2.5;
 /// Lo que se aparta la luna de "No molestar" con el ecualizador al lado.
 const CLOSED_MOON: f32 = 17.0;
+/// Lo que se apartan el ecualizador y la luna de los puntos de uso.
+const CLOSED_DOTS: f32 = 6.0;
 /// El ancho de siempre del notch cerrado.
 pub const CLOSED_W: f32 = 150.0;
 
@@ -507,6 +529,11 @@ fn closed_bars(st: &AppState) -> Option<&crate::state::MediaSession> {
     st.media.as_ref().filter(|_| st.settings.equalizer)
 }
 
+/// Si hay un punto de micrófono o cámara en el notch cerrado.
+fn closed_dots(st: &AppState) -> bool {
+    st.settings.in_use_dot && st.in_use.any()
+}
+
 /// Lo que se reserva a cada lado del texto del notch cerrado: lo mismo en los
 /// dos, para que quede en el centro.
 pub fn closed_side(st: &AppState) -> f32 {
@@ -515,7 +542,8 @@ pub fn closed_side(st: &AppState) -> f32 {
         None => closed_battery(st).map_or(CLOSED_SIDE, |w| CLOSED_BATTERY_X + w + CLOSED_BATTERY_GAP),
     };
     let moon = st.settings.dnd && closed_bars(st).is_some();
-    left.max(if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE })
+    let right = if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE };
+    left.max(right + if closed_dots(st) { CLOSED_DOTS } else { 0.0 })
 }
 
 /// El texto del notch cerrado: la hora o, con `clock_date`, la fecha y la hora.
@@ -579,6 +607,10 @@ mod tests {
         assert_eq!(closed_side(&st), CLOSED_SIDE, "sin ecualizador, la luna va en su sitio");
         st.settings.equalizer = true;
         assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON);
+        st.in_use.camera.push("Camera".into());
+        assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON + CLOSED_DOTS);
+        st.settings.in_use_dot = false;
+        assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON, "apagado, ni punto ni sitio");
     }
 
     #[test]

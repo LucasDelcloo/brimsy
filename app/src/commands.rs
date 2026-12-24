@@ -117,6 +117,10 @@ pub enum Command {
     OpenUri(crate::shell::Uri),
     /// El menú de un icono de la fila.
     OpenMenu(notchi_core::panels::Place),
+    /// Que el PC no se duerma solo, o que vuelva a poder.
+    KeepAwake(bool),
+    /// Parar la carga en el 80 % o no: Windows pide permiso.
+    ChargeLimit(bool),
     /// Bloquear, suspender, reiniciar o apagar.
     Pc(crate::pc::Act),
     /// El icono de un programa, por su ruta o su identificador.

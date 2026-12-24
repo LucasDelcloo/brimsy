@@ -95,6 +95,16 @@ pub enum Did {
     Drank(u32, u32),
 }
 
+/// En qué quedó el último cambio del límite de carga.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LimitAsk {
+    #[default]
+    No,
+    /// La ventana de permiso de Windows está abierta.
+    Waiting,
+    Failed,
+}
+
 /// Estado de energía del PC (batería y cargador).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerState {
@@ -310,6 +320,11 @@ pub struct AppState {
     pub row_apart: bool,
     /// Si hay Internet, y si es por Wi-Fi. `None` hasta que se sabe.
     pub online: Option<(bool, bool)>,
+    /// Quién usa ahora el micrófono y la cámara.
+    pub in_use: notchi_core::panels::InUse,
+    /// El PC no se duerme solo: lo pidió el usuario.
+    pub awake: bool,
+    pub limit_ask: LimitAsk,
     /// La red Wi-Fi en la que se está.
     pub wifi_name: Option<String>,
     /// Los iconos de los programas ya pedidos; `None`, pedido o sin icono.
@@ -389,6 +404,9 @@ impl AppState {
             row_apart: false,
             online: None,
             wifi_name: None,
+            in_use: Default::default(),
+            awake: false,
+            limit_ask: LimitAsk::No,
             app_icons: Default::default(),
             planner_size: (crate::pages::PLANNER_W, crate::pages::PLANNER_H),
             shelf_info: std::collections::HashMap::new(),

@@ -7,12 +7,12 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::rows::{even, RowLook, SoftRows};
 use crate::shell::Uri;
-use crate::state::AppState;
+use crate::state::{AppState, LimitAsk};
 use crate::ui::{wid, wid_n, PillStyle, Ui};
 use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
-    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, PowerMode, Radio, Secret, Sound, Way,
+    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Secret, Sound, Way,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
@@ -30,6 +30,9 @@ const MAX_NETWORKS: usize = 5;
 const MAX_OUTPUTS: usize = 3;
 const MAX_APPS: usize = 4;
 const TILE: f32 = 50.0;
+/// La tira de botones rápidos.
+const QUICK: f32 = 32.0;
+const MAX_SCREENS: usize = 3;
 const PILL: f32 = 28.0;
 /// La contraseña de una red: su nombre, el campo y lo que se dice debajo.
 const FORM: f32 = 82.0;
@@ -105,7 +108,7 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     let inside = match kind {
         Kind::Network => {
             let middle = d.network.as_ref().map_or(0.0, |n| middle(n, p));
-            TILE + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
+            TILE + GAP + QUICK + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
         }
         Kind::Volume => {
             let (outs, list) = d.sound.as_ref().map_or((0, 0), |s| sound_rows(s, p));
@@ -113,12 +116,7 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
             let block = |n: usize| if n > 0 { GAP + n as f32 * ROW } else { 0.0 };
             ROW + block(outs) + block(mic) + block(list) + GAP + PILL
         }
-        Kind::Battery => {
-            let p = d.power.unwrap_or_default();
-            let bright = if p.brightness.is_some() { GAP + ROW } else { 0.0 };
-            let mode = if p.mode.is_some() { GAP + PILL + 4.0 } else { 0.0 };
-            48.0 + bright + mode + GAP + PILL
-        }
+        Kind::Battery => d.power.as_ref().map_or(48.0 + GAP + PILL, |p| Rows::of(p).height()),
         Kind::Calendar => MONTH_H + WEEK_H + 6.0 * CELL.1,
         Kind::Notifications => match &d.notes {
             Some(Notes::List(l)) if !l.is_empty() => PILL + 6.0 + if p.notes_h > 0.0 { p.notes_h } else { first_guess(l) },
@@ -226,6 +224,70 @@ fn middle(n: &Network, p: &PanelsUi) -> f32 {
     }
 }
 
+/// Los botones rápidos, en una tira bajo las dos radios. Los dos primeros
+/// cambian algo y se quedan encendidos; los demás abren lo de Windows.
+fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, dark: bool) {
+    let awake = st.awake;
+    let mut all = vec![
+        (
+            Icon::Contrast,
+            t!("Modo oscuro", "Dark mode"),
+            dark.then_some(palette::TASK_VIOLET),
+            Command::Panel(Do::Dark(!dark)),
+        ),
+        (
+            Icon::Coffee,
+            match awake {
+                true => t!(
+                    "El PC sigue despierto hasta que lo quites",
+                    "The PC stays awake until you turn this off"
+                ),
+                false => t!("Mantener el PC despierto", "Keep the PC awake"),
+            },
+            awake.then_some(palette::TASK_SUN),
+            Command::KeepAwake(!awake),
+        ),
+    ];
+    let pages = [
+        (Icon::Sunset, t!("Luz nocturna", "Night light"), Uri::NightLight),
+        (Icon::Plane, t!("Modo avión", "Airplane mode"), Uri::Airplane),
+        (Icon::Project, t!("Proyectar", "Project"), Uri::Project),
+        (Icon::Cast, t!("Enviar a una pantalla", "Cast to a screen"), Uri::Cast),
+        (Icon::Scissors, t!("Recortar la pantalla", "Snip the screen"), Uri::Snip),
+    ];
+    all.extend(pages.map(|(icon, label, page)| (icon, label, None, Command::OpenUri(page))));
+    if !st.power.has_battery {
+        // Sin batería no hay icono que lleve a los monitores.
+        let screen = crate::services::rusty_dock::Panel::Button(notchi_core::taskbar_row::Button::Battery);
+        all.push((
+            Icon::Sun,
+            t!("Brillo y energía", "Brightness and power"),
+            None,
+            Command::OpenPanel(screen),
+        ));
+    }
+    const BETWEEN: f32 = 6.0;
+    let w = (r.w - BETWEEN * (all.len() - 1) as f32) / all.len() as f32;
+    for (i, (icon, label, lit, what)) in all.into_iter().enumerate() {
+        let b = Rect::new(r.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
+        let id = wid_n("panel.quick", i as u64);
+        let resp = ui.button(id, b);
+        let fill = match (&resp, lit) {
+            (p, _) if p.pressed => palette::SURFACE_PRESSED,
+            (_, Some(c)) => c.mul_alpha(if resp.hovered { 0.34 } else { 0.24 }),
+            (p, _) if p.hovered => palette::SURFACE_HOVER,
+            _ => palette::SURFACE,
+        };
+        ui.c.fill_rrect(b, 10.0, fill);
+        let ink = lit.unwrap_or(if resp.hovered { palette::TEXT } else { palette::TEXT_DIM });
+        ui.c.icon(icon, Rect::from_center(b.center(), 17.0, 17.0), ink);
+        crate::tips::tip(ui, id, b, || label.into());
+        if resp.clicked {
+            st.cmd(what);
+        }
+    }
+}
+
 fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let n = st.panels.network.clone().unwrap_or_default();
     let on_wifi = n.list.iter().find(|w| w.connected).map(|w| w.name.clone());
@@ -293,7 +355,9 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(text, r, &strong(13.0).center());
     }
 
-    let list = Rect::new(area.x, area.y + TILE + GAP, area.w, area.h - TILE - 2.0 * GAP - PILL);
+    quick(ui, st, Rect::new(area.x, area.y + TILE + GAP, area.w, QUICK), n.dark);
+    let top = TILE + GAP + QUICK + GAP;
+    let list = Rect::new(area.x, area.y + top, area.w, area.h - top - GAP - PILL);
     let dim = line(12.0).color(palette::TEXT_DIM);
     if devices {
         match &n.devices {
@@ -635,7 +699,19 @@ fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
         st.cmd(Command::SetVolume(level));
     }
 
-    windows_page(ui, st, area, t!("Ajustes de sonido", "Sound settings"), Uri::Sound);
+    let settings = t!("Ajustes de sonido", "Sound settings");
+    windows_page(ui, st, area, settings, Uri::Sound);
+    // A su izquierda, quién usa el micrófono o la cámara.
+    let who = in_use(st);
+    let w = area.w - ui.pill_width(settings, false, true) - 12.0;
+    let h = if who.len() > 1 { PILL / 2.0 } else { PILL };
+    for (i, (what, names)) in who.iter().enumerate() {
+        let r = Rect::new(area.x, area.bottom() - PILL + i as f32 * h, w, h);
+        let color = if *what == microphone() { palette::ORANGE } else { palette::GREEN };
+        ui.c.fill_circle(Point::new(r.x + 13.0, r.center().y), 2.5, color);
+        let tr = Rect::new(r.x + 24.0, r.y, r.w - 24.0, r.h);
+        ui.c.text(&format!("{what}: {names}"), tr, &line(11.5).color(palette::TEXT_DIM));
+    }
     let Some(s) = st.panels.sound.clone() else { return };
     let (outs, list) = sound_rows(&s, &st.ui.panels);
     let mut y = area.y + ROW;
@@ -701,6 +777,17 @@ fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     view.end(ui);
     st.ui.panels.more = rows;
+}
+
+fn microphone() -> &'static str {
+    t!("Micrófono", "Microphone")
+}
+
+/// Quién usa el micrófono y quién la cámara, si alguien lo hace.
+pub fn in_use(st: &AppState) -> Vec<(&'static str, String)> {
+    let all = [(microphone(), &st.in_use.microphone), (t!("Cámara", "Camera"), &st.in_use.camera)];
+    let some = all.into_iter().filter(|a| !a.1.is_empty());
+    some.map(|(what, who)| (what, who.join(", "))).collect()
 }
 
 fn mute_text(muted: bool) -> &'static str {
@@ -788,42 +875,48 @@ fn app_icon(ui: &mut Ui, st: &mut AppState, key: &str, name: &str, c: Point, sid
 
 // ------------------------------------------------------------------ batería
 
-fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
-    let p = st.panels.power.unwrap_or_default();
-    let pc = st.power;
-    let pct = pc.percent.unwrap_or(0);
-    let text = notchi_core::i18n::percent(pct);
-    let big = strong(26.0).tabular();
-    let w = ui.c.measure(&text, &big, 140.0).0;
-    ui.c.text(&text, Rect::new(area.x, area.y - 4.0, w + 4.0, 34.0), &big);
-    let state = if pc.charging {
-        t!("Cargando", "Charging").to_string()
-    } else if pc.ac_online && pc.limited {
-        t!("Enchufado, con el límite de carga", "Plugged in, held by the charge limit").to_string()
-    } else if pc.ac_online {
-        t!("Enchufado", "Plugged in").to_string()
-    } else {
-        match p.left_s.map(|s| (s / 3600, s % 3600 / 60)) {
-            Some((0, m)) => notchi_core::tf!("Quedan unos {} min", "About {} min left", m),
-            Some((h, m)) => notchi_core::tf!("Quedan unas {} h y {} min", "About {} h {} min left", h, m),
-            None => t!("Con batería", "On battery").to_string(),
-        }
-    };
-    let sr = Rect::new(area.x + w + 14.0, area.y + 2.0, area.w - w - 14.0, 26.0);
-    ui.c.text(&state, sr, &line(12.5).color(palette::TEXT_DIM).right());
-    let color = match pct {
-        _ if pc.charging || pc.ac_online => palette::GREEN,
-        0..=10 => palette::RED,
-        11..=20 => palette::ORANGE,
-        _ => palette::GREEN,
-    };
-    let bar = Rect::new(area.x, area.y + 37.0, area.w, 6.0);
-    let _ = ui.progress_bar(wid("panel.battery"), bar, pct as f32 / 100.0, color, false);
+/// Lo que ocupa cada cosa del panel de la batería, de arriba abajo.
+struct Rows {
+    charge: f32,
+    own: f32,
+    screens: usize,
+    limit: f32,
+    mode: f32,
+}
 
-    let mut y = area.y + 48.0;
+impl Rows {
+    fn of(p: &Power) -> Self {
+        let there = |yes: bool, h: f32| if yes { GAP + h } else { 0.0 };
+        Self {
+            charge: if p.alone { -GAP } else { 48.0 },
+            own: there(p.brightness.is_some(), ROW),
+            screens: p.screens.len().min(MAX_SCREENS),
+            limit: there(p.limit.is_some(), ROW),
+            mode: there(p.mode.is_some(), PILL + 4.0),
+        }
+    }
+
+    fn all_screens(&self) -> f32 {
+        // Seguidos del de la propia pantalla, como una sola lista.
+        let gap = if self.own > 0.0 || self.screens == 0 { 0.0 } else { GAP };
+        gap + self.screens as f32 * ROW
+    }
+
+    fn height(&self) -> f32 {
+        let h = self.charge + self.own + self.all_screens() + self.limit + self.mode + GAP + PILL;
+        h.max(52.0)
+    }
+}
+
+fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let p = st.panels.power.clone().unwrap_or_default();
+    let rows = Rows::of(&p);
+    if !p.alone {
+        charge(ui, st, area, p.left_s);
+    }
+    let mut y = area.y + rows.charge;
     if let Some(b) = p.brightness {
         let r = Rect::new(area.x, y + GAP, area.w, ROW);
-        y = r.bottom();
         let c = Point::new(r.x + 10.0, r.center().y);
         ui.c.icon(Icon::Sun, Rect::from_center(c, 17.0, 17.0), palette::TEXT);
         let bar = Rect::new(r.x + 34.0, r.y, r.w - 34.0, r.h);
@@ -832,6 +925,29 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
             st.cmd(Command::Panel(Do::Brightness((l * 100.0).round().clamp(1.0, 100.0) as u8)));
         }
     }
+    y += rows.own;
+    let first = y + rows.all_screens() - rows.screens as f32 * ROW;
+    for (i, s) in p.screens.iter().take(MAX_SCREENS).enumerate() {
+        let r = Rect::new(area.x, first + i as f32 * ROW, area.w, ROW);
+        let c = Point::new(r.x + 10.0, r.center().y);
+        ui.c.icon(Icon::Monitor, Rect::from_center(c, 16.0, 16.0), palette::TEXT);
+        let name = if s.name.is_empty() {
+            t!("Pantalla externa", "External screen")
+        } else {
+            &s.name
+        };
+        let nr = Rect::new(r.x + 34.0, r.y, 112.0, r.h);
+        ui.c.text(name, nr, &line(12.5));
+        let bar = Rect::new(nr.right() + 10.0, r.y, r.right() - nr.right() - 10.0, r.h);
+        if let Some(l) = slider(ui, wid_n("panel.screen", i as u64), bar, s.level as f32 / 100.0, palette::YELLOW) {
+            st.cmd(Command::Panel(Do::Screen(i, (l * 100.0).round().clamp(0.0, 100.0) as u8)));
+        }
+    }
+    y += rows.all_screens();
+    if let Some(on) = p.limit {
+        charge_limit(ui, st, Rect::new(area.x, y + GAP, area.w, ROW), on);
+    }
+    y += rows.limit;
     if let Some(mode) = p.mode {
         let all = [
             (PowerMode::Saver, t!("Eficiente", "Efficient"), Icon::Leaf),
@@ -852,6 +968,71 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
         }
     }
     windows_page(ui, st, area, t!("Ajustes de energía", "Power settings"), Uri::Power);
+}
+
+/// Parar la carga en el 80 %. Al pulsarlo, Windows pide permiso.
+fn charge_limit(ui: &mut Ui, st: &mut AppState, r: Rect, on: bool) {
+    let c = Point::new(r.x + 10.0, r.center().y);
+    let ink = if on { palette::BLUE } else { palette::TEXT };
+    ui.c.icon(Icon::Shield, Rect::from_center(c, 16.0, 16.0), ink);
+    let label = t!("Límite de carga", "Charge limit");
+    let s = line(12.5);
+    let w = ui.c.measure(label, &s, r.w).0;
+    ui.c.text(label, Rect::new(r.x + 34.0, r.y, w + 2.0, r.h), &s);
+    let (text, color) = match st.limit_ask {
+        LimitAsk::Waiting => (
+            t!("Esperando el permiso de Windows…", "Waiting for Windows' permission…"),
+            palette::TEXT_DIM,
+        ),
+        LimitAsk::Failed => (t!("No se pudo cambiar", "It could not be changed"), palette::ORANGE),
+        LimitAsk::No => (t!("Para en el 80 %", "Stops at 80%"), palette::TEXT_FAINT),
+    };
+    let from = r.x + 34.0 + w + 10.0;
+    let sw = Rect::new(r.right() - 38.0, r.center().y - 9.5, 34.0, 19.0);
+    ui.c.text(text, Rect::new(from, r.y, sw.x - 8.0 - from, r.h), &line(11.5).color(color));
+    let id = wid("panel.limit");
+    let clicked = ui.switch(id, sw, on, palette::BLUE);
+    if st.limit_ask == LimitAsk::No {
+        crate::tips::tip(ui, id, sw, || {
+            t!("Windows pedirá permiso", "Windows will ask for permission").into()
+        });
+    }
+    if clicked && st.limit_ask != LimitAsk::Waiting {
+        st.cmd(Command::ChargeLimit(!on));
+    }
+}
+
+/// El porcentaje, lo que hace la batería y su barra.
+fn charge(ui: &mut Ui, st: &AppState, area: Rect, left_s: Option<u32>) {
+    let pc = st.power;
+    let pct = pc.percent.unwrap_or(0);
+    let text = notchi_core::i18n::percent(pct);
+    let big = strong(26.0).tabular();
+    let w = ui.c.measure(&text, &big, 140.0).0;
+    ui.c.text(&text, Rect::new(area.x, area.y - 4.0, w + 4.0, 34.0), &big);
+    let state = if pc.charging {
+        t!("Cargando", "Charging").to_string()
+    } else if pc.ac_online && pc.limited {
+        t!("Enchufado, con el límite de carga", "Plugged in, held by the charge limit").to_string()
+    } else if pc.ac_online {
+        t!("Enchufado", "Plugged in").to_string()
+    } else {
+        match left_s.map(|s| (s / 3600, s % 3600 / 60)) {
+            Some((0, m)) => notchi_core::tf!("Quedan unos {} min", "About {} min left", m),
+            Some((h, m)) => notchi_core::tf!("Quedan unas {} h y {} min", "About {} h {} min left", h, m),
+            None => t!("Con batería", "On battery").to_string(),
+        }
+    };
+    let sr = Rect::new(area.x + w + 14.0, area.y + 2.0, area.w - w - 14.0, 26.0);
+    ui.c.text(&state, sr, &line(12.5).color(palette::TEXT_DIM).right());
+    let color = match pct {
+        _ if pc.charging || pc.ac_online => palette::GREEN,
+        0..=10 => palette::RED,
+        11..=20 => palette::ORANGE,
+        _ => palette::GREEN,
+    };
+    let bar = Rect::new(area.x, area.y + 37.0, area.w, 6.0);
+    let _ = ui.progress_bar(wid("panel.battery"), bar, pct as f32 / 100.0, color, false);
 }
 
 // ------------------------------------------------------------------ calendario
@@ -1321,6 +1502,9 @@ mod tests {
             mode: Some(PowerMode::Balanced),
             left_s: None,
             brightness: Some(50),
+            screens: vec![Default::default(); outputs],
+            limit: Some(true),
+            alone: false,
         }));
         d.take(News::Notes {
             notes: Notes::List((0..notes).map(|_| Note::default()).collect()),
@@ -1360,6 +1544,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_desktop_pc_shows_its_monitors_without_a_battery() {
+        let of = |p: Power| Rows::of(&p).height();
+        let screens = vec![Default::default(); 2];
+        let laptop = of(Power {
+            brightness: Some(50),
+            screens: screens.clone(),
+            ..Default::default()
+        });
+        assert_eq!(laptop, 48.0 + GAP + 3.0 * ROW + GAP + PILL, "una sola lista");
+        let desktop = of(Power {
+            screens,
+            alone: true,
+            ..Default::default()
+        });
+        assert_eq!(desktop, 2.0 * ROW + GAP + PILL);
     }
 
     #[test]

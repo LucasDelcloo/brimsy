@@ -41,11 +41,16 @@ pub fn read() -> Power {
         (unsafe { get(&mut overlay) } == 0).then(|| mode_of(&overlay))
     });
     let mut s = SYSTEM_POWER_STATUS::default();
-    let known = unsafe { GetSystemPowerStatus(&mut s) }.is_ok() && s.ACLineStatus == 0;
+    let read = unsafe { GetSystemPowerStatus(&mut s) }.is_ok();
+    let known = read && s.ACLineStatus == 0;
+    let alone = read && !crate::services::power::from_status(s.BatteryFlag, s.BatteryLifePercent, s.ACLineStatus).has_battery;
     Power {
         mode,
         left_s: Some(s.BatteryLifeTime).filter(|t| known && *t != u32::MAX),
         brightness: Lcd::open().and_then(|l| l.level()),
+        limit: if alone { None } else { crate::services::power::limit() },
+        alone,
+        screens: Vec::new(),
     }
 }
 

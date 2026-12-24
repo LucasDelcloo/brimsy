@@ -2010,6 +2010,19 @@ impl App {
             AppEvent::DeviceGone { id, source } => {
                 self.st.devices.gone(&id, source);
             }
+            AppEvent::InUse(who) => {
+                self.st.in_use = who;
+                self.request_frame();
+            }
+            AppEvent::ChargeLimit { ok } => {
+                use crate::state::LimitAsk;
+                self.st.limit_ask = if ok { LimitAsk::No } else { LimitAsk::Failed };
+                self.st.power = services::power::query();
+                if let Some(p) = &mut self.st.panels.power {
+                    p.limit = services::power::limit();
+                }
+                self.request_frame();
+            }
             AppEvent::Network { online, wifi } => {
                 self.st.online = Some((online, wifi.is_some()));
                 self.st.wifi_name = wifi.clone();
@@ -2096,6 +2109,9 @@ impl App {
         }
         // El campo de la contraseña se va con su panel.
         self.blur_text();
+        if self.st.limit_ask == crate::state::LimitAsk::Failed {
+            self.st.limit_ask = Default::default();
+        }
         self.st.panel = Some(kind);
         self.st.ui.panels = pages::panels::PanelsUi::open_at(Date::of(&clock::local_now()));
         // Como el planificador: la ventana crece antes que el contorno (D62).
@@ -2173,7 +2189,7 @@ impl App {
         self.dismiss_peek();
         self.dismiss_hud();
         if !self.simulate {
-            self.st.power.limited = services::power::limited();
+            self.st.power.limited = services::power::limit() == Some(true);
         }
         if !self.expanded {
             self.expanded = true;
@@ -4662,6 +4678,23 @@ impl App {
                     }
                 },
                 Command::OpenMenu(place) => self.toggle_panel(notchi_core::panels::Kind::Menu(place)),
+                Command::KeepAwake(on) => {
+                    self.st.awake = services::quick::keep_awake(on);
+                    self.request_frame();
+                }
+                Command::ChargeLimit(on) => {
+                    // Una prueba no pide permisos.
+                    if !self.simulate {
+                        self.st.limit_ask = crate::state::LimitAsk::Waiting;
+                        unsafe {
+                            // Sin una ventana delante, la del permiso saldría
+                            // solo como un botón que parpadea en la barra.
+                            let _ = SetForegroundWindow(self.hwnd);
+                        }
+                        services::charge::ask(on, self.hwnd, self.sink.clone());
+                    }
+                    self.request_frame();
+                }
                 Command::Pc(act) => {
                     self.collapse();
                     // Una prueba no apaga el PC de nadie.

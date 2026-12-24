@@ -92,6 +92,12 @@ pub enum Uri {
     Region,
     Notices,
     Focus,
+    NightLight,
+    Airplane,
+    /// El panel de Windows para elegir en qué pantallas se ve.
+    Project,
+    Cast,
+    Snip,
 }
 
 pub fn open_uri(page: Uri) {
@@ -129,7 +135,16 @@ pub fn open_uri(page: Uri) {
             Uri::Region => (w!("ms-settings:regionlanguage"), none),
             Uri::Notices => (w!("ms-settings:notifications"), none),
             Uri::Focus => (w!("ms-settings:quiethours"), none),
+            Uri::NightLight => (w!("ms-settings:nightlight"), none),
+            Uri::Airplane => (w!("ms-settings:network-airplanemode"), none),
+            Uri::Project => (w!("DisplaySwitch.exe"), none),
+            Uri::Cast => (w!("ms-settings-connectabledevices:devicediscovery"), none),
+            Uri::Snip => (w!("ms-screenclip:"), none),
         };
+        if page == Uri::Snip {
+            // El notch se cierra antes: si no, saldría abierto en el recorte.
+            std::thread::sleep(std::time::Duration::from_millis(450));
+        }
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         let r = ShellExecuteW(None, w!("open"), uri, args, None, SW_SHOWNORMAL);

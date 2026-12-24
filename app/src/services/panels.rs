@@ -14,7 +14,10 @@ mod net;
 mod notes;
 mod power;
 mod quiet;
+mod screens;
 mod sound;
+
+pub use sound::described;
 
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -65,9 +68,9 @@ impl PanelService {
                         sink.send(AppEvent::Panel { news, done });
                     }
                     fresh = false;
-                    // Lo que tarda (los dispositivos) llega justo después de lo
+                    // Lo que tarda (los dispositivos, los monitores) llega justo después de lo
                     // primero que se enseña.
-                    let wait = match std::mem::take(&mut first_read) && kind == Kind::Network {
+                    let wait = match std::mem::take(&mut first_read) && matches!(kind, Kind::Network | Kind::Battery) {
                         true => Duration::from_millis(1),
                         false => every,
                     };
@@ -127,7 +130,7 @@ impl Drop for PanelService {
 enum Source {
     Network(net::Net),
     Sound(sound::Mixer),
-    Power,
+    Power(screens::Screens),
     Notes(notes::Reader),
     Agenda(agenda::Agenda),
 }
@@ -138,16 +141,22 @@ impl Source {
             Kind::Network => Source::Network(net::Net::open()),
             Kind::Volume => Source::Sound(sound::Mixer::default()),
             Kind::Notifications => Source::Notes(notes::Reader::open()),
-            Kind::Battery | Kind::Menu(_) => Source::Power,
+            Kind::Battery | Kind::Menu(_) => Source::Power(Default::default()),
             Kind::Calendar => Source::Agenda(agenda::Agenda::open()),
         }
     }
 
     fn read(&mut self) -> Option<News> {
         match self {
-            Source::Network(n) => Some(News::Network(n.read())),
+            Source::Network(n) => Some(News::Network(notchi_core::panels::Network {
+                dark: super::quick::is_dark(),
+                ..n.read()
+            })),
             Source::Sound(m) => m.read().map(News::Sound),
-            Source::Power => Some(News::Power(power::read())),
+            Source::Power(s) => Some(News::Power(notchi_core::panels::Power {
+                screens: s.read(),
+                ..power::read()
+            })),
             Source::Notes(n) => n.read().map(|notes| News::Notes {
                 notes,
                 quiet: quiet::read(),
@@ -182,8 +191,10 @@ impl Source {
                 m.set(name, *level);
                 Ok(())
             }
-            (Source::Power, Do::Mode(m)) => power::set_mode(*m),
-            (Source::Power, Do::Brightness(b)) => power::set_brightness(*b),
+            (Source::Network(_), Do::Dark(on)) => super::quick::set_dark(*on).map_err(|e| e.to_string()),
+            (Source::Power(s), Do::Screen(i, level)) => s.set(*i, *level),
+            (Source::Power(_), Do::Mode(m)) => power::set_mode(*m),
+            (Source::Power(_), Do::Brightness(b)) => power::set_brightness(*b),
             (Source::Notes(n), Do::Dismiss(ids)) => n.dismiss(ids),
             (Source::Notes(_), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
             (Source::Agenda(a), Do::Days(from, to, day)) => {
@@ -248,6 +259,7 @@ mod tests {
                     );
                     if n.wifi == Some(notchi_core::panels::Radio::On) {
                         println!("  wifi on again: {:?}", net::switch(true, true));
+                        println!("  dark {}, same again: {:?}", n.dark, super::super::quick::set_dark(n.dark));
                     }
                 }
                 News::Sound(n) => {
@@ -267,6 +279,10 @@ mod tests {
                 }
                 News::Power(p) => {
                     println!("power {ms} ms: {p:?}");
+                    let t = std::time::Instant::now();
+                    if let Some(News::Power(p)) = s.read() {
+                        println!("  {} ms with {} external screens", t.elapsed().as_millis(), p.screens.len());
+                    }
                     println!("  same mode again: {:?}", p.mode.map(power::set_mode));
                     println!("  same brightness again: {:?}", p.brightness.map(power::set_brightness));
                 }

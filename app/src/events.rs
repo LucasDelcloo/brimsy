@@ -137,6 +137,12 @@ pub enum AppEvent {
         online: bool,
         wifi: Option<String>,
     },
+    /// Quién usa ahora el micrófono y la cámara.
+    InUse(notchi_core::panels::InUse),
+    /// Acabó el cambio del límite de carga; `ok` también si no se dio permiso.
+    ChargeLimit {
+        ok: bool,
+    },
     /// El brillo de la pantalla (0..=100).
     Brightness(u8),
     /// Se pulsó o se soltó una tecla que aparta el notch.

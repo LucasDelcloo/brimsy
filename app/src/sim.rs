@@ -21,7 +21,7 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(p) = v.get("power") {
         let charging = p.get("charging")?.as_bool()?;
         return Some(AppEvent::Power(PowerState {
-            has_battery: true,
+            has_battery: p.get("battery").and_then(Value::as_bool).unwrap_or(true),
             charging,
             percent: p.get("percent").and_then(byte),
             ac_online: p.get("ac").and_then(Value::as_bool).unwrap_or(charging),
@@ -64,6 +64,9 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(p) = v.get("panel") {
         let news = serde_json::from_value(p.clone()).ok()?;
         return Some(AppEvent::Panel { news, done: 0 });
+    }
+    if let Some(p) = v.get("in_use") {
+        return serde_json::from_value(p.clone()).ok().map(AppEvent::InUse);
     }
     if let Some(k) = v.get("show_panel") {
         return serde_json::from_value(k.clone()).ok().map(AppEvent::SimPanel);

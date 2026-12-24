@@ -991,6 +991,9 @@ pub struct Settings {
     /// Con la fila puesta, el dock de Rusty Files quita sus islas de los lados.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar_hides_dock: bool,
+    /// Un punto en el notch mientras un programa usa el micrófono o la cámara.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub in_use_dot: bool,
     /// "No molestar": nada sale del notch por su cuenta.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub dnd: bool,
@@ -1080,6 +1083,7 @@ impl Default for Settings {
             taskbar_row: false,
             taskbar_search: true,
             taskbar_hides_dock: true,
+            in_use_dot: true,
             dnd: false,
             shortcuts: Default::default(),
             clock_date: false,
@@ -1117,6 +1121,8 @@ pub struct ServiceNeeds {
     pub bluetooth: bool,
     /// El aviso de Internet.
     pub network: bool,
+    /// Quién usa el micrófono y la cámara.
+    pub in_use: bool,
     /// El hilo WMI del HUD de brillo.
     pub brightness: bool,
     /// El gancho de teclado de Bloq Mayús, idioma y la tecla que aparta el notch.
@@ -1134,6 +1140,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         lyrics: s.pages.music && s.lyrics_online,
         bluetooth: s.notices.headphones || s.devices.enabled,
         network: s.notices.network || s.taskbar_row,
+        in_use: s.in_use_dot || s.taskbar_row,
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some(),
         devices: s.devices.enabled,
@@ -1598,6 +1605,7 @@ b	c"
             lyrics: true,
             bluetooth: true,
             network: true,
+            in_use: true,
             brightness: true,
             keys: true,
             devices: false,

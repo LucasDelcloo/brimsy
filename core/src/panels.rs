@@ -348,6 +348,8 @@ pub struct Network {
     pub failed: Option<String>,
     /// `None` hasta que se leen: tardan un poco más.
     pub devices: Option<Vec<Device>>,
+    /// Windows está en modo oscuro.
+    pub dark: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -360,7 +362,16 @@ pub struct Sound {
     pub apps: Vec<Playing>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+/// Un monitor externo que deja cambiar su brillo.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Screen {
+    pub name: String,
+    /// De 0 a 100.
+    pub level: u8,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Power {
     pub mode: Option<PowerMode>,
@@ -368,6 +379,72 @@ pub struct Power {
     pub left_s: Option<u32>,
     /// El brillo de la pantalla del portátil, de 0 a 100.
     pub brightness: Option<u8>,
+    /// Los monitores externos que contestan.
+    pub screens: Vec<Screen>,
+    /// Si la carga para en el 80 %; `None` si aquí no se puede elegir.
+    pub limit: Option<bool>,
+    /// Un sobremesa: sin batería de la que hablar.
+    pub alone: bool,
+}
+
+/// Los programas que usan ahora el micrófono y la cámara, por su nombre.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct InUse {
+    pub microphone: Vec<String>,
+    pub camera: Vec<String>,
+}
+
+impl InUse {
+    pub fn any(&self) -> bool {
+        !self.microphone.is_empty() || !self.camera.is_empty()
+    }
+
+    /// La ruta de un programa de los de siempre: Windows la guarda con `#` en
+    /// lugar de las barras.
+    pub fn path_of(key: &str) -> String {
+        key.replace('#', "\\")
+    }
+
+    /// El nombre corto de una app de la Store: el de su paquete, sin quién la
+    /// publica ni su firma, y con las palabras separadas.
+    pub fn package_name(family: &str) -> String {
+        let name = family.split('_').next().unwrap_or(family);
+        let name = name.rsplit('.').next().unwrap_or(name);
+        let mut out = String::new();
+        let mut before = ' ';
+        for c in name.chars() {
+            if c.is_uppercase() && before.is_lowercase() {
+                out.push(' ');
+            }
+            out.push(c);
+            before = c;
+        }
+        out
+    }
+}
+
+/// El archivo de ajustes de Acer Care Center con su modo de salud en `on`: el
+/// número tras `"BatteryHealthy":` y ni un byte más. `None` si no hay nada
+/// que cambiar. Portado de Rusty Files (MIT, de gelenmedya).
+pub fn care_center_with(text: &str, on: bool) -> Option<String> {
+    let (at, now) = care_center_value(text)?;
+    let want = if on { "1" } else { "0" };
+    (now != want).then(|| format!("{}{want}{}", &text[..at], &text[at + now.len()..]))
+}
+
+/// Si está puesto; `None` si el archivo no lo dice.
+pub fn care_center_limit(text: &str) -> Option<bool> {
+    care_center_value(text).map(|(_, v)| v.bytes().any(|b| b != b'0'))
+}
+
+/// Dónde empieza el número, y el número.
+fn care_center_value(text: &str) -> Option<(usize, &str)> {
+    const KEY: &str = "\"BatteryHealthy\"";
+    let rest = &text[text.find(KEY)? + KEY.len()..];
+    let rest = rest.trim_start().strip_prefix(':')?.trim_start();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    (digits > 0).then(|| (text.len() - rest.len(), &rest[..digits]))
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -418,6 +495,10 @@ pub enum Do {
     AppMute(String, bool),
     Mode(PowerMode),
     Brightness(u8),
+    /// El brillo de un monitor externo, por su sitio en la lista.
+    Screen(usize, u8),
+    /// El modo oscuro de Windows.
+    Dark(bool),
     /// Quitar estos avisos.
     Dismiss(Vec<u32>),
     /// El "No molestar" de Windows.
@@ -549,6 +630,16 @@ impl Data {
                     p.brightness = Some(*b);
                 }
             }
+            Do::Screen(i, level) => {
+                if let Some(s) = self.power.as_mut().and_then(|p| p.screens.get_mut(*i)) {
+                    s.level = *level;
+                }
+            }
+            Do::Dark(on) => {
+                if let Some(n) = &mut self.network {
+                    n.dark = *on;
+                }
+            }
             Do::Dismiss(ids) => {
                 if let Some(Notes::List(l)) = &mut self.notes {
                     l.retain(|n| !ids.contains(&n.id));
@@ -586,6 +677,7 @@ impl Data {
 pub fn latest(all: Vec<Do>) -> Vec<Do> {
     let same = |a: &Do, b: &Do| match (a, b) {
         (Do::AppVolume(x, _), Do::AppVolume(y, _)) => x == y,
+        (Do::Screen(x, _), Do::Screen(y, _)) => x == y,
         (Do::Brightness(_), Do::Brightness(_)) | (Do::MicLevel(_), Do::MicLevel(_)) | (Do::Days(..), Do::Days(..)) => true,
         _ => false,
     };
@@ -610,6 +702,39 @@ mod tests {
             connected,
             typed: false,
         }
+    }
+
+    #[test]
+    fn who_uses_the_microphone_has_a_name_people_know() {
+        assert_eq!(InUse::path_of("C:#Program Files#App#app.exe"), r"C:\Program Files\App\app.exe");
+        assert_eq!(InUse::package_name("Microsoft.WindowsCamera_8wekyb3d8bbwe"), "Windows Camera");
+        assert_eq!(InUse::package_name("MSTeams_8wekyb3d8bbwe"), "MSTeams");
+        assert!(!InUse::default().any());
+    }
+
+    #[test]
+    fn only_the_number_of_the_health_mode_changes() {
+        let off = "{\r\n  \"A\": 1, \"BatteryHealthy\" : 0,\r\n  \"B\": 0 }";
+        let on = off.replace(": 0,", ": 1,");
+        assert_eq!(care_center_with(off, true).as_deref(), Some(on.as_str()));
+        assert_eq!(care_center_with(&on, false).as_deref(), Some(off));
+        assert_eq!(care_center_with(off, false), None);
+        assert_eq!((care_center_limit(off), care_center_limit(&on)), (Some(false), Some(true)));
+        for odd in [
+            "",
+            "{\"B\": 1}",
+            "{\"BatteryHealthy\": true}",
+            "{\"BatteryHealthy\"",
+            "{\"BatteryHealthy\":",
+        ] {
+            assert_eq!((care_center_with(odd, true), care_center_limit(odd)), (None, None), "{odd}");
+        }
+    }
+
+    #[test]
+    fn dragging_two_screens_keeps_the_last_of_each() {
+        let all = latest(vec![Do::Screen(0, 10), Do::Screen(1, 20), Do::Screen(0, 30)]);
+        assert_eq!(all, [Do::Screen(1, 20), Do::Screen(0, 30)]);
     }
 
     #[test]

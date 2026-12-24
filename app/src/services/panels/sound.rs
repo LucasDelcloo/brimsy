@@ -260,7 +260,7 @@ fn program(pid: u32) -> Option<(String, String)> {
 }
 
 /// La descripción que lleva un ejecutable ("Google Chrome").
-fn described(path: &str) -> Option<String> {
+pub fn described(path: &str) -> Option<String> {
     let path = wide(path);
     let file = PCWSTR(path.as_ptr());
     unsafe {

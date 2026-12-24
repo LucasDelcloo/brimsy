@@ -31,7 +31,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages", "keep_clipboard"],
-        Section::Notices => &["dnd", "notices", "alert_sound", "huds", "moves"],
+        Section::Notices => &["dnd", "in_use_dot", "notices", "alert_sound", "huds", "moves"],
         Section::Agents => &["agents"],
         Section::Devices => &["devices"],
         Section::Mascot => &[

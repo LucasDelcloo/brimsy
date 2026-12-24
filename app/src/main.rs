@@ -62,6 +62,10 @@ fn entry() -> i32 {
     if let Some(code) = agent_link::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         return code;
     }
+    // El que se lanza con permiso para el límite de carga hace solo eso.
+    if let Some(code) = services::charge::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return code;
+    }
     // Antes de leer los ajustes; el log aún no está abierto. Al desinstalar no
     // se crea nada nuevo.
     let uninstalling = std::env::args().any(|a| a == "--uninstall");

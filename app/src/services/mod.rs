@@ -6,6 +6,7 @@ pub mod audio;
 pub mod backdrop;
 pub mod bluetooth;
 pub mod brightness;
+pub mod charge;
 pub mod clipboard;
 pub mod fullscreen;
 pub mod gamepad;
@@ -13,6 +14,7 @@ pub mod hid_battery;
 pub mod hotkeys;
 pub mod http;
 pub mod imaging;
+pub mod in_use;
 pub mod keys;
 pub mod look_watch;
 pub mod lyrics;
@@ -20,6 +22,7 @@ pub mod media;
 pub mod network;
 pub mod panels;
 pub mod power;
+pub mod quick;
 pub mod rusty_dock;
 pub mod shelf_worker;
 pub mod side_button;
@@ -49,6 +52,7 @@ pub struct Services {
     bluetooth: Option<bluetooth::BluetoothService>,
     /// Se guarda para que, al soltarlo, quite su manejador de WinRT.
     network: Option<network::NetworkService>,
+    in_use: Option<in_use::InUseService>,
     /// La batería de los dispositivos HID (su hilo y su registro de llegadas).
     hid_battery: Option<hid_battery::HidBatteryService>,
     /// Lo último que se dijo al Bluetooth de la batería de dispositivos.
@@ -139,6 +143,13 @@ impl Services {
         });
         toggle(&mut self.network, needs.network, "network", || {
             try_start("network", "no internet notices", network::NetworkService::start(sink.clone()))
+        });
+        toggle(&mut self.in_use, needs.in_use, "in use", || {
+            try_start(
+                "in use",
+                "nobody tells who uses the microphone",
+                in_use::InUseService::start(sink.clone()),
+            )
         });
         toggle(&mut self.bluetooth, needs.bluetooth, "bluetooth", || {
             try_start(

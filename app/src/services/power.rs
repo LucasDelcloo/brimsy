@@ -1,11 +1,14 @@
 //! Estado de batería y carga (`GetSystemPowerStatus`) y avisos de cambio.
 
 use crate::state::PowerState;
+use notchi_core::panels::care_center_limit;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::GUID;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, GUID_POWER_SAVING_STATUS};
+use windows::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, PBT_POWERSETTINGCHANGE};
 
 /// `GUID_ENERGY_SAVER_STATUS`: el ahorro de energía de Windows 11 (0, apagado).
@@ -21,7 +24,7 @@ pub fn query() -> PowerState {
     let mut p = from_status(s.BatteryFlag, s.BatteryLifePercent, s.ACLineStatus);
     if p.has_battery {
         p.saver = s.SystemStatusFlag & 1 != 0 || ENERGY_SAVER.load(Ordering::Relaxed);
-        p.limited = limited();
+        p.limited = limit() == Some(true);
     }
     p
 }
@@ -29,17 +32,21 @@ pub fn query() -> PowerState {
 /// Si el portátil para la carga en el 80 % para cuidar la batería. En un Acer
 /// lo guarda su Care Center, que se lee sin permisos de administrador; Rusty
 /// Files lo deja al día al cambiarlo.
-pub fn limited() -> bool {
-    std::env::var_os("ProgramData")
-        .and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join("Acer\\CC\\settings.json")).ok())
-        .is_some_and(|t| health_mode(&t))
+/// `None` si este portátil no lo tiene.
+pub fn limit() -> Option<bool> {
+    care_center_limit(&std::fs::read_to_string(care_center()?).ok()?)
 }
 
-/// El número tras `"BatteryHealthy":` no es 0.
-fn health_mode(text: &str) -> bool {
-    text.split_once("\"BatteryHealthy\"")
-        .and_then(|(_, rest)| rest.trim_start().strip_prefix(':'))
-        .is_some_and(|v| v.trim_start().starts_with(|c: char| ('1'..='9').contains(&c)))
+/// El archivo de ajustes de Acer Care Center, lo haya o no. La carpeta se la
+/// dice Windows y no una variable: aquí también escribe quien tiene permiso.
+pub fn care_center() -> Option<std::path::PathBuf> {
+    let dir = unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_ProgramData, KF_FLAG_DEFAULT, None).ok()?;
+        let dir = p.to_string();
+        CoTaskMemFree(Some(p.0.cast()));
+        dir.ok()?
+    };
+    Some(std::path::Path::new(&dir).join(r"Acer\CC\settings.json"))
 }
 
 /// Un `WM_POWERBROADCAST`: si trae el ahorro de energía, se apunta.
@@ -105,14 +112,6 @@ mod tests {
         assert!(!battery.ac_online && !battery.charging);
         // ACLineStatus 255: desconocido, como sin cargador.
         assert!(!from_status(1, 64, 255).ac_online);
-    }
-
-    #[test]
-    fn the_health_mode_is_the_number_after_its_name() {
-        assert!(health_mode(r#"{"A": 0, "BatteryHealthy": 1, "B": 0}"#));
-        assert!(!health_mode(r#"{"BatteryHealthy": 0, "B": 1}"#));
-        assert!(!health_mode(r#"{"B": 1}"#), "otro fabricante");
-        assert!(!health_mode(r#"{"BatteryHealthy"#), "a medio escribir");
     }
 
     #[test]

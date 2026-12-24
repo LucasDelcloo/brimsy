@@ -898,11 +898,24 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
 }
 
 fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let r = p.card(ui, ctl, &[RowKind::TwoLine])[0];
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
         ctl,
-        r,
+        rows[1],
+        "set.in_use",
+        Some((Icon::Mic, Color::hex(0xFF9F0A))),
+        t!("Micrófono y cámara en uso", "Microphone and camera in use"),
+        Some(t!(
+            "Un punto en el notch mientras un programa los usa",
+            "A dot on the notch while a program uses them"
+        )),
+        &mut s.in_use_dot,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
         "set.dnd",
         Some((Icon::Moon, Color::hex(0xBF5AF2))),
         t!("No molestar", "Do not disturb"),
