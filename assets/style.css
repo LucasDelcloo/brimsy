@@ -346,7 +346,7 @@ pre { overflow-x: auto; margin: 0; padding: 0.9rem 1.1rem; border-radius: 0.8rem
 .release { margin-bottom: 2rem; }
 .release h3 { margin: 0; font-size: 1.2rem; }
 .release time { color: var(--soft); }
-.release p { margin: 0.4rem 0; white-space: pre-line; }
+.release p { margin: 0.4rem 0; white-space: pre-line; max-height: 22rem; overflow-y: auto; overscroll-behavior: auto; padding-right: 1rem; scrollbar-width: thin; }
 .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2rem 1.5rem; }
 figure { margin: 0; }
 .screen { position: relative; aspect-ratio: 600 / 190; overflow: hidden; border-radius: 1rem; background: var(--panel); }

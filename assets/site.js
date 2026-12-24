@@ -1,5 +1,5 @@
 // The only thing to change when a release is published: set this to true.
-const RELEASED = false;
+const RELEASED = true;
 // Clips that exist in assets/clips/ (without ".png"), for example "tour".
 const CLIPS = [];
 
@@ -86,6 +86,8 @@ async function releases() {
         when.textContent = new Date(r.published_at).toLocaleDateString(text.lang, { dateStyle: "long" });
         const notes = document.createElement("p");
         notes.lang = "en";
+        // The box scrolls, so the keyboard has to reach it.
+        notes.tabIndex = 0;
         notes.textContent = (r.body || "")
           .replace(/\r/g, "")
           .replace(/^#+\s*/gm, "")
