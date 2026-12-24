@@ -38,6 +38,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Checking off a task draws the check and strikes the name through; a moment later the task glides down to the finished ones.
 - The reminder switch on the Water page has room again, next to a bell.
 - The page icons under the notch swell a little around the pointer.
+- The arrows to the next and previous page sit halfway the sides, come up when the pointer is near, and go round: after the last page comes the first.
 - Pages slide, lists open from their button and numbers roll, all following Windows' "Animation effects".
 
 ### Fixed

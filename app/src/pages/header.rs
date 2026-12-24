@@ -34,14 +34,18 @@ const WAVE_GROW: f32 = 0.26;
 const WAVE_RISE: f32 = 2.0;
 const WAVE_PUSH: f32 = 3.0;
 const WAVE_REACH: f32 = 32.0;
-/// Flechas laterales: diámetro y centros (en la fila superior, para que la
-/// carátula de Música no las pise).
-const ARROW: f32 = 22.0;
+/// Flechas laterales: pegadas a los bordes y a media altura, en el margen que
+/// ninguna página usa. Lo que se pulsa es más alto que el dibujo.
+const ARROW: (f32, f32) = (20.0, 44.0);
+const ARROW_X: f32 = 12.0;
+const ARROW_DISC: f32 = 15.0;
+const ARROW_ICON: f32 = 12.0;
+/// Hasta dónde sienten el puntero.
+const ARROW_REACH: f32 = 30.0;
+/// Lo que la barra de estado deja libre a cada lado.
+const STATUS_MARGIN: f32 = 41.0;
 /// La luna de "No molestar".
 const MOON: f32 = 18.0;
-const ARROW_Y: f32 = 18.0;
-const ARROW_LEFT_X: f32 = 22.0;
-const ARROW_RIGHT_X: f32 = 395.0;
 /// Zona en la que pasar el ratón despliega la barra de iconos.
 /// Media anchura y media altura de la zona que despliega la barra de iconos.
 const DOTS_HOVER_HALF: (f32, f32) = (90.0, 12.0);
@@ -82,11 +86,11 @@ pub struct DeviceBar {
 }
 
 /// Los anillos de `count` dispositivos y el "+N" de `overflow` más, acabando
-/// en `right` (dp desde el cuerpo). Nada pasa a la izquierda de la flecha:
+/// en `right` (dp desde el cuerpo). Nada pasa a la izquierda del margen:
 /// los que no caben se suman al "+N".
 pub fn device_ring_rects(right: f32, cy: f32, count: usize, overflow: usize) -> DeviceBar {
     let d = crate::battery::RING_D;
-    let min_x = ARROW_LEFT_X + ARROW / 2.0 + 8.0;
+    let min_x = STATUS_MARGIN;
     let width = |n: usize, more: usize| {
         let rings = n as f32 * d + n.saturating_sub(1) as f32 * DEVICE_RING_GAP;
         rings + if more > 0 { MORE_W + DEVICE_RING_GAP } else { 0.0 }
@@ -140,6 +144,8 @@ pub struct HeaderUi {
     reveal: Spring,
     /// Los iconos cerca del puntero salen un poco, como una onda.
     wave: Wave,
+    /// Lo mismo en cada flecha, según lo lejos que está el puntero.
+    arrows: [Wave; 2],
     /// Cuánto se aparta la barra de estado para la miniatura de un vídeo.
     shift: Spring,
     /// El notch se acaba de abrir: la barra de estado ya está en su sitio.
@@ -154,6 +160,7 @@ impl Default for HeaderUi {
             dots: [Spring::smooth(DOT); PageKind::ALL.len()],
             reveal: Spring::smooth(0.0),
             wave: Wave::default(),
+            arrows: [Wave::default(); 2],
             shift: Spring::smooth(0.0),
             just_opened: true,
             last_t: 0.0,
@@ -180,9 +187,10 @@ impl HeaderUi {
     }
 }
 
-/// Centro x de la flecha derecha para un cuerpo de ancho `body_w` (dp, relativo al cuerpo).
-pub fn arrow_right_x(body_w: f32) -> f32 {
-    ARROW_RIGHT_X + (body_w - BASE_W)
+/// Lo que se pulsa de cada flecha (izquierda, derecha).
+pub fn arrow_rects(body: Rect) -> [Rect; 2] {
+    let y = body.center().y;
+    [body.x + ARROW_X, body.right() - ARROW_X].map(|x| Rect::from_center(Point::new(x, y), ARROW.0, ARROW.1))
 }
 
 /// Centro x de la fila de puntos para un cuerpo de ancho `body_w`.
@@ -334,20 +342,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 
     // --- flechas laterales
-    let arrow = |ui: &mut Ui, id: &str, x: f32, icon: Icon| -> bool {
-        let r = Rect::from_center(Point::new(body.x + x, body.y + ARROW_Y), ARROW, ARROW);
-        ui.c.fill_circle(r.center(), ARROW / 2.0, Color::white(0.28));
-        ui.icon_button(wid(id), r, icon, palette::TEXT, 12.0).clicked
-    };
-    if pages.first() != Some(&page) && arrow(ui, "hdr.prev", ARROW_LEFT_X, Icon::ChevronLeft) {
-        st.cmd(Command::SetPage(page.prev_on(&toggles)));
-    }
-    if pages.last() != Some(&page) && arrow(ui, "hdr.next", arrow_right_x(body.w), Icon::ChevronRight) {
-        st.cmd(Command::SetPage(page.next_on(&toggles)));
+    // Dan la vuelta, como el deslizamiento: tras la última va la primera.
+    let calm = ui.input.calm;
+    if pages.len() > 1 {
+        let [left, right] = arrow_rects(body);
+        let waves = &mut st.ui.header.arrows;
+        if arrow(ui, "hdr.prev", left, Icon::ChevronLeft, &mut waves[0]) {
+            st.cmd(Command::SetPage(page.prev_on(&toggles)));
+        } else if arrow(ui, "hdr.next", right, Icon::ChevronRight, &mut waves[1]) {
+            st.cmd(Command::SetPage(page.next_on(&toggles)));
+        }
     }
 
     // --- puntos y barra de iconos
-    let calm = ui.input.calm;
     let h = &mut st.ui.header;
     let hover_zone = dots_hover_zone(body, pages.len());
     let hovered = ui.hovered(hover_zone);
@@ -443,6 +450,33 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 }
 
+/// Una flecha en `r`: apagada en reposo; al acercarse el puntero crece y se
+/// aclara, como los iconos de la barra.
+fn arrow(ui: &mut Ui, id: &str, r: Rect, icon: Icon, wave: &mut Wave) -> bool {
+    let c = r.center();
+    let calm = ui.input.calm;
+    // La distancia al dibujo, no al centro: en lo alto de la zona ya está encima.
+    let away = |m: Point| {
+        let dy = ((m.y - c.y).abs() - r.h / 2.0).max(0.0);
+        ((m.x - c.x).abs() - r.w / 2.0).max(0.0).hypot(dy)
+    };
+    let to = ui.input.mouse.map(away).filter(|d| *d < 2.0 * ARROW_REACH);
+    if wave.step(to, ui.now, calm) {
+        ui.request_anim();
+    }
+    let near = wave.near(0.0, ARROW_REACH);
+    let resp = ui.button(wid(id), r);
+    let outer = ui.c.save_transform();
+    if !calm {
+        ui.c.scale_about(c, (1.0 + WAVE_GROW * near) * if resp.pressed { 0.92 } else { 1.0 });
+    }
+    ui.c.fill_circle(c, ARROW_DISC / 2.0, Color::white(0.16 * near));
+    let color = Color::lerp(palette::TEXT_FAINT, palette::TEXT, near);
+    ui.c.icon(icon, Rect::from_center(c, ARROW_ICON, ARROW_ICON), color);
+    ui.c.restore_transform(outer);
+    resp.clicked
+}
+
 /// El rectángulo que cubre `a` y `b`.
 fn hull(a: Rect, b: Rect) -> Rect {
     let (x, y) = (a.x.min(b.x), a.y.min(b.y));
@@ -512,18 +546,18 @@ mod tests {
     const WIDEST: f32 = 15.5;
 
     #[test]
-    fn device_rings_stay_clear_of_the_arrow() {
+    fn device_rings_stay_inside_the_margin() {
         use notchi_core::settings::BatteryStyle::*;
         assert!([Ring, Block, Symbol, Level]
             .iter()
             .all(|s| crate::battery::width(*s) <= 2.0 * WIDEST));
-        let min = ARROW_LEFT_X + ARROW / 2.0 + 8.0;
+        let min = STATUS_MARGIN;
         for right in [Some(RING_HALF), Some(WIDEST), None].map(device_rings_right) {
             let bar = device_ring_rects(right, TOP_Y, 2, 3);
             assert_eq!(bar.rings.len(), 2);
             assert_eq!(bar.more.map(|m| m.1), Some(3));
             let left = bar.more.map(|m| m.0.x).unwrap_or(bar.rings[0].x);
-            assert!(left >= min, "{left} pisa la flecha ({min})");
+            assert!(left >= min, "{left} se sale ({min})");
             // Con muchos, el "+N" se queda los que no caben.
             let many = device_ring_rects(right, TOP_Y, 9, 0);
             let left = many.more.map(|m| m.0.x).unwrap_or(many.rings[0].x);
@@ -560,9 +594,9 @@ mod tests {
             let shift = video_shift(left);
             assert_eq!(left + shift, VIDEO_TEXT_X, "{left}");
             assert!(left + shift >= art.right() + 8.0);
-            // Con todo puesto, la fecha y la hora (unos 120 dp en 12 h) no
-            // llegan a la flecha.
-            assert!(date_x(pc) + shift + 120.0 <= ARROW_RIGHT_X - ARROW / 2.0 - 8.0, "{shift}");
+            // Con todo puesto, la fecha y la hora (unos 120 dp en 12 h)
+            // caben.
+            assert!(date_x(pc) + shift + 120.0 <= BASE_W - STATUS_MARGIN + 3.0, "{shift}");
         }
         // Sin anillos la fecha ya queda a la derecha: no se mueve.
         assert_eq!(video_shift(status_left(None, None)), 0.0);
@@ -571,10 +605,17 @@ mod tests {
     #[test]
     fn arrows_and_dots_follow_the_body_width() {
         // Página de 420: como siempre.
-        assert_eq!(arrow_right_x(420.0), 395.0);
+        let at = |w| arrow_rects(Rect::new(0.0, 0.0, w, 140.0));
+        let [l, r] = at(420.0);
+        assert_eq!((l.center().x, r.center().x), (12.0, 408.0));
+        assert_eq!((l.center().y, r.center().y), (70.0, 70.0), "a media altura");
+        // En el margen: ni la carátula ni las filas de Dispositivos.
+        assert!(l.right() <= 22.0 && r.x >= 398.0, "{l:?} {r:?}");
+        // Ni crecido se sale del notch.
+        assert!(ARROW_X - ARROW_DISC / 2.0 * (1.0 + WAVE_GROW) >= 2.0);
         assert_eq!(dots_x(420.0), 210.0);
         // Modo Letras de 520: la flecha al borde derecho, los puntos centrados.
-        assert_eq!(arrow_right_x(520.0), 495.0);
+        assert_eq!(at(520.0)[1].center().x, 508.0);
         assert_eq!(dots_x(520.0), 260.0);
     }
 
