@@ -47,6 +47,7 @@ for (const figure of document.querySelectorAll("figure[data-clip]")) {
 
 // Downloads and release notes, from GitHub, once there is something to show.
 async function releases() {
+  for (const a of document.querySelectorAll("[data-source]")) a.hidden = false;
   const links = [...document.querySelectorAll("[data-asset]")];
   for (const a of links) {
     a.href = PAGE;
