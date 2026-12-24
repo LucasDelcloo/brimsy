@@ -36,6 +36,9 @@ fn locale() -> PCWSTR {
         _ if ui == user => USER_LOCALE,
         Lang::En => windows::core::w!("en-US"),
         Lang::Es => windows::core::w!("es-ES"),
+        Lang::Nl => windows::core::w!("nl-NL"),
+        Lang::De => windows::core::w!("de-DE"),
+        Lang::Fr => windows::core::w!("fr-FR"),
     }
 }
 
@@ -275,5 +278,22 @@ mod tests {
         let s = date_short(&t);
         assert!(s.contains("27"), "{s}");
         assert!(s.contains("26"), "{s}");
+    }
+
+    #[test]
+    fn the_date_speaks_the_interface_language() {
+        let t = LocalDateTime {
+            year: 2026,
+            month: 3,
+            day: 3,
+            hour: 9,
+            minute: 5,
+            second: 0,
+        };
+        for (lang, month) in [(Lang::Nl, "maart"), (Lang::De, "März"), (Lang::Fr, "mars")] {
+            let _l = i18n::scoped(lang);
+            let s = date_long(&t, DateFormat::Full);
+            assert!(s.contains(month), "{lang:?}: {s}");
+        }
     }
 }

@@ -211,7 +211,7 @@ fn lists(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: D
         ui.c.text(&NOTHING_ON_DAY, at(l.day_rows), &empty);
     }
     let w = weekday_name(p.selected);
-    let placeholder = notchi_core::tf!("Añadir el {w}…", "Add on {w}…");
+    let placeholder = notchi_core::tf!("Añadir el {}…", "Add on {}…", w);
     let field = ui.text_field(wid("planner.day.add"), at(l.day_add), &mut p.day_buf, &placeholder, MAX_TITLE);
     // Con 200 abiertas el campo conserva lo escrito (D72).
     if field.submitted && !full {
