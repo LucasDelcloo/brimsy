@@ -58,8 +58,10 @@ fn entry() -> i32 {
     if let Some(code) = agent_link::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         return code;
     }
-    // Antes de leer los ajustes; el log aún no está abierto.
-    let imported = paths::import_from_notchi();
+    // Antes de leer los ajustes; el log aún no está abierto. Al desinstalar no
+    // se crea nada nuevo.
+    let uninstalling = std::env::args().any(|a| a == "--uninstall");
+    let imported = if uninstalling { None } else { paths::import_from_notchi() };
     plog::init(paths::log_path());
     if let Some(m) = imported {
         pinfo!("import: {m}");
