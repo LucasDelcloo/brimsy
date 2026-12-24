@@ -18,6 +18,7 @@ pub enum Helper {
     Antigravity,
     Qwen,
     Junie,
+    Droid,
 }
 
 /// Un momento que interesa, y su filtro.
@@ -39,7 +40,7 @@ const NAME: &str = "brimling";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
-    pub const ALL: [Helper; 7] = [
+    pub const ALL: [Helper; 8] = [
         Helper::Claude,
         Helper::Codex,
         Helper::Cursor,
@@ -47,6 +48,7 @@ impl Helper {
         Helper::Antigravity,
         Helper::Qwen,
         Helper::Junie,
+        Helper::Droid,
     ];
 
     /// El de un aviso, que lleva su `id` con mayúscula.
@@ -64,6 +66,7 @@ impl Helper {
             Helper::Antigravity => "antigravity",
             Helper::Qwen => "qwen",
             Helper::Junie => "junie",
+            Helper::Droid => "droid",
         }
     }
 
@@ -76,6 +79,7 @@ impl Helper {
             Helper::Antigravity => "Antigravity",
             Helper::Qwen => "Qwen Code",
             Helper::Junie => "Junie",
+            Helper::Droid => "Factory Droid",
         }
     }
 
@@ -91,6 +95,7 @@ impl Helper {
             // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/configuration/settings.md
             Helper::Qwen => (Some("QWEN_HOME"), ".qwen"),
             Helper::Junie => (None, ".junie"),
+            Helper::Droid => (None, ".factory"),
         }
     }
 
@@ -99,6 +104,9 @@ impl Helper {
         match self {
             Helper::Claude | Helper::Qwen => "settings.json",
             Helper::Junie => "config.json",
+            // No `hooks.json`: un momento puesto ahí tapa el mismo de
+            // `settings.json`. Lo de este archivo se suma sin tapar nada.
+            Helper::Droid => "settings.local.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
             Helper::Copilot => "hooks/brimling.json",
@@ -107,7 +115,7 @@ impl Helper {
 
     fn shape(self) -> Shape {
         match self {
-            Helper::Claude | Helper::Codex | Helper::Qwen | Helper::Junie => Shape::Groups,
+            Helper::Claude | Helper::Codex | Helper::Qwen | Helper::Junie | Helper::Droid => Shape::Groups,
             Helper::Cursor | Helper::Copilot => Shape::Plain,
             Helper::Antigravity => Shape::Named,
         }
@@ -176,6 +184,19 @@ impl Helper {
                 ("StopFailure", None),
                 ("SessionEnd", None),
             ],
+            // https://docs.factory.com/reference/hooks-reference
+            // Solo un código 2 bloquea, y aquí se acaba siempre con 0 y sin
+            // escribir nada.
+            Helper::Droid => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolUse", None),
+                ("Notification", Some("permission_prompt|elicitation_dialog|idle_prompt")),
+                ("Stop", None),
+                // Sus ayudantes tienen sesión propia y no dan `Stop`.
+                ("SubagentStop", None),
+                ("SessionEnd", None),
+            ],
         }
     }
 
@@ -194,7 +215,10 @@ impl Helper {
                 let timeout = if matches!(event, "Interrupt" | "SessionEnd") { 3 } else { 10 };
                 json!({ "type": "command", "command": cmd_line(exe, id), "timeout": timeout })
             }
-            Helper::Antigravity => json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 }),
+            // Droid lo lanza en Windows con `cmd.exe /d /s /c`.
+            Helper::Antigravity | Helper::Droid => {
+                json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 })
+            }
             // En Windows va por `cmd /c`. Con `async` no puede frenar nada; el
             // de `SessionEnd` no admite más de 2 s.
             Helper::Junie => {
@@ -218,6 +242,7 @@ pub struct Links {
     antigravity: bool,
     qwen: bool,
     junie: bool,
+    droid: bool,
 }
 
 impl Links {
@@ -234,6 +259,7 @@ impl Links {
             Helper::Antigravity => &mut self.antigravity,
             Helper::Qwen => &mut self.qwen,
             Helper::Junie => &mut self.junie,
+            Helper::Droid => &mut self.droid,
         }
     }
 
@@ -678,6 +704,28 @@ mod tests {
         }
         assert_eq!(v["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 2);
         assert!(v["hooks"].get("PermissionRequest").is_none(), "aprobaría por el usuario");
+    }
+
+    #[test]
+    fn factory_droid() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Execute", "hooks": [ { "type": "command", "command": "python check.py", "timeout": 10 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "notchi.exe --agent droid" } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Droid, theirs);
+        let run = format!("{EXE} --helper droid");
+        for (event, _) in Helper::Droid.events() {
+            let h = &v["hooks"][event].as_array().unwrap().last().unwrap()["hooks"][0];
+            assert_eq!(h["command"].as_str(), Some(run.as_str()), "{event}");
+        }
+        assert_eq!(Helper::Droid.file(), "settings.local.json");
     }
 
     #[test]

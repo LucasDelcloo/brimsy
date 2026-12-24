@@ -195,8 +195,10 @@ impl Signal {
             "PreToolUse" => step()?,
             // Acabó lo que hacía: vuelve a pensar.
             "PostToolBatch" => Act::Think,
-            // Estos dos ya avisan antes de cada herramienta.
-            "PostToolUse" if matches!(who, "codex" | "junie") => Act::Think,
+            // Estos ya avisan antes de cada herramienta.
+            "PostToolUse" if matches!(who, "codex" | "junie" | "droid") => Act::Think,
+            // Un ayudante de Droid acabó: deja de verse, sin aviso.
+            "SubagentStop" if who == "droid" => Act::Gone,
             // Los que solo avisan después: lo que acaban de hacer. Si era
             // preguntar, ya le contestaron.
             "PostToolUse" | "postToolUse" => match step() {
@@ -798,6 +800,18 @@ mod tests {
         assert_eq!((s.who.as_str(), s.act, s.folder.as_str()), ("Junie", Act::Write, "app"));
         let after = json.replace("PreToolUse", "PostToolUse");
         assert_eq!(Signal::from_hook("junie", after.as_bytes()).unwrap().act, Act::Think);
+    }
+
+    #[test]
+    fn factory_droid() {
+        let act = |json: &str| Signal::from_hook("droid", json.as_bytes()).map(|s| s.act);
+        let tool = |name: &str| act(&format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{name}"}}"#));
+        assert_eq!(tool("Execute"), Some(Act::Run));
+        assert_eq!(tool("Create"), Some(Act::Write));
+        assert_eq!(tool("FetchUrl"), Some(Act::Web));
+        assert_eq!(tool("AskUser"), Some(Act::Wait));
+        assert_eq!(tool("Task"), None);
+        assert_eq!(act(r#"{"hook_event_name":"SubagentStop"}"#), Some(Act::Gone));
     }
 
     #[test]

@@ -143,6 +143,8 @@ pub struct AgentMascots {
     qwen: Option<AgentMascot>,
     #[serde(deserialize_with = "lenient")]
     junie: Option<AgentMascot>,
+    #[serde(deserialize_with = "lenient")]
+    droid: Option<AgentMascot>,
 }
 
 impl AgentMascots {
@@ -155,6 +157,7 @@ impl AgentMascots {
             Helper::Antigravity => &self.antigravity,
             Helper::Qwen => &self.qwen,
             Helper::Junie => &self.junie,
+            Helper::Droid => &self.droid,
         };
         own.as_ref().filter(|m| m.on).map(|m| &m.look)
     }
@@ -168,6 +171,7 @@ impl AgentMascots {
             Helper::Antigravity => &mut self.antigravity,
             Helper::Qwen => &mut self.qwen,
             Helper::Junie => &mut self.junie,
+            Helper::Droid => &mut self.droid,
         }
     }
 
@@ -182,6 +186,7 @@ impl AgentMascots {
             Helper::Antigravity => MascotTint::Blue,
             Helper::Qwen => MascotTint::Purple,
             Helper::Junie => MascotTint::Pink,
+            Helper::Droid => MascotTint::Yellow,
         };
         let look = MascotLook {
             kind,
