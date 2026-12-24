@@ -13,8 +13,10 @@
 
 use crate::geom::{palette, Color};
 use crate::glass_prefs::{GlassMode, GlassPrefs, BLUR, LENS, SATURATION, SEE_THROUGH};
+use crate::look::{look_for, Look, GLASS_LIGHT};
+use crate::rusty_look::{Colors, RustyLook};
 use crate::settings::Style;
-use crate::settings_theme::SettingsColors;
+use crate::settings_theme::{contrast, SettingsColors};
 
 /// El énfasis de Rusty Files sin color de Windows: el de Fluent.
 pub const DEFAULT_DARK: u32 = 0x60CDFF;
@@ -181,14 +183,30 @@ pub fn glass_for(style: Style, dark: bool, hg: HyperGlass) -> GlassPrefs {
 
 /// Lo que se lee de Rusty Files para pintar: su lado, el estilo y el cristal
 /// de su fondo, y su énfasis, el de la Configuración ([`accent`]) y el del
-/// notch ([`notch_accent`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// notch ([`notch_accent`]). Con su `look.json`, también sus colores, su letra
+/// y el tamaño de su texto.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Skin {
     pub dark: bool,
     pub style: Style,
     pub glass: GlassPrefs,
     pub accent: u32,
     pub notch_accent: u32,
+    pub colors: Option<Colors>,
+    pub font: Option<String>,
+    /// El tamaño del texto: 1.0 es el normal. Crece el notch entero, para que
+    /// nada se corte.
+    pub text: f32,
+}
+
+/// `accent` con el tono que haga falta para que se lea blanco encima: el que
+/// da Rusty Files en oscuro es claro, y lleva texto negro.
+fn under_white(accent: u32) -> u32 {
+    let mut c = Color::hex(accent);
+    while contrast(Color::white(1.0), c) < 3.0 {
+        c = Color::lerp(c, Color::black(1.0), 0.04);
+    }
+    [c.r, c.g, c.b].iter().fold(0, |n, v| n << 8 | (v * 255.0).round() as u32)
 }
 
 /// El énfasis tal como lo deja Rusty Files: el de su tema de la tienda, el
@@ -209,6 +227,36 @@ impl Skin {
             glass: glass_for(style, dark, hg),
             accent: accent(dark, a.from_theme, a.own, a.windows),
             notch_accent: notch_accent(dark, a.from_theme, a.own, a.windows),
+            colors: None,
+            font: None,
+            text: 1.0,
+        }
+    }
+
+    /// La de su `look.json`.
+    pub fn from_look(l: &RustyLook) -> Self {
+        let base = Self::new(l.dark, &l.material, l.glass, Accents::default());
+        Self {
+            accent: l.accent.unwrap_or(base.accent),
+            notch_accent: l.accent.map_or(base.notch_accent, under_white),
+            colors: l.colors,
+            font: l.font.clone(),
+            text: l.text,
+            ..base
+        }
+    }
+
+    /// Cómo pinta el notch: con sus colores si los hay. El cristal pinta su
+    /// propio fondo y solo toma la tinta; `dark_ink`, si ahora es claro.
+    pub fn look(&self, dark_ink: bool) -> Look {
+        let base = if dark_ink { GLASS_LIGHT } else { *look_for(self.style) };
+        match self.colors {
+            Some(c) if base.light != self.dark => Look {
+                ground: if self.style.is_glass() { base.ground } else { c.window },
+                ink: c.text.with_alpha(1.0),
+                ..base
+            },
+            _ => base,
         }
     }
 }
@@ -260,13 +308,30 @@ pub fn with_accent(c: Color, accent: Color) -> Color {
     }
 }
 
-/// Los colores de la Configuración con el énfasis de Rusty Files: la
-/// sección elegida y el interruptor encendido.
-pub fn settings_colors(base: &SettingsColors, accent: u32) -> SettingsColors {
-    SettingsColors {
-        selected: Color::hex(accent),
-        on: Color::hex(accent),
+/// Los colores de la Configuración con los de Rusty Files: su énfasis en la
+/// sección elegida y el interruptor encendido y, si se saben, los demás.
+pub fn settings_colors(base: &SettingsColors, skin: &Skin) -> SettingsColors {
+    let accent = Color::hex(skin.accent);
+    let base = SettingsColors {
+        selected: accent,
+        on: accent,
         ..*base
+    };
+    let Some(c) = skin.colors else { return base };
+    SettingsColors {
+        window: c.window,
+        frame: Color::lerp(c.window, c.text.with_alpha(1.0), 0.2),
+        sidebar: c.sidebar,
+        card: c.card,
+        border: c.border,
+        text: c.text,
+        text2: c.text2,
+        separator: c.divider,
+        hover: c.hover,
+        accent_text: c.accent_text,
+        off: c.text2,
+        segment: c.card,
+        ..base
     }
 }
 
@@ -471,10 +536,57 @@ mod tests {
 
     #[test]
     fn settings_take_the_accent_and_keep_the_rest() {
-        let c = settings_colors(&crate::settings_theme::DARK, 0xFF8800);
+        let own = Accents {
+            from_theme: Some(0xFF8800),
+            ..Default::default()
+        };
+        let skin = Skin::new(true, "mica", HyperGlass::default(), own);
+        let c = settings_colors(&crate::settings_theme::DARK, &skin);
         assert_eq!(c.selected, Color::hex(0xFF8800));
         assert_eq!(c.on, Color::hex(0xFF8800));
         assert_eq!(c.window, crate::settings_theme::DARK.window);
         assert_eq!(c.accent_text, crate::settings_theme::DARK.accent_text);
+    }
+
+    fn look_file(theme: &str, material: &str, window: &str, text: &str) -> Skin {
+        let json = format!(
+            r##"{{"theme":"{theme}","accent":"#60CDFF","font":"Georgia","text_percent":125,"material":"{material}","colors":{{
+            "window":"{window}","sidebar":"{window}","card":"{window}","text":"{text}","text_secondary":"{text}",
+            "border":"{text}","divider":"{text}","hover":"{text}","accent_text":"#000000"}}}}"##
+        );
+        Skin::from_look(&crate::rusty_look::parse(&json).unwrap())
+    }
+
+    #[test]
+    fn the_look_file_paints_the_notch_and_the_settings() {
+        let s = look_file("dark", "mica_alt", "#1E1E2E", "#CDD6F4");
+        assert_eq!((s.style, s.text, s.font.as_deref()), (Style::Classic, 1.25, Some("Georgia")));
+        let l = s.look(false);
+        assert_eq!((l.ground, l.ink), (Color::hex(0x1E1E2E), Color::hex(0xCDD6F4)));
+        assert_eq!(l.paint(palette::ISLAND), Color::hex(0x1E1E2E));
+        assert_eq!(l.paint(palette::GREEN), palette::GREEN, "lo que tiene significado no cambia");
+        let c = settings_colors(&crate::settings_theme::DARK, &s);
+        assert_eq!((c.window, c.on), (Color::hex(0x1E1E2E), Color::hex(0x60CDFF)));
+        let light = look_file("light", "solid", "#FFF1DE", "#2B1B10");
+        assert!(light.look(false).light);
+        assert_eq!(light.look(false).ground, Color::hex(0xFFF1DE));
+    }
+
+    #[test]
+    fn glass_keeps_its_own_ground_and_never_mixes_the_sides() {
+        let s = look_file("dark", "glass", "#1E1E2E", "#CDD6F4");
+        assert_eq!(s.style, Style::Liquid);
+        assert_eq!(s.look(false).ground, look_for(Style::Liquid).ground);
+        assert_eq!(s.look(false).ink, Color::hex(0xCDD6F4));
+        assert_eq!(s.look(true), GLASS_LIGHT, "tinta clara sobre cristal claro, no");
+    }
+
+    #[test]
+    fn white_reads_on_the_notch_accent() {
+        for a in [0x60CDFF, 0xFFFFFF, 0xFFD60A, 0x29F7FF, 0x005FB8] {
+            let c = Color::hex(under_white(a));
+            assert!(contrast(Color::white(1.0), c) >= 3.0, "{a:06X}");
+        }
+        assert_eq!(under_white(0x005FB8), 0x005FB8, "el que ya se lee no cambia");
     }
 }

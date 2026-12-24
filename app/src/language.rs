@@ -21,9 +21,12 @@ fn windows_lang() -> Lang {
 }
 
 /// El idioma fijo de Rusty Files, si está instalado y tiene uno: el de su
-/// `settings.toml` o el `--lang` con que abrió Notchi (D149).
+/// `look.json`, el de su `settings.toml` o el `--lang` con que abrió Notchi (D149).
 fn rusty_files_lang() -> Option<Lang> {
-    crate::addon::rusty_files_setting("language").map(|code| Lang::from_tag(&code))
+    crate::addon::rusty_look()
+        .and_then(|l| l.language)
+        .or_else(|| crate::addon::rusty_files_setting("language"))
+        .map(|code| Lang::from_tag(&code))
 }
 
 /// El idioma que daría "Sistema" ahora.

@@ -18,6 +18,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Swipe between pages with a touchpad, and drag pages into your own order.
 - A reminder to move after a long stretch at the PC, off until you turn it on.
 - Its own alert sounds.
+- As a Rusty Files add-on it follows the look of Rusty Files at once: theme, colours, font, text size, backdrop and language. The mascots keep their own colours, and you can still pick another style.
 - How soon the notch closes, and whether the battery shows on the closed notch, are up to you.
 
 ### Better

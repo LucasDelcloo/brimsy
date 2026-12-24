@@ -694,6 +694,9 @@ impl App {
     fn start(&mut self) {
         self.layout_surface();
         self.refresh_skin();
+        if let Some(file) = crate::addon::look_path().filter(|_| self.sees_rusty_files()) {
+            services::look_watch::start(file, self.sink.clone());
+        }
         self.refresh_motion();
         self.st.power = services::power::query();
         // El primer valor se guarda sin avisar (D89).
@@ -870,8 +873,10 @@ impl App {
 
     /// Cambia el renderer a `dpi` y dimensiona la ventana para esa escala.
     fn set_dpi(&mut self, dpi: u32) {
-        // El tamaño del notch de los ajustes multiplica la escala del monitor.
-        self.gfx.set_dpi(dpi as f32 * self.st.settings.scale);
+        // El tamaño del notch de los ajustes multiplica la escala del monitor,
+        // y el del texto de Rusty Files también: crece todo, y nada se corta.
+        let text = self.skin.as_ref().map_or(1.0, |s| s.text);
+        self.gfx.set_dpi(dpi as f32 * (self.st.settings.scale * text).clamp(0.8, 1.6));
         services::media::set_art_scale(self.gfx.scale());
         self.layout_surface();
     }
@@ -1740,6 +1745,10 @@ impl App {
                     self.offer_visit(m);
                 }
             }
+            AppEvent::RustyLook => {
+                self.refresh_skin();
+                self.reapply_language();
+            }
             AppEvent::Autostart(on) => {
                 // La primera lectura decide si se pregunta (D148).
                 let first = self.st.autostart.is_none();
@@ -2565,10 +2574,10 @@ impl App {
         // oscura (D133); sin cristal, el ahumado con la blanca.
         let frozen_shown = !glass_ready && self.gfx.has_frozen_glass(canvas_px);
         let dark_ink = ink_is_dark(self.glass_dark_ink, glass_ready, frozen_shown);
-        self.gfx.set_look(if dark_ink {
-            &notchi_core::look::GLASS_LIGHT
-        } else {
-            notchi_core::look::look_for(style)
+        self.gfx.set_look(match &self.skin {
+            Some(skin) => skin.look(dark_ink),
+            None if dark_ink => notchi_core::look::GLASS_LIGHT,
+            None => *notchi_core::look::look_for(style),
         });
         // Un cambio de lado que espera: un frame cuando venza, no un ritmo.
         if let Some(due) = glass_flip_due {
@@ -3169,7 +3178,7 @@ impl App {
     /// (vista en directo, D133). Sin cristal, los del Líquido (no se usan).
     fn glass_prefs(&self) -> GlassPrefs {
         // Con la skin de Rusty Files, el cristal de su fondo (D157).
-        if let Some(skin) = self.skin {
+        if let Some(skin) = &self.skin {
             return skin.glass;
         }
         let style = self.st.settings.style;
@@ -3181,7 +3190,7 @@ impl App {
     /// El estilo que se pinta: el de Rusty Files si se sigue su skin (D157);
     /// si no, el elegido.
     fn style(&self) -> notchi_core::settings::Style {
-        self.skin.map_or(self.st.settings.style, |s| s.style)
+        self.skin.as_ref().map_or(self.st.settings.style, |s| s.style)
     }
 
     /// Los efectos de animación de Windows: al arrancar y cuando avisa de un
@@ -3196,28 +3205,38 @@ impl App {
         }
     }
 
+    /// En una prueba, el Rusty Files de este PC no cuenta: solo un aspecto que se le dé.
+    fn sees_rusty_files(&self) -> bool {
+        !self.simulate || std::env::var_os("RUSTYFILES_LOOK").is_some()
+    }
+
     /// Lee otra vez la skin de Rusty Files (D157): al arrancar, al abrir el
-    /// notch, cuando Windows avisa de un cambio y al tocar el interruptor. Sin
-    /// hilo ni temporizador: un cambio en Rusty Files con el notch cerrado se
-    /// ve al abrirlo.
+    /// notch, cuando Windows avisa de un cambio, cuando
+    /// Rusty Files escribe su `look.json` y al tocar el interruptor. En una
+    /// prueba, solo si se le da ese archivo.
     fn refresh_skin(&mut self) {
-        let on = self.st.settings.follow_rusty_skin && crate::addon::layout().is_addon() && !self.simulate;
+        let on = self.st.settings.follow_rusty_skin && crate::addon::layout().is_addon() && self.sees_rusty_files();
         let skin = on.then(crate::addon::rusty_skin);
         if skin == self.skin {
             return;
         }
-        match skin {
+        match &skin {
             Some(s) => pinfo!(
-                "skin: Rusty Files, {} {:?} with accent #{:06X}",
+                "skin: Rusty Files, {} {:?} with accent #{:06X}, font {:?}, text {:.2}, {} colours",
                 if s.dark { "dark" } else { "light" },
                 s.style,
-                s.notch_accent
+                s.notch_accent,
+                s.font,
+                s.text,
+                if s.colors.is_some() { "its" } else { "own" }
             ),
             None => pinfo!("skin: Brimsy's own"),
         }
         let old_style = self.style();
-        self.skin = skin;
-        self.gfx.set_accent(skin.map(|s| Color::hex(s.notch_accent)));
+        self.skin = skin.clone();
+        self.gfx.set_accent(skin.as_ref().map(|s| Color::hex(s.notch_accent)));
+        self.gfx.set_font(skin.as_ref().and_then(|s| s.font.as_deref()));
+        self.set_dpi(self.monitor.dpi);
         // Pasar a un cristal saca el notch de las capturas, como al elegirlo
         // a mano (D118): si no, el cristal se vería a sí mismo.
         if self.style() != old_style && self.style().is_glass() && !self.st.settings.hide_in_capture {
@@ -3447,10 +3466,9 @@ impl App {
             w.bring_to_front();
             return;
         }
-        match crate::settings_window::SettingsWindow::open(&self.monitor, self.simulate) {
-            Ok(mut w) => {
+        match crate::settings_window::SettingsWindow::open(&self.monitor, self.simulate, self.skin.clone()) {
+            Ok(w) => {
                 pinfo!("settings: open");
-                w.set_skin(self.skin);
                 self.settings_win = Some(w);
                 // Por si se instaló otro ayudante de IA desde el arranque.
                 crate::agent_link::report(self.sink.clone(), None);

@@ -308,7 +308,7 @@ pub static TABLE: &[Entry] = &[
     ("Si cambia la principal, el notch se va con ella", "If the main display changes, the notch moves with it", "Si l’écran principal change, l’encoche suit"),
     ("Tamaño del notch", "Notch size", "Taille de l’encoche"),
     ("Estilo", "Style", "Style"),
-    ("El notch sigue el tema, el color de énfasis y el fondo de Rusty Files (cristal, acrílico o sólido). Su estilo y su cristal de aquí se guardan para cuando elija otro.", "The notch follows Rusty Files' theme, accent colour and backdrop (glass, acrylic or solid). Your own style and glass here are kept for when you pick another one.", "L’encoche suit le thème, la couleur d’accentuation et le fond de Rusty Files (verre, acrylique ou uni). Votre style et votre verre sont conservés ici pour un autre choix."),
+    ("Brimsy sigue el tema, los colores, la letra, el tamaño del texto y el fondo de Rusty Files. La mascota conserva sus colores. Su estilo y su cristal de aquí se guardan para cuando elija otro.", "Brimsy follows Rusty Files' theme, colours, font, text size and backdrop. The mascot keeps its own colours. Your own style and glass here are kept for when you pick another one.", "Brimsy suit le thème, les couleurs, la police, la taille du texte et le fond de Rusty Files. La mascotte garde ses couleurs. Votre style et votre verre sont conservés ici pour un autre choix."),
     ("Si queda poca", "When low", "Si faible"),
     ("Formato de fecha", "Date format", "Format de date"),
     ("Completa", "Full", "Complète"),

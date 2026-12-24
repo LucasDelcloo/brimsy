@@ -17,6 +17,7 @@ use crate::window::{displays, Display, MonitorInfo, SETTINGS_CLASS};
 use controls::{Ctl, CtlKey};
 use notchi_core::geom::{Point, Rect};
 use notchi_core::i18n::Text;
+use notchi_core::rusty_skin::Skin;
 use notchi_core::settings::Settings;
 use notchi_core::settings_layout::clamp_scroll;
 use notchi_core::settings_page::{reading, stack, Glide};
@@ -25,7 +26,9 @@ use notchi_core::t;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -142,22 +145,27 @@ impl Section {
     }
 }
 
-/// Los colores de la ventana, con el énfasis de Rusty Files si se sigue su
-/// skin (D157). `Ctl` los quiere `'static`: cada color se guarda una vez
-/// (unos cien bytes) y se reutiliza; solo crece si el usuario va cambiando de
-/// énfasis.
-fn colors_with(dark: bool, accent: Option<u32>) -> &'static SettingsColors {
+/// Los colores de la ventana, con los de Rusty Files si se sigue su skin
+/// (D157). `Ctl` los quiere `'static`: cada juego se guarda una vez (unos
+/// doscientos bytes) y se reutiliza; solo crece si el usuario va cambiando de
+/// tema.
+fn colors_with(dark: bool, skin: Option<&Skin>) -> &'static SettingsColors {
     let base = colors(dark);
-    let Some(a) = accent else { return base };
-    type Kept = Vec<(bool, u32, &'static SettingsColors)>;
-    static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(Vec::new());
+    let Some(skin) = skin.filter(|s| s.dark == dark) else { return base };
+    let want = notchi_core::rusty_skin::settings_colors(base, skin);
+    static KEPT: std::sync::Mutex<Vec<&'static SettingsColors>> = std::sync::Mutex::new(Vec::new());
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(&(_, _, c)) = kept.iter().find(|(d, x, _)| *d == dark && *x == a) {
+    if let Some(c) = kept.iter().find(|c| ***c == want) {
         return c;
     }
-    let c: &'static SettingsColors = Box::leak(Box::new(notchi_core::rusty_skin::settings_colors(base, a)));
-    kept.push((dark, a, c));
+    let c: &'static SettingsColors = Box::leak(Box::new(want));
+    kept.push(c);
     c
+}
+
+/// Si la ventana va en oscuro: como Rusty Files si se sigue su skin.
+fn wants_dark(simulate: bool, skin: Option<&Skin>) -> bool {
+    skin.map_or_else(|| windows_dark(simulate), |s| s.dark)
 }
 
 /// Si la ventana va en oscuro: el tema de Rusty Files si fija uno (oscuro y
@@ -202,7 +210,9 @@ pub struct SettingsWindow {
     sidebar: sidebar::Sidebar,
     dark: bool,
     /// La skin de Rusty Files, si el notch la sigue (D157).
-    skin: Option<notchi_core::rusty_skin::Skin>,
+    skin: Option<Skin>,
+    /// La escala del monitor; el texto de Rusty Files la multiplica.
+    dpi: f32,
     simulate: bool,
     tracking: bool,
     ctl: Ctl,
@@ -234,10 +244,12 @@ pub struct SettingsWindow {
 
 impl SettingsWindow {
     /// Crea la ventana centrada en el monitor del notch y la trae al frente.
-    pub fn open(monitor: &MonitorInfo, simulate: bool) -> Result<Self> {
-        let s = monitor.dpi as f32 / 96.0;
-        let (w, h) = ((SIZE.0 * s) as i32, (SIZE.1 * s) as i32);
+    pub fn open(monitor: &MonitorInfo, simulate: bool, skin: Option<Skin>) -> Result<Self> {
+        let text = skin.as_ref().map_or(1.0, |s| s.text);
+        let s = monitor.dpi as f32 / 96.0 * text;
         let r = monitor.work;
+        let w = ((SIZE.0 * s) as i32).min(r.right - r.left);
+        let h = ((SIZE.1 * s) as i32).min(r.bottom - r.top);
         let x = r.left + ((r.right - r.left) - w) / 2;
         let y = r.top + ((r.bottom - r.top) - h) / 2;
         let hwnd = unsafe {
@@ -257,7 +269,8 @@ impl SettingsWindow {
             )?
         };
         let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
-        let gfx = Gfx::software(dpi as f32, hwnd)?;
+        let mut gfx = Gfx::software(dpi as f32 * text, hwnd)?;
+        gfx.set_font(skin.as_ref().and_then(|s| s.font.as_deref()));
         let win = Self {
             hwnd,
             gfx,
@@ -265,8 +278,9 @@ impl SettingsWindow {
             hits: Vec::new(),
             section: Section::General,
             sidebar: Default::default(),
-            dark: windows_dark(simulate),
-            skin: None,
+            dark: wants_dark(simulate, skin.as_ref()),
+            skin,
+            dpi: dpi as f32,
             simulate,
             tracking: false,
             ctl: Ctl::default(),
@@ -308,7 +322,7 @@ impl SettingsWindow {
                 &on as *const BOOL as *const _,
                 std::mem::size_of::<BOOL>() as u32,
             );
-            let c = colors(self.dark);
+            let c = self.colors();
             for (what, color) in [
                 (DWMWA_BORDER, c.frame),
                 (DWMWA_CAPTION, c.window),
@@ -324,13 +338,50 @@ impl SettingsWindow {
         }
     }
 
+    fn colors(&self) -> &'static SettingsColors {
+        colors_with(self.dark, self.skin.as_ref())
+    }
+
     /// La skin de Rusty Files que sigue el notch (D157): la Configuración toma
-    /// su énfasis.
-    pub fn set_skin(&mut self, skin: Option<notchi_core::rusty_skin::Skin>) {
+    /// sus colores, su letra y el tamaño de su texto.
+    pub fn set_skin(&mut self, skin: Option<Skin>) {
         if skin != self.skin {
+            self.gfx.set_font(skin.as_ref().and_then(|s| s.font.as_deref()));
             self.skin = skin;
+            self.dark = wants_dark(self.simulate, self.skin.as_ref());
+            let before = self.scale();
+            self.scale_text();
+            self.grow(self.scale() / before);
+            self.apply_title_bar();
             self.invalidate();
         }
+    }
+
+    /// La ventana crece con su texto, sin salirse de la pantalla: si no, con
+    /// la letra más grande las explicaciones se cortarían.
+    fn grow(&self, by: f32) {
+        let mut r = RECT::default();
+        let mut m = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let whole = IsZoomed(self.hwnd).as_bool() || IsIconic(self.hwnd).as_bool();
+            let at = MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST);
+            if by == 1.0 || whole || GetWindowRect(self.hwnd, &mut r).is_err() || !GetMonitorInfoW(at, &mut m).as_bool() {
+                return;
+            }
+            let work = m.rcWork;
+            let w = (((r.right - r.left) as f32 * by) as i32).min(work.right - work.left);
+            let h = (((r.bottom - r.top) as f32 * by) as i32).min(work.bottom - work.top);
+            let x = r.left.min(work.right - w).max(work.left);
+            let y = r.top.min(work.bottom - h).max(work.top);
+            let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+
+    fn scale_text(&mut self) {
+        self.gfx.set_dpi(self.dpi * self.skin.as_ref().map_or(1.0, |s| s.text));
     }
 
     pub fn invalidate(&self) {
@@ -481,8 +532,8 @@ impl SettingsWindow {
                 (Some(LRESULT(0)), false)
             }
             WM_DPICHANGED => {
-                let dpi = (wp.0 & 0xffff) as f32;
-                self.gfx.set_dpi(dpi);
+                self.dpi = (wp.0 & 0xffff) as f32;
+                self.scale_text();
                 // SAFETY: con WM_DPICHANGED, lParam apunta al rectángulo sugerido.
                 if let Some(r) = unsafe { (lp.0 as *const RECT).as_ref() } {
                     unsafe {
@@ -515,7 +566,7 @@ impl SettingsWindow {
                 (None, false)
             }
             WM_SETTINGCHANGE => {
-                let dark = windows_dark(self.simulate);
+                let dark = wants_dark(self.simulate, self.skin.as_ref());
                 if dark != self.dark {
                     self.dark = dark;
                     self.apply_title_bar();
@@ -690,8 +741,7 @@ impl SettingsWindow {
                 right: pw,
                 bottom: ph,
             };
-            let accent = self.skin.filter(|s| s.dark == self.dark).map(|s| s.accent);
-            let c = colors_with(self.dark, accent);
+            let c = self.colors();
             self.hits.clear();
             if let Ok(mut canvas) = self.gfx.begin(full) {
                 let mut ui = Ui::new(&mut canvas, &mut self.input, &mut self.hits, now);

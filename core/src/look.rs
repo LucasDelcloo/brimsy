@@ -8,7 +8,7 @@
 
 use crate::geom::{palette, Color};
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     /// El relleno del notch: lo que el clásico pinta de negro.
     pub ground: Color,

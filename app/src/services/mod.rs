@@ -12,6 +12,7 @@ pub mod hid_battery;
 pub mod http;
 pub mod imaging;
 pub mod keys;
+pub mod look_watch;
 pub mod lyrics;
 pub mod media;
 pub mod network;

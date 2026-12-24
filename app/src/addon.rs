@@ -47,6 +47,25 @@ pub fn rusty_files_setting(key: &str) -> Option<String> {
     notchi_core::addon::fixed(value.as_deref()).map(str::to_string)
 }
 
+/// El `look.json` de Rusty Files, solo como complemento: el que dice
+/// `RUSTYFILES_LOOK` o, si no lo abrió Rusty Files, el de la carpeta de los
+/// complementos.
+pub fn look_path() -> Option<PathBuf> {
+    let (Layout::Addon { root, .. } | Layout::Launcher { root, .. }) = layout() else {
+        return None;
+    };
+    std::env::var_os("RUSTYFILES_LOOK")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| Some(root.parent()?.join("look.json")))
+}
+
+/// Lo que dice ahora. `None` suelto, sin el archivo (un Rusty Files de antes)
+/// o si no se entiende.
+pub fn rusty_look() -> Option<notchi_core::rusty_look::RustyLook> {
+    notchi_core::rusty_look::parse(&std::fs::read_to_string(look_path()?).ok()?)
+}
+
 /// La carpeta de ajustes de Rusty Files: la de `RUSTYFILES_CONFIG_DIR` (sus
 /// copias de prueba) o `%APPDATA%\rustyfiles`.
 fn rusty_files_dir() -> Option<PathBuf> {
@@ -60,8 +79,12 @@ fn rusty_files_dir() -> Option<PathBuf> {
 /// sigue a Windows) y su énfasis, del tema de la tienda que tenga puesto, de
 /// su color propio o de la paleta de Windows. Solo se lee: unos pocos KB del
 /// disco y dos valores del registro, cuando se abre el notch o Windows avisa
-/// de un cambio.
+/// de un cambio. Todo sale de su `look.json`; un Rusty Files que aún no lo
+/// escribe, de sus ajustes.
 pub fn rusty_skin() -> notchi_core::rusty_skin::Skin {
+    if let Some(l) = rusty_look() {
+        return notchi_core::rusty_skin::Skin::from_look(&l);
+    }
     use notchi_core::addon::rusty_files_value;
     use notchi_core::rusty_skin::{parse_hex, theme_accent, theme_folder_ok, toml_text, Accents, HyperGlass, Skin};
     let dark = crate::settings_window::windows_dark(false);

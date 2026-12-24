@@ -327,8 +327,8 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             ui,
             ctl,
             t!(
-                "El notch sigue el tema, el color de énfasis y el fondo de Rusty Files (cristal, acrílico o sólido). Su estilo y su cristal de aquí se guardan para cuando elija otro.",
-                "The notch follows Rusty Files' theme, accent colour and backdrop (glass, acrylic or solid). Your own style and glass here are kept for when you pick another one."
+                "Brimsy sigue el tema, los colores, la letra, el tamaño del texto y el fondo de Rusty Files. La mascota conserva sus colores. Su estilo y su cristal de aquí se guardan para cuando elija otro.",
+                "Brimsy follows Rusty Files' theme, colours, font, text size and backdrop. The mascot keeps its own colours. Your own style and glass here are kept for when you pick another one."
             ),
         );
     }

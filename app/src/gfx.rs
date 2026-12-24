@@ -837,7 +837,7 @@ pub struct Gfx {
     /// The family text is written in now: the look's font, else the system's.
     family: Vec<u16>,
     /// How content is painted (the theme).
-    look: &'static Look,
+    look: Look,
     /// El énfasis de Rusty Files en lugar del azul de Notchi (D157), si se sigue su skin.
     accent: Option<Color>,
     /// Por tamaño, peso, ajuste de línea e idioma (el locale de DirectWrite, D147).
@@ -892,22 +892,21 @@ pub struct Gfx {
 
 fn pick_font_family(dwrite: &IDWriteFactory) -> Vec<u16> {
     // Windows 11 ships "Segoe UI Variable"; Windows 10 has "Segoe UI".
-    unsafe {
-        let mut coll: Option<IDWriteFontCollection> = None;
-        if dwrite.GetSystemFontCollection(&mut coll, false).is_ok() {
-            if let Some(coll) = coll {
-                for name in ["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"] {
-                    let w: Vec<u16> = wide(name).into_iter().chain(Some(0)).collect();
-                    let mut index = 0u32;
-                    let mut exists = BOOL(0);
-                    if coll.FindFamilyName(PCWSTR(w.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool() {
-                        return w;
-                    }
-                }
-            }
-        }
-    }
-    wide("Segoe UI").into_iter().chain(Some(0)).collect()
+    installed(dwrite, &["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"])
+        .unwrap_or_else(|| wide("Segoe UI").into_iter().chain(Some(0)).collect())
+}
+
+/// The first of these families that this PC has, ready for DirectWrite.
+fn installed(dwrite: &IDWriteFactory, names: &[&str]) -> Option<Vec<u16>> {
+    let mut coll: Option<IDWriteFontCollection> = None;
+    unsafe { dwrite.GetSystemFontCollection(&mut coll, false) }.ok()?;
+    let coll = coll?;
+    names.iter().find_map(|name| {
+        let w: Vec<u16> = wide(name).into_iter().chain(Some(0)).collect();
+        let (mut index, mut exists) = (0u32, BOOL(0));
+        let asked = unsafe { coll.FindFamilyName(PCWSTR(w.as_ptr()), &mut index, &mut exists) };
+        (asked.is_ok() && exists.as_bool()).then_some(w)
+    })
 }
 
 /// `STABAR_RENDERER=software` forces the software renderer (troubleshooting).
@@ -989,7 +988,7 @@ impl Gfx {
                 round_stroke,
                 system_family: family.clone(),
                 family,
-                look: &look::CLASSIC,
+                look: look::CLASSIC,
                 accent: None,
                 formats: HashMap::new(),
                 layouts: HashMap::new(),
@@ -1049,11 +1048,22 @@ impl Gfx {
     }
 
     /// Paint with `look` from the next frame on.
-    pub fn set_look(&mut self, look: &'static Look) {
-        if std::ptr::eq(self.look, look) {
-            return;
-        }
+    pub fn set_look(&mut self, look: Look) {
         self.look = look;
+    }
+
+    /// Write in `name` from the next frame on, or in the system's font with
+    /// `None` or when it is not installed.
+    pub fn set_font(&mut self, name: Option<&str>) {
+        let family = name
+            .and_then(|n| installed(&self.dwrite, &[n]))
+            .unwrap_or_else(|| self.system_family.clone());
+        if family != self.family {
+            self.family = family;
+            self.formats.clear();
+            self.layouts.clear();
+            self.layout_count = 0;
+        }
     }
 
     pub fn renderer(&self) -> Renderer {
@@ -1435,7 +1445,7 @@ impl Gfx {
     }
 
     /// The look content is painted in now.
-    pub fn look(&self) -> &'static Look {
+    pub fn look(&self) -> Look {
         self.look
     }
 
@@ -1961,7 +1971,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// The theme's look (how the canvas paints the colours it is given).
-    pub fn look(&self) -> &'static Look {
+    pub fn look(&self) -> Look {
         self.g.look
     }
 
@@ -1970,7 +1980,7 @@ impl<'a> Canvas<'a> {
     pub fn unthemed<R>(&mut self, f: impl FnOnce(&mut Canvas<'a>) -> R) -> R {
         let prev = self.g.look;
         let accent = self.g.accent.take();
-        self.g.look = &look::CLASSIC;
+        self.g.look = look::CLASSIC;
         let r = f(self);
         self.g.look = prev;
         self.g.accent = accent;

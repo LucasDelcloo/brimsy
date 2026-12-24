@@ -65,6 +65,8 @@ impl EventSink {
 #[derive(Clone, Debug)]
 pub enum AppEvent {
     Power(PowerState),
+    /// Rusty Files escribió otro aspecto (`look.json`).
+    RustyLook,
     /// Start with Windows está activado (true) o no, leído de la clave Run.
     Autostart(bool),
     /// La sesión multimedia cambió (None: nada suena). Cada informe trae los

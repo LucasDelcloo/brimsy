@@ -306,7 +306,7 @@ pub static TABLE: &[Entry] = &[
     ("Si cambia la principal, el notch se va con ella", "If the main display changes, the notch moves with it", "Verandert het hoofdscherm, dan gaat de notch mee"),
     ("Tamaño del notch", "Notch size", "Grootte van de notch"),
     ("Estilo", "Style", "Stijl"),
-    ("El notch sigue el tema, el color de énfasis y el fondo de Rusty Files (cristal, acrílico o sólido). Su estilo y su cristal de aquí se guardan para cuando elija otro.", "The notch follows Rusty Files' theme, accent colour and backdrop (glass, acrylic or solid). Your own style and glass here are kept for when you pick another one.", "De notch volgt het thema, de accentkleur en de achtergrond van Rusty Files (glas, acryl of effen). Je eigen stijl en glas hier blijven bewaard voor als je iets anders kiest."),
+    ("Brimsy sigue el tema, los colores, la letra, el tamaño del texto y el fondo de Rusty Files. La mascota conserva sus colores. Su estilo y su cristal de aquí se guardan para cuando elija otro.", "Brimsy follows Rusty Files' theme, colours, font, text size and backdrop. The mascot keeps its own colours. Your own style and glass here are kept for when you pick another one.", "Brimsy volgt het thema, de kleuren, het lettertype, de tekstgrootte en de achtergrond van Rusty Files. De mascotte houdt eigen kleuren. Je eigen stijl en glas hier blijven bewaard voor als je iets anders kiest."),
     ("Si queda poca", "When low", "Bij lage stand"),
     ("Formato de fecha", "Date format", "Datumnotatie"),
     ("Completa", "Full", "Volledig"),
