@@ -265,18 +265,11 @@ pub fn theme_is_dark(theme: &str) -> Option<bool> {
     }
 }
 
-/// Qué escribir en la clave Run al arrancar (D148). Suelto, el primer
-/// arranque pone lo de los ajustes (encendido de serie, D40). Como complemento
-/// de Rusty Files nunca: su autor no admite complementos que se pongan a
-/// arrancar con Windows sin preguntar; se pregunta en el notch.
-pub fn autostart_at_start(first_run: bool, addon: bool, wanted: bool) -> Option<bool> {
-    (!addon && first_run).then_some(wanted)
-}
-
-/// Si hay que preguntar "¿Iniciar Notchi con Windows?" (D148): como
-/// complemento, si el usuario aún no contestó y no arranca ya con Windows.
-pub fn should_ask_autostart(addon: bool, asked: bool, enabled: bool) -> bool {
-    addon && !asked && !enabled
+/// Si hay que preguntar "¿Iniciar Brimling con Windows?" (D148): si el usuario
+/// aún no contestó y no arranca ya con Windows. Nunca se escribe la clave Run
+/// sin preguntar, ni suelto ni como complemento.
+pub fn should_ask_autostart(asked: bool, enabled: bool) -> bool {
+    !asked && !enabled
 }
 
 #[cfg(test)]
@@ -360,18 +353,10 @@ mod tests {
     }
 
     #[test]
-    fn as_an_add_on_it_never_starts_with_windows_unasked() {
-        assert_eq!(
-            autostart_at_start(true, false, true),
-            Some(true),
-            "suelto, el primer arranque lo pone"
-        );
-        assert_eq!(autostart_at_start(false, false, true), None, "después solo se lee");
-        assert_eq!(autostart_at_start(true, true, true), None, "complemento: no se toca");
-        assert!(should_ask_autostart(true, false, false));
-        assert!(!should_ask_autostart(true, true, false), "ya contestó");
-        assert!(!should_ask_autostart(true, false, true), "ya arranca con Windows");
-        assert!(!should_ask_autostart(false, false, false), "suelto no se pregunta");
+    fn it_asks_once_and_only_when_off() {
+        assert!(should_ask_autostart(false, false));
+        assert!(!should_ask_autostart(true, false), "ya contestó");
+        assert!(!should_ask_autostart(false, true), "ya arranca con Windows");
     }
 
     #[test]

@@ -100,6 +100,11 @@ const TIMER_AGENT: usize = 24;
 const MASCOT_FPS: f64 = 30.0;
 /// Con el notch apartado, o la tecla que lo aparta pulsada: dónde está el puntero.
 const TIMER_ASIDE: usize = 27;
+/// La próxima pregunta por una versión nueva, solo con su ajuste encendido.
+const TIMER_UPDATE: usize = 28;
+/// Ni nada más arrancar, ni con el notch ocupado.
+const UPDATE_FIRST_S: u64 = 60;
+const UPDATE_BUSY_S: u64 = 10 * 60;
 const ASIDE_MS: u32 = 30;
 /// Lo que queda del notch apartado.
 const ASIDE_GEOM: (f32, f32, f32) = (120.0, 3.0, 1.5);
@@ -233,18 +238,7 @@ fn run() -> Result<i32> {
 
     let (tx, rx) = mpsc::channel();
     let sink = EventSink::new(tx, SendHwnd::new(hwnd));
-    let first_run = s_out == LoadOutcome::Missing;
-    let app = App::new(
-        hwnd,
-        helper,
-        sink,
-        rx,
-        settings,
-        store,
-        settings_writable,
-        store_writable,
-        first_run,
-    )?;
+    let app = App::new(hwnd, helper, sink, rx, settings, store, settings_writable, store_writable)?;
     APP.with(|c| *c.borrow_mut() = Some(app));
     with_app(|app| app.start());
     // Después de poner la app: el destino de arrastre le pregunta con `with_app`.
@@ -506,8 +500,6 @@ pub struct App {
     tray: Option<Tray>,
     tray_retries: u32,
     taskbar_created_msg: u32,
-    /// Primer arranque con este archivo de ajustes: la clave Run se pone como dicen.
-    first_run: bool,
     /// Una ventana a pantalla completa cubre el monitor del notch (D93).
     fullscreen: bool,
     /// La sesión está bloqueada (pantalla de bloqueo): el cristal se para (D116).
@@ -581,7 +573,6 @@ impl App {
         store: Store,
         settings_writable: bool,
         store_writable: bool,
-        first_run: bool,
     ) -> Result<Self> {
         let monitor = window::pick_monitor(&settings.monitor);
         // El tamaño del notch de los ajustes multiplica la escala del monitor.
@@ -662,7 +653,6 @@ impl App {
             tray: None,
             tray_retries: 0,
             taskbar_created_msg,
-            first_run,
             fullscreen: false,
             locked: false,
             hud: None,
@@ -735,13 +725,11 @@ impl App {
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
         }
-        // La primera vez, la clave Run queda como dicen los ajustes (activada
-        // por defecto); después solo se lee, por si la cambiaron fuera.
-        let addon = crate::addon::layout().is_addon();
-        autostart::report(
-            self.sink.clone(),
-            notchi_core::addon::autostart_at_start(self.first_run, addon, self.st.settings.autostart),
-        );
+        // La clave Run solo se lee (por si la cambiaron fuera); si no está y
+        // el usuario no ha contestado, se le pregunta en el notch.
+        autostart::report(self.sink.clone(), None);
+        services::update::init(self.sink.clone());
+        self.schedule_update();
         crate::agent_link::report(self.sink.clone(), None);
         self.schedule_minute_timer();
         // "Empezar al iniciar Notchi" (D126): Notchi arranca con Windows, y
@@ -1552,6 +1540,17 @@ impl App {
                 self.save_now();
             }
             TIMER_SAVE_SETTINGS => self.save_settings_now(),
+            TIMER_UPDATE => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_UPDATE);
+                }
+                if !self.update_wanted() {
+                } else if self.blocked() || self.peek.is_some() || self.hud.is_some() {
+                    self.arm_update(UPDATE_BUSY_S);
+                } else {
+                    services::update::check(false);
+                }
+            }
             TIMER_SERVICES => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
@@ -1741,10 +1740,14 @@ impl App {
                 // La primera lectura decide si se pregunta (D148).
                 let first = self.st.autostart.is_none();
                 self.st.autostart = Some(on);
-                if first
-                    && notchi_core::addon::should_ask_autostart(crate::addon::layout().is_addon(), self.st.settings.autostart_asked, on)
-                {
-                    pinfo!("autostart: asking (add-on of Rusty Files)");
+                // Los ajustes siguen a la clave: si no, cambiar otra cosa en la
+                // ventana parecería pedir un cambio de arranque.
+                if self.st.settings.autostart != on {
+                    self.st.settings.autostart = on;
+                    self.save_settings();
+                }
+                if first && notchi_core::addon::should_ask_autostart(self.st.settings.autostart_asked, on) {
+                    pinfo!("autostart: asking");
                     self.offer_system(PeekKind::AskAutostart);
                 }
                 self.refresh_settings_window();
@@ -1870,7 +1873,28 @@ impl App {
             AppEvent::SimMove => self.offer_move(),
             AppEvent::SimAskAutostart => self.offer_system(PeekKind::AskAutostart),
             AppEvent::SimVisit(m) => self.offer_visit(m),
+            AppEvent::UpdateDue(s) => {
+                if self.update_wanted() {
+                    self.arm_update(s.max(UPDATE_FIRST_S));
+                }
+            }
+            AppEvent::Update { found, told, manual } => {
+                if self.update_wanted() {
+                    self.arm_update(notchi_core::update::DAY_S as u64);
+                    let current = env!("CARGO_PKG_VERSION");
+                    if let Some(v) = found.filter(|v| !manual && notchi_core::update::should_tell(*v, current, &told)) {
+                        self.offer_system(PeekKind::Update(v));
+                        // Si no se pudo enseñar, se vuelve a intentar mañana.
+                        if self.peek == Some(PeekKind::Update(v)) {
+                            services::update::remember_told(v);
+                        }
+                    }
+                }
+                self.refresh_settings_window();
+            }
             AppEvent::Resumed => {
+                // El temporizador no cuenta lo dormido.
+                self.schedule_update();
                 self.resumed_at = Some(clock::mono());
                 // Al despertar, una ronda de batería (spec de dispositivos, 5.3).
                 if let Some(s) = &self.services {
@@ -3602,6 +3626,9 @@ impl App {
         if old.autostart != new.autostart {
             self.st.cmd(Command::SetAutostart(new.autostart));
         }
+        if old.update_check != new.update_check {
+            self.schedule_update();
+        }
         for h in notchi_core::agent_hooks::Helper::ALL {
             let on = new.agent_links.get(h);
             if old.agent_links.get(h) != on {
@@ -3612,6 +3639,29 @@ impl App {
         self.st.cmd(Command::SaveSettings);
         self.request_frame();
         self.refresh_settings_window();
+    }
+
+    /// Si hay que preguntar por versiones nuevas: con su ajuste, y nunca como
+    /// complemento de Rusty Files, que lo actualiza él.
+    fn update_wanted(&self) -> bool {
+        self.st.settings.update_check && !crate::addon::layout().is_addon()
+    }
+
+    /// Un solo temporizador para la próxima pregunta, o ninguno. Cuándo toca
+    /// se lee del disco en otro hilo y llega como `UpdateDue`.
+    fn schedule_update(&mut self) {
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_UPDATE);
+        }
+        if self.update_wanted() {
+            services::update::plan();
+        }
+    }
+
+    fn arm_update(&mut self, seconds: u64) {
+        unsafe {
+            SetTimer(self.hwnd, TIMER_UPDATE, (seconds * 1000) as u32, None);
+        }
     }
 
     /// La ventana de ajustes, si está abierta, vuelve a pintarse con lo de
@@ -4672,6 +4722,7 @@ fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Task(_) => "task",
         PeekKind::Move => "move",
         PeekKind::AskAutostart => "autostart question",
+        PeekKind::Update(_) => "new version",
     }
 }
 
@@ -4849,6 +4900,7 @@ fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
         PeekKind::Move => s.moves.on,
         PeekKind::AskAutostart => true,
+        PeekKind::Update(_) => s.update_check,
     }
 }
 

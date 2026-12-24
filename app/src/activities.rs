@@ -149,6 +149,10 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             name.clone(),
             format!("{LOW_BATTERY_TEXT} · {}", notchi_core::i18n::percent(percent)),
         ),
+        PeekKind::Update(v) => (
+            notchi_core::tf!("Ha salido Brimling {}", "Brimling {} is out", v),
+            notchi_core::t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
+        ),
         PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart => (String::new(), String::new()),
     };
     (title, sub)
@@ -237,6 +241,10 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
                 palette::RED,
             );
             ui.c.icon(device_icon(*kind), Rect::from_center(icon_c, 13.0, 13.0), Color::white(0.95));
+        }
+        PeekKind::Update(_) => {
+            title_w = 238.0;
+            ui.c.icon(Icon::Info, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
         }
         PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart => return,
     }
