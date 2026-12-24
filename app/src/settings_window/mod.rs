@@ -111,7 +111,7 @@ impl Section {
             Section::Appearance => Icon::Palette,
             Section::Pages => Icon::Copy,
             Section::Notices => Icon::Bell,
-            Section::Agents => Icon::Grid,
+            Section::Agents => Icon::Sparkle,
             Section::Devices => Icon::Battery,
             Section::Mascot => Icon::Face,
             Section::Music => Icon::Music,
