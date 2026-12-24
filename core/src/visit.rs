@@ -89,7 +89,7 @@ impl Moment {
         }
     }
 
-    fn wanted(self, mood: MascotMood) -> bool {
+    pub fn wanted(self, mood: MascotMood) -> bool {
         match mood {
             MascotMood::Quiet => false,
             MascotMood::Normal => self != Moment::Music,

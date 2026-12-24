@@ -311,6 +311,8 @@ pub struct AppState {
     pub mascot: Option<notchi_core::mascot::Mascot>,
     /// Sus visitas mientras se usa el PC, y hacia dónde queda el puntero.
     pub visits: notchi_core::visit::Visits,
+    /// La mascota que bebe dentro del HUD de un trago (el atajo).
+    pub sip: Option<notchi_core::visit::Visit>,
     /// Las de los ayudantes de IA que trabajan ahora, cuando salen todas.
     pub crowd: notchi_core::crowd::Crowd,
     pub mascot_look: (f32, f32),
@@ -366,6 +368,7 @@ impl AppState {
             drop_zone: None,
             mascot: None,
             visits: Default::default(),
+            sip: None,
             crowd: Default::default(),
             mascot_look: (0.0, 0.0),
             devices: Default::default(),

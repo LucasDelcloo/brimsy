@@ -43,7 +43,7 @@ pub struct WaterUi {
     liters: Roll,
     /// Se acaba de pulsar Drink aquí: los litros nuevos ruedan. Los que
     /// cambian por otra cosa (otro día, un aviso) aparecen sin más.
-    drank: bool,
+    pub drank: bool,
 }
 
 /// Los litros en `r`, cada cifra rodando hacia la suya.

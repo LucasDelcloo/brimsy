@@ -264,7 +264,7 @@ pub fn hud_value(k: &HudKind) -> String {
 
 /// Un HUD compacto (spec de avisos y HUDs, 5.2) sobre el cuerpo de 220×36:
 /// icono, barra y número; Bloq Mayús e idioma, centrados.
-pub fn draw_hud(ui: &mut Ui, body: Rect, k: &HudKind) {
+pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
     let cy = body.y + body.h / 2.0;
     let value = hud_value(k);
     match k {
@@ -290,6 +290,20 @@ pub fn draw_hud(ui: &mut Ui, body: Rect, k: &HudKind) {
                 Rect::new(body.x + 40.0 + track_w, body.y, value_w, body.h),
                 &st.color(color),
             );
+        }
+        HudKind::Did(Did::Drank(..)) if st.sip.is_some() => {
+            // La mascota bebe, y a su lado va lo de hoy.
+            let style = TextStyle::new(13.0).weight(Weight::Semibold);
+            let (tw, _) = ui.c.measure(&value, &style, body.w);
+            let x0 = body.x + (body.w - (SIP_W + SIP_GAP + tw)) / 2.0;
+            if let Some(v) = &st.sip {
+                let face = Point::new(x0 + SIP_W / 2.0, cy);
+                crate::mascot::draw_mascot(ui, Rect::from_center(face, SIP_W, 30.0), v.pose(ui.now, (0.0, 0.0)));
+                if !v.done(ui.now) {
+                    ui.request_live();
+                }
+            }
+            ui.c.text(&value, Rect::new(x0 + SIP_W + SIP_GAP, body.y, tw + 2.0, body.h), &style);
         }
         HudKind::CapsLock(_) | HudKind::Did(_) => {
             let (icon, lit) = match k {
@@ -414,7 +428,8 @@ fn draw_question(ui: &mut Ui, body: Rect, icon: Icon, ask: &str, sub: &str) -> O
 /// sesión de música, y la luna de "No molestar" si está puesto. Con un vídeo, su miniatura va en el sitio de la
 /// batería (D158). En modo minimal (6 dp) no cabe nada.
 pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
-    if body.h < 16.0 {
+    // En minimalista es una raya: al encoger hacia ella, tampoco sale nada.
+    if st.settings.minimal || body.h < 16.0 {
         return;
     }
     let cy = body.center().y;
@@ -453,6 +468,10 @@ pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
     }
 }
 
+/// El sitio de la mascota que bebe en el HUD de un trago.
+const SIP_W: f32 = 60.0;
+/// Lo que hay de ella al texto: por ahí llega la gota.
+const SIP_GAP: f32 = 10.0;
 /// Lo que ocupan a cada lado del notch cerrado la pila y el ecualizador.
 pub const CLOSED_SIDE: f32 = 30.0;
 /// Lo mismo con la miniatura de un vídeo, y lo que mide ella.

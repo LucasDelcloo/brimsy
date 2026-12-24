@@ -2863,7 +2863,8 @@ impl App {
     }
 
     /// Apunta un trago ahora, poda lo viejo y guarda (con debounce).
-    fn drink(&mut self) {
+    /// Apunta un trago; devuelve lo que hace la mascota.
+    fn drink(&mut self) -> Moment {
         let now = clock::local_now();
         let ml = self.st.settings.water.sip_ml;
         let before = water::today_ml(&self.st.store.water, &now);
@@ -2881,7 +2882,26 @@ impl App {
             self.end_peek();
         }
         let reached = (before..before + ml).contains(&(self.st.settings.water.goal_ml.saturating_sub(1)));
-        self.offer_visit(if reached { Moment::Proud } else { Moment::Sip });
+        // Si se ve la página, los litros ruedan.
+        self.st.ui.water.drank = self.expanded && self.st.page == PageKind::Water;
+        if reached {
+            Moment::Proud
+        } else {
+            Moment::Sip
+        }
+    }
+
+    /// El trago de un atajo: la mascota lo bebe en el HUD, con lo de hoy al
+    /// lado. Con el notch abierto sale al cerrarlo, como con el botón.
+    fn show_sip(&mut self, m: Moment) {
+        if self.covered() {
+            return self.offer_visit(m);
+        }
+        let s = &self.st.settings;
+        let comes = s.mascot && m.wanted(s.mascot_mood);
+        self.st.sip = comes.then(|| notchi_core::visit::Visit::new(m, clock::mono(), true));
+        let today = water::today_ml(&self.st.store.water, &clock::local_now());
+        self.offer_hud(HudKind::Did(Did::Drank(today, self.st.settings.water.goal_ml)));
     }
 
     /// Las tareas a las que toca avisar ("Time's up", D70, D75): se apunta
@@ -3133,9 +3153,14 @@ impl App {
                     pinfo!("hud: {}", hud_log(&k));
                 }
                 self.dismiss_peek();
+                // El trago de la mascota se ve entero.
+                let secs = match (&k, &self.st.sip) {
+                    (HudKind::Did(Did::Drank(..)), Some(v)) => (v.until() - clock::mono() + 0.3).max(HUD_S),
+                    _ => HUD_S,
+                };
                 self.hud = Some(k);
                 unsafe {
-                    SetTimer(self.hwnd, TIMER_HUD, (HUD_S * 1000.0) as u32, None);
+                    SetTimer(self.hwnd, TIMER_HUD, (secs * 1000.0) as u32, None);
                 }
                 self.request_frame();
             }
@@ -3349,9 +3374,8 @@ impl App {
                 self.offer_hud(HudKind::Did(Did::Timer(self.st.pomodoro.is_running())));
             }
             Action::Drink if pages.water => {
-                self.drink();
-                let today = water::today_ml(&self.st.store.water, &clock::local_now());
-                self.offer_hud(HudKind::Did(Did::Drank(today, self.st.settings.water.goal_ml)));
+                let m = self.drink();
+                self.show_sip(m);
             }
             Action::Settings => self.open_settings(),
             Action::Close => self.collapse(),
@@ -4457,7 +4481,10 @@ impl App {
                 }
                 Command::DismissPeek => self.end_peek(),
                 Command::SetPage(p) => self.set_page(p),
-                Command::Drink => self.drink(),
+                Command::Drink => {
+                    let m = self.drink();
+                    self.offer_visit(m);
+                }
                 Command::SetDnd(on) => self.set_dnd(on),
                 Command::RefreshDevices => {
                     if let Some(s) = &self.services {
@@ -4608,7 +4635,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                 activities::draw_system_peek(ui, body, k);
             }
         }
-        Mode::Hud(k) => activities::draw_hud(ui, body, k),
+        Mode::Hud(k) => activities::draw_hud(ui, st, body, k),
         Mode::Rest => {
             if let Some(v) = st.visits.showing() {
                 let now = clock::mono();

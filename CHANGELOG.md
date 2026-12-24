@@ -19,7 +19,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - A reminder to move after a long stretch at the PC, off until you turn it on.
 - Its own alert sounds.
 - As a Rusty Files add-on it follows the look of Rusty Files at once: theme, colours, font, text size, backdrop and language. The mascots keep their own colours, and you can still pick another style.
-- Keyboard shortcuts, in Settings → Shortcuts: open or close the notch, open it on any page, start and pause the timer, log a drink, add a task and more. None is set until you choose one.
+- Keyboard shortcuts, in Settings → Shortcuts: open or close the notch, open it on any page, start and pause the timer, log a drink (the mascot takes a sip while you see today's total), add a task and more. None is set until you choose one.
 - Do not disturb: nothing pops up or rings, and reminders wait until you turn it off. In Settings, in the tray menu or with a shortcut; a moon shows it is on.
 - Tasks can be renamed and deleted from their row, with a pencil and a bin that show under the pointer.
 - Five looks for the battery, including the one your Rusty Files dock uses.
@@ -42,6 +42,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 
 ### Fixed
 - Minimising the Settings window no longer closes the program.
+- When the closed notch is minimal, the clock and battery no longer flash by as a message leaves.
 - The notch no longer disappears for a moment when its drawing engine changes.
 
 ### Coming from Notchi
