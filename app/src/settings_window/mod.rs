@@ -57,6 +57,7 @@ pub enum Section {
     Appearance,
     Pages,
     Notices,
+    Agents,
     /// La batería de los dispositivos (spec de dispositivos, 6.3).
     Devices,
     Mascot,
@@ -69,12 +70,13 @@ pub enum Section {
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 12] = [
+    pub const ALL: [Section; 13] = [
         Section::General,
         Section::Display,
         Section::Appearance,
         Section::Pages,
         Section::Notices,
+        Section::Agents,
         Section::Devices,
         Section::Mascot,
         Section::Music,
@@ -91,6 +93,7 @@ impl Section {
             Section::Appearance => t!("Apariencia", "Appearance"),
             Section::Pages => t!("Páginas", "Pages"),
             Section::Notices => t!("Avisos y HUD", "Notifications and HUD"),
+            Section::Agents => t!("Ayudantes de IA", "AI helpers"),
             Section::Devices => t!("Dispositivos", "Devices"),
             Section::Mascot => t!("Mascota", "Mascot"),
             Section::Music => t!("Música y vídeo", "Music & video"),
@@ -108,6 +111,7 @@ impl Section {
             Section::Appearance => Icon::Palette,
             Section::Pages => Icon::Copy,
             Section::Notices => Icon::Bell,
+            Section::Agents => Icon::Grid,
             Section::Devices => Icon::Battery,
             Section::Mascot => Icon::Face,
             Section::Music => Icon::Music,
@@ -862,8 +866,8 @@ mod tests {
     }
 
     #[test]
-    fn devices_section_after_notices() {
-        let i = Section::ALL.iter().position(|s| *s == Section::Notices).unwrap();
+    fn devices_section_after_ai_helpers() {
+        let i = Section::ALL.iter().position(|s| *s == Section::Agents).unwrap();
         assert_eq!(Section::ALL[i + 1], Section::Devices);
         assert_eq!(Section::Devices.title(), "Dispositivos");
     }
@@ -880,6 +884,7 @@ mod tests {
                 "Appearance",
                 "Pages",
                 "Notifications and HUD",
+                "AI helpers",
                 "Devices",
                 "Mascot",
                 "Music & video",

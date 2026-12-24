@@ -1,0 +1,151 @@
+//! Los ayudantes de IA: a cuáles se conecta Brimling, de qué avisan y cómo los
+//! acompaña la mascota.
+
+use super::*;
+
+/// Conectar los ayudantes de IA: Claude Code y los demás que haya en este PC.
+fn agent_links(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, links: &mut notchi_core::agent_hooks::Links) {
+    use notchi_core::agent_hooks::Helper;
+    let found = crate::agent_link::found();
+    let shown = |h: &Helper| *h == Helper::Claude || found.get(*h) || links.get(*h);
+    let shown: Vec<Helper> = Helper::ALL.into_iter().filter(shown).collect();
+    // Codex no lanza un hook nuevo hasta que se aprueba allí.
+    let approve = |h: Helper| h == Helper::Codex && links.get(h);
+    let kinds: Vec<RowKind> = shown
+        .iter()
+        .map(|h| if approve(*h) { RowKind::TwoLine } else { RowKind::Plain })
+        .collect();
+    let subs: Vec<Option<&str>> = shown
+        .iter()
+        .map(|h| {
+            approve(*h).then_some(t!(
+                "Apruébelo una vez en Codex, con /hooks",
+                "Approve it once in Codex, with /hooks"
+            ))
+        })
+        .collect();
+    let rows = p.card(ui, ctl, &kinds);
+    for ((h, r), sub) in shown.into_iter().zip(rows).zip(subs) {
+        let key = format!("set.agents.{}", h.id());
+        switch_row(ui, ctl, r, &key, None, h.name(), sub, links.at(h));
+    }
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimling solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.",
+            "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimling only uses the kind of step and the folder's name, and drops the rest."
+        ),
+    );
+}
+
+/// Con varios trabajando a la vez: todos, el último, o uno por delante.
+fn agents_at_once(
+    ui: &mut Ui,
+    ctl: &mut Ctl,
+    r: Rect,
+    several: &mut notchi_core::settings::Several,
+    links: &notchi_core::agent_hooks::Links,
+) {
+    use notchi_core::agent_hooks::Helper;
+    use notchi_core::settings::Several;
+    let first = |h: &Helper| links.get(*h) || *several == Several::First(*h);
+    let firsts = Helper::ALL.into_iter().filter(first).map(Several::First);
+    let choices: Vec<Several> = [Several::Together, Several::Latest].into_iter().chain(firsts).collect();
+    let labels: Vec<String> = choices
+        .iter()
+        .map(|c| match c {
+            Several::Together => t!("Uno al lado del otro", "Side by side").to_string(),
+            Several::Latest => t!("Solo el último", "Only the latest").to_string(),
+            Several::First(h) => notchi_core::tf!("Primero {}", "{} first", h.name()),
+        })
+        .collect();
+    let sub = match several {
+        Several::Together => t!("Una mascota por cada uno, hasta tres", "A mascot for each, up to three"),
+        Several::Latest => t!("El último al que le pidió algo", "The one you last asked something"),
+        Several::First(_) => t!("Los demás, cuando ese no trabaja", "The others only while it isn't working"),
+    };
+    let slot = row(
+        ui,
+        r,
+        None,
+        t!("Varios a la vez", "Several at once"),
+        Some(sub),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let at = choices.iter().position(|c| c == several).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.agents.several"), slot, &labels, at) {
+        *several = choices[i];
+    }
+}
+
+/// Los ayudantes de IA: a cuáles se conecta y de qué avisan.
+pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    use notchi_core::settings::DONE_AFTER_MAX;
+    agent_links(ui, ctl, p, &mut s.agent_links);
+    let a = &mut s.agents;
+    let mut kinds = Vec::new();
+    if s.agent_links.any() {
+        kinds.push(RowKind::Plain);
+        if a.done {
+            kinds.push(RowKind::Plain);
+        }
+        kinds.extend([RowKind::Plain; 2]);
+        if s.mascot {
+            kinds.push(RowKind::TwoLine);
+            if a.show == notchi_core::settings::AgentShow::Always {
+                kinds.push(RowKind::TwoLine);
+            }
+        }
+    }
+    let rows = p.card(ui, ctl, &kinds);
+    if !rows.is_empty() {
+        let mut rest = rows.iter();
+        let mut next = || *rest.next().unwrap_or(&rows[0]);
+        let timed = a.done;
+        let title = t!("Avisar cuando acabe", "Tell me when it is done");
+        switch_row(ui, ctl, next(), "set.agents.done", None, title, None, &mut a.done);
+        if timed {
+            let label = match a.done_after_s {
+                0 => t!("Siempre", "Always").to_string(),
+                n if n % 60 == 0 => format!("{} min", n / 60),
+                n => format!("{n} s"),
+            };
+            let title = t!("Solo si tardó al menos", "Only if it took at least");
+            let range = (0, DONE_AFTER_MAX, 30);
+            stepper_row(ui, ctl, next(), "set.agents.after", title, &mut a.done_after_s, range, &label);
+        }
+        let title = t!("Avisar cuando me necesite", "Tell me when it needs me");
+        switch_row(ui, ctl, next(), "set.agents.waits", None, title, None, &mut a.waits);
+        let title = t!("Con un sonido", "With a sound");
+        switch_row(ui, ctl, next(), "set.agents.sound", None, title, None, &mut a.sound);
+        if s.mascot {
+            use notchi_core::settings::AgentShow::{self, *};
+            let always = a.show == Always;
+            let slot = row(
+                ui,
+                next(),
+                None,
+                t!("La mascota lo imita", "The mascot plays along"),
+                Some(match a.show {
+                    Never => t!("Sigue a lo suyo", "It minds its own business"),
+                    Glances => t!("Un vistazo cuando cambia de tarea", "A glimpse when the work changes"),
+                    Always => t!("En vez del reloj, mientras trabaja", "Instead of the clock, while it works"),
+                }),
+                SEGMENTED_W,
+                ctl.c(),
+            );
+            const SHOW: [AgentShow; 3] = [Never, Glances, Always];
+            let at = SHOW.iter().position(|v| *v == a.show).unwrap_or(1);
+            let labels = [t!("Nunca", "Never"), t!("A ratos", "At times"), t!("Siempre", "Always")];
+            if let Some(i) = segmented(ui, ctl, wid("set.agents.show"), slot, &labels, at) {
+                a.show = SHOW[i];
+            }
+            if always {
+                agents_at_once(ui, ctl, next(), &mut a.several, &s.agent_links);
+            }
+        }
+    }
+}

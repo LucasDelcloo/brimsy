@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIE
 
 /// Los grupos. El nombre y el icono de cada uno son los de su primera
 /// sección; con una sola, el grupo es esa sección.
-const GROUPS: [&[Section]; 5] = [
+const GROUPS: [&[Section]; 6] = [
     &[Section::General, Section::Display],
     &[Section::Appearance, Section::Mascot],
     &[
@@ -26,6 +26,7 @@ const GROUPS: [&[Section]; 5] = [
         Section::Devices,
     ],
     &[Section::Notices],
+    &[Section::Agents],
     &[Section::About],
 ];
 
