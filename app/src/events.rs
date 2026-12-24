@@ -74,6 +74,11 @@ pub enum AppEvent {
         news: notchi_core::panels::News,
         done: u32,
     },
+    /// El icono de un programa (`None`: no tiene).
+    AppIcon {
+        key: String,
+        image: Option<crate::gfx::Image>,
+    },
     /// Una prueba abre este panel.
     SimPanel(notchi_core::panels::Kind),
     /// Start with Windows está activado (true) o no, leído de la clave Run.

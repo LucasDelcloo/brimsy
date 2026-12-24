@@ -24,6 +24,8 @@ pub struct SoftRows {
     scroll: RowScroll,
     lens: Wave,
     shuffle: Shuffle,
+    /// Lo alto que es el resalte: con filas desiguales, lo de la suya.
+    tall: f32,
 }
 
 /// La lista en este frame.
@@ -119,6 +121,11 @@ impl SoftRows {
             .and_then(|m| row_at(edges, m.y - list.y + scroll))
             .filter(|i| picks(*i));
         let to = under.map(|i| (edges[i] + edges[i + 1]) / 2.0);
+        if let Some(h) = under.map(|i| edges[i + 1] - edges[i]) {
+            // Al salir, nace con su altura; de una fila a otra, crece por el camino.
+            let share = if calm || self.lens.on() < 0.02 { 1.0 } else { 0.3 };
+            self.tall += (h - self.tall) * share;
+        }
         let lens_moves = self.lens.step(to, now, calm);
         let sliding = !calm && self.shuffle.moving(now);
         let slides = match sliding {
@@ -131,7 +138,7 @@ impl SoftRows {
         }
         ui.c.clip(list.inset(-SPILL, -SPILL));
         // Un solo resalte, que va de fila en fila con el puntero.
-        let glow = Rect::new(list.x, list.y + self.lens.at() - row / 2.0 - scroll, list.w, row);
+        let glow = Rect::new(list.x, list.y + self.lens.at() - self.tall / 2.0 - scroll, list.w, self.tall);
         ui.c.fill_rrect(glow.inset(-SPILL, -SPILL / 2.0), 8.0, Color::white(0.08 * self.lens.on()));
         RowsView {
             list,

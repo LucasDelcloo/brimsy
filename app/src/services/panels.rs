@@ -8,9 +8,12 @@
 //! Las llamadas son las mismas que usa el centro de control de Rusty Files
 //! (MIT, de gelenmedya), donde llevan tiempo probadas.
 
+mod agenda;
+mod bt;
 mod net;
 mod notes;
 mod power;
+mod quiet;
 mod sound;
 
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -33,14 +36,16 @@ pub struct PanelService {
 }
 
 impl PanelService {
-    /// `None` para el calendario, que no lee nada de Windows.
+    /// `None` para un menú, que no lee nada, o si Windows no da ni un hilo.
     pub fn start(kind: Kind, sink: EventSink) -> Option<Self> {
         let every = match kind {
             Kind::Network => Duration::from_millis(2500),
             Kind::Volume => Duration::from_millis(1200),
             Kind::Battery => Duration::from_secs(4),
             Kind::Notifications => Duration::from_secs(2),
-            Kind::Calendar => return None,
+            // Nadie cambia la agenda mientras se mira.
+            Kind::Calendar => Duration::from_secs(600),
+            Kind::Menu(_) => return None,
         };
         let (tx, rx) = mpsc::channel();
         let work = move || {
@@ -50,6 +55,7 @@ impl PanelService {
                 let mut last: Option<News> = None;
                 let mut done = 0u32;
                 let mut fresh = true;
+                let mut first_read = true;
                 loop {
                     let news = source.read();
                     // Tras una orden se cuenta aunque sea lo mismo: lo que se
@@ -59,7 +65,13 @@ impl PanelService {
                         sink.send(AppEvent::Panel { news, done });
                     }
                     fresh = false;
-                    let first = match rx.recv_timeout(every) {
+                    // Lo que tarda (los dispositivos) llega justo después de lo
+                    // primero que se enseña.
+                    let wait = match std::mem::take(&mut first_read) && kind == Kind::Network {
+                        true => Duration::from_millis(1),
+                        false => every,
+                    };
+                    let first = match rx.recv_timeout(wait) {
                         Ok(Msg::Do(d)) => d,
                         Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => continue,
@@ -117,6 +129,7 @@ enum Source {
     Sound(sound::Mixer),
     Power,
     Notes(notes::Reader),
+    Agenda(agenda::Agenda),
 }
 
 impl Source {
@@ -125,7 +138,8 @@ impl Source {
             Kind::Network => Source::Network(net::Net::open()),
             Kind::Volume => Source::Sound(sound::Mixer::default()),
             Kind::Notifications => Source::Notes(notes::Reader::open()),
-            Kind::Battery | Kind::Calendar => Source::Power,
+            Kind::Battery | Kind::Menu(_) => Source::Power,
+            Kind::Calendar => Source::Agenda(agenda::Agenda::open()),
         }
     }
 
@@ -134,7 +148,11 @@ impl Source {
             Source::Network(n) => Some(News::Network(n.read())),
             Source::Sound(m) => m.read().map(News::Sound),
             Source::Power => Some(News::Power(power::read())),
-            Source::Notes(n) => n.read().map(News::Notes),
+            Source::Notes(n) => n.read().map(|notes| News::Notes {
+                notes,
+                quiet: quiet::read(),
+            }),
+            Source::Agenda(a) => a.read().map(News::Agenda),
         }
     }
 
@@ -143,7 +161,23 @@ impl Source {
             (Source::Network(_), Do::Wifi(on)) => net::switch(true, *on),
             (Source::Network(_), Do::Bluetooth(on)) => net::switch(false, *on),
             (Source::Network(n), Do::Join(name)) => n.join(name),
-            (Source::Sound(_), Do::Output(id)) => sound::make_default(id).map_err(|e| e.to_string()),
+            (Source::Network(n), Do::JoinWith(name, secret)) => {
+                n.join_with(name, secret);
+                Ok(())
+            }
+            (Source::Network(n), Do::Leave) => n.leave(),
+            (Source::Network(n), Do::Scan) => {
+                n.scan();
+                Ok(())
+            }
+            (Source::Network(_), Do::Link(address, on)) => bt::link(address, *on),
+            (Source::Sound(_), Do::Output(id) | Do::Input(id)) => sound::make_default(id).map_err(|e| e.to_string()),
+            (Source::Sound(_), Do::MicLevel(level)) => sound::set_mic(Some(*level), None).map_err(|e| e.to_string()),
+            (Source::Sound(_), Do::MicMute(on)) => sound::set_mic(None, Some(*on)).map_err(|e| e.to_string()),
+            (Source::Sound(m), Do::AppMute(name, on)) => {
+                m.mute(name, *on);
+                Ok(())
+            }
             (Source::Sound(m), Do::AppVolume(name, level)) => {
                 m.set(name, *level);
                 Ok(())
@@ -151,6 +185,11 @@ impl Source {
             (Source::Power, Do::Mode(m)) => power::set_mode(*m),
             (Source::Power, Do::Brightness(b)) => power::set_brightness(*b),
             (Source::Notes(n), Do::Dismiss(ids)) => n.dismiss(ids),
+            (Source::Notes(_), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
+            (Source::Agenda(a), Do::Days(from, to, day)) => {
+                a.look(*from, *to, *day);
+                Ok(())
+            }
             _ => Ok(()),
         };
         if let Err(e) = r {
@@ -175,6 +214,11 @@ mod tests {
     #[ignore = "reads this PC"]
     fn this_pc() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let t = std::time::Instant::now();
+        let mut a = agenda::Agenda::open();
+        let d = |month, day| notchi_core::datetime::Date { year: 2026, month, day };
+        a.look(d(12, 1), d(12, 31), d(12, 1));
+        println!("agenda {} ms: {} in a month", t.elapsed().as_millis(), a.read().unwrap().len());
         for kind in [Kind::Network, Kind::Volume, Kind::Battery, Kind::Notifications] {
             let t = std::time::Instant::now();
             let mut s = Source::open(kind);
@@ -190,12 +234,33 @@ mod tests {
                         n.list.len(),
                         n.hidden
                     );
+                    let t = std::time::Instant::now();
+                    let Some(News::Network(n)) = s.read() else { panic!("no network") };
+                    let count = |f: fn(&notchi_core::panels::Device) -> bool| n.devices.iter().flatten().filter(|d| f(d)).count();
+                    println!(
+                        "  {} ms with {} devices: {} connected, {} with sound, {} with a battery; sign in {}",
+                        t.elapsed().as_millis(),
+                        count(|_| true),
+                        count(|d| d.connected),
+                        count(|d| d.audio),
+                        count(|d| d.battery.is_some()),
+                        n.sign_in
+                    );
                     if n.wifi == Some(notchi_core::panels::Radio::On) {
                         println!("  wifi on again: {:?}", net::switch(true, true));
                     }
                 }
                 News::Sound(n) => {
-                    println!("sound {ms} ms: {} outputs, {} programs", n.outputs.len(), n.apps.len());
+                    println!(
+                        "sound {ms} ms: {} outputs, {} microphones, mic {:?}, {} programs",
+                        n.outputs.len(),
+                        n.inputs.len(),
+                        n.mic,
+                        n.apps.len()
+                    );
+                    if let Some(m) = n.mic {
+                        println!("  same microphone again: {:?}", sound::set_mic(Some(m.level), Some(m.muted)));
+                    }
                     if let Some(o) = n.outputs.iter().find(|o| o.current) {
                         println!("  same output again: {:?}", sound::make_default(&o.id));
                     }
@@ -205,8 +270,14 @@ mod tests {
                     println!("  same mode again: {:?}", p.mode.map(power::set_mode));
                     println!("  same brightness again: {:?}", p.brightness.map(power::set_brightness));
                 }
-                News::Notes(Notes::List(l)) => println!("notes {ms} ms: {}", l.len()),
-                News::Notes(Notes::NoAccess) => println!("notes {ms} ms: no access"),
+                News::Notes { notes, quiet } => {
+                    match notes {
+                        Notes::List(l) => println!("notes {ms} ms: {}, do not disturb {quiet:?}", l.len()),
+                        Notes::NoAccess => println!("notes {ms} ms: no access, do not disturb {quiet:?}"),
+                    }
+                    println!("  same do not disturb again: {:?}", quiet.map(quiet::set));
+                }
+                News::Agenda(_) => unreachable!(),
             }
         }
     }

@@ -164,6 +164,7 @@ pub struct Input {
     pub fades: Fades,
     /// Windows tiene apagados los efectos de animación.
     pub calm: bool,
+    pub tips: crate::tips::Tips,
 }
 
 impl Input {
@@ -595,6 +596,27 @@ impl<'a, 'g> Ui<'a, 'g> {
         max_chars: usize,
         look: &FieldLook,
     ) -> TextInputResp {
+        self.field(id, r, buf, placeholder, max_chars, look, false)
+    }
+
+    /// [`Ui::text_field`] para una contraseña: con `hidden` se ven puntos, y
+    /// nunca se copia.
+    pub fn secret_field(&mut self, id: WidgetId, r: Rect, buf: &mut String, placeholder: &str, hidden: bool) -> TextInputResp {
+        self.field(id, r, buf, placeholder, 63, &FieldLook::NOTCH, hidden)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn field(
+        &mut self,
+        id: WidgetId,
+        r: Rect,
+        buf: &mut String,
+        placeholder: &str,
+        max_chars: usize,
+        look: &FieldLook,
+        hidden: bool,
+    ) -> TextInputResp {
+        let shown = |s: String| if hidden { "\u{2022}".repeat(s.chars().count()) } else { s };
         let resp = self.interact(id, r, CursorKind::Text);
         let mut out = TextInputResp::default();
         let st = TextStyle::new(crate::gfx::ts::BODY).color(look.text);
@@ -618,7 +640,7 @@ impl<'a, 'g> Ui<'a, 'g> {
             }
             // Dónde puede ir el cursor: fuera de los emoji compuestos y en cada
             // letra de un texto de derecha a izquierda (D71, D76).
-            let text = fe.edit.text();
+            let text = shown(fe.edit.text());
             let c = &mut *self.c;
             let (stops, clusters) = fe
                 .measures
@@ -652,6 +674,7 @@ impl<'a, 'g> Ui<'a, 'g> {
                     KeyInput::Delete => changed |= fe.edit.delete(),
                     KeyInput::Move(m, extend) => fe.edit.move_caret(*m, *extend),
                     KeyInput::SelectAll => fe.edit.select_all(),
+                    KeyInput::Copy | KeyInput::Cut if hidden => {}
                     KeyInput::Copy => {
                         let s = fe.edit.selected_text();
                         if !s.is_empty() {
@@ -702,11 +725,11 @@ impl<'a, 'g> Ui<'a, 'g> {
             if buf.is_empty() {
                 self.c.text(placeholder, inner, &st.color(look.faint));
             } else {
-                self.c.text(buf, inner, &st);
+                self.c.text(&shown(buf.clone()), inner, &st);
             }
             return out;
         };
-        let text = fe.edit.text();
+        let text = shown(fe.edit.text());
         let c = &mut *self.c;
         let stops = fe
             .measures

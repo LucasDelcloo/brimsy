@@ -21,6 +21,7 @@ pub mod glass_prefs;
 pub mod hdr;
 pub mod hover;
 pub mod i18n;
+pub mod ical;
 pub mod links;
 pub mod look;
 pub mod lrc;

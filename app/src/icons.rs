@@ -96,6 +96,17 @@ pub enum Icon {
     /// "No molestar".
     Moon,
     MoonFill,
+    /// El micrófono, y callado.
+    Mic,
+    MicOff,
+    /// Ver la contraseña que se escribe.
+    Eye,
+    /// Los menús de la fila.
+    Activity,
+    Terminal,
+    Disk,
+    Lock,
+    Power,
 }
 
 pub struct Part {
@@ -112,6 +123,7 @@ const fn f(d: &'static str) -> Part {
 }
 
 const CIRCLE_9: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0";
+const MIC: &str = "M12 3a3 3 0 0 0-3 3v5.5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z";
 const SPEAKER: &str = "M4 9.5h3l4.5-4v13L7 14.5H4z";
 const WIFI_ARCS: [&str; 3] = [
     "M2.5 9.2a14 14 0 0 1 19 0",
@@ -270,6 +282,17 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             f("M3.75 12.75h7.5v7.5H4.5a.75.75 0 0 1-.75-.75z"),
             f("M12.75 12.75h7.5v6.75a.75.75 0 0 1-.75.75h-6.75z"),
         ],
+        Mic => p![s(MIC), s("M6 11.5a6 6 0 0 0 12 0"), s("M12 17.5V21")],
+        MicOff => p![s(MIC), s("M6 11.5a6 6 0 0 0 12 0"), s("M12 17.5V21"), s("M4 4l16 16")],
+        Eye => p![
+            s("M2.5 12c2-4 5.5-6.5 9.5-6.5s7.5 2.5 9.5 6.5c-2 4-5.5 6.5-9.5 6.5s-7.5-2.5-9.5-6.5z"),
+            s("M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"),
+        ],
+        Activity => p![s("M3 12.5h4l3-7.5l4.5 14l2.5-6.5h4")],
+        Terminal => p![s("M3.5 5h17v14h-17z"), s("M7.5 9.5l3 2.5-3 2.5"), s("M13 15h3.5")],
+        Disk => p![s("M3.5 7h17v10h-17z"), s("M7 13.5h5"), f("M15.6 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0")],
+        Lock => p![s("M5.5 11h13v9h-13z"), s("M8.5 11V8a3.5 3.5 0 0 1 7 0v3")],
+        Power => p![s("M12 3v8.5"), s("M7 6.2a8 8 0 1 0 10 0")],
         Search => p![s("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0"), s("M15.3 15.3L20 20")],
         Shield => p![s("M12 3l7.5 2.8v5.7c0 4.6-3.2 7.9-7.5 9.5-4.3-1.6-7.5-4.9-7.5-9.5V5.8z")],
         Wired => p![
@@ -319,6 +342,14 @@ mod tests {
         Icon::Leaf,
         Icon::Moon,
         Icon::MoonFill,
+        Icon::Mic,
+        Icon::MicOff,
+        Icon::Eye,
+        Icon::Activity,
+        Icon::Terminal,
+        Icon::Disk,
+        Icon::Lock,
+        Icon::Power,
         Icon::Pause,
         Icon::Next,
         Icon::Prev,

@@ -2,7 +2,7 @@
 //! el usuario ya dejó a las apps leerlo en la configuración de Windows: aquí
 //! nunca se pide. Los textos no van al log ni a disco.
 
-use notchi_core::panels::{one_line, Note, Notes};
+use notchi_core::panels::{lines, one_line, Note, Notes};
 use windows::core::HSTRING;
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
 use windows::UI::Notifications::{NotificationKinds, UserNotification};
@@ -75,7 +75,7 @@ fn note(n: &UserNotification) -> Option<Note> {
         app_id,
         app: one_line(&name),
         title: texts.next().unwrap_or_default(),
-        body: one_line(&texts.collect::<Vec<_>>().join(" ")),
+        body: lines(texts),
         at: n.CreationTime().map(|t| unix(t.UniversalTime)).unwrap_or(0).max(0),
     })
 }

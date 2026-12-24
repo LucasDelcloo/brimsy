@@ -5,6 +5,7 @@ pub mod clipboard;
 pub mod devices;
 pub mod header;
 pub mod lyrics;
+pub mod menu;
 pub mod music;
 pub mod panels;
 pub mod planner;

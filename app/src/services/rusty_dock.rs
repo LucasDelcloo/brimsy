@@ -6,8 +6,8 @@ use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::time::Duration;
 
-use notchi_core::panels::Kind;
-use notchi_core::taskbar_row::RustyRow;
+use notchi_core::panels::{Kind, Place};
+use notchi_core::taskbar_row::{Button, RustyRow};
 use windows::core::w;
 use windows::Win32::Foundation::ERROR_PIPE_BUSY;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -30,7 +30,6 @@ pub enum Panel {
 impl Panel {
     /// El que se abre dentro del notch; los demás son del dock.
     pub fn own(self) -> Option<Kind> {
-        use notchi_core::taskbar_row::Button;
         match self {
             Panel::Button(Button::Network) => Some(Kind::Network),
             Panel::Button(Button::Volume) => Some(Kind::Volume),
@@ -39,6 +38,21 @@ impl Panel {
             Panel::Notifications => Some(Kind::Notifications),
             _ => None,
         }
+    }
+
+    /// Su menú, con el clic derecho.
+    pub fn menu(self) -> Option<Place> {
+        Some(match self {
+            Panel::Start => Place::Start,
+            Panel::Calendar => Place::Clock,
+            Panel::Notifications => Place::Bell,
+            Panel::Button(Button::Network) => Place::Network,
+            Panel::Button(Button::Volume) => Place::Volume,
+            Panel::Button(Button::Battery) => Place::Battery,
+            Panel::Button(Button::Security) => Place::Security,
+            Panel::Button(Button::Eject) => Place::Eject,
+            Panel::Search | Panel::Tray => return None,
+        })
     }
 
     /// Como lo llama la tubería del dock.
@@ -117,7 +131,6 @@ fn tell(pipe: &str, line: &str) -> bool {
 
 /// Lo mismo en Windows: sus atajos, y la app de Seguridad.
 fn windows_own(panel: Panel) {
-    use notchi_core::taskbar_row::Button;
     match panel {
         Panel::Start => win_and(None),
         Panel::Search => win_and(Some(VK_S)),

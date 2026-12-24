@@ -11,7 +11,7 @@
 
 use notchi_core::nowplaying::{pick_window, WindowInfo};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use windows::core::{w, GUID, HSTRING, PWSTR};
+use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, TRUE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -55,7 +55,8 @@ fn openable(path: &str) -> bool {
     false
 }
 
-/// Las páginas de Windows que abren los paneles; ninguna otra dirección.
+/// Las páginas y herramientas de Windows que abren los paneles y los menús de
+/// la fila; ninguna otra dirección.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Uri {
     Network,
@@ -64,20 +65,74 @@ pub enum Uri {
     Sound,
     Power,
     NotificationAccess,
+    Location,
+    /// La página donde una red de hotel o de tren pide entrar: Windows la
+    /// encuentra pidiendo esta, sin cifrar a propósito.
+    SignIn,
+    Apps,
+    TaskManager,
+    Settings,
+    Terminal,
+    Files,
+    Run,
+    DeviceManager,
+    Disks,
+    About,
+    Update,
+    Bluetooth,
+    Vpn,
+    Mixer,
+    SoundPanel,
+    MicAccess,
+    BatteryUsage,
+    Display,
+    PowerPlans,
+    Security,
+    DateTime,
+    Region,
+    Notices,
+    Focus,
 }
 
 pub fn open_uri(page: Uri) {
     let open = move || unsafe {
-        let uri = match page {
-            Uri::Network => w!("ms-settings:network"),
-            Uri::Networks => w!("ms-availablenetworks:"),
-            Uri::Sound => w!("ms-settings:sound"),
-            Uri::Power => w!("ms-settings:powersleep"),
-            Uri::NotificationAccess => w!("ms-settings:privacy-notifications"),
+        let none = PCWSTR::null();
+        let (uri, args) = match page {
+            Uri::Network => (w!("ms-settings:network"), none),
+            Uri::Networks => (w!("ms-availablenetworks:"), none),
+            Uri::Sound => (w!("ms-settings:sound"), none),
+            Uri::Power => (w!("ms-settings:powersleep"), none),
+            Uri::NotificationAccess => (w!("ms-settings:privacy-notifications"), none),
+            Uri::Location => (w!("ms-settings:privacy-location"), none),
+            Uri::SignIn => (w!("http://www.msftconnecttest.com/redirect"), none),
+            Uri::Apps => (w!("ms-settings:appsfeatures"), none),
+            Uri::TaskManager => (w!("taskmgr.exe"), none),
+            Uri::Settings => (w!("ms-settings:"), none),
+            Uri::Terminal => (w!("wt.exe"), none),
+            Uri::Files => (w!("explorer.exe"), none),
+            // La ventana "Ejecutar", por su número en el Shell.
+            Uri::Run => (w!("explorer.exe"), w!("shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}")),
+            Uri::DeviceManager => (w!("devmgmt.msc"), none),
+            Uri::Disks => (w!("diskmgmt.msc"), none),
+            Uri::About => (w!("ms-settings:about"), none),
+            Uri::Update => (w!("ms-settings:windowsupdate"), none),
+            Uri::Bluetooth => (w!("ms-settings:bluetooth"), none),
+            Uri::Vpn => (w!("ms-settings:network-vpn"), none),
+            Uri::Mixer => (w!("ms-settings:apps-volume"), none),
+            Uri::SoundPanel => (w!("control.exe"), w!("mmsys.cpl")),
+            Uri::MicAccess => (w!("ms-settings:privacy-microphone"), none),
+            Uri::BatteryUsage => (w!("ms-settings:batterysaver-usagedetails"), none),
+            Uri::Display => (w!("ms-settings:display"), none),
+            Uri::PowerPlans => (w!("control.exe"), w!("powercfg.cpl")),
+            Uri::Security => (w!("windowsdefender:"), none),
+            Uri::DateTime => (w!("ms-settings:dateandtime"), none),
+            Uri::Region => (w!("ms-settings:regionlanguage"), none),
+            Uri::Notices => (w!("ms-settings:notifications"), none),
+            Uri::Focus => (w!("ms-settings:quiethours"), none),
         };
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let r = ShellExecuteW(None, w!("open"), uri, None, None, SW_SHOWNORMAL);
+        let r = ShellExecuteW(None, w!("open"), uri, args, None, SW_SHOWNORMAL);
         if (r.0 as isize) <= 32 {
             crate::pwarn!("shell: Windows did not open {page:?} ({})", r.0 as isize);
         }
@@ -142,14 +197,27 @@ const PKEY_APP_ID: PROPERTYKEY = PROPERTYKEY {
 /// UI: Windows deja cambiar la ventana de delante a quien recibió el clic. Al
 /// log no va ningún título.
 pub fn show_media_window(app_id: &str, media_title: &str) {
+    show_window(app_id, media_title);
+}
+
+/// Trae al frente la ventana de arriba de esa app y, si no tiene ninguna, la
+/// abre: un aviso de un programa abierto no abre otro.
+pub fn show_or_open(app_id: &str) {
+    if !show_window(app_id, "") {
+        open(&format!("{}{app_id}", notchi_core::shell_app::APPS_FOLDER));
+    }
+}
+
+/// Si había una ventana que traer.
+fn show_window(app_id: &str, title: &str) -> bool {
     let mut windows = desktop_windows();
     // Detrás, las que no se ven aquí (otro escritorio, una app suspendida) y
     // las fijadas encima (imagen en imagen): solo si no hay otra mejor.
     windows.sort_by_key(|w| w.aside);
     let infos: Vec<WindowInfo> = windows.iter().map(|w| w.info.clone()).collect();
-    let Some(i) = pick_window(&infos, app_id, media_title) else {
-        crate::pinfo!("shell: media window not found");
-        return;
+    let Some(i) = pick_window(&infos, app_id, title) else {
+        crate::pinfo!("shell: no window of that app");
+        return false;
     };
     let root = windows[i].hwnd;
     let shown = unsafe {
@@ -163,10 +231,11 @@ pub fn show_media_window(app_id: &str, media_title: &str) {
         SetForegroundWindow(target).as_bool()
     };
     if shown {
-        crate::pinfo!("shell: media window shown");
+        crate::pinfo!("shell: window shown");
     } else {
-        crate::pwarn!("shell: Windows did not let the media window come to the front");
+        crate::pwarn!("shell: Windows did not let the window come to the front");
     }
+    true
 }
 
 struct DesktopWindow {

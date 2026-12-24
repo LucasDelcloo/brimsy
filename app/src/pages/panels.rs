@@ -5,15 +5,18 @@
 use crate::commands::Command;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::rows::{even, SoftRows};
+use crate::rows::{even, RowLook, SoftRows};
 use crate::shell::Uri;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, PillStyle, Ui};
 use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::geom::{palette, Color, Point, Rect};
-use notchi_core::panels::{ago, Ago, Data, Do, Kind, Note, Notes, PowerMode, Radio, Wifi};
+use notchi_core::panels::{
+    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, PowerMode, Radio, Secret, Sound, Way,
+};
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
+use std::collections::HashMap;
 
 /// Del borde del notch al panel, por los lados y por arriba (bajo la fila), y
 /// lo que queda debajo.
@@ -28,8 +31,15 @@ const MAX_OUTPUTS: usize = 3;
 const MAX_APPS: usize = 4;
 const TILE: f32 = 50.0;
 const PILL: f32 = 28.0;
-const NOTE: f32 = 56.0;
-const MAX_NOTES: usize = 4;
+/// La contraseña de una red: su nombre, el campo y lo que se dice debajo.
+const FORM: f32 = 82.0;
+/// Un aviso sin texto, el nombre de su programa y lo más que mide la lista.
+const NOTE: f32 = 29.0;
+const NOTE_X: f32 = 34.0;
+const GROUP: f32 = 26.0;
+const MAX_NOTES: f32 = 236.0;
+/// Lo de la agenda, junto a las tareas con el color de su lista.
+const AGENDA: Color = palette::BLUE;
 /// El calendario.
 const CELL: (f32, f32) = (27.0, 23.0);
 const MONTH_H: f32 = 26.0;
@@ -45,6 +55,23 @@ pub struct PanelsUi {
     year: i32,
     month: u8,
     day: Date,
+    /// Los días de la agenda que ya se pidieron.
+    asked: Option<(Date, Date, Date)>,
+    /// En el panel de la red: los dispositivos en lugar de las redes.
+    devices: bool,
+    /// La red cuya contraseña se escribe, lo escrito, y si se ve.
+    typing: Option<String>,
+    secret: Secret,
+    reveal: bool,
+    /// Se pulsó la red en la que se está: enseña cómo salir.
+    leaving: bool,
+    /// Los micrófonos en lugar de los programas.
+    inputs: bool,
+    /// Los textos de los avisos ya partidos en líneas, y lo que mide su lista.
+    bodies: HashMap<u32, (String, f32)>,
+    notes_h: f32,
+    /// El botón de apagado que espera su segundo clic, y hasta cuándo.
+    pub armed: Option<(crate::pc::Act, f64)>,
 }
 
 impl PanelsUi {
@@ -56,26 +83,35 @@ impl PanelsUi {
             ..Default::default()
         }
     }
+
+    /// Lo que se estaba escribiendo no se queda.
+    pub fn forget_secret(&mut self) {
+        wipe(self.secret.typing());
+        self.typing = None;
+        self.reveal = false;
+    }
+
+    /// Enseña los dispositivos o las redes.
+    fn look_at(&mut self, devices: bool) {
+        self.forget_secret();
+        self.devices = devices;
+        self.leaving = false;
+        self.rows.reset();
+    }
 }
 
 /// Lo alto que es el notch con el panel `kind`.
-pub fn height(kind: Kind, d: &Data) -> f32 {
-    let rows = |n: usize, max: usize, h: f32| n.min(max) as f32 * h;
+pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     let inside = match kind {
         Kind::Network => {
-            let n = d.network.as_ref();
-            let list = n.map_or(0, |n| n.list.len());
-            let note = n.is_some_and(|n| n.list.is_empty() && note_for(n).is_some());
-            let middle = if note { ROW } else { rows(list, MAX_NETWORKS, ROW) };
+            let middle = d.network.as_ref().map_or(0.0, |n| middle(n, p));
             TILE + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
         }
         Kind::Volume => {
-            let s = d.sound.as_ref();
-            // Con una sola salida no hay nada que elegir.
-            let outs = rows(s.map_or(0, |s| choices(s.outputs.len())), MAX_OUTPUTS, ROW);
-            let apps = rows(s.map_or(0, |s| s.apps.len()), MAX_APPS, ROW);
-            let block = |h: f32| if h > 0.0 { GAP + h } else { 0.0 };
-            ROW + block(outs) + block(apps) + GAP + PILL
+            let (outs, list) = d.sound.as_ref().map_or((0, 0), |s| sound_rows(s, p));
+            let mic = d.sound.as_ref().is_some_and(|s| s.mic.is_some()) as usize;
+            let block = |n: usize| if n > 0 { GAP + n as f32 * ROW } else { 0.0 };
+            ROW + block(outs) + block(mic) + block(list) + GAP + PILL
         }
         Kind::Battery => {
             let p = d.power.unwrap_or_default();
@@ -85,10 +121,11 @@ pub fn height(kind: Kind, d: &Data) -> f32 {
         }
         Kind::Calendar => MONTH_H + WEEK_H + 6.0 * CELL.1,
         Kind::Notifications => match &d.notes {
-            Some(Notes::List(l)) if !l.is_empty() => PILL + 6.0 + rows(l.len(), MAX_NOTES, NOTE),
+            Some(Notes::List(l)) if !l.is_empty() => PILL + 6.0 + if p.notes_h > 0.0 { p.notes_h } else { first_guess(l) },
             Some(Notes::NoAccess) => PILL + 6.0 + 2.0 * PILL + 6.0,
-            _ => PILL + 6.0 + NOTE,
+            _ => PILL + 6.0 + 56.0,
         },
+        Kind::Menu(place) => super::menu::height(place),
     };
     TOP + inside + BOTTOM
 }
@@ -110,6 +147,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, kind: Kind) {
         Kind::Battery => battery(ui, st, area),
         Kind::Calendar => calendar(ui, st, area),
         Kind::Notifications => notes(ui, st, area),
+        Kind::Menu(place) => super::menu::draw(ui, st, area, place),
     }
 }
 
@@ -153,7 +191,7 @@ fn slider(ui: &mut Ui, id: u64, r: Rect, level: f32, color: Color) -> Option<f32
 // ------------------------------------------------------------------ red
 
 /// Lo que se dice en lugar de la lista.
-fn note_for(n: &notchi_core::panels::Network) -> Option<&'static str> {
+fn note_for(n: &Network) -> Option<&'static str> {
     match n.wifi {
         Some(Radio::On) if n.hidden => Some(t!(
             "Windows solo enseña las redes con la ubicación activada",
@@ -161,6 +199,30 @@ fn note_for(n: &notchi_core::panels::Network) -> Option<&'static str> {
         )),
         Some(Radio::On) => Some(t!("Buscando redes…", "Looking for networks…")),
         _ => None,
+    }
+}
+
+/// Si se ven los dispositivos y no las redes: porque se eligió, o porque no
+/// hay Wi-Fi encendida que enseñar.
+fn shows_devices(n: &Network, p: &PanelsUi) -> bool {
+    n.bluetooth == Some(Radio::On) && (p.devices || n.wifi != Some(Radio::On))
+}
+
+/// Lo que mide lo que va entre las dos radios y los botones de abajo.
+fn middle(n: &Network, p: &PanelsUi) -> f32 {
+    let rows = |k: usize| k.min(MAX_NETWORKS) as f32 * ROW;
+    if shows_devices(n, p) {
+        rows(n.devices.as_ref().map_or(1, |d| d.len().max(1)))
+    } else if p.typing.is_some() {
+        FORM
+    } else if n.list.is_empty() {
+        if note_for(n).is_some() {
+            ROW
+        } else {
+            0.0
+        }
+    } else {
+        rows(n.list.len())
     }
 }
 
@@ -179,6 +241,14 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         (Some(Radio::On), None) if !n.hidden => t!("Sin conectar", "Not connected").to_string(),
         (r, _) => state(r).to_string(),
     };
+    let linked: Vec<&Device> = n.devices.iter().flatten().filter(|d| d.connected).collect();
+    let bt_text = match (n.bluetooth, linked.as_slice()) {
+        (Some(Radio::On), [one]) => one.name.clone(),
+        (Some(Radio::On), [_, _, ..]) => notchi_core::tf!("{} conectados", "{} connected", linked.len()),
+        (r, _) => state(r).to_string(),
+    };
+    let devices = shows_devices(&n, &st.ui.panels);
+    let both = n.wifi.is_some() && n.bluetooth == Some(Radio::On);
     let half = (area.w - 8.0) / 2.0;
     let mut x = area.x;
     let tiles = [
@@ -187,7 +257,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
             n.bluetooth,
             Icon::Bluetooth,
             "Bluetooth",
-            state(n.bluetooth).to_string(),
+            bt_text,
             palette::TASK_VIOLET,
             Do::Bluetooth,
         ),
@@ -196,8 +266,19 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         let Some(radio) = radio else { continue };
         let r = Rect::new(x, area.y, half, TILE);
         x += half + 8.0;
-        if tile(ui, i as u64, r, icon, title, &text, radio, color) {
-            st.cmd(Command::Panel(ask(radio != Radio::On)));
+        let chosen = both && devices == (i == 1);
+        match tile(ui, i as u64, r, icon, title, &text, radio, color, chosen) {
+            Some(Tap::Switch) => st.cmd(Command::Panel(ask(radio != Radio::On))),
+            // Encendida, enseña lo suyo; apagada, se enciende.
+            Some(Tap::Body) if radio == Radio::On => {
+                if both && !chosen {
+                    st.ui.panels.look_at(i == 1);
+                    ui.blur();
+                    ui.request_repaint();
+                }
+            }
+            Some(Tap::Body) => st.cmd(Command::Panel(ask(true))),
+            None => {}
         }
     }
     // Un sobremesa con cable, sin radios.
@@ -213,23 +294,80 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
 
     let list = Rect::new(area.x, area.y + TILE + GAP, area.w, area.h - TILE - 2.0 * GAP - PILL);
-    if n.list.is_empty() {
+    let dim = line(12.0).color(palette::TEXT_DIM);
+    if devices {
+        match &n.devices {
+            Some(all) if !all.is_empty() => device_list(ui, st, all, list),
+            Some(_) => ui.c.text(t!("Ningún dispositivo emparejado", "No paired devices"), list, &dim),
+            None => ui.c.text(t!("Buscando dispositivos…", "Looking for devices…"), list, &dim),
+        }
+    } else if let Some(name) = st.ui.panels.typing.clone() {
+        password(ui, st, &n, &name, list);
+    } else if n.list.is_empty() {
         if let Some(text) = note_for(&n) {
-            ui.c.text(text, list, &line(12.0).color(palette::TEXT_DIM));
+            ui.c.text(text, list, &dim);
         }
     } else {
-        network_list(ui, st, &n.list, list);
+        network_list(ui, st, &n, list);
+    }
+
+    let foot = Rect::new(area.x, area.bottom() - PILL, area.w, PILL);
+    if devices {
+        return windows_page(ui, st, area, t!("Ajustes de Bluetooth", "Bluetooth settings"), Uri::Bluetooth);
     }
     windows_page(ui, st, area, t!("Ajustes de red", "Network settings"), Uri::Network);
+    let mut left = foot.x;
+    if n.hidden {
+        let label = t!("Activar la ubicación", "Turn on location");
+        let r = Rect::new(left, foot.y, ui.pill_width(label, false, true), PILL);
+        if ui.pill(wid("panel.location"), r, label, None, PillStyle::Neutral).clicked {
+            st.cmd(Command::OpenUri(Uri::Location));
+        }
+    } else if n.wifi == Some(Radio::On) {
+        let r = Rect::new(left, foot.y, PILL, PILL);
+        let busy = st.panels.scanning(ui.now);
+        let color = if busy { palette::BLUE } else { palette::TEXT_DIM };
+        let id = wid("panel.scan");
+        if ui.icon_button(id, r, Icon::Reset, color, 14.0).clicked && !busy {
+            st.cmd(Command::Panel(Do::Scan));
+        }
+        crate::tips::tip(ui, id, r, || t!("Buscar otra vez", "Search again").into());
+        left = r.right() + 6.0;
+        if busy {
+            // Para que el color se quite a su hora.
+            ui.request_live_fps(8.0);
+        }
+    }
+    if n.sign_in {
+        let label = t!("Entrar en la red", "Sign in to the network");
+        let r = Rect::new(left, foot.y, ui.pill_width(label, false, true), PILL);
+        if ui
+            .pill(wid("panel.signin"), r, label, None, PillStyle::Primary(palette::BLUE))
+            .clicked
+        {
+            st.cmd(Command::OpenUri(Uri::SignIn));
+        }
+    }
 }
 
-/// Una radio con su interruptor; devuelve si se pulsó.
+/// Dónde se pulsó una radio.
+enum Tap {
+    Switch,
+    Body,
+}
+
+/// Una radio con su interruptor; `chosen`, si debajo se ve lo suyo.
 #[allow(clippy::too_many_arguments)]
-fn tile(ui: &mut Ui, n: u64, r: Rect, icon: Icon, title: &str, text: &str, radio: Radio, color: Color) -> bool {
+fn tile(ui: &mut Ui, n: u64, r: Rect, icon: Icon, title: &str, text: &str, radio: Radio, color: Color, chosen: bool) -> Option<Tap> {
     let on = radio == Radio::On;
     let locked = radio == Radio::Locked;
     let hover = !locked && ui.hovered(r);
-    ui.c.fill_rrect(r, 14.0, if hover { Color::white(0.11) } else { palette::SURFACE });
+    let fill = match (chosen, hover) {
+        (true, _) => Color::white(0.15),
+        (_, true) => Color::white(0.11),
+        _ => palette::SURFACE,
+    };
+    ui.c.fill_rrect(r, 14.0, fill);
     let clicked = !locked && ui.button(wid_n("panel.tile", n), r).clicked;
     let c = Point::new(r.x + 25.0, r.center().y);
     ui.c.fill_circle(c, 15.0, if on { color } else { palette::TRACK });
@@ -240,51 +378,206 @@ fn tile(ui: &mut Ui, n: u64, r: Rect, icon: Icon, title: &str, text: &str, radio
     let dim = line(11.0).color(palette::TEXT_DIM);
     ui.c.text(text, Rect::new(r.x + 48.0, c.y + 1.0, tw, 15.0), &dim);
     if locked {
-        return false;
+        return None;
     }
     let sw = Rect::new(r.right() - 44.0, c.y - 9.5, 34.0, 19.0);
-    let switched = ui.switch(wid_n("panel.switch", n), sw, on, color);
-    clicked || switched
+    match ui.switch(wid_n("panel.switch", n), sw, on, color) {
+        true => Some(Tap::Switch),
+        false => clicked.then_some(Tap::Body),
+    }
 }
 
-fn network_list(ui: &mut Ui, st: &mut AppState, all: &[Wifi], r: Rect) {
+fn network_list(ui: &mut Ui, st: &mut AppState, n: &Network, r: Rect) {
+    let all = &n.list;
     let edges = even(all.len(), ROW);
     let ids: Vec<u64> = all.iter().map(|w| wid(&w.name)).collect();
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
     rows.arrange(&ids, &edges, ui.now);
-    let view = rows.begin(ui, r, ROW, &edges, |i| !all[i].connected);
+    let view = rows.begin(ui, r, ROW, &edges, |_| true);
     for (i, w) in all.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
         let resp = ui.button(wid_n("panel.wifi", ids[i]), look.seen(look.r));
         let cy = look.r.center().y;
         bars(ui, Point::new(look.r.x + 8.0, cy + 6.0), w.bars(), look.alpha);
-        let right = 104.0;
+        let right = 112.0;
         let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 34.0 - right - 8.0, ROW);
         look.text(ui, name, |ui, r| {
             let s = if w.connected { strong(13.0) } else { line(13.0) };
             ui.c.text(&w.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
         });
         let joining = st.panels.joining(&w.name, ui.now);
-        let (text, color) = match w {
-            w if w.connected => (t!("Conectada", "Connected"), palette::GREEN),
-            _ if joining => (t!("Conectando…", "Connecting…"), palette::TEXT),
-            w if w.saved => (t!("Guardada", "Saved"), palette::TEXT_DIM),
-            w if !w.secured => (t!("Abierta", "Open"), palette::TEXT_DIM),
-            _ => (t!("Con contraseña", "Password"), palette::TEXT_FAINT),
-        };
-        let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
-        ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
-        if resp.clicked && !w.connected && !joining {
-            // La contraseña la pide Windows, nunca el notch.
-            st.cmd(if w.joins() {
-                Command::Panel(Do::Join(w.name.clone()))
-            } else {
-                Command::OpenUri(Uri::Networks)
-            });
+        if w.connected && st.ui.panels.leaving {
+            let label = t!("Desconectar", "Disconnect");
+            let pw = ui.pill_width(label, false, true);
+            let pr = Rect::new(look.r.right() - pw - 4.0, cy - 12.0, pw, 24.0);
+            if ui.pill(wid("panel.leave"), look.seen(pr), label, None, PillStyle::Neutral).clicked {
+                st.ui.panels.leaving = false;
+                st.cmd(Command::Panel(Do::Leave));
+                continue;
+            }
+        } else {
+            let (text, color) = match w {
+                w if w.connected => (t!("Conectada", "Connected"), palette::GREEN),
+                _ if joining => (t!("Conectando…", "Connecting…"), palette::TEXT),
+                w if n.failed.as_deref() == Some(&w.name) => (t!("No se pudo entrar", "Couldn't join"), palette::ORANGE),
+                w if w.saved => (t!("Guardada", "Saved"), palette::TEXT_DIM),
+                w if !w.secured => (t!("Abierta", "Open"), palette::TEXT_DIM),
+                _ => (t!("Con contraseña", "Password"), palette::TEXT_FAINT),
+            };
+            let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
+            ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
+        }
+        if !resp.clicked || joining {
+            continue;
+        }
+        if w.connected {
+            // Salir de la red pide un segundo clic, en su botón.
+            st.ui.panels.leaving ^= true;
+            continue;
+        }
+        match w.way() {
+            Way::Join => st.cmd(Command::Panel(Do::Join(w.name.clone()))),
+            Way::Type => {
+                let p = &mut st.ui.panels;
+                p.forget_secret();
+                p.typing = Some(w.name.clone());
+                ui.focus_field(wid("panel.secret"), "", 63);
+            }
+            Way::Windows => st.cmd(Command::OpenUri(Uri::Networks)),
         }
     }
     view.end(ui);
     st.ui.panels.rows = rows;
+}
+
+/// La contraseña de `name`, en el sitio de la lista.
+fn password(ui: &mut Ui, st: &mut AppState, n: &Network, name: &str, r: Rect) {
+    let back = Rect::new(r.x, r.y, 24.0, 24.0);
+    let mut done = ui
+        .icon_button(wid("panel.secret.back"), back, Icon::ChevronLeft, palette::TEXT_DIM, 14.0)
+        .clicked;
+    if let Some(w) = n.list.iter().find(|w| w.name == name) {
+        bars(ui, Point::new(r.x + 32.0, back.center().y + 6.0), w.bars(), 1.0);
+    }
+    ui.c.text(name, Rect::new(r.x + 58.0, r.y, r.w - 58.0, 24.0), &strong(13.0));
+
+    let label = t!("Conectar", "Connect");
+    let bw = ui.pill_width(label, false, false).max(84.0);
+    let field = Rect::new(r.x, r.y + 30.0, r.w - bw - 8.0, 32.0);
+    let mut secret = std::mem::take(&mut st.ui.panels.secret);
+    let hint = t!("Contraseña de la red", "Network password");
+    let hidden = !st.ui.panels.reveal;
+    let text = Rect::new(field.x, field.y, field.w - 34.0, field.h);
+    let resp = ui.secret_field(wid("panel.secret"), text, secret.typing(), hint, hidden);
+    let eye = Rect::new(field.right() - 31.0, field.y + 2.0, 28.0, 28.0);
+    let color = if hidden { palette::TEXT_FAINT } else { palette::TEXT };
+    let id = wid("panel.secret.eye");
+    if ui.icon_button(id, eye, Icon::Eye, color, 15.0).clicked {
+        st.ui.panels.reveal = hidden;
+    }
+    crate::tips::tip(ui, id, eye, || t!("Ver la contraseña", "Show the password").into());
+
+    let fits = secret.fits();
+    let style = if fits {
+        PillStyle::Primary(palette::BLUE)
+    } else {
+        PillStyle::Disabled
+    };
+    let b = Rect::new(r.right() - bw, field.y, bw, field.h);
+    let go = ui.pill(wid("panel.secret.go"), b, label, None, style).clicked || resp.submitted;
+    let failed = n.failed.as_deref() == Some(name) && !resp.changed && secret.show().is_empty();
+    let (text, color) = match secret.show().chars().count() {
+        0 if failed => (
+            t!("Con esa contraseña no se pudo entrar", "That password did not work"),
+            palette::ORANGE,
+        ),
+        1..=7 => (t!("Tiene al menos 8 caracteres", "It has at least 8 characters"), palette::TEXT_DIM),
+        _ => (
+            t!("Windows la guarda y se conecta solo", "Windows saves it and connects by itself"),
+            palette::TEXT_DIM,
+        ),
+    };
+    let under = Rect::new(r.x + 2.0, field.bottom() + 3.0, r.w - 4.0, 16.0);
+    ui.c.text(text, under, &line(11.0).color(color));
+
+    done |= resp.cancelled;
+    if go && fits {
+        st.cmd(Command::Panel(Do::JoinWith(name.to_string(), secret)));
+        done = true;
+    } else {
+        st.ui.panels.secret = secret;
+    }
+    if done {
+        st.ui.panels.forget_secret();
+        ui.blur();
+        ui.request_repaint();
+    }
+}
+
+fn device_list(ui: &mut Ui, st: &mut AppState, all: &[Device], r: Rect) {
+    let edges = even(all.len(), ROW);
+    let ids: Vec<u64> = all.iter().map(|d| wid(&format!("{}{}", d.address, d.name))).collect();
+    let mut rows = std::mem::take(&mut st.ui.panels.rows);
+    rows.arrange(&ids, &edges, ui.now);
+    let view = rows.begin(ui, r, ROW, &edges, |i| all[i].audio);
+    for (i, d) in all.iter().enumerate() {
+        let Some(look) = view.row(i) else { continue };
+        let seen = look.seen(look.r);
+        // Un ratón o un teclado se conectan solos: su fila solo informa.
+        let resp = if d.audio {
+            ui.button(wid_n("panel.device", ids[i]), seen)
+        } else {
+            Default::default()
+        };
+        let c = Point::new(look.r.x + 13.0, look.r.center().y);
+        let ink = if d.connected { palette::TASK_VIOLET } else { palette::TEXT_FAINT };
+        let icon = if d.audio { Icon::Headphones } else { kind_icon(&d.name) };
+        ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), ink.mul_alpha(look.alpha));
+        let battery = d.battery.map(notchi_core::i18n::percent);
+        let right = 96.0;
+        let bw = if battery.is_some() { 44.0 } else { 0.0 };
+        let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 42.0 - right - bw, ROW);
+        look.text(ui, name, |ui, r| {
+            let s = if d.connected { strong(12.5) } else { line(12.5) };
+            ui.c.text(&d.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
+        });
+        if let Some(b) = battery {
+            let color = if d.battery.is_some_and(|b| b <= 20) {
+                palette::ORANGE
+            } else {
+                palette::TEXT_DIM
+            };
+            let br = Rect::new(look.r.right() - 8.0 - right - bw, look.r.y, bw, ROW);
+            ui.c.text(&b, br, &line(11.5).color(color.mul_alpha(look.alpha)).tabular().right());
+        }
+        let (text, color) = match (st.panels.linking(&d.address, ui.now), d.connected) {
+            (Some(true), _) => (t!("Conectando…", "Connecting…"), palette::TEXT),
+            (Some(false), _) => (t!("Desconectando…", "Disconnecting…"), palette::TEXT),
+            (_, true) if resp.hovered => (t!("Desconectar", "Disconnect"), palette::TEXT),
+            (_, false) if resp.hovered => (t!("Conectar", "Connect"), palette::TEXT),
+            (_, true) => (t!("Conectado", "Connected"), palette::GREEN),
+            (_, false) => (t!("Emparejado", "Paired"), palette::TEXT_FAINT),
+        };
+        let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
+        ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
+        if resp.clicked && st.panels.linking(&d.address, ui.now).is_none() {
+            st.cmd(Command::Panel(Do::Link(d.address.clone(), !d.connected)));
+        }
+    }
+    view.end(ui);
+    st.ui.panels.rows = rows;
+}
+
+/// Lo que parece por su nombre; si no se sabe, el de Bluetooth.
+fn kind_icon(name: &str) -> Icon {
+    let n = name.to_lowercase();
+    let has = |all: &[&str]| all.iter().any(|w| n.contains(w));
+    match () {
+        _ if has(&["mouse", "maus", "souris", "muis", "trackball"]) => Icon::Mouse,
+        _ if has(&["keyboard", "tastatur", "clavier", "toetsenbord"]) => Icon::Keyboard,
+        _ if has(&["controller", "gamepad", "joy-con", "dualsense", "dualshock"]) => Icon::Gamepad,
+        _ => Icon::Bluetooth,
+    }
 }
 
 /// La señal: cuatro barras desde `at` (abajo a la izquierda).
@@ -308,6 +601,19 @@ const COLORS: [Color; 5] = [
     palette::TASK_SKY,
 ];
 
+/// Lo que se ve bajo los dos deslizadores: cuántas salidas y cuántas filas de
+/// programas (o, abiertos, de micrófonos). Entre las dos listas caben cinco.
+fn sound_rows(s: &Sound, p: &PanelsUi) -> (usize, usize) {
+    // Con una sola salida no hay nada que elegir.
+    let outs = choices(s.outputs.len()).min(MAX_OUTPUTS);
+    let list = if inputs_shown(s, p) { s.inputs.len() } else { s.apps.len() };
+    (outs, list.min(MAX_APPS).min(5 - outs))
+}
+
+fn inputs_shown(s: &Sound, p: &PanelsUi) -> bool {
+    p.inputs && s.inputs.len() > 1
+}
+
 fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let v = st.volume;
     let quiet = v.muted || v.level <= 0.0;
@@ -322,68 +628,162 @@ fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
     if ui.icon_button(wid("panel.mute"), b, icon, palette::TEXT, 17.0).clicked && v.known {
         st.cmd(Command::SetMute(!v.muted));
     }
+    crate::tips::tip(ui, wid("panel.mute"), b, || mute_text(v.muted).into());
     let bar = Rect::new(area.x + 40.0, area.y, area.w - 40.0, ROW);
     let color = if v.muted { palette::TEXT_FAINT } else { palette::WATER };
     if let Some(level) = slider(ui, wid("panel.volume"), bar, v.level, color).filter(|_| v.known) {
         st.cmd(Command::SetVolume(level));
     }
 
-    let Some(s) = st.panels.sound.clone() else { return };
-    let mut y = area.y + ROW;
-    let n = choices(s.outputs.len());
-    if n > 0 {
-        let r = Rect::new(area.x, y + GAP, area.w, n.min(MAX_OUTPUTS) as f32 * ROW);
-        y = r.bottom();
-        let edges = even(n, ROW);
-        let mut rows = std::mem::take(&mut st.ui.panels.rows);
-        let view = rows.begin(ui, r, ROW, &edges, |i| !s.outputs[i].current);
-        for (i, o) in s.outputs.iter().enumerate() {
-            let Some(look) = view.row(i) else { continue };
-            let resp = ui.button(wid_n("panel.output", i as u64), look.seen(look.r));
-            let c = Point::new(look.r.x + 13.0, look.r.center().y);
-            let on = Color::lerp(palette::TEXT_FAINT, palette::WATER, if o.current { 1.0 } else { 0.0 });
-            let icon = if o.current { Icon::CheckCircle } else { Icon::Circle };
-            ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), on.mul_alpha(look.alpha));
-            let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 42.0, ROW);
-            look.text(ui, name, |ui, r| {
-                let s = if o.current { strong(12.5) } else { line(12.5) };
-                ui.c.text(&o.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
-            });
-            if resp.clicked && !o.current {
-                st.cmd(Command::Panel(Do::Output(o.id.clone())));
-            }
-        }
-        view.end(ui);
-        st.ui.panels.rows = rows;
-    }
-    if !s.apps.is_empty() {
-        let top = Point::new(area.x, y + GAP / 2.0);
-        ui.c.line(top, Point::new(area.right(), top.y), Color::white(0.08), 1.0);
-        let r = Rect::new(area.x, y + GAP, area.w, s.apps.len().min(MAX_APPS) as f32 * ROW);
-        let edges = even(s.apps.len(), ROW);
-        let mut rows = std::mem::take(&mut st.ui.panels.more);
-        let view = rows.begin(ui, r, ROW, &edges, |_| false);
-        for (i, a) in s.apps.iter().enumerate() {
-            let Some(look) = view.row(i) else { continue };
-            let color = COLORS[i % COLORS.len()];
-            let c = Point::new(look.r.x + 13.0, look.r.center().y);
-            ui.c.fill_circle(c, 4.0, color.mul_alpha(look.shown));
-            let name = Rect::new(look.r.x + 34.0, look.r.y, 112.0, ROW);
-            ui.c.text(&a.name, name, &line(12.5).color(palette::TEXT.mul_alpha(look.shown)));
-            let bar = Rect::new(name.right() + 10.0, look.r.y, look.r.right() - name.right() - 10.0, ROW);
-            // A medias fuera de la lista no se arrastra.
-            if look.shown < 0.6 {
-                continue;
-            }
-            let level = if a.muted { 0.0 } else { a.level };
-            if let Some(l) = slider(ui, wid_n("panel.app", wid(&a.name)), bar, level, color) {
-                st.cmd(Command::Panel(Do::AppVolume(a.name.clone(), l)));
-            }
-        }
-        view.end(ui);
-        st.ui.panels.more = rows;
-    }
     windows_page(ui, st, area, t!("Ajustes de sonido", "Sound settings"), Uri::Sound);
+    let Some(s) = st.panels.sound.clone() else { return };
+    let (outs, list) = sound_rows(&s, &st.ui.panels);
+    let mut y = area.y + ROW;
+    if outs > 0 {
+        let r = Rect::new(area.x, y + GAP, area.w, outs as f32 * ROW);
+        y = r.bottom();
+        if let Some(id) = pick(ui, &mut st.ui.panels.rows, "panel.output", &s.outputs, r, palette::WATER) {
+            st.cmd(Command::Panel(Do::Output(id)));
+        }
+    }
+    if let Some(m) = s.mic {
+        let r = Rect::new(area.x, y + GAP, area.w, ROW);
+        y = r.bottom();
+        mic_row(ui, st, &s, m, r);
+    }
+    if list == 0 {
+        return;
+    }
+    let top = Point::new(area.x, y + GAP / 2.0);
+    ui.c.line(top, Point::new(area.right(), top.y), Color::white(0.08), 1.0);
+    let r = Rect::new(area.x, y + GAP, area.w, list as f32 * ROW);
+    if inputs_shown(&s, &st.ui.panels) {
+        if let Some(id) = pick(ui, &mut st.ui.panels.more, "panel.input", &s.inputs, r, palette::TASK_CORAL) {
+            st.cmd(Command::Panel(Do::Input(id)));
+        }
+        return;
+    }
+    let edges = even(s.apps.len(), ROW);
+    let mut rows = std::mem::take(&mut st.ui.panels.more);
+    let view = rows.begin(ui, r, ROW, &edges, |_| false);
+    for (i, a) in s.apps.iter().enumerate() {
+        let Some(look) = view.row(i) else { continue };
+        let color = COLORS[i % COLORS.len()];
+        let c = Point::new(look.r.x + 13.0, look.r.center().y);
+        let b = Rect::from_center(c, 28.0, 28.0);
+        let id = wid_n("panel.app.mute", wid(&a.name));
+        // El icono del programa es su botón de silencio, y lo dice al pasar.
+        if a.muted || ui.hovered(look.seen(b)) {
+            let (icon, ink) = match a.muted {
+                true => (Icon::VolumeMute, palette::TEXT_FAINT),
+                false => (Icon::Volume, palette::TEXT),
+            };
+            if ui.icon_button(id, look.seen(b), icon, ink, 15.0).clicked {
+                st.cmd(Command::Panel(Do::AppMute(a.name.clone(), !a.muted)));
+            }
+        } else {
+            let _ = ui.button(id, look.seen(b));
+            app_icon(ui, st, &a.path, &a.name, c, 18.0, color, look.shown);
+        }
+        crate::tips::tip(ui, id, look.seen(b), || mute_text(a.muted).into());
+        let name = Rect::new(look.r.x + 34.0, look.r.y, 112.0, ROW);
+        let ink = if a.muted { palette::TEXT_DIM } else { palette::TEXT };
+        ui.c.text(&a.name, name, &line(12.5).color(ink.mul_alpha(look.shown)));
+        let bar = Rect::new(name.right() + 10.0, look.r.y, look.r.right() - name.right() - 10.0, ROW);
+        // A medias fuera de la lista no se arrastra.
+        if look.shown < 0.6 {
+            continue;
+        }
+        let level = if a.muted { 0.0 } else { a.level };
+        if let Some(l) = slider(ui, wid_n("panel.app", wid(&a.name)), bar, level, color) {
+            st.cmd(Command::Panel(Do::AppVolume(a.name.clone(), l)));
+        }
+    }
+    view.end(ui);
+    st.ui.panels.more = rows;
+}
+
+fn mute_text(muted: bool) -> &'static str {
+    match muted {
+        true => t!("Quitar el silencio", "Unmute"),
+        false => t!("Silenciar", "Mute"),
+    }
+}
+
+/// El micrófono en uso: callarlo, su nivel y, si hay más, cuál es.
+fn mic_row(ui: &mut Ui, st: &mut AppState, s: &Sound, m: Mic, r: Rect) {
+    let b = Rect::from_center(Point::new(r.x + 13.0, r.center().y), 28.0, 28.0);
+    let (icon, ink) = match m.muted {
+        true => (Icon::MicOff, palette::TEXT_FAINT),
+        false => (Icon::Mic, palette::TEXT),
+    };
+    let id = wid("panel.mic");
+    if ui.icon_button(id, b, icon, ink, 17.0).clicked {
+        st.cmd(Command::Panel(Do::MicMute(!m.muted)));
+    }
+    crate::tips::tip(ui, id, b, || match m.muted {
+        true => t!("Activar el micrófono", "Turn the microphone on").into(),
+        false => t!("Silenciar el micrófono", "Mute the microphone").into(),
+    });
+    let more = if s.inputs.len() > 1 { 30.0 } else { 0.0 };
+    let bar = Rect::new(r.x + 40.0, r.y, r.w - 40.0 - more, ROW);
+    let color = if m.muted { palette::TEXT_FAINT } else { palette::TASK_CORAL };
+    if let Some(l) = slider(ui, wid("panel.mic.level"), bar, m.level, color) {
+        st.cmd(Command::Panel(Do::MicLevel(l)));
+    }
+    if more > 0.0 {
+        let open = st.ui.panels.inputs;
+        let c = Rect::new(r.right() - 26.0, r.center().y - 13.0, 26.0, 26.0);
+        let icon = if open { Icon::ChevronUp } else { Icon::ChevronDown };
+        let id = wid("panel.mic.which");
+        if ui.icon_button(id, c, icon, palette::TEXT_DIM, 12.0).clicked {
+            st.ui.panels.inputs = !open;
+            st.ui.panels.more.reset();
+            ui.request_repaint();
+        }
+        crate::tips::tip(ui, id, c, || t!("Elegir el micrófono", "Choose the microphone").into());
+    }
+}
+
+/// Una lista de la que se usa uno; devuelve el que se elige.
+fn pick(ui: &mut Ui, rows: &mut SoftRows, key: &str, all: &[Output], r: Rect, color: Color) -> Option<String> {
+    let edges = even(all.len(), ROW);
+    let view = rows.begin(ui, r, ROW, &edges, |i| !all[i].current);
+    let mut picked = None;
+    for (i, o) in all.iter().enumerate() {
+        let Some(look) = view.row(i) else { continue };
+        let resp = ui.button(wid_n(key, i as u64), look.seen(look.r));
+        let c = Point::new(look.r.x + 13.0, look.r.center().y);
+        let (icon, ink) = match o.current {
+            true => (Icon::CheckCircle, color),
+            false => (Icon::Circle, palette::TEXT_FAINT),
+        };
+        ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), ink.mul_alpha(look.alpha));
+        let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 42.0, ROW);
+        look.text(ui, name, |ui, r| {
+            let s = if o.current { strong(12.5) } else { line(12.5) };
+            ui.c.text(&o.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
+        });
+        if resp.clicked && !o.current {
+            picked = Some(o.id.clone());
+        }
+    }
+    view.end(ui);
+    picked
+}
+
+/// El icono de un programa centrado en `c`; mientras no llega (o si no
+/// tiene), su inicial en un círculo de `color`.
+#[allow(clippy::too_many_arguments)]
+fn app_icon(ui: &mut Ui, st: &mut AppState, key: &str, name: &str, c: Point, side: f32, color: Color, alpha: f32) {
+    let r = Rect::from_center(c, side, side);
+    if let Some(img) = st.app_icon(key) {
+        return ui.c.image(&img, r, 3.0);
+    }
+    ui.c.fill_circle(c, side / 2.0, color.mul_alpha(0.22 * alpha));
+    let first: String = name.chars().next().into_iter().flat_map(char::to_uppercase).collect();
+    let s = strong((side * 0.55).round());
+    ui.c.text(&first, r, &s.color(color.mul_alpha(alpha)).center());
 }
 
 // ------------------------------------------------------------------ batería
@@ -480,6 +880,11 @@ fn calendar(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(name, r, &dim);
     }
     let days = month_grid(p.year, p.month);
+    let want = (days[0], days[days.len() - 1], p.day);
+    if p.asked != Some(want) {
+        p.asked = Some(want);
+        st.cmds.push(Command::Panel(Do::Days(want.0, want.1, want.2)));
+    }
     let todo = &st.store.todo;
     let marks = todo.marks(days[0], days.len(), today);
     let mut picked = None;
@@ -504,8 +909,12 @@ fn calendar(ui: &mut Ui, st: &mut AppState, area: Rect) {
             ui.c.stroke_circle(r.center(), 11.0, Color::white(0.7), 1.0);
         }
         ui.c.text(&day.day.to_string(), r, &line(11.5).color(ink).center().tabular());
-        if let Some(c) = mark.dot.filter(|_| day != today) {
-            ui.c.fill_circle(Point::new(r.center().x, r.bottom() - 2.5), 1.6, c.color());
+        // Un punto por las tareas y otro por la agenda, juntos si hay los dos.
+        let busy = st.panels.agenda.iter().any(|e| e.day == day);
+        let dots: Vec<Color> = busy.then_some(AGENDA).into_iter().chain(mark.dot.map(|c| c.color())).collect();
+        for (k, c) in dots.iter().enumerate().filter(|_| day != today) {
+            let x = r.center().x + (k as f32 - (dots.len() - 1) as f32 / 2.0) * 4.6;
+            ui.c.fill_circle(Point::new(x, r.bottom() - 2.5), 1.6, *c);
         }
         if resp.clicked {
             picked = Some(day);
@@ -515,6 +924,8 @@ fn calendar(ui: &mut Ui, st: &mut AppState, area: Rect) {
         p.day = day;
         (p.year, p.month) = (day.year, day.month);
         p.rows.reset();
+        // Su agenda, si es de otro mes, se pide en el siguiente frame.
+        ui.request_repaint();
     }
 
     let x = area.x + grid_w + 18.0;
@@ -528,14 +939,53 @@ fn calendar(ui: &mut Ui, st: &mut AppState, area: Rect) {
     day_list(ui, st, side, today);
 }
 
-/// Las tareas del día elegido, y el camino al planificador.
+/// Lo de un día: un acontecimiento de la agenda o una tarea.
+struct DayLine<'a> {
+    rank: (u8, u16),
+    title: &'a str,
+    place: &'a str,
+    time: Option<u16>,
+    color: Color,
+    faded: bool,
+    task: Option<u64>,
+}
+
+/// Lo del día elegido, y el camino al planificador.
 fn day_list(ui: &mut Ui, st: &mut AppState, r: Rect, today: Date) {
     let day = st.ui.panels.day;
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
     let head = notchi_core::todo::fmt_day(day, today);
     ui.c.text(&head, Rect::new(r.x, r.y, r.w, 22.0), &strong(13.0));
     let list = Rect::new(r.x, r.y + MONTH_H, r.w, MAX_DAY as f32 * DAY_ROW);
-    let all = st.store.todo.day_view(day, today);
+    // Lo de todo el día, lo que tiene hora, las tareas sin hora y lo hecho.
+    let events = st.panels.agenda.iter().filter(|e| e.day == day).map(|e| DayLine {
+        rank: (e.time.is_some() as u8, e.time.unwrap_or(0)),
+        title: &e.title,
+        place: &e.place,
+        time: e.time,
+        color: AGENDA,
+        faded: false,
+        task: None,
+    });
+    let tasks = st.store.todo.day_view(day, today).into_iter().map(|e| {
+        let done = e.state == EntryState::Done;
+        let notchi_core::todo::EntrySource::Task(id) = e.source;
+        DayLine {
+            rank: match e.time {
+                _ if done => (3, 0),
+                Some(t) => (1, t),
+                None => (2, 0),
+            },
+            title: e.title,
+            place: "",
+            time: e.time,
+            color: e.color.color(),
+            faded: done,
+            task: Some(id),
+        }
+    });
+    let mut all: Vec<DayLine> = events.chain(tasks).collect();
+    all.sort_by_key(|l| l.rank);
     let mut open = None;
     if all.is_empty() {
         ui.c.text(
@@ -548,19 +998,35 @@ fn day_list(ui: &mut Ui, st: &mut AppState, r: Rect, today: Date) {
     let view = rows.begin(ui, list, DAY_ROW, &edges, |_| true);
     for (i, e) in all.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        let notchi_core::todo::EntrySource::Task(id) = e.source;
-        if ui.button(wid_n("panel.task", id), look.seen(look.r)).clicked {
-            open = Some(id);
-        }
-        let done = e.state == EntryState::Done;
-        let a = look.alpha * if done { 0.5 } else { 1.0 };
+        let seen = look.seen(look.r);
         let c = Point::new(look.r.x + 4.0, look.r.center().y);
-        ui.c.fill_circle(c, 3.0, e.color.color().mul_alpha(a));
+        let a = look.alpha * if e.faded { 0.5 } else { 1.0 };
+        match e.task {
+            Some(id) => {
+                if ui.button(wid_n("panel.task", id), seen).clicked {
+                    open = Some(id);
+                }
+                ui.c.fill_circle(c, 3.0, e.color.mul_alpha(a));
+            }
+            None => {
+                ui.c.fill_rrect(Rect::from_center(c, 3.0, 13.0), 1.5, e.color.mul_alpha(a));
+                // El sitio, y el nombre entero si no cabe en la fila.
+                let room = look.r.w - 14.0 - if e.time.is_some() { 44.0 } else { 0.0 };
+                let long = ui.c.measure(e.title, &line(12.5), 10_000.0).0 > room;
+                let text = match e.place {
+                    "" if long => e.title.to_string(),
+                    place if long => format!("{}, {place}", e.title),
+                    place => place.to_string(),
+                };
+                crate::tips::tip(ui, wid_n("panel.event", i as u64), seen, || text);
+            }
+        }
         let time = e.time.map(fmt_time);
         let tw = if time.is_some() { 44.0 } else { 0.0 };
         let name = Rect::new(look.r.x + 14.0, look.r.y, look.r.w - 14.0 - tw, DAY_ROW);
         look.text(ui, name, |ui, r| {
-            ui.c.text(e.title, r, &line(12.5).color(palette::TEXT.mul_alpha(a)));
+            let title = if e.title.is_empty() { t!("Ocupado", "Busy") } else { e.title };
+            ui.c.text(title, r, &line(12.5).color(palette::TEXT.mul_alpha(a)));
         });
         if let Some(time) = time {
             let tr = Rect::new(look.r.right() - tw, look.r.y, tw, DAY_ROW);
@@ -586,13 +1052,94 @@ fn day_list(ui: &mut Ui, st: &mut AppState, r: Rect, today: Date) {
 
 // ------------------------------------------------------------------ avisos
 
+/// El texto de un aviso, y lo que mide.
+fn body_style() -> TextStyle {
+    line(11.5).wrap().top()
+}
+
+/// `text` en tres líneas de `w` como mucho, acabado en "…" si no cabe entero;
+/// y lo alto que queda.
+fn three_lines(ui: &mut Ui, text: &str, w: f32) -> (String, f32) {
+    if text.is_empty() {
+        return (String::new(), 0.0);
+    }
+    let s = body_style();
+    let max = ui.c.measure("Ag", &s, w).1 * 3.0 + 1.0;
+    let h = ui.c.measure(text, &s, w).1;
+    if h <= max {
+        return (text.to_string(), h);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let cut = |n: usize| format!("{}…", chars[..n].iter().collect::<String>().trim_end());
+    let (mut fits, mut too_long) = (0, chars.len());
+    while too_long - fits > 1 {
+        let mid = (fits + too_long) / 2;
+        match ui.c.measure(&cut(mid), &s, w).1 <= max {
+            true => fits = mid,
+            false => too_long = mid,
+        }
+    }
+    let text = cut(fits);
+    let h = ui.c.measure(&text, &s, w).1;
+    (text, h)
+}
+
+/// Lo alto que es un aviso con un texto de `body` de alto.
+fn note_height(body: f32) -> f32 {
+    NOTE + if body > 0.0 { body + 1.0 } else { 0.0 }
+}
+
+/// Lo que miden los avisos antes de haberlos dibujado una vez.
+fn first_guess(all: &[Note]) -> f32 {
+    let body = |n: &Note| if n.body.is_empty() { 0.0 } else { 15.0 };
+    let notes: f32 = all.iter().map(|n| note_height(body(n))).sum();
+    (notes + groups(all).len() as f32 * GROUP).min(MAX_NOTES)
+}
+
 fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
-    let title = Rect::new(area.x + 4.0, area.y, 200.0, PILL);
+    let title = Rect::new(area.x + 4.0, area.y, 110.0, PILL);
     ui.c.text(t!("Avisos", "Notifications"), title, &strong(13.0));
     let below = Rect::new(area.x, area.y + PILL + 6.0, area.w, area.h - PILL - 6.0);
-    let all = match st.panels.notes.clone() {
-        None => return,
-        Some(Notes::NoAccess) => {
+    let list = match st.panels.notes.clone() {
+        Some(Notes::List(l)) => Some(l),
+        _ => None,
+    };
+    let mut right = area.right();
+    if let Some(all) = list.as_ref().filter(|l| !l.is_empty()) {
+        let label = t!("Quitar todos", "Clear all");
+        let w = ui.pill_width(label, false, true);
+        let r = Rect::new(right - w, area.y, w, PILL);
+        if ui.pill(wid("panel.clear"), r, label, None, PillStyle::Utility).clicked {
+            st.cmd(Command::Panel(Do::Dismiss(all.iter().map(|n| n.id).collect())));
+        }
+        right = r.x - 6.0;
+    }
+    if let Some(on) = st.panels.quiet {
+        let label = t!("No molestar", "Do not disturb");
+        let icon = if on { Icon::MoonFill } else { Icon::Moon };
+        let w = ui.pill_width(label, true, true);
+        let r = Rect::new(right - w, area.y, w, PILL);
+        let style = if on {
+            PillStyle::Primary(palette::TASK_VIOLET)
+        } else {
+            PillStyle::Utility
+        };
+        let id = wid("panel.quiet");
+        if ui.pill(id, r, label, Some(icon), style).clicked {
+            st.cmd(Command::Panel(Do::Quiet(!on)));
+        }
+        crate::tips::tip(ui, id, r, || match on {
+            true => t!(
+                "Windows guarda los avisos sin enseñarlos",
+                "Windows keeps notifications without showing them"
+            )
+            .into(),
+            false => t!("Que Windows no enseñe los avisos", "Stop Windows from showing notifications").into(),
+        });
+    }
+    match (&st.panels.notes, &list) {
+        (None, _) => return,
+        (Some(Notes::NoAccess), _) => {
             let text = t!(
                 "Windows no deja que las apps lean los avisos",
                 "Windows does not let apps read notifications"
@@ -607,8 +1154,9 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
             }
             return;
         }
-        Some(Notes::List(l)) => l,
-    };
+        _ => {}
+    }
+    let all = list.unwrap_or_default();
     if all.is_empty() {
         let c = below.center();
         ui.c.icon(
@@ -620,73 +1168,109 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(t!("Nada nuevo", "Nothing new"), r, &line(12.0).color(palette::TEXT_DIM).center());
         return;
     }
-    let label = t!("Quitar todos", "Clear all");
-    let w = ui.pill_width(label, false, true);
-    let r = Rect::new(area.right() - w, area.y, w, PILL);
-    if ui.pill(wid("panel.clear"), r, label, None, PillStyle::Utility).clicked {
-        st.cmd(Command::Panel(Do::Dismiss(all.iter().map(|n| n.id).collect())));
+
+    // Cada texto se parte una vez.
+    let mut bodies = std::mem::take(&mut st.ui.panels.bodies);
+    bodies.retain(|id, _| all.iter().any(|n| n.id == *id));
+    for n in &all {
+        bodies
+            .entry(n.id)
+            .or_insert_with(|| three_lines(ui, &n.body, below.w - NOTE_X - 12.0));
+    }
+    let by_app = groups(&all);
+    let mut lines: Vec<NoteLine> = Vec::new();
+    let mut ids = Vec::new();
+    let mut edges = vec![0.0];
+    for (g, group) in by_app.iter().enumerate() {
+        let first = &all[group[0]];
+        lines.push(NoteLine::App(g));
+        ids.push(wid(&format!("app {} {}", first.app_id, first.app)));
+        edges.push(edges[edges.len() - 1] + GROUP);
+        for i in group {
+            lines.push(NoteLine::Note(*i));
+            ids.push(wid_n("note", all[*i].id as u64));
+            edges.push(edges[edges.len() - 1] + note_height(bodies[&all[*i].id].1));
+        }
+    }
+    let tall = edges[edges.len() - 1].min(MAX_NOTES);
+    if (tall - st.ui.panels.notes_h).abs() > 0.5 {
+        st.ui.panels.notes_h = tall;
+        ui.request_repaint();
     }
 
-    let ids: Vec<u64> = all.iter().map(|n| n.id as u64).collect();
-    let edges = even(all.len(), NOTE);
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
     rows.arrange(&ids, &edges, ui.now);
     let now = st.wall as i64;
-    let apps: Vec<&str> = all.iter().map(|n| n.app.as_str()).collect();
-    let colors = app_colors(&apps);
-    let view = rows.begin(ui, below, NOTE, &edges, |_| true);
-    for (i, n) in all.iter().enumerate() {
+    let view = rows.begin(ui, below, NOTE, &edges, |i| matches!(lines[i], NoteLine::Note(_)));
+    for (i, l) in lines.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        note_row(ui, st, n, colors[i], &look, now);
+        match l {
+            NoteLine::App(g) => {
+                let of: Vec<&Note> = by_app[*g].iter().map(|i| &all[*i]).collect();
+                app_row(ui, st, &of, COLORS[g % COLORS.len()], &look);
+            }
+            NoteLine::Note(n) => note_row(ui, st, &all[*n], &bodies[&all[*n].id], &look, now),
+        }
     }
     view.end(ui);
     st.ui.panels.rows = rows;
+    st.ui.panels.bodies = bodies;
 }
 
-fn note_row(ui: &mut Ui, st: &mut AppState, n: &Note, color: Color, look: &crate::rows::RowLook, now: i64) {
+enum NoteLine {
+    App(usize),
+    Note(usize),
+}
+
+/// El programa de los avisos que siguen: su icono, cuántos son y quitarlos.
+fn app_row(ui: &mut Ui, st: &mut AppState, of: &[&Note], color: Color, look: &RowLook) {
+    let (r, n) = (look.r, of[0]);
+    let c = Point::new(r.x + 14.0, r.center().y);
+    let key = match n.app_id.is_empty() {
+        true => String::new(),
+        false => format!("{}{}", notchi_core::shell_app::APPS_FOLDER, n.app_id),
+    };
+    app_icon(ui, st, &key, &n.app, c, 17.0, color, look.shown);
+    let s = strong(11.5).color(palette::TEXT.mul_alpha(0.85 * look.shown));
+    let w = ui.c.measure(&n.app, &s, r.w - 110.0).0;
+    ui.c.text(&n.app, Rect::new(r.x + NOTE_X, r.y, r.w - 110.0, r.h), &s);
+    if of.len() > 1 {
+        let dim = line(11.0).color(palette::TEXT_FAINT.mul_alpha(look.shown)).tabular();
+        let cr = Rect::new(r.x + NOTE_X + w + 7.0, r.y, 30.0, r.h);
+        ui.c.text(&of.len().to_string(), cr, &dim);
+    }
+    let b = look.seen(Rect::new(r.right() - 28.0, r.center().y - 10.0, 20.0, 20.0));
+    let id = wid_n("panel.app.x", wid(&key) ^ wid(&n.app));
+    if ui.hovered(look.seen(r)) && ui.icon_button(id, b, Icon::Close, palette::TEXT_DIM, 10.0).clicked {
+        st.cmd(Command::Panel(Do::Dismiss(of.iter().map(|n| n.id).collect())));
+    }
+}
+
+fn note_row(ui: &mut Ui, st: &mut AppState, n: &Note, body: &(String, f32), look: &RowLook, now: i64) {
     let r = look.r;
     let hover = ui.hovered(look.seen(r));
     let open = ui.button(wid_n("panel.note", n.id as u64), look.seen(r)).clicked;
-    // La inicial de la app.
-    let c = Point::new(r.x + 21.0, r.center().y);
-    ui.c.fill_circle(c, 14.0, color.mul_alpha(0.22 * look.shown));
-    let first: String = n.app.chars().next().into_iter().flat_map(char::to_uppercase).collect();
-    let disc = Rect::from_center(c, 28.0, 28.0);
-    ui.c.text(&first, disc, &strong(13.0).color(color.mul_alpha(look.shown)).center());
-
-    let right = 62.0;
-    let x = r.x + 44.0;
-    let w = r.w - 44.0 - 10.0;
-    let lines = if n.body.is_empty() { 2.0 } else { 3.0 };
-    let top = r.center().y - lines * 7.5;
-    let dim = line(10.5).color(palette::TEXT_DIM.mul_alpha(look.alpha));
-    ui.c.text(&n.app, Rect::new(x, top, w - right, 14.0), &dim);
-    let text = Rect::new(x, top + 14.5, w, 16.0);
+    let (x, top) = (r.x + NOTE_X, r.y + 6.0);
+    let right = 58.0;
+    let w = r.w - NOTE_X - 12.0;
     let title = if n.title.is_empty() { &n.app } else { &n.title };
-    look.text(ui, text, |ui, r| {
+    look.text(ui, Rect::new(x, top, w - right, 16.0), |ui, r| {
         ui.c.text(title, r, &strong(12.5).color(palette::TEXT.mul_alpha(look.alpha)));
     });
-    if !n.body.is_empty() {
-        let s = line(11.5).color(palette::TEXT.mul_alpha(0.72 * look.alpha));
-        ui.c.text(&n.body, Rect::new(x, top + 30.5, w, 15.0), &s);
+    if body.1 > 0.0 {
+        let s = body_style().color(palette::TEXT.mul_alpha(0.72 * look.alpha));
+        ui.c.text(&body.0, Rect::new(x, top + 17.0, w, body.1 + 1.0), &s);
     }
-    let corner = Rect::new(r.right() - 26.0, top - 3.0, 20.0, 20.0);
+    let corner = Rect::new(r.right() - 28.0, top - 2.0, 20.0, 20.0);
     if hover {
-        if ui
-            .icon_button(
-                wid_n("panel.note.x", n.id as u64),
-                look.seen(corner),
-                Icon::Close,
-                palette::TEXT_DIM,
-                10.0,
-            )
-            .clicked
-        {
+        let id = wid_n("panel.note.x", n.id as u64);
+        if ui.icon_button(id, look.seen(corner), Icon::Close, palette::TEXT_DIM, 10.0).clicked {
             st.cmd(Command::Panel(Do::Dismiss(vec![n.id])));
             return;
         }
     } else if let Some(when) = ago(n.at, now).map(ago_text) {
-        let tr = Rect::new(r.right() - 10.0 - right, top, right, 14.0);
+        let dim = line(10.5).color(palette::TEXT_DIM.mul_alpha(look.alpha));
+        let tr = Rect::new(r.right() - 12.0 - right, top + 1.0, right, 14.0);
         ui.c.text(&when, tr, &dim.right().tabular());
     }
     if open {
@@ -695,20 +1279,6 @@ fn note_row(ui: &mut Ui, st: &mut AppState, n: &Note, color: Color, look: &crate
             app: n.app_id.clone(),
         });
     }
-}
-
-/// Un color por app: vecinas distintas no llevan el mismo mientras haya otro.
-fn app_colors(apps: &[&str]) -> Vec<Color> {
-    let mut seen: Vec<&str> = Vec::new();
-    apps.iter()
-        .map(|a| {
-            let at = seen.iter().position(|s| s == a).unwrap_or_else(|| {
-                seen.push(a);
-                seen.len() - 1
-            });
-            COLORS[at % COLORS.len()]
-        })
-        .collect()
 }
 
 fn ago_text(a: Ago) -> String {
@@ -723,7 +1293,7 @@ fn ago_text(a: Ago) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notchi_core::panels::{Network, News, Output, Playing, Power, Sound};
+    use notchi_core::panels::{News, Place, Playing, Power, Wifi};
 
     fn wifi(i: usize) -> Wifi {
         Wifi {
@@ -738,41 +1308,78 @@ mod tests {
             wifi: Some(Radio::On),
             bluetooth: Some(Radio::On),
             list: (0..networks).map(wifi).collect(),
-            hidden: false,
+            devices: Some(vec![Device::default(); networks]),
+            ..Default::default()
         }));
         d.take(News::Sound(Sound {
             outputs: (0..outputs).map(|_| Output::default()).collect(),
             apps: (0..apps).map(|_| Playing::default()).collect(),
+            inputs: (0..outputs).map(|_| Output::default()).collect(),
+            mic: Some(Mic::default()),
         }));
         d.take(News::Power(Power {
             mode: Some(PowerMode::Balanced),
             left_s: None,
             brightness: Some(50),
         }));
-        d.take(News::Notes(Notes::List((0..notes).map(|_| Note::default()).collect())));
+        d.take(News::Notes {
+            notes: Notes::List((0..notes).map(|_| Note::default()).collect()),
+            quiet: Some(false),
+        });
         d
     }
 
-    const ALL: [Kind; 5] = [Kind::Network, Kind::Volume, Kind::Battery, Kind::Calendar, Kind::Notifications];
+    const ALL: [Kind; 9] = [
+        Kind::Network,
+        Kind::Volume,
+        Kind::Battery,
+        Kind::Calendar,
+        Kind::Notifications,
+        Kind::Menu(Place::Start),
+        Kind::Menu(Place::Volume),
+        Kind::Menu(Place::Clock),
+        Kind::Menu(Place::Security),
+    ];
 
     #[test]
     fn every_panel_fits_where_the_planner_fits() {
-        for d in [Data::default(), data(0, 0, 0, 0), data(40, 9, 30, 200)] {
-            for k in ALL {
-                let h = height(k, &d);
-                assert!((110.0..=360.0).contains(&h), "{k:?}: {h}");
+        let typing = PanelsUi {
+            typing: Some("Net 1".into()),
+            inputs: true,
+            ..Default::default()
+        };
+        let devices = PanelsUi {
+            devices: true,
+            ..Default::default()
+        };
+        for p in [PanelsUi::default(), typing, devices] {
+            for d in [Data::default(), data(0, 0, 0, 0), data(40, 9, 30, 200), data(9, 3, 9, 1)] {
+                for k in ALL {
+                    let h = height(k, &d, &p);
+                    assert!((110.0..=360.0).contains(&h), "{k:?}: {h}");
+                }
             }
         }
     }
 
     #[test]
-    fn each_app_has_its_own_color() {
-        let c = app_colors(&["Mail", "Chat", "Mail", "Store"]);
-        assert!(c[0] == c[2] && c[0] != c[1] && c[1] != c[3] && c[0] != c[3]);
+    fn the_devices_take_the_place_of_the_networks() {
+        let mut p = PanelsUi::default();
+        let mut n = data(3, 0, 0, 0).network.unwrap();
+        assert!(!shows_devices(&n, &p));
+        p.typing = Some("Net 1".into());
+        p.secret.typing().push_str("long enough");
+        p.look_at(true);
+        assert!(shows_devices(&n, &p) && p.typing.is_none() && p.secret.show().is_empty());
+        n.bluetooth = Some(Radio::Off);
+        assert!(!shows_devices(&n, &p), "apagado no tiene qué enseñar");
+        (n.bluetooth, n.wifi, p.devices) = (Some(Radio::On), Some(Radio::Off), false);
+        assert!(shows_devices(&n, &p));
     }
 
     #[test]
     fn a_list_grows_the_notch_until_it_scrolls() {
+        let height = |k, d: &Data| super::height(k, d, &PanelsUi::default());
         let h = |n| height(Kind::Network, &data(n, 0, 0, 0));
         assert_eq!(h(3) - h(2), ROW);
         assert_eq!(h(MAX_NETWORKS), h(MAX_NETWORKS + 10));
@@ -780,7 +1387,7 @@ mod tests {
         assert_eq!(height(Kind::Volume, &data(0, 1, 2, 0)), height(Kind::Volume, &data(0, 0, 2, 0)));
         assert!(height(Kind::Volume, &data(0, 2, 2, 0)) > height(Kind::Volume, &data(0, 1, 2, 0)));
         assert_eq!(
-            height(Kind::Notifications, &data(0, 0, 0, 4)),
+            height(Kind::Notifications, &data(0, 0, 0, 40)),
             height(Kind::Notifications, &data(0, 0, 0, 90))
         );
     }

@@ -2,7 +2,9 @@
 ==============================================================================
 Rusty Files  (MIT)
 https://github.com/gelenmedya/rustyfiles
-The states, colours and pictures of the battery.
+The states, colours and pictures of the battery; reading calendars, Bluetooth
+devices and their sound, joining a Wi-Fi network with a password, Windows' Do not
+disturb, and the power buttons of the Start menu.
 ==============================================================================
 
 MIT License

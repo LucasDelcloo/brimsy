@@ -115,6 +115,12 @@ pub enum Command {
     Panel(notchi_core::panels::Do),
     /// Una página de la configuración de Windows.
     OpenUri(crate::shell::Uri),
+    /// El menú de un icono de la fila.
+    OpenMenu(notchi_core::panels::Place),
+    /// Bloquear, suspender, reiniciar o apagar.
+    Pc(crate::pc::Act),
+    /// El icono de un programa, por su ruta o su identificador.
+    AppIcon(String),
     /// La app que mandó un aviso; el aviso se quita, como en Windows.
     OpenNote {
         id: u32,

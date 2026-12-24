@@ -75,6 +75,11 @@ fn rusty_files_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("APPDATA").map(|a| Path::new(&a).join("rustyfiles")))
 }
 
+/// Donde el dock de Rusty Files guarda la copia de los calendarios.
+pub fn calendar_dir() -> Option<PathBuf> {
+    rusty_files_dir()
+}
+
 /// Donde el dock de Rusty Files cuenta lo que hay en su isla derecha.
 pub fn dock_row_path() -> Option<PathBuf> {
     Some(rusty_files_dir()?.join("dock.json"))

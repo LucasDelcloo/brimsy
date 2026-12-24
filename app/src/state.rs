@@ -310,6 +310,10 @@ pub struct AppState {
     pub row_apart: bool,
     /// Si hay Internet, y si es por Wi-Fi. `None` hasta que se sabe.
     pub online: Option<(bool, bool)>,
+    /// La red Wi-Fi en la que se está.
+    pub wifi_name: Option<String>,
+    /// Los iconos de los programas ya pedidos; `None`, pedido o sin icono.
+    pub app_icons: std::collections::HashMap<String, Option<crate::gfx::Image>>,
     /// Tamaño del planificador en dp: 760×460, o menos si no cabe en el área
     /// de trabajo del monitor (lo calcula `layout_surface`).
     pub planner_size: (f32, f32),
@@ -384,6 +388,8 @@ impl AppState {
             panels: Default::default(),
             row_apart: false,
             online: None,
+            wifi_name: None,
+            app_icons: Default::default(),
             planner_size: (crate::pages::PLANNER_W, crate::pages::PLANNER_H),
             shelf_info: std::collections::HashMap::new(),
             moves: Default::default(),
@@ -405,6 +411,24 @@ impl AppState {
     /// La batería que se dibuja, nunca `Rusty`.
     pub fn battery_style(&self) -> notchi_core::settings::BatteryStyle {
         self.settings.battery_style.drawn(self.rusty_battery)
+    }
+
+    /// El icono de un programa; la primera vez se pide y llega después.
+    pub fn app_icon(&mut self, key: &str) -> Option<crate::gfx::Image> {
+        /// Más programas que estos no se ven en un día.
+        const MAX: usize = 96;
+        if key.is_empty() {
+            return None;
+        }
+        if let Some(i) = self.app_icons.get(key) {
+            return i.clone();
+        }
+        if self.app_icons.len() >= MAX {
+            self.app_icons.clear();
+        }
+        self.app_icons.insert(key.to_string(), None);
+        self.cmd(Command::AppIcon(key.to_string()));
+        None
     }
 
     pub fn cmd(&mut self, c: Command) {

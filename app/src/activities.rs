@@ -31,7 +31,8 @@ pub fn content_key(m: &Mode) -> u32 {
         Mode::Peek(_) => 30,
         Mode::Hud(_) => 40,
         Mode::Planner => 50,
-        Mode::Panel(k) => 60 + *k as u32,
+        Mode::Panel(notchi_core::panels::Kind::Menu(p)) => 70 + *p as u32,
+        Mode::Panel(k) => 60 + notchi_core::panels::Kind::ALL.iter().position(|o| o == k).unwrap_or(0) as u32,
     }
 }
 

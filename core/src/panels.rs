@@ -2,6 +2,8 @@
 //! batería, calendario y avisos. Aquí, lo que se sabe de cada uno y cómo se
 //! ordena; leerlo de Windows y dibujarlo es de la app.
 
+use crate::datetime::Date;
+use crate::ical::Occurrence;
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -11,6 +13,26 @@ pub enum Kind {
     Battery,
     Calendar,
     Notifications,
+    /// Lo que sale con el clic derecho en un icono de la fila.
+    Menu(Place),
+}
+
+impl Kind {
+    /// Los que abre un clic; los menús, aparte.
+    pub const ALL: [Kind; 5] = [Kind::Network, Kind::Volume, Kind::Battery, Kind::Calendar, Kind::Notifications];
+}
+
+/// El icono de la fila al que se le pidió su menú.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Place {
+    Start,
+    Network,
+    Volume,
+    Battery,
+    Security,
+    Eject,
+    Clock,
+    Bell,
 }
 
 /// Un interruptor de radio. `Locked`: lo tiene apagado el equipo (un botón, la
@@ -33,6 +55,19 @@ pub struct Wifi {
     /// Windows guarda su contraseña.
     pub saved: bool,
     pub connected: bool,
+    /// Es de las de casa (WPA2 o WPA3 con contraseña): se puede escribir aquí.
+    pub typed: bool,
+}
+
+/// Cómo se entra en una red.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// Sin escribir nada: está guardada o abierta.
+    Join,
+    /// Escribiendo su contraseña en el panel.
+    Type,
+    /// La de una empresa, con usuario, o una de las antiguas: con Windows.
+    Windows,
 }
 
 impl Wifi {
@@ -41,11 +76,95 @@ impl Wifi {
         self.signal.min(100).div_ceil(25).max(1)
     }
 
-    /// Se puede entrar sin escribir nada. Las demás las conecta Windows: aquí
-    /// no se piden contraseñas.
-    pub fn joins(&self) -> bool {
-        self.saved || !self.secured
+    pub fn way(&self) -> Way {
+        match self {
+            w if w.saved || !w.secured => Way::Join,
+            w if w.typed => Way::Type,
+            _ => Way::Windows,
+        }
     }
+}
+
+/// Una contraseña camino de Windows: no sale en el log y se borra al soltarla.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn show(&self) -> &str {
+        &self.0
+    }
+
+    /// Donde se va escribiendo.
+    pub fn typing(&mut self) -> &mut String {
+        &mut self.0
+    }
+
+    /// Las redes de casa las tienen de 8 a 63 caracteres.
+    pub fn fits(&self) -> bool {
+        (8..=63).contains(&self.0.chars().count())
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret")
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+/// Pone a cero un texto antes de vaciarlo.
+pub fn wipe(s: &mut String) {
+    let n = s.len();
+    s.clear();
+    // Tantos ceros como bytes había, en el mismo sitio.
+    s.extend(std::iter::repeat_n('\0', n));
+    std::hint::black_box(&*s);
+    s.clear();
+}
+
+/// Un dispositivo Bluetooth emparejado.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Device {
+    /// Doce cifras hexadecimales: con ella se encuentran su batería y su sonido.
+    pub address: String,
+    pub name: String,
+    pub connected: bool,
+    pub battery: Option<u8>,
+    /// Unos auriculares o un altavoz: se conectan y se sueltan desde aquí. Un
+    /// ratón se conecta solo.
+    pub audio: bool,
+}
+
+/// Los dispositivos como se enseñan. Windows da a menudo el mismo dos veces,
+/// con dos nombres y una dirección: aquí, una fila con el más largo. Primero
+/// los conectados, y por nombre.
+pub fn devices(raw: Vec<Device>) -> Vec<Device> {
+    let mut out: Vec<Device> = Vec::new();
+    for d in raw {
+        let same = |o: &&mut Device| match d.address.is_empty() {
+            true => o.address.is_empty() && o.name == d.name,
+            false => o.address == d.address,
+        };
+        match out.iter_mut().find(same) {
+            Some(o) => {
+                o.connected |= d.connected;
+                o.audio |= d.audio;
+                o.battery = o.battery.or(d.battery);
+                if d.name.chars().count() > o.name.chars().count() {
+                    o.name = d.name;
+                }
+            }
+            None => out.push(d),
+        }
+    }
+    out.sort_by_key(|d| (!d.connected, d.name.to_lowercase()));
+    out
 }
 
 /// Las redes como se enseñan. Windows da una entrada por perfil y por banda:
@@ -63,6 +182,7 @@ pub fn networks(raw: Vec<Wifi>) -> Vec<Wifi> {
                 o.secured |= w.secured;
                 o.saved |= w.saved;
                 o.connected |= w.connected;
+                o.typed |= w.typed;
             }
             None => out.push(w),
         }
@@ -76,7 +196,7 @@ pub fn networks(raw: Vec<Wifi>) -> Vec<Wifi> {
     out
 }
 
-/// Una salida de sonido.
+/// Una salida de sonido, o un micrófono.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Output {
@@ -90,6 +210,16 @@ pub struct Output {
 #[serde(default)]
 pub struct Playing {
     pub name: String,
+    pub level: f32,
+    pub muted: bool,
+    /// Su ejecutable, de donde sale su icono.
+    pub path: String,
+}
+
+/// El micrófono en uso.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Mic {
     pub level: f32,
     pub muted: bool,
 }
@@ -155,6 +285,33 @@ pub fn one_line(s: &str) -> String {
     out.chars().take(NOTE_CHARS).collect()
 }
 
+/// Los textos de un aviso, cada uno en su línea.
+pub fn lines(texts: impl IntoIterator<Item = String>) -> String {
+    let all: Vec<String> = texts.into_iter().map(|t| one_line(&t)).filter(|t| !t.is_empty()).collect();
+    all.join("\n").chars().take(NOTE_CHARS).collect()
+}
+
+/// Los avisos por programa, como índices de `all`: los grupos en el orden de
+/// su aviso más nuevo, y dentro los nuevos primero.
+pub fn groups(all: &[Note]) -> Vec<Vec<usize>> {
+    let key = |n: &Note| {
+        if n.app_id.is_empty() {
+            n.app.clone()
+        } else {
+            n.app_id.to_lowercase()
+        }
+    };
+    let mut out: Vec<(String, Vec<usize>)> = Vec::new();
+    for (i, n) in all.iter().enumerate() {
+        let k = key(n);
+        match out.iter_mut().find(|g| g.0 == k) {
+            Some(g) => g.1.push(i),
+            None => out.push((k, vec![i])),
+        }
+    }
+    out.into_iter().map(|g| g.1).collect()
+}
+
 /// Cuánto hace, en la unidad que toca.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ago {
@@ -185,12 +342,21 @@ pub struct Network {
     pub list: Vec<Wifi>,
     /// Windows no enseña las redes sin permiso de ubicación.
     pub hidden: bool,
+    /// La red pide entrar en su página (un hotel, un tren).
+    pub sign_in: bool,
+    /// La red cuya contraseña no valió.
+    pub failed: Option<String>,
+    /// `None` hasta que se leen: tardan un poco más.
+    pub devices: Option<Vec<Device>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Sound {
     pub outputs: Vec<Output>,
+    /// Los micrófonos, y cómo está el que se usa.
+    pub inputs: Vec<Output>,
+    pub mic: Option<Mic>,
     pub apps: Vec<Playing>,
 }
 
@@ -217,7 +383,14 @@ pub enum News {
     Network(Network),
     Sound(Sound),
     Power(Power),
-    Notes(Notes),
+    Notes {
+        notes: Notes,
+        /// El "No molestar" de Windows; `None` si no se puede saber.
+        #[serde(default)]
+        quiet: Option<bool>,
+    },
+    /// Lo que hay en los días que se miran.
+    Agenda(Vec<Occurrence>),
 }
 
 /// Lo que se le pide.
@@ -227,17 +400,39 @@ pub enum Do {
     Bluetooth(bool),
     /// Entrar en una red guardada o abierta.
     Join(String),
+    /// Entrar en una red con la contraseña que se acaba de escribir.
+    JoinWith(String, Secret),
+    /// Salir de la red.
+    Leave,
+    /// Buscar redes otra vez.
+    Scan,
+    /// Conectar o soltar el sonido de un dispositivo Bluetooth.
+    Link(String, bool),
     /// Que el sonido salga por aquí.
     Output(String),
+    /// Que el micrófono sea este.
+    Input(String),
+    MicLevel(f32),
+    MicMute(bool),
     AppVolume(String, f32),
+    AppMute(String, bool),
     Mode(PowerMode),
     Brightness(u8),
     /// Quitar estos avisos.
     Dismiss(Vec<u32>),
+    /// El "No molestar" de Windows.
+    Quiet(bool),
+    /// Qué días enseña el calendario: desde, hasta y el elegido.
+    Days(Date, Date, Date),
 }
 
 /// Lo que se espera a que una red conecte antes de dejar de decirlo.
 const JOIN_S: f64 = 15.0;
+/// Con una contraseña nueva, Windows prueba más despacio.
+const JOIN_WITH_S: f64 = 20.0;
+/// Lo que tardan unos auriculares en contestar, y una búsqueda de redes.
+const LINK_S: f64 = 12.0;
+const SCAN_S: f64 = 4.0;
 
 /// Lo que se sabe para dibujar los paneles.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -246,26 +441,37 @@ pub struct Data {
     pub sound: Option<Sound>,
     pub power: Option<Power>,
     pub notes: Option<Notes>,
+    /// El "No molestar" de Windows, si se sabe.
+    pub quiet: Option<bool>,
+    pub agenda: Vec<Occurrence>,
     /// La red en la que se está entrando, y hasta cuándo se dice.
     joining: Option<(String, f64)>,
+    /// El dispositivo que se conecta o se suelta, y hasta cuándo se dice.
+    linking: Option<(String, bool, f64)>,
+    scanning: f64,
 }
 
 impl Data {
     pub fn take(&mut self, news: News) {
         match news {
             News::Network(n) => {
-                if self
-                    .joining
-                    .as_ref()
-                    .is_some_and(|(j, _)| n.list.iter().any(|w| w.connected && w.name == *j))
-                {
+                let done = |j: &str| n.failed.as_deref() == Some(j) || n.list.iter().any(|w| w.connected && w.name == *j);
+                if self.joining.as_ref().is_some_and(|(j, _)| done(j)) {
                     self.joining = None;
+                }
+                let linked = |a: &str, on: bool| n.devices.iter().flatten().any(|d| d.address == a && d.connected == on);
+                if self.linking.as_ref().is_some_and(|(a, on, _)| linked(a, *on)) {
+                    self.linking = None;
                 }
                 self.network = Some(n);
             }
             News::Sound(s) => self.sound = Some(s),
             News::Power(p) => self.power = Some(p),
-            News::Notes(n) => self.notes = Some(n),
+            News::Notes { notes, quiet } => {
+                self.notes = Some(notes);
+                self.quiet = quiet;
+            }
+            News::Agenda(a) => self.agenda = a,
         }
     }
 
@@ -286,7 +492,42 @@ impl Data {
                     n.bluetooth = Some(on(*b));
                 }
             }
-            Do::Join(name) => self.joining = Some((name.clone(), now + JOIN_S)),
+            Do::Join(name) | Do::JoinWith(name, _) => {
+                let wait = if matches!(what, Do::Join(_)) { JOIN_S } else { JOIN_WITH_S };
+                self.joining = Some((name.clone(), now + wait));
+                if let Some(n) = &mut self.network {
+                    n.failed = None;
+                }
+            }
+            Do::Leave => {
+                for w in self.network.iter_mut().flat_map(|n| &mut n.list) {
+                    w.connected = false;
+                }
+            }
+            Do::Scan => self.scanning = now + SCAN_S,
+            Do::Link(address, on) => self.linking = Some((address.clone(), *on, now + LINK_S)),
+            Do::Input(id) => {
+                for o in self.sound.iter_mut().flat_map(|s| &mut s.inputs) {
+                    o.current = o.id == *id;
+                }
+            }
+            Do::MicLevel(level) => {
+                if let Some(m) = self.sound.as_mut().and_then(|s| s.mic.as_mut()) {
+                    m.level = *level;
+                }
+            }
+            Do::MicMute(on) => {
+                if let Some(m) = self.sound.as_mut().and_then(|s| s.mic.as_mut()) {
+                    m.muted = *on;
+                }
+            }
+            Do::AppMute(name, on) => {
+                for a in self.sound.iter_mut().flat_map(|s| &mut s.apps).filter(|a| a.name == *name) {
+                    a.muted = *on;
+                }
+            }
+            Do::Quiet(on) => self.quiet = Some(*on),
+            Do::Days(..) => {}
             Do::Output(id) => {
                 for o in self.sound.iter_mut().flat_map(|s| &mut s.outputs) {
                     o.current = o.id == *id;
@@ -321,9 +562,22 @@ impl Data {
         self.joining.as_ref().is_some_and(|(j, until)| j == name && now < *until)
     }
 
-    /// Los textos de los avisos no se quedan en memoria con el panel cerrado.
+    /// Si `address` se está conectando (o soltando).
+    pub fn linking(&self, address: &str, now: f64) -> Option<bool> {
+        self.linking
+            .as_ref()
+            .filter(|(a, _, until)| a == address && now < *until)
+            .map(|l| l.1)
+    }
+
+    pub fn scanning(&self, now: f64) -> bool {
+        now < self.scanning
+    }
+
+    /// Los textos del usuario no se quedan en memoria con el panel cerrado.
     pub fn forget_texts(&mut self) {
         self.notes = None;
+        self.agenda.clear();
     }
 }
 
@@ -332,7 +586,7 @@ impl Data {
 pub fn latest(all: Vec<Do>) -> Vec<Do> {
     let same = |a: &Do, b: &Do| match (a, b) {
         (Do::AppVolume(x, _), Do::AppVolume(y, _)) => x == y,
-        (Do::Brightness(_), Do::Brightness(_)) => true,
+        (Do::Brightness(_), Do::Brightness(_)) | (Do::MicLevel(_), Do::MicLevel(_)) | (Do::Days(..), Do::Days(..)) => true,
         _ => false,
     };
     let mut out: Vec<Do> = Vec::new();
@@ -354,6 +608,7 @@ mod tests {
             secured: true,
             saved,
             connected,
+            typed: false,
         }
     }
 
@@ -373,16 +628,72 @@ mod tests {
     }
 
     #[test]
-    fn bars_and_joining_without_a_password() {
+    fn bars_and_the_way_into_a_network() {
         let bars = |s| wifi("a", s, false, false).bars();
         assert_eq!([0, 1, 25, 26, 75, 100, 200].map(bars), [1, 1, 1, 2, 3, 4, 4]);
-        assert!(!wifi("a", 50, false, false).joins());
-        assert!(wifi("a", 50, true, false).joins());
+        let home = Wifi {
+            typed: true,
+            ..wifi("a", 50, false, false)
+        };
         let open = Wifi {
             secured: false,
             ..wifi("a", 50, false, false)
         };
-        assert!(open.joins());
+        assert_eq!(wifi("a", 50, false, false).way(), Way::Windows);
+        assert_eq!(wifi("a", 50, true, false).way(), Way::Join);
+        assert_eq!((home.way(), open.way()), (Way::Type, Way::Join));
+    }
+
+    #[test]
+    fn a_password_is_never_shown_nor_kept() {
+        let secret = |s: &str| Secret(s.into());
+        let s = secret("correct horse");
+        assert!(s.fits() && !secret("short").fits() && !secret(&"a".repeat(64)).fits());
+        assert!(!format!("{:?}", Do::JoinWith("Home".into(), s)).contains("horse"));
+        let mut gone = String::from("é secret");
+        wipe(&mut gone);
+        assert!(gone.is_empty());
+    }
+
+    #[test]
+    fn a_device_listed_twice_is_one_row() {
+        let dev = |address: &str, name: &str, connected, battery| Device {
+            address: address.into(),
+            name: name.into(),
+            connected,
+            battery,
+            audio: false,
+        };
+        let l = devices(vec![
+            dev("A", "Buds", false, None),
+            dev("B", "mouse", true, Some(40)),
+            dev("A", "Emma's Buds", false, Some(80)),
+            dev("", "Pen", false, None),
+            dev("", "Board", false, None),
+        ]);
+        let seen: Vec<_> = l.iter().map(|d| (d.name.as_str(), d.battery)).collect();
+        assert_eq!(
+            seen,
+            [("mouse", Some(40)), ("Board", None), ("Emma's Buds", Some(80)), ("Pen", None)]
+        );
+    }
+
+    #[test]
+    fn notes_go_by_program() {
+        let n = |app_id: &str, app: &str| Note {
+            app_id: app_id.into(),
+            app: app.into(),
+            ..Default::default()
+        };
+        let all = [
+            n("mail", "Mail"),
+            n("", "Backup"),
+            n("Mail", "Mail"),
+            n("", "Backup"),
+            n("chat", "Chat"),
+        ];
+        assert_eq!(groups(&all), [vec![0, 2], vec![1, 3], vec![4]]);
+        assert_eq!(lines(["a  b".into(), " ".into(), "c".into()]), "a b\nc");
     }
 
     #[test]
@@ -391,6 +702,7 @@ mod tests {
             name: name.into(),
             level,
             muted,
+            path: String::new(),
         };
         let l = mixer(vec![p("Spotify", 0.4, false), p("browser", 0.2, true), p("browser", 0.8, false)]);
         assert_eq!(l, [p("browser", 0.8, false), p("Spotify", 0.4, false)]);
@@ -416,7 +728,7 @@ mod tests {
             wifi: Some(Radio::On),
             bluetooth: Some(Radio::Off),
             list: vec![wifi("Home", 70, true, false)],
-            hidden: false,
+            ..Default::default()
         }));
         d.expect(&Do::Join("Home".into()), 10.0);
         assert!(d.joining("Home", 11.0) && !d.joining("Work", 11.0) && !d.joining("Home", 30.0));
@@ -426,6 +738,28 @@ mod tests {
             ..Default::default()
         }));
         assert!(!d.joining("Home", 11.0), "ya está dentro");
+        d.expect(&Do::JoinWith("Work".into(), Secret::default()), 10.0);
+        d.expect(&Do::Link("A".into(), true), 10.0);
+        d.expect(&Do::Scan, 10.0);
+        assert!(d.joining("Work", 29.0) && d.scanning(11.0) && !d.scanning(15.0));
+        assert_eq!(
+            (d.linking("A", 11.0), d.linking("B", 11.0), d.linking("A", 30.0)),
+            (Some(true), None, None)
+        );
+        d.take(News::Network(Network {
+            wifi: Some(Radio::On),
+            list: vec![wifi("Home", 70, true, true)],
+            failed: Some("Work".into()),
+            devices: Some(vec![Device {
+                address: "A".into(),
+                connected: true,
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }));
+        assert!(!d.joining("Work", 11.0) && d.linking("A", 11.0).is_none());
+        d.expect(&Do::Leave, 0.0);
+        assert!(!d.network.as_ref().unwrap().list[0].connected);
         d.expect(&Do::Wifi(false), 0.0);
         let n = d.network.as_ref().unwrap();
         assert_eq!((n.wifi, n.list.len()), (Some(Radio::Off), 0));
@@ -441,13 +775,23 @@ mod tests {
                 name: "Player".into(),
                 level: 0.0,
                 muted: true,
+                path: String::new(),
             }],
+            inputs: vec![out("m", false)],
+            mic: Some(Mic::default()),
         }));
+        d.expect(&Do::Input("m".into()), 0.0);
+        d.expect(&Do::MicLevel(0.4), 0.0);
+        d.expect(&Do::MicMute(true), 0.0);
+        let s = d.sound.as_ref().unwrap();
+        assert!(s.inputs[0].current && s.mic == Some(Mic { level: 0.4, muted: true }));
         d.expect(&Do::Output("b".into()), 0.0);
         d.expect(&Do::AppVolume("Player".into(), 0.5), 0.0);
         let s = d.sound.as_ref().unwrap();
         assert!(!s.outputs[0].current && s.outputs[1].current);
         assert!(s.apps[0].level == 0.5 && !s.apps[0].muted);
+        d.expect(&Do::AppMute("Player".into(), true), 0.0);
+        assert!(d.sound.as_ref().unwrap().apps[0].muted);
     }
 
     #[test]
@@ -458,7 +802,12 @@ mod tests {
             ..Default::default()
         };
         let mut d = Data::default();
-        d.take(News::Notes(Notes::List(vec![note(1), note(2), note(3)])));
+        d.take(News::Notes {
+            notes: Notes::List(vec![note(1), note(2), note(3)]),
+            quiet: Some(false),
+        });
+        d.expect(&Do::Quiet(true), 0.0);
+        assert_eq!(d.quiet, Some(true));
         d.expect(&Do::Dismiss(vec![1, 3]), 0.0);
         assert_eq!(d.notes, Some(Notes::List(vec![note(2)])));
         assert!(!format!("{d:?}").contains("secret"), "ni en el log");

@@ -1,4 +1,4 @@
-//! Por dónde sale el sonido y el volumen de cada programa. Elegir la salida usa
+//! Por dónde sale el sonido, el micrófono y el volumen de cada programa. Elegir la salida usa
 //! `IPolicyConfig`, la interfaz del propio panel de Windows, que Microsoft no
 //! documenta: se declara a mano y solo se llama a `SetDefaultEndpoint`. La de
 //! las llamadas se deja como está, igual que hace Windows.
@@ -6,12 +6,13 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 
-use notchi_core::panels::{mixer, Output, Playing, Sound};
+use notchi_core::panels::{mixer, Mic, Output, Playing, Sound};
 use windows::core::{Interface, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, S_OK};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    eConsole, eMultimedia, eRender, AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
-    ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    eCapture, eConsole, eMultimedia, eRender, AudioSessionStateExpired, EDataFlow, IAudioSessionControl2, IAudioSessionManager2, IMMDevice,
+    IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
@@ -68,63 +69,107 @@ pub fn make_default(id: &str) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// Lo que suena, y cómo se llama cada proceso: solo se mira una vez.
+/// El nivel del micrófono en uso, y si está callado.
+pub fn set_mic(level: Option<f32>, muted: Option<bool>) -> windows::core::Result<()> {
+    let all = enumerator()?;
+    unsafe {
+        let v: IAudioEndpointVolume = all.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
+        if let Some(l) = level {
+            v.SetMasterVolumeLevelScalar(l.clamp(0.0, 1.0), std::ptr::null())?;
+        }
+        if let Some(m) = muted {
+            v.SetMute(m, std::ptr::null())?;
+        }
+    }
+    Ok(())
+}
+
+fn mic(all: &IMMDeviceEnumerator) -> windows::core::Result<Mic> {
+    unsafe {
+        let v: IAudioEndpointVolume = all.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
+        Ok(Mic {
+            level: v.GetMasterVolumeLevelScalar()?,
+            muted: v.GetMute()?.as_bool(),
+        })
+    }
+}
+
+/// Los de una clase, con el que se usa ahora marcado.
+fn choices(all: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<Output> {
+    let current = unsafe { all.GetDefaultAudioEndpoint(flow, eConsole) }
+        .map(|d| id_of(&d))
+        .unwrap_or_default();
+    devices(all, flow)
+        .iter()
+        .map(|d| (id_of(d), d))
+        .map(|(id, d)| Output {
+            name: name_of(d).unwrap_or_default(),
+            current: !id.is_empty() && id == current,
+            id,
+        })
+        .filter(|o| !o.id.is_empty() && !o.name.is_empty())
+        .collect()
+}
+
+/// Lo que suena, y cómo se llama cada proceso y cuál es su archivo: solo se
+/// mira una vez.
 #[derive(Default)]
 pub struct Mixer {
-    names: HashMap<u32, String>,
+    names: HashMap<u32, (String, String)>,
 }
 
 impl Mixer {
     pub fn read(&mut self) -> Option<Sound> {
         let all = enumerator().ok()?;
-        let current = unsafe { all.GetDefaultAudioEndpoint(eRender, eConsole) }
-            .map(|d| id_of(&d))
-            .unwrap_or_default();
-        let devices = devices(&all);
-        let outputs = devices
-            .iter()
-            .map(|d| (id_of(d), d))
-            .map(|(id, d)| Output {
-                name: name_of(d).unwrap_or_default(),
-                current: !id.is_empty() && id == current,
-                id,
-            })
-            .filter(|o| !o.id.is_empty() && !o.name.is_empty())
-            .collect();
-        let apps = devices
+        let apps = devices(&all, eRender)
             .iter()
             .flat_map(sessions)
             .filter_map(|(pid, volume)| {
+                let (name, path) = self.name(pid)?;
                 Some(Playing {
-                    name: self.name(pid)?,
+                    name,
+                    path,
                     level: unsafe { volume.GetMasterVolume() }.ok()?,
                     muted: unsafe { volume.GetMute() }.is_ok_and(|m| m.as_bool()),
                 })
             })
             .collect();
         Some(Sound {
-            outputs,
+            outputs: choices(&all, eRender),
+            inputs: choices(&all, eCapture),
+            mic: mic(&all).ok(),
             apps: mixer(apps),
         })
     }
 
     /// Pone a `level` todo lo que suena de ese programa.
     pub fn set(&mut self, app: &str, level: f32) {
+        self.each(app, |volume| unsafe {
+            let _ = volume.SetMasterVolume(level.clamp(0.0, 1.0), std::ptr::null());
+            // Subirlo quita el silencio, como en Windows.
+            if level > 0.0 {
+                let _ = volume.SetMute(false, std::ptr::null());
+            }
+        });
+    }
+
+    /// Calla (o no) todo lo que suena de ese programa.
+    pub fn mute(&mut self, app: &str, on: bool) {
+        self.each(app, |volume| unsafe {
+            let _ = volume.SetMute(on, std::ptr::null());
+        });
+    }
+
+    fn each(&mut self, app: &str, f: impl Fn(&ISimpleAudioVolume)) {
         let Ok(all) = enumerator() else { return };
-        for (pid, volume) in devices(&all).iter().flat_map(sessions) {
-            if self.name(pid).as_deref() == Some(app) {
-                unsafe {
-                    let _ = volume.SetMasterVolume(level.clamp(0.0, 1.0), std::ptr::null());
-                    // Subirlo quita el silencio, como en Windows.
-                    if level > 0.0 {
-                        let _ = volume.SetMute(false, std::ptr::null());
-                    }
-                }
+        for (pid, volume) in devices(&all, eRender).iter().flat_map(sessions) {
+            if self.name(pid).is_some_and(|n| n.0 == app) {
+                f(&volume);
             }
         }
     }
 
-    fn name(&mut self, pid: u32) -> Option<String> {
+    fn name(&mut self, pid: u32) -> Option<(String, String)> {
         if let Some(n) = self.names.get(&pid) {
             return Some(n.clone());
         }
@@ -134,13 +179,13 @@ impl Mixer {
     }
 }
 
-fn enumerator() -> windows::core::Result<IMMDeviceEnumerator> {
+pub(super) fn enumerator() -> windows::core::Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-fn devices(all: &IMMDeviceEnumerator) -> Vec<IMMDevice> {
+fn devices(all: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<IMMDevice> {
     unsafe {
-        let Ok(list) = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else {
+        let Ok(list) = all.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE) else {
             return Vec::new();
         };
         (0..list.GetCount().unwrap_or(0)).filter_map(|i| list.Item(i).ok()).collect()
@@ -148,7 +193,7 @@ fn devices(all: &IMMDeviceEnumerator) -> Vec<IMMDevice> {
 }
 
 /// Un texto de `CoTaskMemAlloc`, que se suelta aquí.
-fn owned(p: PWSTR) -> String {
+pub(super) fn owned(p: PWSTR) -> String {
     if p.is_null() {
         return String::new();
     }
@@ -160,7 +205,7 @@ fn owned(p: PWSTR) -> String {
     }
 }
 
-fn id_of(d: &IMMDevice) -> String {
+pub(super) fn id_of(d: &IMMDevice) -> String {
     unsafe { d.GetId() }.map(owned).unwrap_or_default()
 }
 
@@ -198,9 +243,9 @@ fn sessions(d: &IMMDevice) -> Vec<(u32, ISimpleAudioVolume)> {
     out
 }
 
-/// Cómo se llama un programa: lo que dice su archivo o, si no dice nada, el
-/// nombre del archivo. `None` si el proceso ya no está.
-fn program(pid: u32) -> Option<String> {
+/// Cómo se llama un programa (lo que dice su archivo o, si no dice nada, el
+/// nombre del archivo) y dónde está. `None` si el proceso ya no está.
+fn program(pid: u32) -> Option<(String, String)> {
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
     unsafe {
@@ -211,7 +256,7 @@ fn program(pid: u32) -> Option<String> {
     }
     let path = String::from_utf16_lossy(&buf[..len as usize]);
     let stem = std::path::Path::new(&path).file_stem()?.to_string_lossy().into_owned();
-    Some(described(&path).unwrap_or(stem))
+    Some((described(&path).unwrap_or(stem), path))
 }
 
 /// La descripción que lleva un ejecutable ("Google Chrome").

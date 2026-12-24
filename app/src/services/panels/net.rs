@@ -1,20 +1,28 @@
 //! La Wi-Fi y el Bluetooth: sus interruptores (WinRT `Radio`) y las redes a la
 //! vista (Native Wifi, la lista que enseña el propio Windows). Desde Windows 11
 //! 24H2 los nombres de las redes son datos de ubicación: sin ese permiso la
-//! lista se niega, y el panel lo dice. No se guarda ni se pide ninguna
-//! contraseña, y al log no va el nombre de ninguna red.
+//! lista se niega, y el panel lo dice.
+//!
+//! Una contraseña que se escribe en el panel va derecha a Windows, en el mismo
+//! perfil que hace su propia lista de redes; aquí no se guarda. Si con ella no
+//! se entra, el perfil se quita. Al log no van ni ella ni el nombre de ninguna
+//! red.
 
 use std::ffi::c_void;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use notchi_core::panels::{networks, Network, Radio as Switch, Wifi};
+use notchi_core::panels::{networks, wipe, Network, Radio as Switch, Secret, Wifi};
 use windows::core::{GUID, PCWSTR};
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
+use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_infrastructure, wlan_connection_mode_discovery_unsecure, wlan_connection_mode_profile, wlan_interface_state_connected,
-    WlanCloseHandle, WlanConnect, WlanEnumInterfaces, WlanFreeMemory, WlanGetAvailableNetworkList, WlanOpenHandle, WlanScan, DOT11_SSID,
+    WlanCloseHandle, WlanConnect, WlanDeleteProfile, WlanDisconnect, WlanEnumInterfaces, WlanFreeMemory, WlanGetAvailableNetworkList,
+    WlanOpenHandle, WlanScan, WlanSetProfile, DOT11_AUTH_ALGORITHM, DOT11_AUTH_ALGO_RSNA_PSK, DOT11_AUTH_ALGO_WPA3_SAE, DOT11_SSID,
     WLAN_AVAILABLE_NETWORK, WLAN_AVAILABLE_NETWORK_CONNECTED, WLAN_AVAILABLE_NETWORK_HAS_PROFILE, WLAN_AVAILABLE_NETWORK_LIST,
-    WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
+    WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST, WLAN_PROFILE_USER,
 };
 
 use super::wide;
@@ -34,6 +42,7 @@ struct Seen {
     wifi: Wifi,
     ssid: DOT11_SSID,
     profile: Option<String>,
+    auth: DOT11_AUTH_ALGORITHM,
 }
 
 impl Wlan {
@@ -91,37 +100,56 @@ fn seen(n: &WLAN_AVAILABLE_NETWORK) -> Seen {
             secured: n.bSecurityEnabled.as_bool(),
             saved: profile.is_some(),
             connected: n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED != 0,
+            typed: n.bSecurityEnabled.as_bool() && home_kind(n.dot11DefaultAuthAlgorithm).is_some(),
         },
         ssid: n.dot11Ssid,
         profile,
+        auth: n.dot11DefaultAuthAlgorithm,
     }
 }
 
 pub struct Net {
     wlan: Option<Wlan>,
+    /// La red cuya contraseña no valió; lo escribe el hilo que probó.
+    failed: Arc<Mutex<Option<String>>>,
+    /// Los dispositivos tardan: en la primera lectura no van.
+    quick: bool,
 }
 
 impl Net {
     pub fn open() -> Self {
-        let wlan = Wlan::open();
-        // Que Windows busque ya: las nuevas llegan en las lecturas siguientes.
-        if let Some((w, card)) = wlan.as_ref().and_then(|w| Some((w, w.card()?))) {
+        let net = Net {
+            wlan: Wlan::open(),
+            failed: Arc::default(),
+            quick: true,
+        };
+        net.scan();
+        net
+    }
+
+    /// Que Windows busque ya: las nuevas llegan en las lecturas siguientes.
+    pub fn scan(&self) {
+        if let Some((w, card)) = self.wlan.as_ref().and_then(|w| Some((w, w.card()?))) {
             unsafe {
                 WlanScan(w.0, &card, None, None, None);
             }
         }
-        Net { wlan }
     }
 
-    pub fn read(&self) -> Network {
+    pub fn read(&mut self) -> Network {
         let (wifi, bluetooth) = radios();
         let card = self.wlan.as_ref().and_then(|w| Some((w, w.card()?)));
         let mut out = Network {
             // Hay tarjeta aunque la lista de radios falle un momento.
             wifi: wifi.or(card.is_some().then_some(Switch::On)),
             bluetooth,
+            sign_in: wants_sign_in(),
+            failed: self.failed.lock().unwrap_or_else(|e| e.into_inner()).clone(),
             ..Default::default()
         };
+        if !std::mem::take(&mut self.quick) && bluetooth == Some(Switch::On) {
+            out.devices = Some(super::bt::read());
+        }
         if out.wifi == Some(Switch::On) {
             match card.map(|(w, g)| w.seen(&g)) {
                 Some(Ok(all)) => out.list = networks(all.into_iter().map(|s| s.wifi).collect()),
@@ -132,8 +160,35 @@ impl Net {
         out
     }
 
+    /// Prueba una contraseña, en un hilo: tarda hasta que Windows entra o se
+    /// rinde, y sigue aunque se cierre el panel.
+    pub fn join_with(&self, name: &str, secret: &Secret) {
+        *self.failed.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let (name, secret, failed) = (name.to_string(), secret.clone(), self.failed.clone());
+        let work = move || {
+            if let Err(e) = try_password(&name, &secret) {
+                crate::pwarn!("panel: a network was not joined: {e}");
+                *failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(name);
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("wifi-join".into()).spawn(work) {
+            crate::pwarn!("panel: no thread: {e}");
+        }
+    }
+
+    /// Sale de la red.
+    pub fn leave(&self) -> Result<(), String> {
+        let wlan = self.wlan.as_ref().ok_or("no Wi-Fi service")?;
+        let card = wlan.card().ok_or("no Wi-Fi card")?;
+        match unsafe { WlanDisconnect(wlan.0, &card, None) } {
+            0 => Ok(()),
+            code => Err(format!("leaving the network: {code}")),
+        }
+    }
+
     /// Entra en una red con lo que Windows guarda de ella, o en una abierta.
     pub fn join(&self, name: &str) -> Result<(), String> {
+        *self.failed.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let wlan = self.wlan.as_ref().ok_or("no Wi-Fi service")?;
         let card = wlan.card().ok_or("no Wi-Fi card")?;
         let all = wlan.seen(&card).map_err(|c| format!("no list of networks ({c})"))?;
@@ -160,6 +215,111 @@ impl Net {
             code => Err(format!("connecting: {code}")),
         }
     }
+}
+
+/// Cómo llama un perfil a las redes de casa de hoy. Las de empresa y las
+/// antiguas (WEP, WPA) no se conectan desde aquí.
+fn home_kind(auth: DOT11_AUTH_ALGORITHM) -> Option<&'static str> {
+    match auth {
+        a if a == DOT11_AUTH_ALGO_RSNA_PSK => Some("WPA2PSK"),
+        a if a == DOT11_AUTH_ALGO_WPA3_SAE => Some("WPA3SAE"),
+        _ => None,
+    }
+}
+
+/// El perfil que guarda Windows de una red de casa, conectándose sola de aquí
+/// en adelante.
+fn profile_xml(name: &str, ssid: &[u8], kind: &str, password: &str) -> String {
+    let text = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    };
+    let hex: String = ssid.iter().map(|b| format!("{b:02X}")).collect();
+    let (name, key) = (text(name), text(password));
+    format!(
+        "<?xml version=\"1.0\"?>\
+         <WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{name}</name>\
+         <SSIDConfig><SSID><hex>{hex}</hex><name>{name}</name></SSID></SSIDConfig>\
+         <connectionType>ESS</connectionType><connectionMode>auto</connectionMode>\
+         <MSM><security><authEncryption><authentication>{kind}</authentication><encryption>AES</encryption>\
+         <useOneX>false</useOneX></authEncryption>\
+         <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{key}</keyMaterial></sharedKey>\
+         </security></MSM></WLANProfile>"
+    )
+}
+
+/// Lo que se le deja a Windows para entrar con una contraseña nueva.
+const JOIN_WAIT: Duration = Duration::from_secs(15);
+
+fn try_password(name: &str, secret: &Secret) -> Result<(), String> {
+    let wlan = Wlan::open().ok_or("no Wi-Fi service")?;
+    let card = wlan.card().ok_or("no Wi-Fi card")?;
+    let all = wlan.seen(&card).map_err(|c| format!("no list of networks ({c})"))?;
+    let mine = || all.iter().filter(|s| s.wifi.name == name);
+    // Con un perfil guardado no se pregunta: el de alguien no se pisa ni se quita.
+    if mine().any(|s| s.profile.is_some()) {
+        return Err("the network is already saved".into());
+    }
+    let (net, kind) = mine().find_map(|s| Some((s, home_kind(s.auth)?))).ok_or("the network is gone")?;
+    let ssid = &net.ssid.ucSSID[..(net.ssid.uSSIDLength as usize).min(32)];
+    let mut xml = profile_xml(name, ssid, kind, secret.show());
+    let mut xml_w = wide(&xml);
+    let name_w = wide(name);
+    let set = |flags: u32| unsafe {
+        let mut reason = 0u32;
+        WlanSetProfile(
+            wlan.0,
+            &card,
+            flags,
+            PCWSTR(xml_w.as_ptr()),
+            PCWSTR::null(),
+            false,
+            None,
+            &mut reason,
+        )
+    };
+    // Para todos los usuarios, como lo guarda Windows; donde no se deja, para este.
+    let mut code = set(0);
+    if code == ERROR_ACCESS_DENIED.0 {
+        code = set(WLAN_PROFILE_USER);
+    }
+    wipe(&mut xml);
+    xml_w.fill(0);
+    std::hint::black_box(&xml_w);
+    if code != 0 {
+        return Err(format!("Windows did not take the profile ({code})"));
+    }
+    let p = WLAN_CONNECTION_PARAMETERS {
+        wlanConnectionMode: wlan_connection_mode_profile,
+        strProfile: PCWSTR(name_w.as_ptr()),
+        pDot11Ssid: std::ptr::null_mut(),
+        pDesiredBssidList: std::ptr::null_mut(),
+        dot11BssType: dot11_BSS_type_infrastructure,
+        dwFlags: 0,
+    };
+    let code = unsafe { WlanConnect(wlan.0, &card, &p, None) };
+    let until = Instant::now() + JOIN_WAIT;
+    while code == 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(700));
+        let inside = |s: &Seen| s.wifi.connected && s.wifi.name == name;
+        if wlan.seen(&card).is_ok_and(|all| all.iter().any(inside)) {
+            return Ok(());
+        }
+    }
+    unsafe {
+        WlanDeleteProfile(wlan.0, &card, PCWSTR(name_w.as_ptr()), None);
+    }
+    Err(format!("not connected with that password ({code})"))
+}
+
+/// Si la red pide entrar en su página antes de dar Internet.
+fn wants_sign_in() -> bool {
+    NetworkInformation::GetInternetConnectionProfile()
+        .and_then(|p| p.GetNetworkConnectivityLevel())
+        .is_ok_and(|l| l == NetworkConnectivityLevel::ConstrainedInternetAccess)
 }
 
 fn all_radios() -> windows::core::Result<Vec<Radio>> {
@@ -212,5 +372,17 @@ mod tests {
         assert_eq!((s.wifi.name.as_str(), s.wifi.signal), ("Home", 100));
         n.strProfileName[..4].copy_from_slice(&wide("Home")[..4]);
         assert_eq!(seen(&n).profile.as_deref(), Some("Home"));
+        assert!(!seen(&n).wifi.typed, "abierta");
+        n.bSecurityEnabled = true.into();
+        n.dot11DefaultAuthAlgorithm = DOT11_AUTH_ALGO_RSNA_PSK;
+        assert!(seen(&n).wifi.typed);
+    }
+
+    #[test]
+    fn the_profile_of_a_home_network() {
+        let xml = profile_xml("Tom & Co", b"Tom & Co", "WPA3SAE", "a<b>\"c'd&");
+        assert!(xml.contains("<hex>546F6D202620436F</hex><name>Tom &amp; Co</name>"));
+        assert!(xml.contains("<keyMaterial>a&lt;b&gt;&quot;c&apos;d&amp;</keyMaterial>"));
+        assert!(xml.contains("<authentication>WPA3SAE</authentication>"));
     }
 }

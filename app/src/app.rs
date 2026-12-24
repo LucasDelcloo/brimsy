@@ -549,6 +549,8 @@ pub struct App {
     row_watched: bool,
     /// El hilo del panel abierto.
     panel_service: Option<services::panels::PanelService>,
+    /// Arranca con el primer icono que se pide.
+    app_icons: Option<services::app_icons::AppIcons>,
     /// Lo último que se le dijo al dock de sus islas, y a cuál.
     sides_told: Option<(u32, String)>,
     /// Entre los dos contenidos que se funden, la fila se queda quieta.
@@ -691,6 +693,7 @@ impl App {
             last_wifi: None,
             row_watched: false,
             panel_service: None,
+            app_icons: None,
             sides_told: None,
             row_stays: false,
             brightness: None,
@@ -1208,7 +1211,12 @@ impl App {
                 // derecho sobre el notch alterna el modo minimalista (D117) o
                 // lo lleva a la pantalla siguiente (D135), según el ajuste,
                 // salvo escribiendo o con el planificador abierto.
-                if right_click_acts(self.text_focus, self.planner_open) {
+                // En un icono de la fila con menú, abre el suyo.
+                let id = self.hit_at(self.mouse_dip(lp)).map(|h| h.id);
+                if let Some(id) = id.filter(|id| self.expanded && pages::taskbar::has_menu(*id)) {
+                    self.input.clicked = Some((id, MouseButton::Right));
+                    self.request_frame();
+                } else if right_click_acts(self.text_focus, self.planner_open) {
                     self.on_right_click();
                 }
                 Some(LRESULT(0))
@@ -1792,6 +1800,10 @@ impl App {
                     self.request_frame();
                 }
             }
+            AppEvent::AppIcon { key, image } => {
+                self.st.app_icons.insert(key, image);
+                self.request_frame();
+            }
             AppEvent::SimPanel(kind) => {
                 self.expand();
                 self.toggle_panel(kind);
@@ -2000,6 +2012,7 @@ impl App {
             }
             AppEvent::Network { online, wifi } => {
                 self.st.online = Some((online, wifi.is_some()));
+                self.st.wifi_name = wifi.clone();
                 if online {
                     self.last_wifi = wifi;
                 }
@@ -2081,6 +2094,8 @@ impl App {
         if self.planner_open {
             self.close_planner(true);
         }
+        // El campo de la contraseña se va con su panel.
+        self.blur_text();
         self.st.panel = Some(kind);
         self.st.ui.panels = pages::panels::PanelsUi::open_at(Date::of(&clock::local_now()));
         // Como el planificador: la ventana crece antes que el contorno (D62).
@@ -2094,6 +2109,8 @@ impl App {
     fn close_panel(&mut self) {
         if self.st.panel.take().is_some() {
             self.panel_service = None;
+            self.st.ui.panels.forget_secret();
+            self.blur_text();
             self.request_frame();
         }
     }
@@ -4644,6 +4661,22 @@ impl App {
                         services::rusty_dock::open(panel, self.st.dock_row.as_ref());
                     }
                 },
+                Command::OpenMenu(place) => self.toggle_panel(notchi_core::panels::Kind::Menu(place)),
+                Command::Pc(act) => {
+                    self.collapse();
+                    // Una prueba no apaga el PC de nadie.
+                    if !self.simulate {
+                        crate::pc::act(act);
+                    }
+                }
+                Command::AppIcon(key) => {
+                    if self.app_icons.is_none() {
+                        self.app_icons = services::app_icons::AppIcons::start(self.sink.clone());
+                    }
+                    if let Some(i) = &self.app_icons {
+                        i.ask(key);
+                    }
+                }
                 Command::Panel(what) => {
                     self.st.panels.expect(&what, clock::mono());
                     if let Some(s) = &mut self.panel_service {
@@ -4660,7 +4693,7 @@ impl App {
                     }
                     self.collapse();
                     if !app.is_empty() {
-                        crate::shell::open(&format!("{}{app}", notchi_core::shell_app::APPS_FOLDER));
+                        crate::shell::show_or_open(&app);
                     }
                 }
                 Command::PlanDay(day) => {
@@ -4777,7 +4810,11 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Peek(_) => Geom::new(310.0, 60.0, 19.0),
         Mode::Hud(_) => Geom::new(220.0, 36.0, 16.0),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
-        Mode::Panel(k) => Geom::new(pages::PAGE_W, pages::panels::height(*k, &st.panels).min(st.planner_size.1), 32.0),
+        Mode::Panel(k) => Geom::new(
+            pages::PAGE_W,
+            pages::panels::height(*k, &st.panels, &st.ui.panels).min(st.planner_size.1),
+            32.0,
+        ),
     };
     if lifted && matches!(m, Mode::Rest | Mode::Closed) && !st.settings.minimal && st.settings.lift_on_hover {
         Geom::new(g.w + HOVER_LIFT.0, g.h + HOVER_LIFT.1, g.r + HOVER_LIFT.2)
@@ -4848,6 +4885,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
             activities::draw_closed(ui, st, body)
         }
     }
+    crate::tips::draw(ui, body);
 }
 
 /// Lo que pidió el código de dibujo: (repaint, anim, focus, live, fps de lo ambiental).
