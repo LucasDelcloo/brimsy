@@ -45,6 +45,8 @@ pub enum PeekKind {
     /// "¿Iniciar Notchi con Windows?", una vez, como complemento de Rusty
     /// Files (D148): No y Sí.
     AskAutostart,
+    /// Ha salido una versión nueva (su número).
+    Update(notchi_core::update::Version),
     /// Un ayudante de IA acabó, falló o espera una respuesta.
     Agent(notchi_core::agent::Notice),
     /// El cargador entró (`charging`) o salió, con el porcentaje si se sabe.

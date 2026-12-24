@@ -145,6 +145,15 @@ pub enum AppEvent {
     Foreground,
     /// El PC volvió de suspensión.
     Resumed,
+    /// Cuántos segundos faltan para preguntar por una versión nueva.
+    UpdateDue(u64),
+    /// Lo que dijo GitHub (`None`: no se pudo saber), la última versión de la
+    /// que ya se avisó y si la pregunta la pidió el usuario.
+    Update {
+        found: Option<notchi_core::update::Version>,
+        told: String,
+        manual: bool,
+    },
     /// Solo pruebas: el aviso de moverse.
     SimMove,
     /// Solo en pruebas (`STABAR_SIMULATE`): la pregunta de arranque con

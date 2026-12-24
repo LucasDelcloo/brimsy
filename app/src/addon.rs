@@ -213,31 +213,43 @@ pub fn signal_running(remote: Remote) -> Option<bool> {
     }
 }
 
-/// `--uninstall` (D151), antes de cualquier ventana: como complemento, quita
-/// el valor de la clave Run que apunta a su carpeta y cierra la instancia que
-/// corre (que guarda al salir), esperando como mucho 3 s a que se vaya. Suelto
-/// no toca nada. Devuelve el código de salida.
+/// `--uninstall` (D151), antes de cualquier ventana: quita lo que este Brimling
+/// dejó fuera de su carpeta (su valor de la clave Run y sus hooks en los
+/// ayudantes de IA; nada de otra carpeta) y cierra la instancia que corre,
+/// que guarda al salir, esperando como mucho 3 s. Los ajustes y los datos se
+/// quedan. Devuelve el código de salida: 1 si la instancia no se fue.
 pub fn uninstall() -> i32 {
-    let root = match layout() {
-        Layout::Addon { root, .. } | Layout::Launcher { root, .. } => root.clone(),
-        Layout::Standalone => {
-            crate::pinfo!("--uninstall outside Rusty Files' add-ons folder; nothing to do");
-            return 0;
-        }
+    // Como complemento, la carpeta que Rusty Files va a borrar; suelto, la
+    // del exe.
+    let own = match layout() {
+        Layout::Addon { root, .. } | Layout::Launcher { root, .. } => Some(root.clone()),
+        Layout::Standalone => std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)),
     };
+    let Some(root) = own else {
+        crate::pwarn!("uninstall: own folder unknown");
+        return 1;
+    };
+    // Primero se cierra: una instancia en marcha podría volver a poner lo suyo.
+    let mut code = 0;
+    if signal_running(Remote::Uninstall).is_some() {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        // SAFETY: solo busca una ventana por su clase.
+        let running = || unsafe { FindWindowW(HELPER_CLASS, PCWSTR::null()) }.is_ok();
+        while running() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        if running() {
+            crate::pwarn!("uninstall: the running instance did not close");
+            code = 1;
+        } else {
+            crate::pinfo!("uninstall: running instance closed");
+        }
+    }
     if crate::autostart::forget_inside(&root) {
         crate::pinfo!("uninstall: autostart value removed");
     }
     crate::agent_link::forget_inside(&root);
-    if signal_running(Remote::Uninstall).is_some() {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        // SAFETY: solo busca una ventana por su clase.
-        while unsafe { FindWindowW(HELPER_CLASS, PCWSTR::null()) }.is_ok() && std::time::Instant::now() < until {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        crate::pinfo!("uninstall: running instance closed");
-    }
-    0
+    code
 }
 
 /// Espera a que la instancia que sale suelte el mutex `handle` (como mucho

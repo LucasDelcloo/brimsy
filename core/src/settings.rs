@@ -717,10 +717,11 @@ impl Default for MoveSettings {
 #[serde(default)]
 pub struct Settings {
     pub settings_version: u32,
+    /// Sigue a la clave Run en cuanto se lee: por sí solo no la escribe nunca.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub autostart: bool,
-    /// El usuario ya contestó si Notchi arranca con Windows (D148): como
-    /// complemento de Rusty Files se le pregunta una vez en el notch.
+    /// El usuario ya contestó si Brimling arranca con Windows (D148): se le
+    /// pregunta una vez en el notch.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub autostart_asked: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
@@ -837,6 +838,10 @@ pub struct Settings {
     /// de serie solo vive en memoria.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub keep_clipboard: bool,
+    /// Avisar de versiones nuevas preguntando a GitHub una vez al día. Apagado
+    /// de serie: Brimling no hace conexiones que no se le pidan.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub update_check: bool,
 }
 
 impl Default for Settings {
@@ -888,6 +893,7 @@ impl Default for Settings {
             liquid_glass: GlassPrefs::defaults(Style::Liquid),
             devices: DeviceSettings::default(),
             keep_clipboard: false,
+            update_check: false,
         }
     }
 }
@@ -1098,7 +1104,7 @@ mod tests {
             (1500, 250, 60, 9, 18)
         );
         assert_eq!((s.pomodoro.focus_min, s.pomodoro.short_min, s.pomodoro.long_min), (25, 5, 15));
-        assert!(s.autostart && s.mascot && s.hide_fullscreen && !s.minimal);
+        assert!(s.autostart && !s.update_check && s.mascot && s.hide_fullscreen && !s.minimal);
         assert!(!s.hide_in_capture, "el notch sale en las capturas salvo que se pida");
         assert_eq!(s.scale, 1.0);
         assert_eq!(s.monitor, MonitorChoice::Primary);

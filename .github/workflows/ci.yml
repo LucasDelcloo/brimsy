@@ -29,16 +29,23 @@ jobs:
       - name: Tests
         run: cargo test --workspace --locked
       - name: Build release (x64)
-        run: cargo build -p brimling --release --locked
+        run: cargo build -p brimling --release --locked --target x86_64-pc-windows-msvc
       # Rusty Files también corre en Windows sobre ARM (D150).
       - name: Build release (arm64)
         run: cargo build -p brimling --release --locked --target aarch64-pc-windows-msvc
+      # Que el instalador siga compilando (Inno Setup viene en windows-latest).
+      - name: Instaladores
+        shell: pwsh
+        run: |
+          ./tools/package_installer.ps1 -Target x86_64-pc-windows-msvc -NoBuild
+          ./tools/package_installer.ps1 -Target aarch64-pc-windows-msvc -NoBuild
       # Para probar un cambio sin compilarlo; caduca solo.
       - uses: actions/upload-artifact@v4
         with:
           name: brimling-${{ github.sha }}
           path: |
-            target/release/brimling.exe
+            target/x86_64-pc-windows-msvc/release/brimling.exe
+            dist/brimling-*-setup.exe
             target/aarch64-pc-windows-msvc/release/brimling.exe
           retention-days: 14
           if-no-files-found: error

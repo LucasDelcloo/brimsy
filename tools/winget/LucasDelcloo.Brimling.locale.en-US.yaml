@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: LucasDelcloo.Brimling
+PackageVersion: <VERSION>
+PackageLocale: en-US
+Publisher: LucasDelcloo
+PackageName: Brimling
+License: MIT
+LicenseUrl: https://github.com/LucasDelcloo/brimling/blob/main/LICENSE
+PackageUrl: https://github.com/LucasDelcloo/brimling
+ShortDescription: A living notch at the top of the screen for Windows.
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
