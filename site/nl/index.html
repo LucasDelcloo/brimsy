@@ -19,6 +19,8 @@
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/rail.js" defer></script>
+<script src="../assets/tune.js" defer></script>
+<script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="nl" data-clips="../assets/clips/" data-play="Clip afspelen" data-stop="Clip stoppen" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
@@ -40,14 +42,14 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","light":"Licht en privé","faq":"Vragen","end":"Downloaden"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","light":"Licht en privé","faq":"Vragen","end":"Downloaden"},"demo":{"label":"Demo","stop":"Stop de demo","again":"Speel opnieuw","mute":"Geluid uit","sound":"Geluid aan"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Er woont iemand boven in je scherm.</h1>
       <p class="lead">Brimsy maakt van de bovenrand van Windows een notch met muziek, timers en taken, en met een mannetje dat meedoet. Scroll naar beneden, of aai Bolitas.</p>
-      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Nog niet uitgebracht</a></p>
+      <p class="actions"><span class="try" hidden><button class="button" id="demo" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Speel de demo</button>of scroll zelf</span><a class="button" data-asset="x64" aria-disabled="true">Nog niet uitgebracht</a></p>
       <p class="req">Windows 10 en 11 · x64 en ARM64 · gratis, MIT-licentie</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>

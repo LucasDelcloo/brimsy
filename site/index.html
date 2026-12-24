@@ -19,6 +19,8 @@
 <script src="assets/world.js" defer></script>
 <script src="assets/story.js" defer></script>
 <script src="assets/rail.js" defer></script>
+<script src="assets/tune.js" defer></script>
+<script src="assets/demo.js" defer></script>
 <script src="assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
@@ -40,14 +42,14 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","light":"Light and private","faq":"Questions","end":"Download"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","light":"Light and private","faq":"Questions","end":"Download"},"demo":{"label":"Demo","stop":"Stop the demo","again":"Play again","mute":"Sound off","sound":"Sound on"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Someone lives at the top of your screen.</h1>
       <p class="lead">Brimsy turns the top edge of Windows into a notch with music, timers and tasks, and a mascot that joins in. Scroll down, or pet Bolitas.</p>
-      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Not released yet</a></p>
+      <p class="actions"><span class="try" hidden><button class="button" id="demo" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Play the demo</button>or scroll yourself</span><a class="button" data-asset="x64" aria-disabled="true">Not released yet</a></p>
       <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>

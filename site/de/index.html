@@ -19,6 +19,8 @@
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/rail.js" defer></script>
+<script src="../assets/tune.js" defer></script>
+<script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="de" data-clips="../assets/clips/" data-play="Clip abspielen" data-stop="Clip anhalten" data-download="Für Windows herunterladen" data-loading="Lädt…" data-fail="Die Hinweise konnten nicht geladen werden." data-none="Noch keine Releases.">
@@ -40,14 +42,14 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Das Maskottchen im Notch streicheln"></button>
-<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort","plug":"Ladegerät anschließen","unplug":"Ladegerät trennen","found":"Gefunden! Lässt du los, ist der Notch zurück.","rail":{"label":"Auf dieser Seite","start":"Start","focus":"Fokus-Timer","water":"Wasser","shelf":"Ablage","music":"Musik","code":"KI bei der Arbeit","team":"Mehrere Helfer","battery":"Akku","aside":"Zur Seite","yours":"Mach ihn zu deinem","light":"Leicht und privat","faq":"Fragen","end":"Herunterladen"}}</script>
+<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort","plug":"Ladegerät anschließen","unplug":"Ladegerät trennen","found":"Gefunden! Lässt du los, ist der Notch zurück.","rail":{"label":"Auf dieser Seite","start":"Start","focus":"Fokus-Timer","water":"Wasser","shelf":"Ablage","music":"Musik","code":"KI bei der Arbeit","team":"Mehrere Helfer","battery":"Akku","aside":"Zur Seite","yours":"Mach ihn zu deinem","light":"Leicht und privat","faq":"Fragen","end":"Herunterladen"},"demo":{"label":"Demo","stop":"Demo stoppen","again":"Noch einmal","mute":"Ton aus","sound":"Ton an"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Oben auf deinem Bildschirm wohnt jemand.</h1>
       <p class="lead">Brimsy macht aus dem oberen Rand von Windows einen Notch mit Musik, Timern und Aufgaben, und mit einem Maskottchen, das mitmacht. Scrolle nach unten oder streichle Bolitas.</p>
-      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Noch nicht veröffentlicht</a></p>
+      <p class="actions"><span class="try" hidden><button class="button" id="demo" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Demo abspielen</button>oder selbst scrollen</span><a class="button" data-asset="x64" aria-disabled="true">Noch nicht veröffentlicht</a></p>
       <p class="req">Windows 10 und 11 · x64 und ARM64 · kostenlos, MIT-Lizenz</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>

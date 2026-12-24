@@ -54,23 +54,23 @@
   document.querySelector(".top").after(nav);
 
   // ---------- the wave ----------
-  let cell = 36;
+  let cell = 46;
   let y = 0; // where its crest is, and where it is going
   let to = 0;
   let out = 0; // how far it has come out: 0 to 1
   let inside = false;
   let last = 0;
   let running = false;
-  const REACH = 62;
+  const REACH = 78;
 
   function draw() {
-    const size = cell / 36;
+    const size = cell / 46;
     items.forEach(({ pop, dot }, i) => {
       const d = (i + 0.5) * cell - y;
       const near = calm.matches ? 0 : out * Math.exp(-((d / (REACH * size)) ** 2));
-      const away = calm.matches ? 0 : out * 15 * size * Math.tanh(d / (50 * size));
-      pop.style.transform = `translate(${(-22 * near).toFixed(2)}px, ${away.toFixed(2)}px)`;
-      dot.style.transform = `scale(${(size * (0.64 + 0.36 * near)).toFixed(3)})`;
+      const away = calm.matches ? 0 : out * 19 * size * Math.tanh(d / (64 * size));
+      pop.style.transform = `translate(${(-28 * size * near).toFixed(2)}px, ${away.toFixed(2)}px)`;
+      dot.style.transform = `scale(${(size * (0.68 + 0.32 * near)).toFixed(3)})`;
     });
   }
   function step(ms) {
@@ -132,7 +132,7 @@
     requestAnimationFrame(look);
   }, { passive: true });
   const measure = () => {
-    cell = nav.offsetHeight / items.length || 36;
+    cell = nav.offsetHeight / items.length || 46;
     draw();
     look();
   };

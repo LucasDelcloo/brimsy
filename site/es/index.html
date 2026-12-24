@@ -19,6 +19,8 @@
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/rail.js" defer></script>
+<script src="../assets/tune.js" defer></script>
+<script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="es" data-clips="../assets/clips/" data-play="Ver clip" data-stop="Parar clip" data-download="Descargar para Windows" data-loading="Cargando…" data-fail="No se han podido cargar las notas." data-none="Aún no hay versiones.">
@@ -40,14 +42,14 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Acariciar a la mascota del notch"></button>
-<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"}}</script>
+<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"},"demo":{"label":"Demo","stop":"Parar la demo","again":"Ver otra vez","mute":"Quitar el sonido","sound":"Poner el sonido"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
     <div class="inner solo">
       <h1>Alguien vive en lo alto de su pantalla.</h1>
       <p class="lead">Brimsy convierte el borde superior de Windows en un notch con música, tiempos y tareas, y con una mascota que participa. Desplácese hacia abajo o acaricie a Bolitas.</p>
-      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Aún sin publicar</a></p>
+      <p class="actions"><span class="try" hidden><button class="button" id="demo" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Ver la demo</button>o desplácese usted</span><a class="button" data-asset="x64" aria-disabled="true">Aún sin publicar</a></p>
       <p class="req">Windows 10 y 11 · x64 y ARM64 · gratis, licencia MIT</p>
       <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
     </div>
