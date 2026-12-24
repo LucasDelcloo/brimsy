@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Brimling · a live notch for Windows</title>
+<meta name="description" content="Music, timers, tasks, files and batteries at the top of your Windows screen. Small, private and MIT licensed.">
+<link rel="canonical" href="https://lucasdelcloo.github.io/brimling/">
+<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimling/">
+<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimling/es/">
+<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimling/nl/">
+<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimling/de/">
+<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimling/fr/">
+<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimling/">
+<link rel="icon" type="image/svg+xml" href="assets/brimling.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/mascots.js" defer></script>
+<script src="assets/world.js" defer></script>
+<script src="assets/story.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body data-scene="start" data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="./"><img src="assets/brimling.svg" width="28" height="28" alt=""><span>Brimling</span></a>
+  <details class="langs">
+    <summary aria-label="Language: English"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>English<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
+    <ul>
+      <li><a href="./" lang="en" hreflang="en" aria-current="page">English</a></li>
+      <li><a href="es/" lang="es" hreflang="es">Español</a></li>
+      <li><a href="nl/" lang="nl" hreflang="nl">Nederlands</a></li>
+      <li><a href="de/" lang="de" hreflang="de">Deutsch</a></li>
+      <li><a href="fr/" lang="fr" hreflang="fr">Français</a></li>
+    </ul>
+  </details>
+</header>
+<canvas id="world" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
+<canvas id="stage" aria-hidden="true"></canvas>
+<button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go."}</script>
+
+<main id="main">
+  <section class="scene" data-scene="start">
+    <div class="inner solo">
+      <h1>Someone lives at the top of your screen.</h1>
+      <p class="lead">Brimling turns the top edge of Windows into a notch with music, timers and tasks, and a mascot that joins in. Scroll down, or pet Bolitas.</p>
+      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Not released yet</a></p>
+      <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
+      <div class="hills" aria-hidden="true"><button class="hill" type="button" data-kind="michi" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button><button class="hill" type="button" data-kind="boo" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="focus">
+    <div class="inner">
+      <div>
+        <h2>You work, the notch minds the time.</h2>
+        <p>Start a pomodoro and it counts down. When the time is up, your mascot jumps for joy.</p>
+      </div>
+      <p class="clock"><span id="clock">25:00</span><small id="clock-note">Scroll to let the time run</small></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="water">
+    <div class="inner">
+      <div>
+        <h2>Michi drinks along.</h2>
+        <p>Press Drink after every glass. Michi takes a sip too, and the notch keeps count.</p>
+        <button class="do" id="drink" type="button">Drink</button>
+      </div>
+      <p class="big"><b id="litres">0.50</b><small>of 2 litres</small></p>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="shelf">
+    <div class="inner">
+      <div>
+        <h2>Toss your files up.</h2>
+        <p>Drop files on the notch and they stay on its shelf until you drag them out somewhere else. Try it: throw one up.</p>
+        <button class="do" id="back" type="button">Give them back</button>
+      </div>
+      <div class="desk" id="desk"></div>
+    </div>
+    <div class="files" id="files" lang="en">
+      <button type="button" style="--c:#5aaeff"><b>jpg</b><span>beach</span></button>
+      <button type="button" style="--c:#ff6f61"><b>pdf</b><span>invoice</span></button>
+      <button type="button" style="--c:#8a8594"><b>txt</b><span>ideas</span></button>
+      <button type="button" style="--c:#b28dff"><b>mp3</b><span>lullaby</span></button>
+      <button type="button" style="--c:#36b46c"><b>xlsx</b><span>budget</span></button>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="music">
+    <div class="inner">
+      <div>
+        <h2>Boo sways to your music.</h2>
+        <p>Cover, controls and lyrics sit in the notch. Click a line to jump there. With the character set to Playful, your mascot sways when a song starts.</p>
+        <button class="do" id="play" type="button">Pause</button>
+      </div>
+      <div class="player">
+        <p><b>Paper Lanterns</b><span>The Example Band</span></p>
+        <i class="song"><i id="song"></i></i>
+        <div class="lines lyrics" id="lyrics" lang="en" role="group" aria-label="Jump to a line">
+          <button type="button">Paper lanterns over the bay</button>
+          <button type="button">One for every passing day</button>
+          <button type="button">Hold the light and let it glow</button>
+          <button type="button">We drift home, we take it slow</button>
+          <button type="button">Paper lanterns, row by row</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="code">
+    <div class="inner">
+      <div>
+        <h2>Pixel does what your AI does.</h2>
+        <p>Connect Claude Code, Codex or another helper and see what it is busy with, without switching windows.</p>
+      </div>
+      <div class="lines" id="acts" role="group" aria-label="Choose what Pixel does">
+        <button type="button" data-act="think">Thinking</button>
+        <button type="button" data-act="read">Reading files</button>
+        <button type="button" data-act="write">Writing code</button>
+        <button type="button" data-act="run">Running tests</button>
+        <button type="button" data-act="web">Searching the web</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="team">
+    <div class="inner">
+      <div>
+        <h2>More helpers, more robots.</h2>
+        <p>When several work at once, they line up side by side, each in its own colour. If one is waiting for you, you see it straight away.</p>
+        <button class="do" id="answer" type="button" disabled>Answer Codex</button>
+      </div>
+      <ul class="team" id="team">
+        <li data-id="claude"><b>Claude Code</b><span></span></li>
+        <li data-id="codex"><b>Codex</b><span></span></li>
+        <li data-id="gravity"><b>Antigravity</b><span></span></li>
+        <li data-id="copilot"><b>Copilot</b><span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="battery">
+    <div class="inner">
+      <div>
+        <h2>A low battery makes Bolitas nervous.</h2>
+        <p>The notch warns you in time when the battery runs low. Plug in the charger and there is a sigh of relief.</p>
+        <button class="do" id="plug" type="button">Plug in the charger</button>
+      </div>
+      <p class="big"><b id="percent">100 %</b></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="aside">
+    <div class="tabs" id="tabs" lang="en" role="group" aria-label="Example tabs">
+      <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
+    </div>
+    <div class="inner solo">
+      <h2>In the way? Hold Shift.</h2>
+      <p id="aside-note" aria-live="polite">The notch shrinks to a thin line and you can click what is behind it. Let go and it is back. There is a tab hidden behind it right now. Can you reach it?</p>
+      <button class="do" id="aside" type="button">Move it aside</button>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="yours">
+    <div class="inner">
+      <div>
+        <h2>Make it yours.</h2>
+        <p>Four characters, their own look or six colours, and any size from 80 to 160 %. In the settings you can give yours a name too.</p>
+        <div class="tints" id="tints" role="group" aria-label="Colour">
+          <button type="button" data-tint="" aria-label="Own colours" aria-pressed="true"></button>
+          <button type="button" data-tint="orange" aria-label="Orange" aria-pressed="false"></button>
+          <button type="button" data-tint="yellow" aria-label="Yellow" aria-pressed="false"></button>
+          <button type="button" data-tint="green" aria-label="Green" aria-pressed="false"></button>
+          <button type="button" data-tint="blue" aria-label="Blue" aria-pressed="false"></button>
+          <button type="button" data-tint="purple" aria-label="Purple" aria-pressed="false"></button>
+          <button type="button" data-tint="pink" aria-label="Pink" aria-pressed="false"></button>
+        </div>
+        <label class="size">Size <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
+      </div>
+      <div class="picks" id="picks" role="group" aria-label="Character">
+        <button type="button" data-kind="bolitas" aria-pressed="true"><canvas aria-hidden="true"></canvas><span>Bolitas</span></button>
+        <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
+        <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
+        <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Boo</span></button>
+      </div>
+    </div>
+  </section>
+
+  <div class="scene info" data-scene="info">
+  <section class="band" aria-labelledby="light">
+    <h2 id="light">Light and private</h2>
+    <div class="band-body">
+      <dl class="stats">
+        <div><dt>0 %</dt><dd>of the CPU while the notch is closed and nothing moves</dd></div>
+        <div><dt>3 MB</dt><dd>one program, written in Rust, with no browser engine inside</dd></div>
+        <div><dt>1</dt><dd>connection to the Internet by default: song lyrics from LRCLIB, and only when you open them</dd></div>
+      </dl>
+      <p>About 10 MB of memory at rest. No account, no telemetry, no administrator rights.</p>
+    </div>
+  </section>
+
+  <section hidden class="band wide" aria-labelledby="clips">
+    <h2 id="clips">See it move</h2>
+    <div class="band-body">
+      <p>Made with invented tasks, files and lyrics.</p>
+      <div class="clips">
+        <figure data-clip="tour">
+          <div class="screen"></div>
+          <figcaption>Open it, turn the wheel, close it</figcaption>
+        </figure>
+        <figure data-clip="notices">
+          <div class="screen"></div>
+          <figcaption>It tells you, then leaves</figcaption>
+        </figure>
+        <figure data-clip="ai-helpers">
+          <div class="screen"></div>
+          <figcaption>Your AI helpers, side by side</figcaption>
+        </figure>
+        <figure data-clip="step-aside">
+          <div class="screen"></div>
+          <figcaption>It steps out of the way</figcaption>
+        </figure>
+        <figure data-clip="lyrics">
+          <div class="screen"></div>
+          <figcaption>Lyrics in time with the song</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="ai">
+    <h2 id="ai">Which helpers you can connect</h2>
+    <div class="band-body">
+      <p>Connect Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie or Factory Droid and a mascot shows what each one is doing. You are told when one finishes or needs you (Cursor and Junie don't say when they need you). Only the kind of step and the folder's name are read, and nothing is sent anywhere.</p>
+      <p>Bolitas, Michi the cat, Pixel the robot and Boo the ghost. Give yours a colour and a name.</p>
+      <p>Anything else that can run a command works too:</p>
+      <pre tabindex="0"><code>brimling.exe --helper "My helper" --event done</code></pre>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="more">
+    <h2 id="more">And the rest</h2>
+    <div class="band-body">
+      <dl class="index">
+        <div><dt>Music and video</dt><dd>Cover, clickable progress bar, playback and volume for any player in Windows' media controls.</dd></div>
+        <div><dt>Lyrics</dt><dd>In time with the song. Click a line to jump there.</dd></div>
+        <div><dt>Shelf</dt><dd>Drop files on the notch and drag them out anywhere. Removing one never deletes the file.</dd></div>
+        <div><dt>Clipboard</dt><dd>Recent texts, with pins. What password managers mark as private is never saved.</dd></div>
+        <div><dt>Tasks</dt><dd>A planner with times, notes, lists and repeats.</dd></div>
+        <div><dt>Pomodoro and water</dt><dd>Focus and break timers, and a daily water goal.</dd></div>
+        <div><dt>Devices</dt><dd>Batteries of headphones, mice, controllers and some keyboards. Off until you turn it on.</dd></div>
+        <div><dt>Notices</dt><dd>Charger, headphones, Internet, volume, brightness, Caps Lock and keyboard language.</dd></div>
+        <div><dt>Step aside</dt><dd>Hold Shift near it, or the mouse's forward button on it, and click what is underneath.</dd></div>
+        <div><dt>Yours</dt><dd>Five styles, any display, any size from 80 to 160 %, and settings you can search.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="safe">
+    <h2 id="safe">Before you open it</h2>
+    <div class="band-body">
+      <p>Brimling is not code-signed, so Windows may show a warning the first time. If it does and you trust the download, choose More info and then Run anyway. Every release comes with SHA256SUMS.txt. To check your download, run this in PowerShell and compare the result with that file:</p>
+      <pre tabindex="0"><code>Get-FileHash .\brimling-* -Algorithm SHA256</code></pre>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="notes">
+    <h2 id="notes">Release notes</h2>
+    <div class="band-body">
+      <div id="releases" aria-live="polite"><p>No releases yet.</p></div>
+      <p><a href="https://github.com/LucasDelcloo/brimling/releases">All releases on GitHub</a></p>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="privacy">
+    <h2 id="privacy">Privacy</h2>
+    <div class="band-body">
+      <ul class="plain">
+        <li>Out of the box, the app's only connection is to LRCLIB, for lyrics: title, artist, album and length, when you open them.</li>
+        <li>You can let it ask GitHub once a day for a new version. That is off until you turn it on, sends nothing about you and never installs anything.</li>
+        <li>It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those displays off, it does not look at all.</li>
+        <li>Your settings and data stay in %APPDATA%\Brimling.</li>
+        <li>This site has no cookies, trackers or outside fonts. Once there are releases, your browser asks GitHub for their notes.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="faq">
+    <h2 id="faq">Questions</h2>
+    <div class="band-body">
+      <details class="q"><summary>Does it work with my music player?</summary><p>If it shows up in Windows' media controls, above the volume in Quick Settings, yes.</p></details>
+      <details class="q"><summary>Which languages does the app speak?</summary><p>English, Spanish, Dutch, German and French.</p></details>
+      <details class="q"><summary>Does it cost anything in performance?</summary><p>The solid styles are light. The two glass styles, Frosted and Liquid, keep the graphics card awake and use about 75 MB of memory.</p></details>
+      <details class="q"><summary>It covers something I need to click.</summary><p>Right-click it to shrink it to a thin line, make it smaller, move it to another display, or hold Shift to move it aside.</p></details>
+      <details class="q"><summary>How do I remove it?</summary><p>Uninstall it in Windows' settings. From a zip, run brimling.exe --uninstall and delete its folder. Delete %APPDATA%\Brimling too if you do not want your settings.</p></details>
+      <details class="q"><summary>I use Notchi. What happens to my settings?</summary><p>The first time, Brimling copies your settings, tasks and saved clipboard. Notchi keeps its own. Close Notchi first.</p></details>
+    </div>
+  </section>
+  </div>
+
+  <section class="scene end" data-scene="end">
+    <div class="inner solo">
+      <h2>Step away and they doze off.</h2>
+      <p class="lead">Pet one to wake it up.</p>
+      <div id="get">
+      <p class="actions">
+      <a class="button" data-asset="x64" aria-disabled="true">Not released yet</a>
+      <a class="alt" data-asset="arm64" hidden>ARM64 version</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases on GitHub</a>
+      <a hidden data-source class="alt" href="https://github.com/LucasDelcloo/brimling">Source code</a>
+    </p>
+      <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
+      </div>
+      <div class="hills one" aria-hidden="true"><button class="hill" type="button" data-kind="pixel" tabindex="-1" aria-hidden="true"><canvas></canvas></button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Brimling is built on <a href="https://github.com/NiAlCa/notchi">Notchi</a> by NiAlCa and is a separate project. MIT licence.</p>
+  <p><a href="https://github.com/LucasDelcloo/brimling/issues">Report a bug</a> <a href="https://github.com/LucasDelcloo/brimling/security">Security</a> <a href="https://github.com/LucasDelcloo/brimling/blob/HEAD/LICENSE">Licence</a></p>
+</footer>
+</body>
+</html>
