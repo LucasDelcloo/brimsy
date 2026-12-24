@@ -1,4 +1,4 @@
-# For AI coding agents working on Notchi
+# For AI coding agents working on Brimling
 
 Short rules for a tool that writes code here, and for the person driving it.
 
@@ -10,6 +10,8 @@ Short rules for a tool that writes code here, and for the person driving it.
 
 ## The code
 
+- Brimling comes from [Notchi](https://github.com/NiAlCa/notchi). The crate is still called `notchi-core` and older
+  comments still say Notchi, so changes from there keep merging. Don't rename them.
 - `core` is pure logic with tests and no Windows calls; `app` is Win32, Direct2D and the services. Logic
   that can be wrong (timing, layout, parsing) goes in `core`.
 - Comments are in Spanish and say why. Interface texts are `t!("español", "English")`, both filled in.
@@ -20,7 +22,7 @@ Short rules for a tool that writes code here, and for the person driving it.
 ## Motion
 
 Based on [Emil Kowalski's design engineering skill](https://github.com/emilkowalski/skills) (MIT), put in
-Notchi's terms.
+Brimling's terms.
 
 - **First ask whether it should move at all.** Motion shows where something came from, or that a press was
   heard. What people do all day moves little: a row in a list lights up at once. What the keyboard does
@@ -53,7 +55,7 @@ Notchi's terms.
 
 ## Weight
 
-Notchi runs all day, so **standing still costs nothing**: no frames, no polling.
+Brimling runs all day, so **standing still costs nothing**: no frames, no polling.
 
 - `ui.request_anim()` only while something moves, and only from code that also steps it. A spring that asks
   for frames but is not stepped on this page redraws for ever.
@@ -67,7 +69,7 @@ Notchi runs all day, so **standing still costs nothing**: no frames, no polling.
 ## Trying it
 
 - Use your own settings folder (`STABAR_HOME=<empty folder>`), never the user's. `STABAR_SIMULATE=1`
-  accepts test events, see `app/src/sim.rs`. A second Notchi hands over to the one already running.
+  accepts test events, see `app/src/sim.rs`. A second Brimling hands over to the one already running.
 - Look at the real window: open, close, turn back halfway, change page during the motion, with a song, a
   video and the lyrics, and minimise the Settings window.
 - Say in the pull request what you tried and what you did not. "It compiles" is not "it works".

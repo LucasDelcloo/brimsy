@@ -221,7 +221,7 @@ impl SettingsWindow {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 SETTINGS_CLASS,
-                w!("Notchi"),
+                w!("Brimling"),
                 WS_OVERLAPPEDWINDOW,
                 x,
                 y,

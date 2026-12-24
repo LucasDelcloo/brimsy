@@ -55,8 +55,6 @@ pub fn init(path: PathBuf) {
     );
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
-        // El log de antes del cambio de nombre (D115): nadie lo lee ni lo rota.
-        let _ = fs::remove_file(dir.join("stabar.log"));
     }
     let mut log = Log {
         path,
@@ -186,7 +184,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("notchi-plog-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("notchi.log");
+        let path = dir.join("brimling.log");
         let mut log = Log {
             path: path.clone(),
             file: None,

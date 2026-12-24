@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 /// Los que Notchi sabe conectar. Otro cualquiera puede avisar por su cuenta
-/// con `notchi --agent <nombre> --event <paso>`.
+/// con `notchi --helper <nombre> --event <paso>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Helper {
     Claude,
@@ -33,7 +33,7 @@ enum Shape {
 }
 
 /// La clave de Notchi en un archivo `Shape::Named`.
-const NAME: &str = "notchi";
+const NAME: &str = "brimling";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
@@ -44,7 +44,7 @@ impl Helper {
         Helper::ALL.into_iter().find(|h| h.id().eq_ignore_ascii_case(who))
     }
 
-    /// Lo que va detrás de `--agent`.
+    /// Lo que va detrás de `--helper`.
     pub fn id(self) -> &'static str {
         match self {
             Helper::Claude => "claude",
@@ -83,7 +83,7 @@ impl Helper {
             Helper::Claude => "settings.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
-            Helper::Copilot => "hooks/notchi.json",
+            Helper::Copilot => "hooks/brimling.json",
         }
     }
 
@@ -144,7 +144,7 @@ impl Helper {
         let id = self.id();
         match self {
             Helper::Claude => {
-                json!({ "type": "command", "command": exe, "args": ["--agent", id], "async": true, "timeout": 10 })
+                json!({ "type": "command", "command": exe, "args": ["--helper", id], "async": true, "timeout": 10 })
             }
             // Los dos del final no admiten más de 3 s. Sin `async`: hay
             // versiones que se saltan los hooks que lo llevan.
@@ -195,11 +195,11 @@ impl Links {
 fn cmd_line(exe: &str, id: &str) -> String {
     let plain = exe.chars().all(|c| !c.is_whitespace() && !"&()^;,=%!'\"".contains(c));
     let q = if plain { "" } else { "\"" };
-    format!("{q}{exe}{q} --agent {id}")
+    format!("{q}{exe}{q} --helper {id}")
 }
 
 fn powershell_line(exe: &str, id: &str) -> String {
-    format!("& '{}' --agent {id}", exe.replace('\'', "''"))
+    format!("& '{}' --helper {id}", exe.replace('\'', "''"))
 }
 
 /// El programa de una orden, si es de Notchi.
@@ -207,10 +207,10 @@ fn our_exe(handler: &Value, h: Helper) -> Option<String> {
     let text = |k: &str| handler.get(k).and_then(Value::as_str);
     let line = text("command").or_else(|| text("powershell"))?;
     if let Some(args) = handler.get("args").and_then(Value::as_array) {
-        let ours = args.iter().map(Value::as_str).eq([Some("--agent"), Some(h.id())]);
+        let ours = args.iter().map(Value::as_str).eq([Some("--helper"), Some(h.id())]);
         return ours.then(|| line.to_string());
     }
-    let exe = line.strip_suffix(h.id())?.strip_suffix(" --agent ")?;
+    let exe = line.strip_suffix(h.id())?.strip_suffix(" --helper ")?;
     let exe = exe.strip_prefix("& ").unwrap_or(exe);
     Some(match exe.strip_prefix('\'').and_then(|e| e.strip_suffix('\'')) {
         Some(quoted) => quoted.replace("''", "'"),
@@ -402,7 +402,7 @@ pub fn linked_exe(h: Helper, text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\me\AppData\Local\rustyfiles-addons\notchi\notchi-start.exe";
+    const EXE: &str = r"C:\Users\me\AppData\Local\rustyfiles-addons\brimling\brimling-start.exe";
     const MINE: &str = r#"{
   "model": "opus",
   "zeta": { "b": 1,   "a": [1,2] },
@@ -441,21 +441,21 @@ mod tests {
         let codex = file(Helper::Codex);
         assert_eq!(codex.as_object().unwrap().len(), 1, "no admite otras claves");
         let run = &codex["hooks"]["PreToolUse"][0]["hooks"][0];
-        assert_eq!(run["command"], format!("{EXE} --agent codex"));
+        assert_eq!(run["command"], format!("{EXE} --helper codex"));
         assert_eq!(codex["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3);
 
         let cursor = file(Helper::Cursor);
         assert_eq!(cursor["version"], 1);
-        assert_eq!(cursor["hooks"]["postToolUse"][0]["command"], format!("& '{EXE}' --agent cursor"));
+        assert_eq!(cursor["hooks"]["postToolUse"][0]["command"], format!("& '{EXE}' --helper cursor"));
 
         let copilot = file(Helper::Copilot);
         assert_eq!(copilot["version"], 1);
         let note = &copilot["hooks"]["Notification"][0];
-        assert_eq!(note["powershell"], format!("& '{EXE}' --agent copilot"));
+        assert_eq!(note["powershell"], format!("& '{EXE}' --helper copilot"));
         assert_eq!(note["matcher"], "permission_prompt|elicitation_dialog");
 
-        let anti = &file(Helper::Antigravity)["notchi"];
-        assert_eq!(anti["Stop"][0]["command"], format!("{EXE} --agent antigravity"));
+        let anti = &file(Helper::Antigravity)["brimling"];
+        assert_eq!(anti["Stop"][0]["command"], format!("{EXE} --helper antigravity"));
         assert_eq!(anti["PreToolUse"][0]["hooks"][0]["command"], anti["Stop"][0]["command"]);
     }
 
@@ -513,7 +513,7 @@ mod tests {
     fn twice_is_the_same_as_once_and_a_new_path_replaces_the_old() {
         for h in Helper::ALL {
             let text = if h == Helper::Claude { MINE } else { "" };
-            let once = rewrite(h, text, Some(r"C:\old\notchi.exe")).unwrap();
+            let once = rewrite(h, text, Some(r"C:\old\brimling.exe")).unwrap();
             let moved = rewrite(h, &once, Some(EXE)).unwrap();
             assert!(!moved.contains("old"));
             assert_eq!(moved, rewrite(h, text, Some(EXE)).unwrap());
@@ -535,16 +535,16 @@ mod tests {
 
     #[test]
     fn any_path_comes_back_whole() {
-        for exe in [r"C:\Users\Ana María\notchi.exe", r"C:\Users\O'Neil & co\notchi.exe", EXE] {
+        for exe in [r"C:\Users\Ana María\brimling.exe", r"C:\Users\O'Neil & co\brimling.exe", EXE] {
             for h in Helper::ALL {
                 let on = rewrite(h, "", Some(exe)).unwrap();
                 assert_eq!(linked_exe(h, &on).as_deref(), Some(exe), "{h:?}");
             }
         }
-        assert_eq!(cmd_line(r"C:\a b\n.exe", "codex"), r#""C:\a b\n.exe" --agent codex"#);
+        assert_eq!(cmd_line(r"C:\a b\n.exe", "codex"), r#""C:\a b\n.exe" --helper codex"#);
         assert_eq!(
             powershell_line(r"C:\O'Neil\n.exe", "cursor"),
-            r"& 'C:\O''Neil\n.exe' --agent cursor"
+            r"& 'C:\O''Neil\n.exe' --helper cursor"
         );
     }
 
@@ -560,8 +560,20 @@ mod tests {
 
     #[test]
     fn a_group_shared_with_the_user_keeps_theirs() {
-        let shared = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"},{"type":"command","command":"n.exe","args":["--agent","claude"]}]}]}}"#;
+        let shared = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"},{"type":"command","command":"n.exe","args":["--helper","claude"]}]}]}}"#;
         let out = rewrite(Helper::Claude, shared, None).unwrap();
-        assert!(out.contains("mine") && !out.contains("--agent"));
+        assert!(out.contains("mine") && !out.contains("--helper"));
+    }
+
+    /// Los dos pueden estar en el mismo PC: cada uno reconoce solo lo suyo.
+    #[test]
+    fn notchis_own_hooks_are_not_ours() {
+        let line = r#"{"type":"command","command":"C:\\x\\notchi.exe","args":["--agent","claude"]}"#;
+        let theirs = format!(r#"{{"hooks":{{"Stop":[{{"hooks":[{line}]}}]}}}}"#);
+        assert!(linked_exe(Helper::Claude, &theirs).is_none());
+        let both = rewrite(Helper::Claude, &theirs, Some(EXE)).unwrap();
+        assert!(both.contains("notchi.exe") && linked_exe(Helper::Claude, &both).as_deref() == Some(EXE));
+        let back = rewrite(Helper::Claude, &both, None).unwrap();
+        assert!(back.contains("notchi.exe") && linked_exe(Helper::Claude, &back).is_none());
     }
 }

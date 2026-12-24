@@ -1,5 +1,5 @@
 //! Los ayudantes de IA (Claude Code, Codex…): qué están haciendo y cuándo
-//! decírselo al usuario. Ellos avisan: en cada paso lanzan `notchi --agent`,
+//! decírselo al usuario. Ellos avisan: en cada paso lanzan `notchi --helper`,
 //! que solo pasa qué clase de paso es y el nombre de la carpeta. Lo que se
 //! escribe, lo que contestan y el código no salen de ese proceso.
 
@@ -198,7 +198,7 @@ impl Signal {
         })
     }
 
-    /// Para un ayudante sin hooks: `--agent <who> --event <event>`.
+    /// Para un ayudante sin hooks: `--helper <who> --event <event>`.
     pub fn from_event(who: &str, event: &str) -> Option<Signal> {
         let act = match event {
             "working" => Act::Think,

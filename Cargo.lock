@@ -3,6 +3,18 @@
 version = 4
 
 [[package]]
+name = "brimling"
+version = "0.2.0"
+dependencies = [
+ "embed-resource",
+ "notchi-core",
+ "serde",
+ "serde_json",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "cc"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -77,18 +89,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "notchi"
-version = "0.2.0"
-dependencies = [
- "embed-resource",
- "notchi-core",
- "serde",
- "serde_json",
- "windows",
- "windows-core",
-]
 
 [[package]]
 name = "notchi-core"

@@ -1,13 +1,13 @@
-<p align="center"><img src="app/res/notchi.svg" width="96" alt=""></p>
+<p align="center"><img src="app/res/brimling.svg" width="96" alt=""></p>
 
-<h1 align="center">Notchi</h1>
+<h1 align="center">Brimling</h1>
 
 <p align="center"><b>Un notch vivo para Windows.</b><br>
 Su música, sus tiempos, sus tareas, sus archivos y sus baterías, a un vistazo en lo alto de la pantalla.</p>
 
 <p align="center">
-<a href="https://github.com/NiAlCa/notchi/releases/latest"><img src="https://img.shields.io/github/v/release/NiAlCa/notchi?label=versi%C3%B3n&color=ff8a3d" alt="Última versión"></a>
-<a href="https://github.com/NiAlCa/notchi/actions/workflows/ci.yml"><img src="https://github.com/NiAlCa/notchi/actions/workflows/ci.yml/badge.svg?branch=main" alt="Estado del CI"></a>
+<a href="https://github.com/LucasDelcloo/brimling/releases/latest"><img src="https://img.shields.io/github/v/release/LucasDelcloo/brimling?label=versi%C3%B3n&color=ff8a3d" alt="Última versión"></a>
+<a href="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml"><img src="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml/badge.svg?branch=main" alt="Estado del CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b5cff" alt="Windows 10 y 11">
 <img src="https://img.shields.io/badge/x64%20%7C%20arm64-2fbeb4" alt="x64 y arm64">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-lightgrey" alt="Licencia MIT"></a>
@@ -25,22 +25,14 @@ Cerrado es un reloj pequeño con la batería. Al llevar el puntero encima se abr
 
 ## Instalar
 
-1. Abra [**Rusty Files**](https://github.com/gelenmedya/rustyfiles) → **Complementos** → **Notchi** → **Instalar**.
-2. Pulse **Abrir**.
-3. El notch pregunta **«¿Iniciar con Windows?»**. Elija Sí o No; se cambia después.
-
-Rusty Files lo mantiene al día; Notchi nunca se actualiza solo. Para abrir Configuración, pulse el engranaje del notch abierto o haga clic derecho en su icono de la bandeja. **Ctrl+F** busca en ella.
-
-<details>
-<summary><b>Sin Rusty Files</b></summary>
-
-Descargue el zip de su PC de la [última versión](https://github.com/NiAlCa/notchi/releases/latest) (`x64` para la mayoría, `arm64` para ARM), descomprímalo donde lo vaya a dejar y abra `notchi.exe`.
+Descargue el zip de su PC de la [última versión](https://github.com/LucasDelcloo/brimling/releases/latest) (`x64` para la mayoría, `arm64` para ARM), descomprímalo donde lo vaya a dejar y abra `brimling.exe`.
 
 - No está firmado, así que Windows puede avisar antes de abrirlo. La versión trae un `SHA256SUMS.txt` para comprobar la descarga.
-- Abierto así, activa **Iniciar con Windows** la primera vez. Se quita en Configuración → General.
+- Activa **Iniciar con Windows** la primera vez. Se quita en Configuración → General.
 - Las versiones nuevas corren de su cuenta: descargue el zip nuevo y cambie el archivo.
+- **¿Viene de Notchi?** La primera vez copia sus ajustes, tareas y portapapeles guardado. Notchi conserva los suyos. Cierre Notchi antes, porque los dos se ponen en el mismo sitio, y vuelva a conectar sus ayudantes de IA en Brimling.
 
-</details>
+Para abrir Configuración, pulse el engranaje del notch abierto o haga clic derecho en su icono de la bandeja. **Ctrl+F** busca en ella.
 
 ## Qué trae
 
@@ -75,7 +67,7 @@ Auriculares, cargador, batería baja, una tarea a su hora, el agua, Internet per
 
 <p align="center"><img src=".github/readme/notices-es.webp" width="830" alt="Seis avisos: auriculares conectados, cargando, batería baja del ratón, una tarea a su hora, hora de beber agua y el volumen"></p>
 
-Con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** o **Antigravity** conectados (Ajustes → Avisos y HUD), también avisa cuando acaban, y cuando necesitan una respuesta si ellos lo cuentan (Cursor no). Codex pide aprobar los hooks una vez, con `/hooks`. Cualquier otro que pueda ejecutar un comando puede hacer lo mismo: `notchi.exe --agent "Mi ayudante" --event done` (`working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed`, `stopped`).
+Con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** o **Antigravity** conectados (Ajustes → Avisos y HUD), también avisa cuando acaban, y cuando necesitan una respuesta si ellos lo cuentan (Cursor no). Codex pide aprobar los hooks una vez, con `/hooks`. Cualquier otro que pueda ejecutar un comando puede hacer lo mismo: `brimling.exe --helper "Mi ayudante" --event done` (`working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed`, `stopped`).
 
 ### Y cuando deja el PC
 
@@ -103,7 +95,7 @@ Cinco estilos, del negro liso al cristal líquido, y uno más que sigue el fondo
 | **Pantalla** | En qué pantalla sale, o seguir a la principal · su tamaño |
 | **Apariencia** | El estilo y, en los de cristal, su desenfoque, transparencia, borde, color y sombra · minimalista · batería en el notch cerrado · formato de fecha y hora · ocultar en capturas, al compartir pantalla y en pantalla completa |
 | **Páginas** | Encender o apagar cada página y cambiar su orden · guardar el historial del portapapeles al cerrar |
-| **Avisos y HUD** | Cargador, auriculares e Internet · cómo suenan los avisos: los de Notchi, el de Windows o nada · volumen, brillo, Bloq Mayús e idioma del teclado |
+| **Avisos y HUD** | Cargador, auriculares e Internet · cómo suenan los avisos: los de Brimling, el de Windows o nada · volumen, brillo, Bloq Mayús e idioma del teclado |
 | **Dispositivos** | Leer las baterías inalámbricas · enseñarlas en la barra · aviso de batería baja y su umbral |
 | **Mascota** | Si sale, y al cabo de cuánto · cuál, su color y su nombre, para todo o para cada ayudante de IA · si además viene cuando pasa algo |
 | **Música y vídeo** | Letras sincronizadas · ecualizador y miniatura del vídeo en el notch cerrado |
@@ -117,11 +109,11 @@ Cinco estilos, del negro liso al cristal líquido, y uno más que sigue el fondo
 
 ## Su privacidad
 
-- La única conexión que hace Notchi es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
+- La única conexión que hace Brimling es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
 - Nunca pide permisos de administrador.
 - Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - Conectar un ayudante de IA añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta; el resto se descarta al momento, y nada se guarda ni se envía a ningún sitio.
-- Sus ajustes y datos se quedan en `%APPDATA%\Notchi`.
+- Sus ajustes y datos se quedan en `%APPDATA%\Brimling`.
 
 ## Preguntas
 
@@ -152,11 +144,15 @@ Un clic derecho en el notch lo deja en una raya. También puede hacerlo más peq
 <details>
 <summary><b>¿Cómo lo quito?</b></summary>
 
-Rusty Files → Complementos → Notchi → Quitar. Sus ajustes se quedan en `%APPDATA%\Notchi`; borre esa carpeta si no los quiere.
+Apague primero sus ayudantes de IA e **Iniciar con Windows** en Configuración. Luego ciérrelo y borre su carpeta. Sus ajustes se quedan en `%APPDATA%\Brimling`; borre esa carpeta si no los quiere.
 </details>
 
-¿Otra cosa, o algo no funciona? [Abra una issue](https://github.com/NiAlCa/notchi/issues).
+¿Otra cosa, o algo no funciona? [Abra una issue](https://github.com/LucasDelcloo/brimling/issues).
+
+## De dónde viene
+
+Brimling parte de [**Notchi**](https://github.com/NiAlCa/notchi), de NiAlCa, y es un proyecto aparte: los fallos de Brimling se cuentan aquí, no allí.
 
 ## Licencia
 
-[MIT](LICENSE). Si usas alguna parte de Notchi en tu proyecto, tienes que conservar su aviso de licencia, que nombra a **NiAlCa** y a **Notchi** y enlaza aquí. Las imágenes las pintó la propia app con datos inventados.
+[MIT](LICENSE). Conserve el aviso de licencia, que nombra a **NiAlCa** y a **Notchi**. Las licencias de las bibliotecas que lleva dentro están en [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). Las imágenes las pintó la propia app con datos inventados.

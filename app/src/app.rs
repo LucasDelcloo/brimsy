@@ -3177,7 +3177,7 @@ impl App {
                 s.style,
                 s.notch_accent
             ),
-            None => pinfo!("skin: Notchi's own"),
+            None => pinfo!("skin: Brimling's own"),
         }
         let old_style = self.style();
         self.skin = skin;

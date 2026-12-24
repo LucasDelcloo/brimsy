@@ -1,4 +1,4 @@
-//! Los ayudantes de IA, lo que necesita Windows: `notchi --agent`, que un
+//! Los ayudantes de IA, lo que necesita Windows: `notchi --helper`, que un
 //! ayudante lanza en cada paso y pasa el recado a la instancia en marcha, y
 //! los hooks de cada uno en su archivo. Lo que se decide está en
 //! `notchi_core::agent` y `notchi_core::agent_hooks`.
@@ -27,12 +27,12 @@ const MESSAGE_MAX: usize = 1024;
 /// Lo que se lee de un hook: puede traer un archivo entero.
 const HOOK_MAX: u64 = 32 * 1024 * 1024;
 
-/// `--agent <nombre>`, antes que nada en `main`: sin log, sin ventana y sin
+/// `--helper <nombre>`, antes que nada en `main`: sin log, sin ventana y sin
 /// contar nada de vuelta, porque el ayudante leería lo que se escriba. Siempre sale
 /// con 0: un fallo aquí no es asunto suyo.
 pub fn run(args: &[String]) -> Option<i32> {
-    let who = notchi_core::addon::launch_value(args, "--agent");
-    if who.is_none() && !args.iter().any(|a| a == "--agent") {
+    let who = notchi_core::addon::launch_value(args, "--helper");
+    if who.is_none() && !args.iter().any(|a| a == "--helper") {
         return (args.is_empty() && lost_hook()).then_some(0);
     }
     let who = who.unwrap_or("agent");
@@ -200,7 +200,7 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
     let name = real.file_stem().unwrap_or_default().to_string_lossy();
     // Cómo estaba antes de la primera vez, por si acaso. En la carpeta de
     // hooks de Copilot no: leería también la copia.
-    let keep = real.with_file_name(format!("{name}.before-notchi.json"));
+    let keep = real.with_file_name(format!("{name}.before-brimling.json"));
     if on && !linked && !is_blank(&text) && h != Helper::Copilot && !keep.exists() {
         let _ = std::fs::write(&keep, &text);
     }
@@ -208,7 +208,7 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
         // Solo tenía lo de Notchi.
         std::fs::remove_file(&real)
     } else {
-        let tmp = real.with_file_name(format!(".{name}.notchi.tmp"));
+        let tmp = real.with_file_name(format!(".{name}.brimling.tmp"));
         let dir = real.parent().map_or(Ok(()), std::fs::create_dir_all);
         let saved = dir
             .and_then(|_| std::fs::write(&tmp, new))
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn a_short_name_goes_back_to_the_long_one() {
-        let dir = std::env::temp_dir().join(format!("notchi short {}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brimling short {}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let long = other_name(&dir.display().to_string(), GetLongPathNameW);
         let short = other_name(&long, GetShortPathNameW);

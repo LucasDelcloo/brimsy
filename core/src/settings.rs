@@ -1233,7 +1233,7 @@ b	c"
     }
 
     #[test]
-    fn an_unknown_alert_sound_is_notchis() {
+    fn an_unknown_alert_sound_is_brimlings() {
         for (text, want) in [
             (r#"{}"#, AlertSound::Notchi),
             (r#"{"alert_sound":"Trumpet"}"#, AlertSound::Notchi),

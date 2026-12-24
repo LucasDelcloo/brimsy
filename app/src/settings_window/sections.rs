@@ -804,7 +804,10 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.clip.keep",
         Some((Icon::Clipboard, Color::hex(0x0A84FF))),
         t!("Guardar el historial del portapapeles", "Save clipboard history"),
-        Some(t!("Si no, se borra al cerrar Notchi", "Otherwise it's cleared when Notchi closes")),
+        Some(t!(
+            "Si no, se borra al cerrar Brimling",
+            "Otherwise it's cleared when Brimling closes"
+        )),
         &mut s.keep_clipboard,
     );
     p.note(
@@ -959,8 +962,8 @@ fn agent_links(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, links: &mut notchi_cor
         ui,
         ctl,
         t!(
-            "Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Notchi solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.",
-            "Adds a few lines to the settings of each one, and removes them when you turn it off. Notchi only uses the kind of step and the folder's name, and drops the rest."
+            "Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimling solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.",
+            "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimling only uses the kind of step and the folder's name, and drops the rest."
         ),
     );
 }
@@ -1159,8 +1162,8 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Con Bloq Mayús e Idioma del teclado apagados, Notchi deja de mirar el teclado.",
-            "With Caps Lock and Keyboard language off, Notchi stops watching the keyboard."
+            "Con Bloq Mayús e Idioma del teclado apagados, Brimling deja de mirar el teclado.",
+            "With Caps Lock and Keyboard language off, Brimling stops watching the keyboard."
         ),
     );
     moves(ui, ctl, p, s);
@@ -1219,7 +1222,7 @@ fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ctl,
         wid("set.alert_sound"),
         slot,
-        &["Notchi", "Windows", t!("Ninguno", "None")],
+        &["Brimling", "Windows", t!("Ninguno", "None")],
         at,
     ) {
         s.alert_sound = SOUNDS[i];
@@ -1321,8 +1324,8 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Lo único que Notchi envía por Internet: el título, el artista, el álbum y la duración de la canción, a LRCLIB.",
-            "The only thing Notchi sends over the internet: the song's title, artist, album and length, to LRCLIB."
+            "Lo único que Brimling envía por Internet: el título, el artista, el álbum y la duración de la canción, a LRCLIB.",
+            "The only thing Brimling sends over the internet: the song's title, artist, album and length, to LRCLIB."
         ),
     );
     // Sin la página ni el ecualizador nadie mira lo que suena: la miniatura no
@@ -1462,10 +1465,10 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[2],
         "set.pomo.launch",
         None,
-        t!("Empezar al iniciar Notchi", "Start when Notchi opens"),
+        t!("Empezar al iniciar Brimling", "Start when Brimling opens"),
         Some(t!(
-            "Notchi arranca con Windows: empieza en cuanto se siente",
-            "Notchi starts with Windows, so focus begins as soon as you sit down"
+            "Brimling arranca con Windows: empieza en cuanto se siente",
+            "Brimling starts with Windows, so focus begins as soon as you sit down"
         )),
         &mut pm.start_on_launch,
     );

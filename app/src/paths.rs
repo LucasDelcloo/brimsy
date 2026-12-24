@@ -1,15 +1,15 @@
-//! Dónde guarda Notchi sus archivos.
+//! Dónde guarda Brimling sus archivos.
 //!
-//! - Ajustes y datos: `%APPDATA%\Notchi\` (viaja con el perfil del usuario)
-//! - Caché y log:     `%LOCALAPPDATA%\Notchi\`
+//! - Ajustes y datos: `%APPDATA%\Brimling\` (viaja con el perfil del usuario)
+//! - Caché y log:     `%LOCALAPPDATA%\Brimling\`
 //!
 //! `STABAR_HOME` sustituye a ambos (para pruebas aisladas). Las variables de
-//! prueba conservan el prefijo `STABAR_` de antes del cambio de nombre (D115).
-//! Las carpetas de StaBar se mudan a las de Notchi al arrancar (`migrate_from_stabar`).
+//! prueba conservan el prefijo `STABAR_` de Notchi, de donde viene Brimling.
+//! La primera vez se copian los ajustes de Notchi, si los hay (`import_from_notchi`).
 
 use std::path::PathBuf;
 
-const APP_DIR: &str = "Notchi";
+const APP_DIR: &str = "Brimling";
 
 fn home_override() -> Option<PathBuf> {
     std::env::var_os("STABAR_HOME").map(PathBuf::from)
@@ -46,7 +46,7 @@ pub fn clipboard_path() -> PathBuf {
 }
 
 pub fn log_path() -> PathBuf {
-    cache_dir().join("notchi.log")
+    cache_dir().join("brimling.log")
 }
 
 #[allow(dead_code)] // usado por el plan de letras
@@ -54,32 +54,39 @@ pub fn lyrics_cache_dir() -> PathBuf {
     cache_dir().join("lyrics")
 }
 
-/// Mueve `old` a `new` si existe la vieja y no la nueva; dice si la movió.
-fn migrate_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> {
-    if new.exists() || !old.is_dir() {
-        return Ok(false);
+/// Lo que se copia de Notchi. Los ayudantes de IA conectados y el arranque
+/// con Windows no viajan: se leen de donde están de verdad, y allí Brimling
+/// tiene lo suyo.
+const IMPORTED: [&str; 3] = ["settings.json", "data.json", "clipboard.json"];
+
+/// Copia los archivos de `old` a `new` si `new` no existe; dice cuántos.
+/// Primero a una carpeta al lado, para que una copia a medias no cuente.
+fn import_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<usize> {
+    if new.exists() || !IMPORTED.iter().any(|f| old.join(f).is_file()) {
+        return Ok(0);
     }
-    std::fs::rename(old, new)?;
-    Ok(true)
+    let part = new.with_extension("importing");
+    std::fs::create_dir_all(&part)?;
+    let mut n = 0;
+    for f in IMPORTED.iter().filter(|f| old.join(f).is_file()) {
+        std::fs::copy(old.join(f), part.join(f))?;
+        n += 1;
+    }
+    std::fs::rename(&part, new)?;
+    Ok(n)
 }
 
-/// Al pasar de StaBar a Notchi (D115): las carpetas de ajustes y datos y de
-/// caché y log de StaBar pasan a ser las de Notchi, una sola vez. Se llama
-/// antes de abrir el log; devuelve qué se movió para anotarlo después.
-pub fn migrate_from_stabar() -> Vec<String> {
+/// La primera vez, los ajustes y datos de Notchi, que se queda con los suyos.
+/// Se llama antes de abrir el log; devuelve qué anotar en él.
+pub fn import_from_notchi() -> Option<String> {
     if home_override().is_some() {
-        return Vec::new();
+        return None;
     }
-    let mut moved = Vec::new();
-    for var in ["APPDATA", "LOCALAPPDATA"] {
-        let base = env_dir(var);
-        match migrate_dir(&base.join("StaBar"), &base.join(APP_DIR)) {
-            Ok(true) => moved.push(format!("%{var}%\\StaBar moved to Notchi")),
-            Ok(false) => {}
-            Err(e) => moved.push(format!("%{var}%\\StaBar could not move: {e}")),
-        }
+    match import_dir(&env_dir("APPDATA").join("Notchi"), &data_dir()) {
+        Ok(0) => None,
+        Ok(n) => Some(format!("copied {n} files from Notchi")),
+        Err(e) => Some(format!("Notchi's settings could not be copied: {e}")),
     }
-    moved
 }
 
 #[cfg(test)]
@@ -87,26 +94,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_old_folder_moves_once() {
-        let base = std::env::temp_dir().join(format!("notchi-migrate-{}", std::process::id()));
+    fn notchis_settings_are_copied_once_and_left_alone() {
+        let base = std::env::temp_dir().join(format!("brimling-import-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let (old, new) = (base.join("StaBar"), base.join("Notchi"));
+        let (old, new) = (base.join("Notchi"), base.join("Brimling"));
+        assert_eq!(import_dir(&old, &new).unwrap(), 0, "sin Notchi, nada");
         std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join("data.json"), "{}").unwrap();
-        assert!(migrate_dir(&old, &new).unwrap(), "se mueve");
-        assert!(new.join("data.json").is_file() && !old.exists());
-        // Si ya existe la nueva, no se toca nada.
-        std::fs::create_dir_all(&old).unwrap();
-        assert!(!migrate_dir(&old, &new).unwrap());
-        assert!(old.exists());
-        // Sin la vieja, nada.
-        assert!(!migrate_dir(&base.join("nada"), &base.join("otra")).unwrap());
+        assert_eq!(import_dir(&old, &new).unwrap(), 0, "vacía, nada");
+        assert!(!new.exists(), "la primera vez sigue siendo la primera");
+        std::fs::write(old.join("settings.json"), "{}").unwrap();
+        std::fs::write(old.join("data.json"), "1").unwrap();
+        std::fs::write(old.join("otro.txt"), "x").unwrap();
+        assert_eq!(import_dir(&old, &new).unwrap(), 2);
+        assert!(new.join("settings.json").is_file() && !new.join("otro.txt").exists());
+        assert!(old.join("settings.json").is_file(), "Notchi conserva lo suyo");
+        std::fs::write(old.join("data.json"), "2").unwrap();
+        assert_eq!(import_dir(&old, &new).unwrap(), 0, "una sola vez");
+        assert_eq!(std::fs::read_to_string(new.join("data.json")).unwrap(), "1");
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn folders_carry_the_product_name() {
-        assert_eq!(APP_DIR, "Notchi");
+        assert_eq!(APP_DIR, "Brimling");
     }
 
     #[test]
@@ -119,7 +129,7 @@ mod tests {
         assert!(cache_dir().ends_with(APP_DIR), "{:?}", cache_dir());
         assert_eq!(settings_path().file_name().unwrap(), "settings.json");
         assert_eq!(store_path().file_name().unwrap(), "data.json");
-        assert_eq!(log_path().file_name().unwrap(), "notchi.log");
+        assert_eq!(log_path().file_name().unwrap(), "brimling.log");
         assert_eq!(lyrics_cache_dir().file_name().unwrap(), "lyrics");
     }
 }

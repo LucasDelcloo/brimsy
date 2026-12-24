@@ -58,14 +58,14 @@ fn entry() -> i32 {
     if let Some(code) = agent_link::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         return code;
     }
-    // Antes del log: las carpetas de StaBar pasan a ser las de Notchi (D115).
-    let moved = paths::migrate_from_stabar();
+    // Antes de leer los ajustes; el log aún no está abierto.
+    let imported = paths::import_from_notchi();
     plog::init(paths::log_path());
-    for m in &moved {
-        pinfo!("rename: {m}");
+    if let Some(m) = imported {
+        pinfo!("import: {m}");
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    pinfo!("Notchi {} starting (args: {:?})", env!("CARGO_PKG_VERSION"), args);
+    pinfo!("Brimling {} starting (args: {:?})", env!("CARGO_PKG_VERSION"), args);
     addon::remember_launch(&args);
     std::panic::set_hook(Box::new(|info| {
         perror!("panic: {info}");
@@ -85,7 +85,7 @@ fn entry() -> i32 {
     // Instancia única: el mutex vive mientras el proceso. Si ya hay una, se
     // le manda la orden de los argumentos (Abrir abre Ajustes; una versión
     // más nueva la releva; D141).
-    let mutex = unsafe { CreateMutexW(None, true, w!("Local\\Notchi.Island")) };
+    let mutex = unsafe { CreateMutexW(None, true, w!("Local\\Brimling.Island")) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         let remote = notchi_core::addon::Remote::from_args(&args);
         let leaving = addon::signal_running(remote);
@@ -107,6 +107,6 @@ fn entry() -> i32 {
     }
     let code = app::main_entry();
     unsafe { OleUninitialize() };
-    pinfo!("Notchi exiting with code {code}");
+    pinfo!("Brimling exiting with code {code}");
     code
 }

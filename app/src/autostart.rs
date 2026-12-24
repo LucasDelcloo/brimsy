@@ -5,20 +5,14 @@ use windows::core::{w, Result, PCWSTR};
 use windows::Win32::System::Registry::*;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const VALUE: PCWSTR = w!("Notchi");
-/// El nombre de antes (D115).
-const LEGACY_VALUE: PCWSTR = w!("StaBar");
+const VALUE: PCWSTR = w!("Brimling");
 
 /// Ponerlo (si `set` es Some), luego leerlo, en un hilo propio, y enviar lo
 /// que es como `AppEvent::Autostart`. El notch sigue dibujando mientras tanto.
 pub fn report(sink: EventSink, set: Option<bool>) {
     let spawned = std::thread::Builder::new().name("autostart".into()).spawn(move || {
         crate::services::background_thread();
-        let legacy = remove_legacy();
-        if legacy {
-            crate::pinfo!("autostart: removed the old StaBar value");
-        }
-        if let Some(on) = after_legacy(set, legacy) {
+        if let Some(on) = set {
             if let Err(e) = set_enabled(on) {
                 crate::pwarn!("autostart: turning it {} failed: {e}", if on { "on" } else { "off" });
             }
@@ -125,37 +119,12 @@ fn open_run_key(access: REG_SAM_FLAGS) -> Result<HKEY> {
     Ok(key)
 }
 
-/// Lo que hay que poner en la clave Run sabiendo si estaba el valor viejo
-/// de StaBar: si arrancaba con Windows, Notchi también (D115).
-fn after_legacy(set: Option<bool>, legacy_found: bool) -> Option<bool> {
-    set.or(legacy_found.then_some(true))
-}
-
-/// El valor que dejaba StaBar en la clave Run: se quita, y dice si estaba.
-fn remove_legacy() -> bool {
-    let Ok(key) = open_run_key(KEY_READ | KEY_WRITE) else {
-        return false;
-    };
-    let found = unsafe { RegDeleteValueW(key, LEGACY_VALUE) }.is_ok();
-    unsafe {
-        let _ = RegCloseKey(key);
-    }
-    found
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_old_stabar_value_carries_over() {
-        assert_eq!(after_legacy(None, true), Some(true), "StaBar arrancaba: Notchi también");
-        assert_eq!(after_legacy(None, false), None);
-        assert_eq!(after_legacy(Some(false), true), Some(false), "lo que se pide manda");
-    }
-
-    #[test]
     fn run_value_is_the_product_name() {
-        assert_eq!(unsafe { VALUE.to_string() }.unwrap(), "Notchi");
+        assert_eq!(unsafe { VALUE.to_string() }.unwrap(), "Brimling");
     }
 }

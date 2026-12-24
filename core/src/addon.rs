@@ -9,11 +9,11 @@
 use std::path::{Path, PathBuf};
 
 /// El `id` de Notchi en `addons.json`.
-pub const ADDON_ID: &str = "notchi";
+pub const ADDON_ID: &str = "brimling";
 /// El exe que Rusty Files busca en el zip: `<id>.exe`.
-pub const EXE_NAME: &str = "notchi.exe";
+pub const EXE_NAME: &str = "brimling.exe";
 /// El lanzador estable al que apunta la clave Run en modo complemento.
-pub const LAUNCHER_NAME: &str = "notchi-start.exe";
+pub const LAUNCHER_NAME: &str = "brimling-start.exe";
 /// El archivo de Rusty Files que nombra la versión instalada.
 pub const INSTALLED_FILE: &str = "installed.json";
 
@@ -287,7 +287,7 @@ mod tests {
         move |p: &Path| files.iter().find(|(n, _)| Path::new(n) == p).map(|(_, t)| t.to_string())
     }
 
-    const ROOT: &str = r"C:\u\AppData\Local\rustyfiles-addons\notchi";
+    const ROOT: &str = r"C:\u\AppData\Local\rustyfiles-addons\brimling";
 
     #[test]
     fn rustyfiles_hands_its_look_and_language() {
@@ -313,12 +313,12 @@ mod tests {
     fn the_portable_and_test_copies_of_rustyfiles_count_too() {
         // Con `RUSTYFILES_CONFIG_DIR` o la copia portátil, Rusty Files instala
         // en `<datos>\addons\notchi` (comprobado con su instalador, D151).
-        let root = r"C:\p\cfg\addons\notchi";
+        let root = r"C:\p\cfg\addons\brimling";
         let files: &'static [(&'static str, &'static str)] = &[(
-            r"C:\p\cfg\addons\notchi\installed.json",
-            r#"{"version":"0.2.0","exe":"notchi.exe"}"#,
+            r"C:\p\cfg\addons\brimling\installed.json",
+            r#"{"version":"0.2.0","exe":"brimling.exe"}"#,
         )];
-        let got = Layout::detect(&Path::new(root).join(r"0.2.0\notchi.exe"), reader(files));
+        let got = Layout::detect(&Path::new(root).join(r"0.2.0\brimling.exe"), reader(files));
         assert_eq!(
             got,
             Layout::Addon {
@@ -331,14 +331,14 @@ mod tests {
     #[test]
     fn uninstall_removes_only_a_run_value_inside_the_add_on() {
         let root = Path::new(ROOT);
-        assert!(run_value_inside(&format!("\"{ROOT}\\notchi-start.exe\""), root));
-        assert!(run_value_inside(&format!("\"{}\\0.2.0\\notchi.exe\"", ROOT.to_uppercase()), root));
+        assert!(run_value_inside(&format!("\"{ROOT}\\brimling-start.exe\""), root));
+        assert!(run_value_inside(&format!("\"{}\\0.2.0\\brimling.exe\"", ROOT.to_uppercase()), root));
         assert!(
-            !run_value_inside(r#""C:\u\AppData\Local\Programs\Notchi\notchi.exe""#, root),
-            "otro Notchi"
+            !run_value_inside(r#""C:\u\AppData\Local\Programs\Brimling\brimling.exe""#, root),
+            "otro Brimling"
         );
         assert!(
-            !run_value_inside(&format!("\"{ROOT}-otro\\notchi.exe\""), root),
+            !run_value_inside(&format!("\"{ROOT}-otro\\brimling.exe\""), root),
             "carpeta de nombre más largo"
         );
         assert!(!run_value_inside("", root));
@@ -376,30 +376,33 @@ mod tests {
 
     #[test]
     fn installed_json_is_read_like_rustyfiles() {
-        let i = parse_installed(r#"{"version":"0.2.0","exe":"notchi.exe"}"#).unwrap();
+        let i = parse_installed(r#"{"version":"0.2.0","exe":"brimling.exe"}"#).unwrap();
         assert_eq!(
             i,
             Installed {
                 version: "0.2.0".into(),
-                exe: "notchi.exe".into()
+                exe: "brimling.exe".into()
             }
         );
         assert!(
             parse_installed(r#"{"version":"0.2.0","exe":"..\\evil.exe"}"#).is_none(),
             "sin carpetas"
         );
-        assert!(parse_installed(r#"{"version":"0..2","exe":"notchi.exe"}"#).is_none(), "parte vacía");
-        assert!(parse_installed(r#"{"version":"0.2 0","exe":"notchi.exe"}"#).is_none());
-        assert!(parse_installed(r#"{"version":"","exe":"notchi.exe"}"#).is_none());
+        assert!(
+            parse_installed(r#"{"version":"0..2","exe":"brimling.exe"}"#).is_none(),
+            "parte vacía"
+        );
+        assert!(parse_installed(r#"{"version":"0.2 0","exe":"brimling.exe"}"#).is_none());
+        assert!(parse_installed(r#"{"version":"","exe":"brimling.exe"}"#).is_none());
         assert!(parse_installed("basura").is_none());
     }
 
     #[test]
     fn a_versioned_exe_with_installed_json_is_the_addon() {
-        let exe = PathBuf::from(ROOT).join("0.2.0").join("notchi.exe");
+        let exe = PathBuf::from(ROOT).join("0.2.0").join("brimling.exe");
         let read = reader(&[(
-            r"C:\u\AppData\Local\rustyfiles-addons\notchi\installed.json",
-            r#"{"version":"0.2.0","exe":"notchi.exe"}"#,
+            r"C:\u\AppData\Local\rustyfiles-addons\brimling\installed.json",
+            r#"{"version":"0.2.0","exe":"brimling.exe"}"#,
         )]);
         assert_eq!(
             Layout::detect(&exe, read),
@@ -414,10 +417,10 @@ mod tests {
     fn an_older_version_still_running_is_the_addon_too() {
         // Rusty Files actualizó con Notchi en marcha: installed.json ya
         // nombra la nueva, pero esta sigue siendo un complemento.
-        let exe = PathBuf::from(ROOT).join("0.2.0").join("notchi.exe");
+        let exe = PathBuf::from(ROOT).join("0.2.0").join("brimling.exe");
         let read = reader(&[(
-            r"C:\u\AppData\Local\rustyfiles-addons\notchi\installed.json",
-            r#"{"version":"0.3.0","exe":"notchi.exe"}"#,
+            r"C:\u\AppData\Local\rustyfiles-addons\brimling\installed.json",
+            r#"{"version":"0.3.0","exe":"brimling.exe"}"#,
         )]);
         assert_eq!(
             Layout::detect(&exe, read),
@@ -430,11 +433,11 @@ mod tests {
 
     #[test]
     fn without_installed_json_it_is_standalone() {
-        let exe = PathBuf::from(r"C:\Program Files\Notchi\notchi.exe");
+        let exe = PathBuf::from(r"C:\Program Files\Brimling\brimling.exe");
         assert_eq!(Layout::detect(&exe, |_| None), Layout::Standalone);
-        let exe = PathBuf::from(ROOT).join("0.2.0").join("notchi.exe");
+        let exe = PathBuf::from(ROOT).join("0.2.0").join("brimling.exe");
         assert_eq!(Layout::detect(&exe, |_| None), Layout::Standalone);
-        let dev = PathBuf::from(r"D:\dev\notchi\target\release\notchi.exe");
+        let dev = PathBuf::from(r"D:\dev\brimling\target\release\brimling.exe");
         assert_eq!(
             Layout::detect(&dev, |_| Some("{}".into())),
             Layout::Standalone,
@@ -444,16 +447,16 @@ mod tests {
 
     #[test]
     fn the_launcher_points_at_the_installed_version() {
-        let exe = PathBuf::from(ROOT).join("notchi-start.exe");
+        let exe = PathBuf::from(ROOT).join("brimling-start.exe");
         let read = reader(&[(
-            r"C:\u\AppData\Local\rustyfiles-addons\notchi\installed.json",
-            r#"{"version":"0.3.0","exe":"notchi.exe"}"#,
+            r"C:\u\AppData\Local\rustyfiles-addons\brimling\installed.json",
+            r#"{"version":"0.3.0","exe":"brimling.exe"}"#,
         )]);
         assert_eq!(
             Layout::detect(&exe, read),
             Layout::Launcher {
                 root: PathBuf::from(ROOT),
-                target: Some(PathBuf::from(ROOT).join("0.3.0").join("notchi.exe")),
+                target: Some(PathBuf::from(ROOT).join("0.3.0").join("brimling.exe")),
             }
         );
         assert_eq!(
@@ -468,53 +471,53 @@ mod tests {
 
     #[test]
     fn names_are_matched_without_case() {
-        let exe = PathBuf::from(ROOT).join("0.2.0").join("Notchi.EXE");
+        let exe = PathBuf::from(ROOT).join("0.2.0").join("Brimling.EXE");
         let read = reader(&[(
-            r"C:\u\AppData\Local\rustyfiles-addons\notchi\installed.json",
-            r#"{"version":"0.2.0","exe":"notchi.exe"}"#,
+            r"C:\u\AppData\Local\rustyfiles-addons\brimling\installed.json",
+            r#"{"version":"0.2.0","exe":"brimling.exe"}"#,
         )]);
         assert!(Layout::detect(&exe, read).is_addon());
     }
 
     #[test]
     fn run_points_at_the_launcher_only_as_an_addon() {
-        let exe = PathBuf::from(ROOT).join("0.2.0").join("notchi.exe");
+        let exe = PathBuf::from(ROOT).join("0.2.0").join("brimling.exe");
         let addon = Layout::Addon {
             root: PathBuf::from(ROOT),
             version: "0.2.0".into(),
         };
-        assert_eq!(addon.run_target(&exe), PathBuf::from(ROOT).join("notchi-start.exe"));
+        assert_eq!(addon.run_target(&exe), PathBuf::from(ROOT).join("brimling-start.exe"));
         let launcher = Layout::Launcher {
             root: PathBuf::from(ROOT),
             target: None,
         };
-        assert_eq!(launcher.run_target(&exe), PathBuf::from(ROOT).join("notchi-start.exe"));
-        let own = PathBuf::from(r"C:\Program Files\Notchi\notchi.exe");
+        assert_eq!(launcher.run_target(&exe), PathBuf::from(ROOT).join("brimling-start.exe"));
+        let own = PathBuf::from(r"C:\Program Files\Brimling\brimling.exe");
         assert_eq!(Layout::Standalone.run_target(&own), own);
     }
 
     #[test]
     fn run_values_are_quoted_paths() {
-        let p = PathBuf::from(r"C:\a b\notchi.exe");
-        assert_eq!(run_value(&p), r#""C:\a b\notchi.exe""#);
-        assert_eq!(run_value_path(r#""C:\a b\notchi.exe""#), Some(p.clone()));
-        assert_eq!(run_value_path(r#""C:\a b\notchi.exe" --tray"#), Some(p));
-        assert_eq!(run_value_path(r"C:\n\notchi.exe --x"), Some(PathBuf::from(r"C:\n\notchi.exe")));
+        let p = PathBuf::from(r"C:\a b\brimling.exe");
+        assert_eq!(run_value(&p), r#""C:\a b\brimling.exe""#);
+        assert_eq!(run_value_path(r#""C:\a b\brimling.exe""#), Some(p.clone()));
+        assert_eq!(run_value_path(r#""C:\a b\brimling.exe" --tray"#), Some(p));
+        assert_eq!(run_value_path(r"C:\n\brimling.exe --x"), Some(PathBuf::from(r"C:\n\brimling.exe")));
         assert_eq!(run_value_path("  "), None);
     }
 
     #[test]
     fn the_run_value_is_healed_only_when_it_should() {
-        let wanted = PathBuf::from(ROOT).join("notchi-start.exe");
-        let old = format!("\"{ROOT}\\0.1.0\\notchi.exe\"");
+        let wanted = PathBuf::from(ROOT).join("brimling-start.exe");
+        let old = format!("\"{ROOT}\\0.1.0\\brimling.exe\"");
         assert!(should_rewrite_run(&old, &wanted, true, |_| true), "complemento: al lanzador");
         assert!(!should_rewrite_run(&run_value(&wanted), &wanted, true, |_| true));
         assert!(
             !should_rewrite_run(&run_value(&wanted).to_uppercase(), &wanted, true, |_| true),
             "Windows no distingue mayúsculas"
         );
-        let installed = r#""C:\Program Files\Notchi\notchi.exe""#;
-        let dev = PathBuf::from(r"D:\dev\target\release\notchi.exe");
+        let installed = r#""C:\Program Files\Brimling\brimling.exe""#;
+        let dev = PathBuf::from(r"D:\dev\target\release\brimling.exe");
         assert!(!should_rewrite_run(installed, &dev, false, |_| true), "desarrollo no se apropia");
         assert!(
             should_rewrite_run(installed, &dev, false, |_| false),

@@ -1,13 +1,13 @@
-<p align="center"><img src="app/res/notchi.svg" width="96" alt=""></p>
+<p align="center"><img src="app/res/brimling.svg" width="96" alt=""></p>
 
-<h1 align="center">Notchi</h1>
+<h1 align="center">Brimling</h1>
 
 <p align="center"><b>A live notch for Windows.</b><br>
 Your music, timers, tasks, files and batteries, one glance away at the top of the screen.</p>
 
 <p align="center">
-<a href="https://github.com/NiAlCa/notchi/releases/latest"><img src="https://img.shields.io/github/v/release/NiAlCa/notchi?label=release&color=ff8a3d" alt="Latest release"></a>
-<a href="https://github.com/NiAlCa/notchi/actions/workflows/ci.yml"><img src="https://github.com/NiAlCa/notchi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+<a href="https://github.com/LucasDelcloo/brimling/releases/latest"><img src="https://img.shields.io/github/v/release/LucasDelcloo/brimling?label=release&color=ff8a3d" alt="Latest release"></a>
+<a href="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml"><img src="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b5cff" alt="Windows 10 and 11">
 <img src="https://img.shields.io/badge/x64%20%7C%20arm64-2fbeb4" alt="x64 and arm64">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT licence"></a>
@@ -25,22 +25,14 @@ Closed, it is a small clock with your battery. Move the pointer onto it and it o
 
 ## Install
 
-1. Open [**Rusty Files**](https://github.com/gelenmedya/rustyfiles) → **Add-ons** → **Notchi** → **Install**.
-2. Press **Open**.
-3. The notch asks **"Start with Windows?"**. Choose Yes or No; you can change it later.
-
-Rusty Files keeps it up to date; Notchi never updates itself. To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray. **Ctrl+F** searches them.
-
-<details>
-<summary><b>Without Rusty Files</b></summary>
-
-Download the zip for your PC from the [latest release](https://github.com/NiAlCa/notchi/releases/latest) (`x64` for most, `arm64` for ARM), unzip it where you want to keep it and open `notchi.exe`.
+Download the zip for your PC from the [latest release](https://github.com/LucasDelcloo/brimling/releases/latest) (`x64` for most, `arm64` for ARM), unzip it where you want to keep it and open `brimling.exe`.
 
 - It is not code-signed, so Windows may warn you before opening it. The release has a `SHA256SUMS.txt` to check your download.
-- Opened this way it turns on **Start with Windows** the first time. Turn it off in Settings → General.
+- It turns on **Start with Windows** the first time. Turn it off in Settings → General.
 - New versions are up to you: download the new zip and replace the file.
+- **Coming from Notchi?** The first time, it copies your settings, tasks and saved clipboard. Notchi keeps its own. Close Notchi first, since both sit in the same place, and connect your AI helpers again in Brimling.
 
-</details>
+To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray. **Ctrl+F** searches them.
 
 ## What's inside
 
@@ -75,7 +67,7 @@ Headphones, charger, low battery, a task that is due, water, Internet lost and b
 
 <p align="center"><img src=".github/readme/notices-en.webp" width="830" alt="Six notices: headphones connected, charging, low mouse battery, a task due, time to drink water and the volume"></p>
 
-With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** or **Antigravity** connected (Settings → Notifications and HUD), it also tells you when they are done, and when they need an answer if they say so (Cursor doesn't). Codex asks you to approve the hooks once, with `/hooks`. Anything else that can run a command can do the same: `notchi.exe --agent "My helper" --event done` (`working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed`, `stopped`).
+With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot** or **Antigravity** connected (Settings → Notifications and HUD), it also tells you when they are done, and when they need an answer if they say so (Cursor doesn't). Codex asks you to approve the hooks once, with `/hooks`. Anything else that can run a command can do the same: `brimling.exe --helper "My helper" --event done` (`working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed`, `stopped`).
 
 ### And when you leave the PC
 
@@ -103,7 +95,7 @@ Five styles, from solid black to liquid glass, plus one that follows Rusty Files
 | **Display** | Which display shows the notch, or follow the main one · its size |
 | **Appearance** | Style, and for the glass ones their blur, transparency, edge, colour and shadow · minimal · battery on the closed notch · date and time format · hide in screenshots, screen sharing and full screen |
 | **Pages** | Turn each page on or off and change their order · keep the clipboard history after closing |
-| **Notifications and HUD** | Charger, headphones and Internet · how alerts sound: Notchi's own, Windows' or none · volume, brightness, Caps Lock and keyboard language |
+| **Notifications and HUD** | Charger, headphones and Internet · how alerts sound: Brimling's own, Windows' or none · volume, brightness, Caps Lock and keyboard language |
 | **Devices** | Read wireless batteries · show them in the bar · low battery alert and its threshold |
 | **Mascot** | Whether it appears, and after how long · which one, its color and its name, for everything or for each AI helper · whether it also drops by when something happens |
 | **Music & video** | Synced lyrics · equalizer and video thumbnail on the closed notch |
@@ -117,11 +109,11 @@ Five styles, from solid black to liquid glass, plus one that follows Rusty Files
 
 ## Your privacy
 
-- The only connection Notchi makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
+- The only connection Brimling makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
 - It never asks for administrator rights.
 - It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used; the rest is dropped at once, and nothing is stored or sent anywhere.
-- Your settings and data stay in `%APPDATA%\Notchi`.
+- Your settings and data stay in `%APPDATA%\Brimling`.
 
 ## Questions
 
@@ -152,11 +144,15 @@ Right-click the notch to shrink it to a thin line, make it smaller in Settings �
 <details>
 <summary><b>How do I remove it?</b></summary>
 
-Rusty Files → Add-ons → Notchi → Remove. Your settings stay in `%APPDATA%\Notchi`; delete that folder if you don't want them.
+First turn off your AI helpers and **Start with Windows** in Settings. Then close it and delete its folder. Your settings stay in `%APPDATA%\Brimling`; delete that folder if you don't want them.
 </details>
 
-Something else, or something broken? [Open an issue](https://github.com/NiAlCa/notchi/issues).
+Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimling/issues).
+
+## Where it comes from
+
+Brimling is built on [**Notchi**](https://github.com/NiAlCa/notchi) by NiAlCa, and is a separate project: report Brimling's bugs here, not there.
 
 ## Licence
 
-[MIT](LICENSE). If you use any part of Notchi in your own project, you must keep its licence notice, which credits **NiAlCa** and **Notchi** and links here. The images above were drawn by the app itself with made-up data.
+[MIT](LICENSE). Keep the licence notice, which credits **NiAlCa** and **Notchi**. The licences of the libraries inside are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The images above were drawn by the app itself with made-up data.

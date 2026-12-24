@@ -261,7 +261,7 @@ pub fn refresh_launcher() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let launcher = root.join(LAUNCHER_NAME);
     if !same_contents(&exe, &launcher) {
-        let tmp = root.join(".notchi-start.tmp");
+        let tmp = root.join(".brimling-start.tmp");
         let copied = std::fs::copy(&exe, &tmp).and_then(|_| std::fs::rename(&tmp, &launcher));
         match copied {
             Ok(()) => pinfo!("addon: launcher refreshed"),

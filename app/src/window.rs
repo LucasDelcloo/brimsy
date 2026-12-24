@@ -21,11 +21,11 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-pub const ISLAND_CLASS: PCWSTR = w!("Notchi.Island");
-pub const HELPER_CLASS: PCWSTR = w!("Notchi.Helper");
-pub const VISUAL_CLASS: PCWSTR = w!("Notchi.Visual");
+pub const ISLAND_CLASS: PCWSTR = w!("Brimling.Island");
+pub const HELPER_CLASS: PCWSTR = w!("Brimling.Helper");
+pub const VISUAL_CLASS: PCWSTR = w!("Brimling.Visual");
 /// La ventana de ajustes (D106).
-pub const SETTINGS_CLASS: PCWSTR = w!("Notchi.Settings");
+pub const SETTINGS_CLASS: PCWSTR = w!("Brimling.Settings");
 
 /// Si Windows tiene encendidos los efectos de animación (Configuración >
 /// Accesibilidad > Efectos visuales). Si no se puede saber, sí. Con
@@ -135,7 +135,7 @@ pub fn create_island_window() -> Result<HWND> {
         CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             ISLAND_CLASS,
-            w!("Notchi"),
+            w!("Brimling"),
             WS_POPUP,
             0,
             0,
@@ -159,7 +159,7 @@ pub fn create_visual_window(island: HWND) -> Result<HWND> {
         CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             VISUAL_CLASS,
-            w!("Notchi"),
+            w!("Brimling"),
             WS_POPUP,
             0,
             0,
@@ -285,7 +285,7 @@ pub fn create_helper_window() -> Result<HWND> {
         CreateWindowExW(
             WS_EX_TOOLWINDOW,
             HELPER_CLASS,
-            w!("Notchi Helper"),
+            w!("Brimling Helper"),
             WS_POPUP,
             0,
             0,
@@ -818,7 +818,7 @@ mod tests {
     #[test]
     fn window_classes_carry_the_product_name() {
         for class in [ISLAND_CLASS, HELPER_CLASS, VISUAL_CLASS, SETTINGS_CLASS] {
-            assert!(unsafe { class.to_string() }.unwrap().starts_with("Notchi."));
+            assert!(unsafe { class.to_string() }.unwrap().starts_with("Brimling."));
         }
     }
 

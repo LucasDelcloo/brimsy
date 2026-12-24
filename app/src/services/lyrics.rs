@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 /// Quién pregunta, como pide LRCLIB (nombre, versión y un contacto). Sin
 /// repositorio público todavía (asunto A3 de la hoja de ruta). Sin tildes a
 /// propósito: las cabeceras HTTP deben ir en ASCII.
-const USER_AGENT: &str = concat!("Notchi/", env!("CARGO_PKG_VERSION"), " (Windows; sin URL publica aun)");
+const USER_AGENT: &str = concat!("Brimling/", env!("CARGO_PKG_VERSION"), " (Windows)");
 const SOURCE: &str = "LRCLIB";
 /// Mínimo entre dos peticiones.
 const MIN_GAP: Duration = Duration::from_secs(1);
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn user_agent_names_the_product_in_ascii() {
         assert!(
-            USER_AGENT.starts_with(concat!("Notchi/", env!("CARGO_PKG_VERSION"), " ")),
+            USER_AGENT.starts_with(concat!("Brimling/", env!("CARGO_PKG_VERSION"), " ")),
             "{USER_AGENT}"
         );
         assert!(USER_AGENT.is_ascii());
