@@ -1,0 +1,41 @@
+name: Something is broken
+description: Tell us what happened so we can make it happen too.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you. Please leave out anything personal. A security problem goes privately, see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open the notch
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Brimling version
+      description: See Settings, About.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and processor
+      placeholder: Windows 11 24H2, x64
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, or lines of %LOCALAPPDATA%\Brimling\brimling.log. Read the log before pasting it, it can name your files or songs.
