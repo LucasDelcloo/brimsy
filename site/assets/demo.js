@@ -139,7 +139,10 @@
       // The others follow while it scrolls: story.js takes them at these places.
       const taken = [0.28, 0.52, 0.76].map((p) => (p - 0.04) / 0.86);
       await glide("shelf", 0.9, 2.4, { ease: even, each: marks(taken, () => tune?.toss()) });
-      await over(0.9);
+      await over(0.8);
+      // And down they come again.
+      await go($("back"), "drop", 7, 0.8);
+      await over(1.5);
     },
     async function music() {
       await glide("music", 0.04, 1.7);
