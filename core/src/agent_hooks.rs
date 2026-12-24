@@ -36,7 +36,7 @@ enum Shape {
 }
 
 /// La clave de Notchi en un archivo `Shape::Named`.
-const NAME: &str = "brimling";
+const NAME: &str = "brimsy";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
@@ -109,7 +109,7 @@ impl Helper {
             Helper::Droid => "settings.local.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
-            Helper::Copilot => "hooks/brimling.json",
+            Helper::Copilot => "hooks/brimsy.json",
         }
     }
 
@@ -501,7 +501,7 @@ pub fn linked_exe(h: Helper, text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\me\AppData\Local\rustyfiles-addons\brimling\brimling-start.exe";
+    const EXE: &str = r"C:\Users\me\AppData\Local\rustyfiles-addons\brimsy\brimsy-start.exe";
     const MINE: &str = r#"{
   "model": "opus",
   "zeta": { "b": 1,   "a": [1,2] },
@@ -553,7 +553,7 @@ mod tests {
         assert_eq!(note["powershell"], format!("& '{EXE}' --helper copilot"));
         assert_eq!(note["matcher"], "permission_prompt|elicitation_dialog");
 
-        let anti = &file(Helper::Antigravity)["brimling"];
+        let anti = &file(Helper::Antigravity)["brimsy"];
         assert_eq!(anti["Stop"][0]["command"], format!("{EXE} --helper antigravity"));
         assert_eq!(anti["PreToolUse"][0]["hooks"][0]["command"], anti["Stop"][0]["command"]);
     }
@@ -612,7 +612,7 @@ mod tests {
     fn twice_is_the_same_as_once_and_a_new_path_replaces_the_old() {
         for h in Helper::ALL {
             let text = if h == Helper::Claude { MINE } else { "" };
-            let once = rewrite(h, text, Some(r"C:\old\brimling.exe")).unwrap();
+            let once = rewrite(h, text, Some(r"C:\old\brimsy.exe")).unwrap();
             let moved = rewrite(h, &once, Some(EXE)).unwrap();
             assert!(!moved.contains("old"));
             assert_eq!(moved, rewrite(h, text, Some(EXE)).unwrap());
@@ -634,7 +634,7 @@ mod tests {
 
     #[test]
     fn any_path_comes_back_whole() {
-        for exe in [r"C:\Users\Ana María\brimling.exe", r"C:\Users\O'Neil & co\brimling.exe", EXE] {
+        for exe in [r"C:\Users\Ana María\brimsy.exe", r"C:\Users\O'Neil & co\brimsy.exe", EXE] {
             for h in Helper::ALL {
                 let on = rewrite(h, "", Some(exe)).unwrap();
                 assert_eq!(linked_exe(h, &on).as_deref(), Some(exe), "{h:?}");
@@ -650,12 +650,12 @@ mod tests {
     #[test]
     fn the_command_to_copy() {
         assert_eq!(
-            event_command(r"C:\a b\brimling.exe", "mytool"),
-            r#"& "C:\a b\brimling.exe" --helper mytool --event done"#
+            event_command(r"C:\a b\brimsy.exe", "mytool"),
+            r#"& "C:\a b\brimsy.exe" --helper mytool --event done"#
         );
         assert_eq!(
-            event_command(r"C:\$x\O'Neil\brimling.exe", "t"),
-            r"& 'C:\$x\O''Neil\brimling.exe' --helper t --event done"
+            event_command(r"C:\$x\O'Neil\brimsy.exe", "t"),
+            r"& 'C:\$x\O''Neil\brimsy.exe' --helper t --event done"
         );
     }
 

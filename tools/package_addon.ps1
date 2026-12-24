@@ -1,12 +1,12 @@
-﻿# Empaqueta Brimling como complemento de Rusty Files (D141, D150).
+﻿# Empaqueta Brimsy como complemento de Rusty Files (D141, D150).
 #
 # Lo usa el workflow de release (.github/workflows/release.yml) en el CI
 # público, una vez por procesador.
 #
 # Deja en dist\:
-#   - brimling-<versión>-<x64|arm64>.zip: brimling.exe en la raíz (Rusty Files
+#   - brimsy-<versión>-<x64|arm64>.zip: brimsy.exe en la raíz (Rusty Files
 #     busca "<id>.exe") y las licencias.
-#   - brimling-256.png: el icono de la entrada (se sube a la release).
+#   - brimsy-256.png: el icono de la entrada (se sube a la release).
 #   - addons-entry.json: la entrada para addons.json de gelenmedya/rustyfiles,
 #     con un archivo por cada zip de esta versión que haya en dist\ (URL de la
 #     release v<versión> de -Repo, SHA-256 y tamaño).
@@ -39,12 +39,12 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 if (-not $EntryOnly) {
 if (-not $NoBuild) {
-    # Un brimling.exe en marcha bloquea el enlazado ("Acceso denegado").
-    Get-Process brimling -ErrorAction SilentlyContinue | Stop-Process -Force
-    cargo build -p brimling --release --locked --target $Target
+    # Un brimsy.exe en marcha bloquea el enlazado ("Acceso denegado").
+    Get-Process brimsy -ErrorAction SilentlyContinue | Stop-Process -Force
+    cargo build -p brimsy --release --locked --target $Target
     if ($LASTEXITCODE -ne 0) { throw 'cargo build falló' }
 }
-$exe = Join-Path $root "target\$Target\release\brimling.exe"
+$exe = Join-Path $root "target\$Target\release\brimsy.exe"
 if (-not (Test-Path $exe)) { throw "No está $exe" }
 
 $stage = Join-Path $dist "stage-$version-$arch"
@@ -54,16 +54,16 @@ Copy-Item $exe $stage
 Copy-Item 'LICENSE' (Join-Path $stage 'LICENSE.txt')
 Copy-Item 'THIRD-PARTY-LICENSES.txt' $stage
 
-$zipName = "brimling-$version-$arch.zip"
+$zipName = "brimsy-$version-$arch.zip"
 $zip = Join-Path $dist $zipName
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item -Recurse -Force $stage
 }
 
-# El icono de la lista: la imagen mayor de brimling.ico. La de 256 px va dentro
+# El icono de la lista: la imagen mayor de brimsy.ico. La de 256 px va dentro
 # como PNG, y System.Drawing no sabe convertirla: se copian sus bytes tal cual.
-$icoBytes = [System.IO.File]::ReadAllBytes((Join-Path $root 'app\res\brimling.ico'))
+$icoBytes = [System.IO.File]::ReadAllBytes((Join-Path $root 'app\res\brimsy.ico'))
 $count = [BitConverter]::ToUInt16($icoBytes, 4)
 $best = -1; $bestW = -1
 for ($i = 0; $i -lt $count; $i++) {
@@ -76,22 +76,22 @@ $png = New-Object byte[] $len
 [Array]::Copy($icoBytes, $off, $png, 0, $len)
 $isPng = $png[0] -eq 0x89 -and $png[1] -eq 0x50 -and $png[2] -eq 0x4E -and $png[3] -eq 0x47
 if ($isPng) {
-    [System.IO.File]::WriteAllBytes((Join-Path $dist 'brimling-256.png'), $png)
+    [System.IO.File]::WriteAllBytes((Join-Path $dist 'brimsy-256.png'), $png)
 } else {
     Add-Type -AssemblyName System.Drawing
-    $ico = New-Object System.Drawing.Icon((Join-Path $root 'app\res\brimling.ico'), $bestW, $bestW)
+    $ico = New-Object System.Drawing.Icon((Join-Path $root 'app\res\brimsy.ico'), $bestW, $bestW)
     $bmp = $ico.ToBitmap()
-    $bmp.Save((Join-Path $dist 'brimling-256.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Save((Join-Path $dist 'brimsy-256.png'), [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose(); $ico.Dispose()
 }
 
 # Un archivo por zip de esta versión en dist\ (el CI junta los dos aquí).
 $files = [ordered]@{}
 foreach ($a in 'x64', 'arm64') {
-    $z = Join-Path $dist "brimling-$version-$a.zip"
+    $z = Join-Path $dist "brimsy-$version-$a.zip"
     if (Test-Path $z) {
         $files[$a] = [ordered]@{
-            url    = "https://github.com/$Repo/releases/download/v$version/brimling-$version-$a.zip"
+            url    = "https://github.com/$Repo/releases/download/v$version/brimsy-$version-$a.zip"
             sha256 = (Get-FileHash $z -Algorithm SHA256).Hash.ToLower()
             size   = (Get-Item $z).Length
         }
@@ -99,8 +99,8 @@ foreach ($a in 'x64', 'arm64') {
 }
 
 $entry = [ordered]@{
-    id           = 'brimling'
-    name         = 'Brimling'
+    id           = 'brimsy'
+    name         = 'Brimsy'
     version      = $version
     license      = 'MIT'
     by           = 'community'
@@ -110,15 +110,15 @@ $entry = [ordered]@{
     # Lo que Rusty Files le pasa antes de borrarlo, si acepta el campo
     # (D151): quita el valor de la clave Run que apunta a su carpeta.
     uninstall    = '--uninstall'
-    icon         = "https://github.com/$Repo/releases/download/v$version/brimling-256.png"
+    icon         = "https://github.com/$Repo/releases/download/v$version/brimsy-256.png"
     summary      = 'A living notch at the top of the screen: music and video with lyrics, clipboard history, Pomodoro, to-dos, a shelf for files and system HUDs'
     description  = 'A notch at the top edge of the screen that opens when you hover it. Music shows the cover, controls, volume and synced lyrics, looked up on LRCLIB only when you open them. A video, also one in the browser, shows its thumbnail, 10 seconds back and forward and a button that brings its window to the front. The clipboard history keeps the text you copy, with pins; copies that password managers mark as private are never recorded, and it stays in memory unless you choose to keep it. There is a Pomodoro timer, a water reminder, to-dos with a month planner, a shelf where you drop files to carry them, the battery of your wireless devices, and HUDs for volume, brightness, Caps Lock and keyboard language. It hides while a program is full screen. Frost and Liquid glass styles, or one that follows rustyfiles'' own backdrop and accent. It draws nothing while nothing moves: 0 % CPU at rest. Nothing else leaves the PC. In English and Spanish, with the language and light or dark look of rustyfiles (or of Windows); both can be changed in its Settings.'
-    usage        = 'Install it, then Open it. The first time it asks, on the notch, whether to start with Windows; nothing is set until you answer. Hover the top edge of the screen; the wheel or the dots change pages. Open again (or run brimling.exe --settings) for Settings; brimling.exe --quit closes it. Pressing Open after an update replaces the running version. It never updates itself: rustyfiles does. Settings and data are in %APPDATA%\Brimling.'
+    usage        = 'Install it, then Open it. The first time it asks, on the notch, whether to start with Windows; nothing is set until you answer. Hover the top edge of the screen; the wheel or the dots change pages. Open again (or run brimsy.exe --settings) for Settings; brimsy.exe --quit closes it. Pressing Open after an update replaces the running version. It never updates itself: rustyfiles does. Settings and data are in %APPDATA%\Brimsy.'
 }
 $json = $entry | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText((Join-Path $dist 'addons-entry.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
 
 foreach ($a in $files.Keys) {
-    Write-Output "brimling-$version-$a.zip  SHA-256 $($files[$a].sha256)  $($files[$a].size) bytes"
+    Write-Output "brimsy-$version-$a.zip  SHA-256 $($files[$a].sha256)  $($files[$a].size) bytes"
 }
 Write-Output (Join-Path $dist 'addons-entry.json')

@@ -1,5 +1,5 @@
 name: An idea
-description: Something Brimling could do, or do better.
+description: Something Brimsy could do, or do better.
 labels: ["enhancement"]
 body:
   - type: textarea

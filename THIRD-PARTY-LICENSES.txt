@@ -1,4 +1,4 @@
-Brimling includes these libraries, each under its own licence.
+Brimsy includes these libraries, each under its own licence.
 
 ==============================================================================
 itoa 1.0.18  (MIT OR Apache-2.0)

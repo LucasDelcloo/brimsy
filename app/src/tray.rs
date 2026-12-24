@@ -32,7 +32,7 @@ impl Tray {
                 hIcon: icon,
                 ..Default::default()
             };
-            let tip: Vec<u16> = format!("Brimling {}", env!("CARGO_PKG_VERSION")).encode_utf16().collect();
+            let tip: Vec<u16> = format!("Brimsy {}", env!("CARGO_PKG_VERSION")).encode_utf16().collect();
             nid.szTip[..tip.len()].copy_from_slice(&tip);
             if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
                 return Err(windows::core::Error::from_win32());

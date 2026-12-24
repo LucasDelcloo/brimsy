@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Brimsy</title>
+  <path d="M128 66V36" stroke="#FF8A3D" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="128" cy="27" r="19" fill="#64D2FF"/>
+  <rect x="4" y="122" width="24" height="60" rx="12" fill="#FFD24A"/>
+  <rect x="228" y="122" width="24" height="60" rx="12" fill="#FFD24A"/>
+  <rect x="33" y="69" width="190" height="166" rx="52" fill="#0B0B0F" stroke="#FF8A3D" stroke-width="18"/>
+  <rect x="73" y="112" width="38" height="50" rx="13" fill="#64D2FF"/>
+  <rect x="145" y="112" width="38" height="50" rx="13" fill="#64D2FF"/>
+  <rect x="106" y="188" width="44" height="13" rx="6.5" fill="#64D2FF"/>
+</svg>

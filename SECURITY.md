@@ -1,9 +1,9 @@
 # Security
 
-If you find a security problem in Brimling, please tell us privately. Do not open a public issue for it.
+If you find a security problem in Brimsy, please tell us privately. Do not open a public issue for it.
 
 **How:** open the repository's **Security** tab and choose **Report a vulnerability**, or go straight to
-[a private report](https://github.com/LucasDelcloo/brimling/security/advisories/new). Only the maintainers see it.
+[a private report](https://github.com/LucasDelcloo/brimsy/security/advisories/new). Only the maintainers see it.
 
 Say which version you use, your Windows version, what you did and what happened. A small example helps.
 Please do not include passwords, tokens or other people's data.
@@ -13,10 +13,10 @@ Once a fix is out we are happy to name you in its notes, if you like.
 
 Only the latest release gets fixes.
 
-A problem that is also in [Notchi](https://github.com/NiAlCa/notchi), which Brimling is built on, is worth
+A problem that is also in [Notchi](https://github.com/NiAlCa/notchi), which Brimsy is built on, is worth
 telling them too, privately if they offer a way.
 
 ## Worth knowing
 
 - The downloads are not code-signed. Check them against the `SHA256SUMS.txt` of the same release.
-- Brimling connects to LRCLIB for lyrics, when you open them, and to GitHub for the newest version number, when you ask or switch that on. It never downloads or runs updates.
+- Brimsy connects to LRCLIB for lyrics, when you open them, and to GitHub for the newest version number, when you ask or switch that on. It never downloads or runs updates.

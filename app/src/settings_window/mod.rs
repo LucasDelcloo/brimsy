@@ -244,7 +244,7 @@ impl SettingsWindow {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 SETTINGS_CLASS,
-                w!("Brimling"),
+                w!("Brimsy"),
                 WS_OVERLAPPEDWINDOW,
                 x,
                 y,

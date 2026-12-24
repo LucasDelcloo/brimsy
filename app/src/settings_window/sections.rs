@@ -661,10 +661,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.clip.keep",
         Some((Icon::Clipboard, Color::hex(0x0A84FF))),
         t!("Guardar el historial del portapapeles", "Save clipboard history"),
-        Some(t!(
-            "Si no, se borra al cerrar Brimling",
-            "Otherwise it's cleared when Brimling closes"
-        )),
+        Some(t!("Si no, se borra al cerrar Brimsy", "Otherwise it's cleared when Brimsy closes")),
         &mut s.keep_clipboard,
     );
     p.note(
@@ -865,8 +862,8 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Con Bloq Mayús e Idioma del teclado apagados, Brimling deja de mirar el teclado.",
-            "With Caps Lock and Keyboard language off, Brimling stops watching the keyboard."
+            "Con Bloq Mayús e Idioma del teclado apagados, Brimsy deja de mirar el teclado.",
+            "With Caps Lock and Keyboard language off, Brimsy stops watching the keyboard."
         ),
     );
     moves(ui, ctl, p, s);
@@ -926,7 +923,7 @@ fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ctl,
         wid("set.alert_sound"),
         slot,
-        &["Brimling", "Windows", t!("Ninguno", "None")],
+        &["Brimsy", "Windows", t!("Ninguno", "None")],
         at,
     ) {
         s.alert_sound = SOUNDS[i];
@@ -1026,8 +1023,8 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Lo único que Brimling envía por Internet: el título, el artista, el álbum y la duración de la canción, a LRCLIB.",
-            "The only thing Brimling sends over the internet: the song's title, artist, album and length, to LRCLIB."
+            "Lo único que Brimsy envía por Internet: el título, el artista, el álbum y la duración de la canción, a LRCLIB.",
+            "The only thing Brimsy sends over the internet: the song's title, artist, album and length, to LRCLIB."
         ),
     );
     // Sin la página ni el ecualizador nadie mira lo que suena: la miniatura no
@@ -1171,7 +1168,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[2],
         "set.pomo.launch",
         None,
-        t!("Empezar al iniciar Brimling", "Start when Brimling opens"),
+        t!("Empezar al iniciar Brimsy", "Start when Brimsy opens"),
         Some(t!("La concentración empieza al arrancar", "Focus begins as soon as it starts")),
         &mut pm.start_on_launch,
     );

@@ -5,7 +5,7 @@ use windows::core::{w, Result, PCWSTR};
 use windows::Win32::System::Registry::*;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const VALUE: PCWSTR = w!("Brimling");
+const VALUE: PCWSTR = w!("Brimsy");
 
 /// Ponerlo (si `set` es Some), luego leerlo, en un hilo propio, y enviar lo
 /// que es como `AppEvent::Autostart`. El notch sigue dibujando mientras tanto.
@@ -125,6 +125,6 @@ mod tests {
 
     #[test]
     fn run_value_is_the_product_name() {
-        assert_eq!(unsafe { VALUE.to_string() }.unwrap(), "Brimling");
+        assert_eq!(unsafe { VALUE.to_string() }.unwrap(), "Brimsy");
     }
 }

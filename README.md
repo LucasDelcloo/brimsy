@@ -1,17 +1,17 @@
-<p align="center"><img src="app/res/brimling.svg" width="96" alt=""></p>
+<p align="center"><img src="app/res/brimsy.svg" width="96" alt=""></p>
 
-<h1 align="center">Brimling</h1>
+<h1 align="center">Brimsy</h1>
 
 <p align="center"><b>A live notch for Windows.</b><br>
 Music, timers, tasks, files and batteries at the top of your screen. Closed, it is a small clock.</p>
 
-<p align="center"><a href="https://github.com/LucasDelcloo/brimling/releases/latest"><b>Download</b></a> (x64 and ARM64) · <b>English</b> · <a href="README.es.md">Español</a></p>
+<p align="center"><a href="https://github.com/LucasDelcloo/brimsy/releases/latest"><b>Download</b></a> (x64 and ARM64) · <b>English</b> · <a href="README.es.md">Español</a></p>
 
 <p align="center"><img src=".github/readme/notchi-en.webp" width="780" alt="The notch opens from the clock and goes through music, Pomodoro, water, shelf and tasks, closes, and shows that the headphones connected"></p>
 
 <p align="center">
-<a href="https://github.com/LucasDelcloo/brimling/releases/latest"><img src="https://img.shields.io/github/v/release/LucasDelcloo/brimling?label=release&color=ff8a3d" alt="release"></a>
-<a href="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml"><img src="https://github.com/LucasDelcloo/brimling/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://github.com/LucasDelcloo/brimsy/releases/latest"><img src="https://img.shields.io/github/v/release/LucasDelcloo/brimsy?label=release&color=ff8a3d" alt="release"></a>
+<a href="https://github.com/LucasDelcloo/brimsy/actions/workflows/ci.yml"><img src="https://github.com/LucasDelcloo/brimsy/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b5cff" alt="Windows 10 and 11">
 <img src="https://img.shields.io/badge/x64%20%7C%20arm64-2fbeb4" alt="x64, arm64">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
@@ -23,9 +23,9 @@ Music, timers, tasks, files and batteries at the top of your screen. Closed, it 
 
 ## Install
 
-Download `brimling-<version>-x64-setup.exe` from the [latest release](https://github.com/LucasDelcloo/brimling/releases/latest), or `arm64` for Windows on ARM, and open it. It installs for you only and needs no administrator rights. No release yet? [Build it](CONTRIBUTING.md#build).
+Download `brimsy-<version>-x64-setup.exe` from the [latest release](https://github.com/LucasDelcloo/brimsy/releases/latest), or `arm64` for Windows on ARM, and open it. It installs for you only and needs no administrator rights. No release yet? [Build it](CONTRIBUTING.md#build).
 
-Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimling.exe`.
+Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimsy.exe`.
 
 It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It asks once, on the notch, whether to start with Windows; nothing is set until you say yes. To update, install or unzip the new version over the old one. Settings → About can tell you when there is one.
 
@@ -67,7 +67,7 @@ With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**
 Your own scripts can report too: add them under **Your own tools**, copy the command and run it when the job ends.
 
 ```
-brimling.exe --helper my-tool --event done
+brimsy.exe --helper my-tool --event done
 ```
 
 The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` and `stopped`. `--session` and `--folder` tell jobs apart.
@@ -89,12 +89,12 @@ Five styles, from solid black to liquid glass, and one that follows Rusty Files.
 
 ## Your privacy
 
-- Out of the box, the only connection Brimling makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
-- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimling never installs updates itself.
+- Out of the box, the only connection Brimsy makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
+- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimsy never installs updates itself.
 - It never asks for administrator rights.
 - It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
-- Your settings and data stay in `%APPDATA%\Brimling`.
+- Your settings and data stay in `%APPDATA%\Brimsy`.
 
 ## Questions
 
@@ -125,14 +125,14 @@ Right-click the notch to shrink it to a thin line, make it smaller in the displa
 <details>
 <summary><b>How do I remove it?</b></summary>
 
-Uninstall it in Windows' settings. From a zip, run `brimling.exe --uninstall` and delete its folder. Both also remove Start with Windows and the AI helpers' hooks. Delete `%APPDATA%\Brimling` too if you don't want your settings.
+Uninstall it in Windows' settings. From a zip, run `brimsy.exe --uninstall` and delete its folder. Both also remove Start with Windows and the AI helpers' hooks. Delete `%APPDATA%\Brimsy` too if you don't want your settings.
 </details>
 
-Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimling/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? [CONTRIBUTING.md](CONTRIBUTING.md).
+Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimsy/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Where it comes from
 
-Brimling is built on [**Notchi**](https://github.com/NiAlCa/notchi) by NiAlCa, and is a separate project: report Brimling's bugs here, not there.
+Brimsy is built on [**Notchi**](https://github.com/NiAlCa/notchi) by NiAlCa, and is a separate project: report Brimsy's bugs here, not there.
 
 ## Licence
 

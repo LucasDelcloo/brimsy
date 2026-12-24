@@ -1,5 +1,5 @@
 // Win32 helpers for make-clips.ps1: a backdrop window, the z-order guard and
-// the messages that drive a Brimling started by the script.
+// the messages that drive a Brimsy started by the script.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -85,7 +85,7 @@ public static class Clip {
     }
 
     // The first window above the backdrop that reaches into the capture area
-    // and is not Brimling's; null when the area is clean. The island and the
+    // and is not Brimsy's; null when the area is clean. The island and the
     // settings window belong to 'pid'.
     public static string Intruder(int x, int y, int w, int h, uint pid) {
         for (var at = GetTopWindow(IntPtr.Zero); at != IntPtr.Zero; at = GetWindow(at, 2)) {

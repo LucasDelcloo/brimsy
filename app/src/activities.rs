@@ -150,7 +150,7 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             format!("{LOW_BATTERY_TEXT} · {}", notchi_core::i18n::percent(percent)),
         ),
         PeekKind::Update(v) => (
-            notchi_core::tf!("Ha salido Brimling {}", "Brimling {} is out", v),
+            notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v),
             notchi_core::t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
         ),
         PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => {

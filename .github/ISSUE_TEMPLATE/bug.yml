@@ -23,7 +23,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Brimling version
+      label: Brimsy version
       description: See Settings, About.
     validations:
       required: true
@@ -38,4 +38,4 @@ body:
     id: extra
     attributes:
       label: Anything else
-      description: Screenshots, or lines of %LOCALAPPDATA%\Brimling\brimling.log. Read the log before pasting it, it can name your files or songs.
+      description: Screenshots, or lines of %LOCALAPPDATA%\Brimsy\brimsy.log. Read the log before pasting it, it can name your files or songs.

@@ -1,6 +1,6 @@
-# La release de Brimling para Rusty Files (D150): al subir una etiqueta vX.Y.Z,
+# La release de Brimsy para Rusty Files (D150): al subir una etiqueta vX.Y.Z,
 # el CI público compila desde esa etiqueta para x64 y arm64, arma los zips con
-# brimling.exe en la raíz y los instaladores (tools/installer.iss), y los deja
+# brimsy.exe en la raíz y los instaladores (tools/installer.iss), y los deja
 # en una release en borrador con sus SHA-256 y la entrada para addons.json.
 # Ningún archivo se sube a mano.
 
@@ -36,7 +36,7 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         run: cargo test --workspace --locked
       - name: Build
-        run: cargo build -p brimling --release --locked --target ${{ matrix.target }}
+        run: cargo build -p brimsy --release --locked --target ${{ matrix.target }}
       - name: Zip
         shell: pwsh
         run: ./tools/package_addon.ps1 -Repo "${{ github.repository }}" -Target ${{ matrix.target }} -NoBuild
@@ -49,8 +49,8 @@ jobs:
         with:
           name: zip-${{ matrix.target }}
           path: |
-            dist/brimling-*.zip
-            dist/brimling-*-setup.exe
+            dist/brimsy-*.zip
+            dist/brimsy-*-setup.exe
           if-no-files-found: error
 
   release:
@@ -70,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           ./tools/package_addon.ps1 -Repo "${{ github.repository }}" -EntryOnly
-          Get-ChildItem dist\brimling-*.zip, dist\brimling-*-setup.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist\SHA256SUMS.txt
+          Get-ChildItem dist\brimsy-*.zip, dist\brimsy-*-setup.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist\SHA256SUMS.txt
           Get-Content dist\addons-entry.json
       # Queda en borrador: la publica una persona, después de probar los zips.
       - name: La release, en borrador
@@ -80,6 +80,6 @@ jobs:
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
           ./tools/release_notes.ps1 -Version $v
-          gh release create "${{ github.ref_name }}" --title "Brimling $v" --draft --notes-file dist/notes.md `
-            "dist/brimling-$v-x64.zip" "dist/brimling-$v-arm64.zip" `
-            "dist/brimling-$v-x64-setup.exe" "dist/brimling-$v-arm64-setup.exe" dist/brimling-256.png dist/addons-entry.json dist/SHA256SUMS.txt
+          gh release create "${{ github.ref_name }}" --title "Brimsy $v" --draft --notes-file dist/notes.md `
+            "dist/brimsy-$v-x64.zip" "dist/brimsy-$v-arm64.zip" `
+            "dist/brimsy-$v-x64-setup.exe" "dist/brimsy-$v-arm64-setup.exe" dist/brimsy-256.png dist/addons-entry.json dist/SHA256SUMS.txt

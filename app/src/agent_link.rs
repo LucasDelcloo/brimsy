@@ -234,7 +234,7 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
     let name = real.file_stem().unwrap_or_default().to_string_lossy();
     // Cómo estaba antes de la primera vez, por si acaso. En la carpeta de
     // hooks de Copilot no: leería también la copia.
-    let keep = real.with_file_name(format!("{name}.before-brimling.json"));
+    let keep = real.with_file_name(format!("{name}.before-brimsy.json"));
     if on && !linked && !is_blank(&text) && h != Helper::Copilot && !keep.exists() {
         let _ = std::fs::write(&keep, &text);
     }
@@ -242,7 +242,7 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
         // Solo tenía lo de Notchi.
         std::fs::remove_file(&real)
     } else {
-        let tmp = real.with_file_name(format!(".{name}.brimling.tmp"));
+        let tmp = real.with_file_name(format!(".{name}.brimsy.tmp"));
         let dir = real.parent().map_or(Ok(()), std::fs::create_dir_all);
         let saved = dir
             .and_then(|_| std::fs::write(&tmp, new))
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn a_short_name_goes_back_to_the_long_one() {
-        let dir = std::env::temp_dir().join(format!("brimling short {}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brimsy short {}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let long = other_name(&dir.display().to_string(), GetLongPathNameW);
         let short = other_name(&long, GetShortPathNameW);

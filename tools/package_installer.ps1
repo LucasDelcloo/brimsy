@@ -1,5 +1,5 @@
-﻿# Arma el instalador de Brimling con Inno Setup (tools\installer.iss):
-# dist\brimling-<versión>-<x64|arm64>-setup.exe. La versión sale de Cargo.toml.
+﻿# Arma el instalador de Brimsy con Inno Setup (tools\installer.iss):
+# dist\brimsy-<versión>-<x64|arm64>-setup.exe. La versión sale de Cargo.toml.
 #
 # Inno Setup 6 tiene que estar instalado; el CI usa el que trae windows-latest.
 
@@ -18,10 +18,10 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "La versión de Cargo.toml ($v
 $arch = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' }
 
 if (-not $NoBuild) {
-    cargo build -p brimling --release --locked --target $Target
+    cargo build -p brimsy --release --locked --target $Target
     if ($LASTEXITCODE -ne 0) { throw 'cargo build falló' }
 }
-$exe = Join-Path $root "target\$Target\release\brimling.exe"
+$exe = Join-Path $root "target\$Target\release\brimsy.exe"
 if (-not (Test-Path $exe)) { throw "No está $exe" }
 
 $dist = Join-Path $root 'dist'
@@ -47,6 +47,6 @@ try {
     Remove-Item -Recurse -Force $stage
 }
 
-$setup = Join-Path $dist "brimling-$version-$arch-setup.exe"
+$setup = Join-Path $dist "brimsy-$version-$arch-setup.exe"
 if (-not (Test-Path $setup)) { throw "No salió $setup" }
 Write-Output "$setup  SHA-256 $((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())"

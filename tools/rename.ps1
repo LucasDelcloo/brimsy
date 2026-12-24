@@ -1,5 +1,5 @@
 ﻿# Cambia el nombre del programa en todas partes, mientras no haya salido nada:
-#   .\tools\rename.ps1 -From Brimling -To OtroNombre
+#   .\tools\rename.ps1 -From Brimsy -To OtroNombre
 # Solo letras. Deja los cambios sin confirmar, para mirarlos.
 param([Parameter(Mandatory = $true)][string]$From, [Parameter(Mandatory = $true)][string]$To)
 
@@ -15,6 +15,6 @@ foreach ($f in (git grep -Iil $low)) {
     $text = [System.IO.File]::ReadAllText($path).Replace($From, $To).Replace($low, $new)
     [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($bom)))
 }
-foreach ($f in (git ls-files "*$low*")) { git mv $f $f.Replace($low, $new) }
+foreach ($f in (git ls-files "*$low*" "*$From*")) { git mv $f $f.Replace($From, $To).Replace($low, $new) }
 cargo fmt
 git status --short

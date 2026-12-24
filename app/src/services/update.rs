@@ -3,7 +3,7 @@
 //!
 //! Cada consulta va en un hilo que dura lo que ella. Cuándo toca lo decide la
 //! app con un solo temporizador (`notchi_core::update`); la petición no lleva
-//! nada del usuario, solo `User-Agent: Brimling/<versión> (Windows)`.
+//! nada del usuario, solo `User-Agent: Brimsy/<versión> (Windows)`.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -16,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY
 use crate::events::{AppEvent, EventSink};
 use crate::services::http::{self, Client};
 
-const USER_AGENT: &str = concat!("Brimling/", env!("CARGO_PKG_VERSION"), " (Windows)");
+const USER_AGENT: &str = concat!("Brimsy/", env!("CARGO_PKG_VERSION"), " (Windows)");
 
 /// En qué quedó la última consulta de esta sesión.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn the_user_agent_says_nothing_about_the_user() {
-        assert_eq!(USER_AGENT, concat!("Brimling/", env!("CARGO_PKG_VERSION"), " (Windows)"));
+        assert_eq!(USER_AGENT, concat!("Brimsy/", env!("CARGO_PKG_VERSION"), " (Windows)"));
         assert!(USER_AGENT.is_ascii());
     }
 }

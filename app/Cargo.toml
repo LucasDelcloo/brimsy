@@ -1,14 +1,14 @@
 [package]
-name = "brimling"
+name = "brimsy"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Brimling: a live notch for Windows 10/11"
+description = "Brimsy: a live notch for Windows 10/11"
 build = "build.rs"
 
 [[bin]]
-name = "brimling"
+name = "brimsy"
 path = "src/main.rs"
 
 [dependencies]

@@ -1,4 +1,4 @@
-//! Los ayudantes de IA: a cuáles se conecta Brimling, de qué avisan y cómo los
+//! Los ayudantes de IA: a cuáles se conecta Brimsy, de qué avisan y cómo los
 //! acompaña la mascota.
 
 use super::*;
@@ -33,8 +33,8 @@ fn agent_links(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, links: &mut notchi_cor
         ui,
         ctl,
         t!(
-            "Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimling solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.",
-            "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimling only uses the kind of step and the folder's name, and drops the rest."
+            "Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimsy solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.",
+            "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimsy only uses the kind of step and the folder's name, and drops the rest."
         ),
     );
 }

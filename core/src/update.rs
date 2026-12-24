@@ -114,17 +114,17 @@ mod tests {
     #[test]
     fn a_release_of_ours_gives_its_version() {
         assert_eq!(parse_release(&release("v1.2.0", &page("v1.2.0"))), Some(Version(1, 2, 0)));
-        let upper = page("v1.2.0").replace("brimling", "Brimling");
+        let upper = page("v1.2.0").replace("brimsy", "Brimsy");
         assert_eq!(parse_release(&release("v1.2.0", &upper)), Some(Version(1, 2, 0)));
     }
 
     #[test]
     fn anything_odd_is_refused() {
         for page in [
-            "https://github.com/someone/brimling/releases/tag/v1.2.0",
-            "https://github.com/LucasDelcloo/brimling-evil/releases/tag/v1.2.0",
-            "https://github.com.evil.example/LucasDelcloo/brimling/releases",
-            "http://github.com/LucasDelcloo/brimling/releases",
+            "https://github.com/someone/brimsy/releases/tag/v1.2.0",
+            "https://github.com/LucasDelcloo/brimsy-evil/releases/tag/v1.2.0",
+            "https://github.com.evil.example/LucasDelcloo/brimsy/releases",
+            "http://github.com/LucasDelcloo/brimsy/releases",
             "",
         ] {
             assert_eq!(parse_release(&release("v1.2.0", page)), None, "{page}");
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn the_addresses_come_from_the_repository() {
-        assert_eq!(api_url(), "https://api.github.com/repos/LucasDelcloo/brimling/releases/latest");
+        assert_eq!(api_url(), "https://api.github.com/repos/LucasDelcloo/brimsy/releases/latest");
         assert_eq!(release_url(Some(Version(1, 2, 0))), page("v1.2.0"));
         assert_eq!(release_url(None), format!("{REPO_URL}/releases"));
     }

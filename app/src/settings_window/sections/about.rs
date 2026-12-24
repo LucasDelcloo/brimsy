@@ -50,12 +50,12 @@ pub(super) fn about(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
         open_web(UPSTREAM_URL);
     }
     let title = t!("Licencia", "License");
-    let sub = t!("Brimling es libre, bajo MIT", "Brimling is free under MIT");
+    let sub = t!("Brimsy es libre, bajo MIT", "Brimsy is free under MIT");
     if open_row(ui, ctl, rows[1], "set.about.licenses", title, sub) {
         open_file("LICENSE.txt", "LICENSE");
     }
     let title = t!("Licencias de terceros", "Third-party licenses");
-    let sub = t!("Las bibliotecas que lleva dentro", "The libraries inside Brimling");
+    let sub = t!("Las bibliotecas que lleva dentro", "The libraries inside Brimsy");
     if open_row(ui, ctl, rows[2], "set.about.third_party", title, sub) {
         open_file("THIRD-PARTY-LICENSES.txt", "THIRD-PARTY-LICENSES.txt");
     }
@@ -67,7 +67,7 @@ fn hero(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     let r = p.free_card(ui, ctl, HERO_H);
     let version = notchi_core::tf!("Versión {}", "Version {}", env!("CARGO_PKG_VERSION"));
     let about = t!("Un notch vivo para Windows", "A live notch for Windows");
-    crate::settings_window::search::note("Brimling", Some(&version), r);
+    crate::settings_window::search::note("Brimsy", Some(&version), r);
     let mut x = r.x + 20.0;
     if let Some(img) = program_icon() {
         ui.c.image(&img, Rect::new(x, r.center().y - HERO_ICON / 2.0, HERO_ICON, HERO_ICON), 0.0);
@@ -76,7 +76,7 @@ fn hero(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     let right = Rect::new(r.right() - 18.0 - VERSION_W, r.y, VERSION_W, r.h);
     let w = (right.x - x - 8.0).max(40.0);
     let name = TextStyle::new(20.0).weight(Weight::Semibold).color(c.text);
-    ui.c.text("Brimling", Rect::new(x, r.center().y - 23.0, w, 28.0), &name);
+    ui.c.text("Brimsy", Rect::new(x, r.center().y - 23.0, w, 28.0), &name);
     let small = TextStyle::new(12.0).color(c.text2);
     ui.c.text(about, Rect::new(x, r.center().y + 7.0, w, 18.0), &small);
     value_text(ui, right, &version, c);

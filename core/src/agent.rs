@@ -140,7 +140,7 @@ struct Task {
     status: String,
 }
 
-/// Quién es un ayudante: uno de los que Brimling sabe conectar, u otro (una
+/// Quién es un ayudante: uno de los que Brimsy sabe conectar, u otro (una
 /// herramienta del usuario), por la clave de su nombre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Who {

@@ -1,9 +1,9 @@
 //! Las direcciones del proyecto, en un solo sitio: si el repositorio cambia de
 //! nombre, se cambian aquí.
 
-pub const REPO_URL: &str = "https://github.com/LucasDelcloo/brimling";
-pub const ISSUES_URL: &str = "https://github.com/LucasDelcloo/brimling/issues";
-/// El programa del que viene Brimling.
+pub const REPO_URL: &str = "https://github.com/LucasDelcloo/brimsy";
+pub const ISSUES_URL: &str = "https://github.com/LucasDelcloo/brimsy/issues";
+/// El programa del que viene Brimsy.
 pub const UPSTREAM_URL: &str = "https://github.com/NiAlCa/notchi";
 
 #[cfg(test)]

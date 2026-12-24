@@ -1,20 +1,20 @@
 <#
 .SYNOPSIS
-  Records the README clips from a Brimling started here, with made-up data.
+  Records the README clips from a Brimsy started here, with made-up data.
 
 .DESCRIPTION
-  For each scene in scenes.ps1: starts the given brimling.exe with its own
+  For each scene in scenes.ps1: starts the given brimsy.exe with its own
   temporary settings folder, puts a plain gradient window of its own behind the
   notch, records only that rectangle, stops the process it started and writes
   an animated PNG. It refuses to record if a window of another program reaches
-  into the rectangle, or if a Brimling is already running.
+  into the rectangle, or if a Brimsy is already running.
 
   It moves the mouse pointer. Do not touch the PC while it records.
   Close first whatever sits at the top centre of the primary screen (another
   notch such as Notchi, an overlay, an always-on-top window).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\clips\make-clips.ps1 -Exe target\release\brimling.exe
+  powershell -ExecutionPolicy Bypass -File tools\clips\make-clips.ps1 -Exe target\release\brimsy.exe
 .EXAMPLE
   ... -Only tour,shelf -Out C:\temp\clips
 #>
@@ -33,18 +33,18 @@ Add-Type -Path (Join-Path $PSScriptRoot 'win.cs') -ReferencedAssemblies System.D
 [void][Clip]::SetProcessDpiAwarenessContext([IntPtr](-4))
 . (Join-Path $PSScriptRoot 'scenes.ps1')
 
-# A second Brimling would hand over to the running one, and the test events
+# A second Brimsy would hand over to the running one, and the test events
 # would reach the user's own notch.
-if ([Clip]::FindWindow('Brimling.Helper', [NullString]::Value) -ne [IntPtr]::Zero) {
-    throw 'A Brimling is already running. Quit it first.'
+if ([Clip]::FindWindow('Brimsy.Helper', [NullString]::Value) -ne [IntPtr]::Zero) {
+    throw 'A Brimsy is already running. Quit it first.'
 }
-# With Start with Windows on and its target gone, Brimling rewrites the value to
+# With Start with Windows on and its target gone, Brimsy rewrites the value to
 # point at whatever exe it runs from. Do not let a recording do that.
-$run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).Brimling
+$run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).Brimsy
 if ($run) {
     $target = if ($run.StartsWith('"')) { $run.Split('"')[1] } else { $run.Split(' ')[0] }
     if (-not (Test-Path -LiteralPath $target)) {
-        throw "Start with Windows points to a missing file ($target). Turn it off and on in Brimling first."
+        throw "Start with Windows points to a missing file ($target). Turn it off and on in Brimsy first."
     }
 }
 
@@ -58,7 +58,7 @@ function Write-Json($path, $value) {
 }
 
 function New-Home($scene) {
-    $hd = Join-Path ([IO.Path]::GetTempPath()) ('brimling-clips-' + [guid]::NewGuid().ToString('N'))
+    $hd = Join-Path ([IO.Path]::GetTempPath()) ('brimsy-clips-' + [guid]::NewGuid().ToString('N'))
     foreach ($d in $hd, "$hd\files", "$hd\files\Holiday photos", "$hd\profile", "$hd\appdata", "$hd\local",
         "$hd\claude", "$hd\codex", "$hd\copilot") { [void](New-Item -ItemType Directory -Force $d) }
 
@@ -127,7 +127,7 @@ function Wait-Window($class, $procId) {
         if ($h -ne [IntPtr]::Zero -and [Clip]::PidOf($h) -eq $procId) { return $h }
         Start-Sleep -Milliseconds 100
     }
-    throw "no $class window from the Brimling started here"
+    throw "no $class window from the Brimsy started here"
 }
 
 $port = 8797
@@ -164,8 +164,8 @@ try {
             [void][Clip]::SetWindowPos([Clip]::Back, [IntPtr](-1), $area.x - 40, 0, $area.w + 80, $area.h + 40, 0x10)
 
             $proc = Start-Process $Exe -PassThru
-            $island = Wait-Window 'Brimling.Island' $proc.Id
-            $helper = Wait-Window 'Brimling.Helper' $proc.Id
+            $island = Wait-Window 'Brimsy.Island' $proc.Id
+            $helper = Wait-Window 'Brimsy.Helper' $proc.Id
             # Below the island, above everything else.
             [void][Clip]::SetWindowPos([Clip]::Back, $island, 0, 0, 0, 0, 0x13)
             Start-Sleep -Seconds 3
@@ -179,7 +179,7 @@ try {
             $target = $island
             if ($scene.settingsWindow) {
                 Start-Process $Exe -ArgumentList '--settings' -Wait
-                $target = Wait-Window 'Brimling.Settings' $proc.Id
+                $target = Wait-Window 'Brimsy.Settings' $proc.Id
                 # Topmost, over a backdrop that covers it.
                 [void][Clip]::SetWindowPos($target, [IntPtr](-1), $mid - [int](440 * $s), [int](60 * $s), 0, 0, 0x1)
                 Start-Sleep -Milliseconds 800

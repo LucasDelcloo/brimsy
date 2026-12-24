@@ -1,6 +1,6 @@
 # Changelog
 
-What changed for the people who use Brimling. The newest version is on top.
+What changed for the people who use Brimsy. The newest version is on top.
 
 ## Unreleased
 

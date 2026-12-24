@@ -213,7 +213,7 @@ pub fn signal_running(remote: Remote) -> Option<bool> {
     }
 }
 
-/// `--uninstall` (D151), antes de cualquier ventana: quita lo que este Brimling
+/// `--uninstall` (D151), antes de cualquier ventana: quita lo que este Brimsy
 /// dejó fuera de su carpeta (su valor de la clave Run y sus hooks en los
 /// ayudantes de IA; nada de otra carpeta) y cierra la instancia que corre,
 /// que guarda al salir, esperando como mucho 3 s. Los ajustes y los datos se
@@ -273,7 +273,7 @@ pub fn refresh_launcher() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let launcher = root.join(LAUNCHER_NAME);
     if !same_contents(&exe, &launcher) {
-        let tmp = root.join(".brimling-start.tmp");
+        let tmp = root.join(".brimsy-start.tmp");
         let copied = std::fs::copy(&exe, &tmp).and_then(|_| std::fs::rename(&tmp, &launcher));
         match copied {
             Ok(()) => pinfo!("addon: launcher refreshed"),

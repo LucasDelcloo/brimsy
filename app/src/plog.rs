@@ -184,7 +184,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("notchi-plog-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("brimling.log");
+        let path = dir.join("brimsy.log");
         let mut log = Log {
             path: path.clone(),
             file: None,

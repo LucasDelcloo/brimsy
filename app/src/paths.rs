@@ -1,15 +1,15 @@
-//! Dónde guarda Brimling sus archivos.
+//! Dónde guarda Brimsy sus archivos.
 //!
-//! - Ajustes y datos: `%APPDATA%\Brimling\` (viaja con el perfil del usuario)
-//! - Caché y log:     `%LOCALAPPDATA%\Brimling\`
+//! - Ajustes y datos: `%APPDATA%\Brimsy\` (viaja con el perfil del usuario)
+//! - Caché y log:     `%LOCALAPPDATA%\Brimsy\`
 //!
 //! `STABAR_HOME` sustituye a ambos (para pruebas aisladas). Las variables de
-//! prueba conservan el prefijo `STABAR_` de Notchi, de donde viene Brimling.
+//! prueba conservan el prefijo `STABAR_` de Notchi, de donde viene Brimsy.
 //! La primera vez se copian los ajustes de Notchi, si los hay (`import_from_notchi`).
 
 use std::path::PathBuf;
 
-const APP_DIR: &str = "Brimling";
+const APP_DIR: &str = "Brimsy";
 
 fn home_override() -> Option<PathBuf> {
     std::env::var_os("STABAR_HOME").map(PathBuf::from)
@@ -46,7 +46,7 @@ pub fn clipboard_path() -> PathBuf {
 }
 
 pub fn log_path() -> PathBuf {
-    cache_dir().join("brimling.log")
+    cache_dir().join("brimsy.log")
 }
 
 #[allow(dead_code)] // usado por el plan de letras
@@ -62,7 +62,7 @@ pub fn notchi_settings_path() -> Option<PathBuf> {
 }
 
 /// Lo que se copia de Notchi. Los ayudantes de IA conectados y el arranque
-/// con Windows no viajan: se leen de donde están de verdad, y allí Brimling
+/// con Windows no viajan: se leen de donde están de verdad, y allí Brimsy
 /// tiene lo suyo.
 const IMPORTED: [&str; 3] = ["settings.json", "data.json", "clipboard.json"];
 
@@ -79,7 +79,7 @@ fn import_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<u
         std::fs::copy(old.join(f), part.join(f))?;
         n += 1;
     }
-    // Contestó si arrancaba Notchi: por Brimling aún no se le ha preguntado.
+    // Contestó si arrancaba Notchi: por Brimsy aún no se le ha preguntado.
     let settings = part.join("settings.json");
     let json = std::fs::read_to_string(&settings).ok().and_then(|t| serde_json::from_str(&t).ok());
     if let Some(serde_json::Value::Object(mut all)) = json {
@@ -111,9 +111,9 @@ mod tests {
 
     #[test]
     fn notchis_settings_are_copied_once_and_left_alone() {
-        let base = std::env::temp_dir().join(format!("brimling-import-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("brimsy-import-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let (old, new) = (base.join("Notchi"), base.join("Brimling"));
+        let (old, new) = (base.join("Notchi"), base.join("Brimsy"));
         assert_eq!(import_dir(&old, &new).unwrap(), 0, "sin Notchi, nada");
         std::fs::create_dir_all(&old).unwrap();
         assert_eq!(import_dir(&old, &new).unwrap(), 0, "vacía, nada");
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn folders_carry_the_product_name() {
-        assert_eq!(APP_DIR, "Brimling");
+        assert_eq!(APP_DIR, "Brimsy");
     }
 
     #[test]
@@ -147,7 +147,7 @@ mod tests {
         assert!(cache_dir().ends_with(APP_DIR), "{:?}", cache_dir());
         assert_eq!(settings_path().file_name().unwrap(), "settings.json");
         assert_eq!(store_path().file_name().unwrap(), "data.json");
-        assert_eq!(log_path().file_name().unwrap(), "brimling.log");
+        assert_eq!(log_path().file_name().unwrap(), "brimsy.log");
         assert_eq!(lyrics_cache_dir().file_name().unwrap(), "lyrics");
     }
 }

@@ -4,8 +4,8 @@ Thank you for wanting to help. A bug report with clear steps is already a lot.
 
 ## Reporting
 
-- [Report a bug](https://github.com/LucasDelcloo/brimling/issues/new?template=bug.yml) or
-  [suggest an idea](https://github.com/LucasDelcloo/brimling/issues/new?template=idea.yml).
+- [Report a bug](https://github.com/LucasDelcloo/brimsy/issues/new?template=bug.yml) or
+  [suggest an idea](https://github.com/LucasDelcloo/brimsy/issues/new?template=idea.yml).
 - Search the open and closed issues first.
 - A security problem goes [privately](SECURITY.md).
 - Please leave out anything personal: your files, your music, your screen.
@@ -15,22 +15,22 @@ Thank you for wanting to help. A bug report with clear steps is already a lot.
 You need Windows 10 or 11, [Rust](https://rustup.rs) (stable, MSVC) and the Visual Studio C++ build tools.
 
 ```
-cargo build -p brimling --release --locked
+cargo build -p brimsy --release --locked
 ```
 
-The program is `target\release\brimling.exe`.
+The program is `target\release\brimsy.exe`.
 
 ## Try your change
 
 Use an empty settings folder so your own stays as it is:
 
 ```
-set STABAR_HOME=C:\temp\brimling-test
+set STABAR_HOME=C:\temp\brimsy-test
 set STABAR_SIMULATE=1
 ```
 
 `STABAR_SIMULATE=1` accepts made-up events (charger, headphones, music), see `app/src/sim.rs`. A second
-Brimling hands over to the one already running, so quit yours first.
+Brimsy hands over to the one already running, so quit yours first.
 
 ## Before you open a pull request
 

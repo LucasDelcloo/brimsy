@@ -1,7 +1,7 @@
-﻿; El instalador de Brimling (Inno Setup 6.3 o más nuevo), por usuario y sin
+﻿; El instalador de Brimsy (Inno Setup 6.3 o más nuevo), por usuario y sin
 ; permisos de administrador. Lo lanza tools\package_installer.ps1.
 ;
-; No pone nada a arrancar con Windows: eso lo pregunta Brimling en el notch.
+; No pone nada a arrancar con Windows: eso lo pregunta Brimsy en el notch.
 ; En silencio (winget): /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 
 #ifndef AppVersion
@@ -11,28 +11,28 @@
   #error Falta /DArch=x64 o /DArch=arm64
 #endif
 #ifndef StageDir
-  #error Falta /DStageDir=<carpeta con brimling.exe y las licencias>
+  #error Falta /DStageDir=<carpeta con brimsy.exe y las licencias>
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
 
-#define Url "https://github.com/LucasDelcloo/brimling"
+#define Url "https://github.com/LucasDelcloo/brimsy"
 ; El mutex de la instancia única (app/src/main.rs).
-#define Mutex "Local\Brimling.Island"
+#define Mutex "Local\Brimsy.Island"
 
 [Setup]
 ; No cambiar nunca: es como Windows reconoce una versión ya instalada.
 AppId={{6B1F0C52-9C1E-4F0B-A7F4-2D8E5B7C1A93}
-AppName=Brimling
+AppName=Brimsy
 AppVersion={#AppVersion}
-AppVerName=Brimling {#AppVersion}
+AppVerName=Brimsy {#AppVersion}
 AppPublisher=LucasDelcloo
 AppPublisherURL={#Url}
 AppSupportURL={#Url}/issues
 AppUpdatesURL={#Url}/releases
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\Brimling
+DefaultDirName={localappdata}\Programs\Brimsy
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 #if Arch == "arm64"
@@ -44,13 +44,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=brimling-{#AppVersion}-{#Arch}-setup
+OutputBaseFilename=brimsy-{#AppVersion}-{#Arch}-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#StageDir}\LICENSE.txt
-SetupIconFile=..\app\res\brimling.ico
-UninstallDisplayIcon={app}\brimling.exe
+SetupIconFile=..\app\res\brimsy.ico
+UninstallDisplayIcon={app}\brimsy.exe
 ; La copia en marcha se cierra con --quit (abajo), que guarda al salir: nada
 ; de que el instalador la mate.
 CloseApplications=no
@@ -64,26 +64,26 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [CustomMessages]
-en.StillRunning=Brimling is still running. Close it from its tray icon and try again.
-es.StillRunning=Brimling sigue en marcha. Ciérrelo desde su icono de la bandeja y vuelva a intentarlo.
-nl.StillRunning=Brimling is nog actief. Sluit het via het pictogram in het systeemvak en probeer het opnieuw.
-de.StillRunning=Brimling läuft noch. Beenden Sie es über das Symbol im Infobereich und versuchen Sie es erneut.
-fr.StillRunning=Brimling est encore en cours d’exécution. Fermez-le depuis son icône de la zone de notification et réessayez.
+en.StillRunning=Brimsy is still running. Close it from its tray icon and try again.
+es.StillRunning=Brimsy sigue en marcha. Ciérrelo desde su icono de la bandeja y vuelva a intentarlo.
+nl.StillRunning=Brimsy is nog actief. Sluit het via het pictogram in het systeemvak en probeer het opnieuw.
+de.StillRunning=Brimsy läuft noch. Beenden Sie es über das Symbol im Infobereich und versuchen Sie es erneut.
+fr.StillRunning=Brimsy est encore en cours d’exécution. Fermez-le depuis son icône de la zone de notification et réessayez.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#StageDir}\brimling.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\brimsy.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Brimling"; Filename: "{app}\brimling.exe"
-Name: "{autodesktop}\Brimling"; Filename: "{app}\brimling.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Brimsy"; Filename: "{app}\brimsy.exe"
+Name: "{autodesktop}\Brimsy"; Filename: "{app}\brimsy.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\brimling.exe"; Description: "{cm:LaunchProgram,Brimling}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\brimsy.exe"; Description: "{cm:LaunchProgram,Brimsy}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 { Espera como mucho 5 s a que no quede ninguna instancia. }
@@ -111,20 +111,20 @@ begin
   if not CheckForMutexes('{#Mutex}') then
     Exit;
   { Con el exe nuevo: vale también si la que corre está en otra carpeta. }
-  ExtractTemporaryFile('brimling.exe');
-  Exec(ExpandConstant('{tmp}\brimling.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  ExtractTemporaryFile('brimsy.exe');
+  Exec(ExpandConstant('{tmp}\brimsy.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if not Gone() then
     Result := CustomMessage('StillRunning');
 end;
 
-{ Antes de borrar nada: Brimling quita su arranque con Windows y sus hooks, y
-  se cierra. Los ajustes de %APPDATA%\Brimling se quedan. }
+{ Antes de borrar nada: Brimsy quita su arranque con Windows y sus hooks, y
+  se cierra. Los ajustes de %APPDATA%\Brimsy se quedan. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
-  Exec(ExpandConstant('{app}\brimling.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{app}\brimsy.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Gone();
 end;

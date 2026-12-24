@@ -824,7 +824,7 @@ pub struct Settings {
     /// Sigue a la clave Run en cuanto se lee: por sí solo no la escribe nunca.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub autostart: bool,
-    /// El usuario ya contestó si Brimling arranca con Windows (D148): se le
+    /// El usuario ya contestó si Brimsy arranca con Windows (D148): se le
     /// pregunta una vez en el notch.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub autostart_asked: bool,
@@ -949,7 +949,7 @@ pub struct Settings {
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub keep_clipboard: bool,
     /// Avisar de versiones nuevas preguntando a GitHub una vez al día. Apagado
-    /// de serie: Brimling no hace conexiones que no se le pidan.
+    /// de serie: Brimsy no hace conexiones que no se le pidan.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub update_check: bool,
 }
@@ -1402,7 +1402,7 @@ b	c"
     }
 
     #[test]
-    fn an_unknown_alert_sound_is_brimlings() {
+    fn an_unknown_alert_sound_is_brimsys() {
         for (text, want) in [
             (r#"{}"#, AlertSound::Notchi),
             (r#"{"alert_sound":"Trumpet"}"#, AlertSound::Notchi),

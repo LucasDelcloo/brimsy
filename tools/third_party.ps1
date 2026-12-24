@@ -7,13 +7,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $names = foreach ($t in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc') {
-    cargo tree -p brimling --locked --target $t -e normal --prefix none --format '{p}'
+    cargo tree -p brimsy --locked --target $t -e normal --prefix none --format '{p}'
     if ($LASTEXITCODE -ne 0) { throw 'cargo tree falló' }
 }
 $inside = @($names | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' } | Sort-Object -Unique)
 $meta = cargo metadata --format-version 1 --locked | Out-String | ConvertFrom-Json
 $out = New-Object System.Text.StringBuilder
-[void]$out.Append("Brimling includes these libraries, each under its own licence.`n")
+[void]$out.Append("Brimsy includes these libraries, each under its own licence.`n")
 foreach ($p in ($meta.packages | Where-Object { $_.source -and $inside -contains "$($_.name) v$($_.version)" } | Sort-Object name, version)) {
     [void]$out.Append("`n" + ('=' * 78) + "`n$($p.name) $($p.version)  ($($p.license))`n$($p.repository)`n" + ('=' * 78) + "`n")
     $texts = @(Get-ChildItem (Split-Path $p.manifest_path) -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)' } | Sort-Object Name)

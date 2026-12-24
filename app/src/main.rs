@@ -67,7 +67,7 @@ fn entry() -> i32 {
         pinfo!("import: {m}");
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    pinfo!("Brimling {} starting (args: {:?})", env!("CARGO_PKG_VERSION"), args);
+    pinfo!("Brimsy {} starting (args: {:?})", env!("CARGO_PKG_VERSION"), args);
     addon::remember_launch(&args);
     std::panic::set_hook(Box::new(|info| {
         perror!("panic: {info}");
@@ -87,7 +87,7 @@ fn entry() -> i32 {
     // Instancia única: el mutex vive mientras el proceso. Si ya hay una, se
     // le manda la orden de los argumentos (Abrir abre Ajustes; una versión
     // más nueva la releva; D141).
-    let mutex = unsafe { CreateMutexW(None, true, w!("Local\\Brimling.Island")) };
+    let mutex = unsafe { CreateMutexW(None, true, w!("Local\\Brimsy.Island")) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         let remote = notchi_core::addon::Remote::from_args(&args);
         let leaving = addon::signal_running(remote);
@@ -109,6 +109,6 @@ fn entry() -> i32 {
     }
     let code = app::main_entry();
     unsafe { OleUninitialize() };
-    pinfo!("Brimling exiting with code {code}");
+    pinfo!("Brimsy exiting with code {code}");
     code
 }

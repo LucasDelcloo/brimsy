@@ -3213,7 +3213,7 @@ impl App {
                 s.style,
                 s.notch_accent
             ),
-            None => pinfo!("skin: Brimling's own"),
+            None => pinfo!("skin: Brimsy's own"),
         }
         let old_style = self.style();
         self.skin = skin;
