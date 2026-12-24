@@ -150,6 +150,7 @@ pub static TABLE: &[Entry] = &[
     ("Activado", "On", "Ein"),
     ("Desactivado", "Off", "Aus"),
     // settings_window/mod.rs
+    ("General", "General", "Allgemein"),
     ("Pantalla", "Display", "Anzeige"),
     ("Apariencia", "Appearance", "Darstellung"),
     ("Páginas", "Pages", "Seiten"),
@@ -185,7 +186,7 @@ pub static TABLE: &[Entry] = &[
     ("Abrir", "Open", "Öffnen"),
     ("Carpeta de registros", "Logs folder", "Protokollordner"),
     // settings_window/sections/agents.rs
-    ("Avisos", "Notices", "Benachrichtigungen"),
+    ("Avisos", "Notices", "Hinweise"),
     ("Apruébelo una vez en Codex, con /hooks", "Approve it once in Codex, with /hooks", "Einmal in Codex mit /hooks bestätigen"),
     ("Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimling solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.", "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimling only uses the kind of step and the folder's name, and drops the rest.", "Fügt den Einstellungen jedes Helfers ein paar Zeilen hinzu und entfernt sie beim Ausschalten. Brimling nutzt nur die Art des Schritts und den Ordnernamen; alles andere wird verworfen."),
     ("Uno al lado del otro", "Side by side", "Nebeneinander"),
@@ -451,15 +452,16 @@ pub static TABLE: &[Entry] = &[
     ("Mientras se mantiene", "While you hold", "Solange gedrückt"),
     ("Sistema", "System", "System"),
     // settings_window/sections/own_tools.rs
+    ("Copiada", "Copied", "Kopiert"),
+    ("Para PowerShell", "For PowerShell", "Für PowerShell"),
+    ("Quitar esta herramienta", "Remove this tool", "Dieses Tool entfernen"),
     ("Sus herramientas", "Your own tools", "Eigene Tools"),
     ("Cerrar", "Close", "Schließen"),
     ("Detalles", "Details", "Details"),
-    ("Copiada. En cmd, sin el & del principio", "Copied. In cmd, drop the leading &", "Kopiert. In cmd ohne das & am Anfang"),
-    ("Para PowerShell; en cmd, sin el & del principio", "For PowerShell; in cmd, drop the leading &", "Für PowerShell; in cmd ohne das & am Anfang"),
     ("Al acabar, lance", "When it ends, run", "Am Ende ausführen"),
     ("Copiar la orden", "Copy command", "Befehl kopieren"),
     ("Probar", "Test", "Testen"),
     ("Añadir una", "Add a tool", "Tool hinzufügen"),
     ("Añadir", "Add", "Hinzufügen"),
-    ("Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos.", "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart.", "Für ein eigenes Skript oder Programm. Statt done geht auch working, reading, writing, running, searching, waiting, failed oder stopped. Mit --session und --folder lassen sich Aufgaben unterscheiden."),
+    ("Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.", "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &.", "Für ein eigenes Skript oder Programm. Statt done geht auch working, reading, writing, running, searching, waiting, failed oder stopped. Mit --session und --folder lassen sich Aufgaben unterscheiden. In cmd ohne das & am Anfang."),
 ];

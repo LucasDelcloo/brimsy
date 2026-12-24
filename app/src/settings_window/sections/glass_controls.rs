@@ -129,7 +129,12 @@ pub(super) fn draw(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) 
         ctl,
         wid("set.glass.fluency"),
         slot,
-        &[t!("Ahorro", "Saver"), "Normal", t!("Alta", "High"), t!("Máxima", "Maximum")],
+        &[
+            t!("Ahorro", "Saver"),
+            t!("Normal", "Normal"),
+            t!("Alta", "High"),
+            t!("Máxima", "Maximum"),
+        ],
         at,
     ) {
         prefs.fluency = FLUENCIES[i];

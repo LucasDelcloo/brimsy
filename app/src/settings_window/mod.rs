@@ -88,7 +88,7 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
-            Section::General => "General",
+            Section::General => t!("General", "General"),
             Section::Display => t!("Pantalla", "Display"),
             Section::Appearance => t!("Apariencia", "Appearance"),
             Section::Pages => t!("Páginas", "Pages"),
@@ -534,7 +534,8 @@ impl SettingsWindow {
         // Con un campo de texto enfocado, las teclas son suyas; Escape, Enter
         // y Tab lo sueltan (D126).
         if self.input.edit.is_some() {
-            if matches!(k, VK_ESCAPE | VK_RETURN | VK_TAB) {
+            let adds = k == VK_RETURN && self.input.focused == Some(sections::own_tools::new_field());
+            if !adds && matches!(k, VK_ESCAPE | VK_RETURN | VK_TAB) {
                 self.input.focused = None;
                 self.input.edit = None;
                 self.invalidate();

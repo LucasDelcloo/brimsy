@@ -28,7 +28,7 @@ use notchi_core::settings::{
 use notchi_core::settings_layout::{fit_monitors, lay_out, water_hour_ranges, CardSpec, RowKind, CARD_GAP, PAD};
 
 mod mascots;
-mod own_tools;
+pub(super) mod own_tools;
 
 /// Anchos del control a la derecha de cada fila.
 const SWITCH_W: f32 = 40.0 + 12.0 + SWITCH_LABEL_W;

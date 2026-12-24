@@ -3,7 +3,7 @@
 
 use super::{field_look, Panel, FIELD_W};
 use crate::settings_window::controls::{link_button, row, toggle_switch, Ctl, SWITCH_LABEL_W};
-use crate::ui::{wid, wid_n, Ui};
+use crate::ui::{wid, wid_n, Ui, WidgetId};
 use notchi_core::geom::Rect;
 use notchi_core::settings::{Settings, CUSTOM_MAX, CUSTOM_NAME_MAX};
 use notchi_core::settings_layout::RowKind;
@@ -13,6 +13,8 @@ use std::cell::{Cell, RefCell};
 /// Lo que ocupan un botón y el interruptor con su texto.
 const TOOL_W: f32 = 240.0;
 const ADD_W: f32 = 90.0;
+const TEST_W: f32 = 80.0;
+const COPY_W: f32 = 130.0;
 
 thread_local! {
     /// La abierta, por su clave.
@@ -23,10 +25,15 @@ thread_local! {
     static NEW: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
+/// El campo del nombre: aquí Enter apunta la herramienta, no suelta el campo.
+pub(in crate::settings_window) fn new_field() -> WidgetId {
+    wid("set.tools.new")
+}
+
 enum Line {
     Tool(usize),
     Command(usize),
-    Actions(usize),
+    Remove(usize),
     Add,
 }
 
@@ -44,7 +51,7 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         lines.push(Line::Tool(i));
         kinds.push(RowKind::Plain);
         if open == Some(key_of(c.who())) {
-            lines.extend([Line::Command(i), Line::Actions(i)]);
+            lines.extend([Line::Command(i), Line::Remove(i)]);
             kinds.extend([RowKind::TwoLine, RowKind::Plain]);
         }
     }
@@ -79,41 +86,38 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 let c = &s.custom_helpers[i];
                 let key = key_of(c.who());
                 let sub = if COPIED.get() == Some(key) {
-                    t!("Copiada. En cmd, sin el & del principio", "Copied. In cmd, drop the leading &")
+                    t!("Copiada", "Copied")
                 } else {
-                    t!(
-                        "Para PowerShell; en cmd, sin el & del principio",
-                        "For PowerShell; in cmd, drop the leading &"
-                    )
+                    t!("Para PowerShell", "For PowerShell")
                 };
                 let title = t!("Al acabar, lance", "When it ends, run");
-                let slot = row(ui, r, None, title, Some(sub), FIELD_W, ctl.c());
+                let slot = row(ui, r, None, title, Some(sub), TEST_W + 8.0 + COPY_W, ctl.c());
+                // Apagada no se vería nada: no hay qué probar.
+                let left = Rect::new(slot.x, slot.y, TEST_W, slot.h);
+                if c.on && link_button(ui, ctl, wid_n("set.tools.test", key), left, t!("Probar", "Test")) {
+                    crate::agent_link::test(&c.id, "");
+                }
+                let right = Rect::new(slot.right() - COPY_W, slot.y, COPY_W, slot.h);
                 let label = t!("Copiar la orden", "Copy command");
-                if link_button(ui, ctl, wid_n("set.tools.copy", key), slot, label) {
+                if link_button(ui, ctl, wid_n("set.tools.copy", key), right, label) {
                     ui.input.copy_out = Some(crate::agent_link::command_line(&c.id));
                     COPIED.set(Some(key));
                 }
             }
-            Line::Actions(i) => {
-                let c = &s.custom_helpers[i];
-                let key = key_of(c.who());
-                let slot = row(ui, r, None, "", None, TOOL_W, ctl.c());
-                let half = |x| Rect::new(x, slot.y, slot.w / 2.0 - 4.0, slot.h);
-                // Apagada no se vería nada: no hay qué probar.
-                if c.on && link_button(ui, ctl, wid_n("set.tools.test", key), half(slot.x), t!("Probar", "Test")) {
-                    crate::agent_link::test(&c.id, "");
-                }
-                let right = half(slot.x + slot.w / 2.0 + 4.0);
-                if link_button(ui, ctl, wid_n("set.tools.remove", key), right, t!("Quitar", "Remove")) {
+            Line::Remove(i) => {
+                let key = key_of(s.custom_helpers[i].who());
+                let title = t!("Quitar esta herramienta", "Remove this tool");
+                let slot = row(ui, r, None, title, None, FIELD_W, ctl.c());
+                if link_button(ui, ctl, wid_n("set.tools.remove", key), slot, t!("Quitar", "Remove")) {
                     remove = Some(i);
                 }
             }
             Line::Add => {
-                let slot = row(ui, r, None, t!("Añadir una", "Add a tool"), None, FIELD_W + ADD_W, ctl.c());
-                let field = Rect::new(slot.right() - ADD_W - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
+                let slot = row(ui, r, None, t!("Añadir una", "Add a tool"), None, FIELD_W + 8.0 + ADD_W, ctl.c());
+                let field = Rect::new(slot.right() - ADD_W - 8.0 - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
                 NEW.with_borrow_mut(|name| {
                     let hint = t!("Nombre", "Name");
-                    let resp = ui.text_field_with(wid("set.tools.new"), field, name, hint, CUSTOM_NAME_MAX, &field_look(ctl));
+                    let resp = ui.text_field_with(new_field(), field, name, hint, CUSTOM_NAME_MAX, &field_look(ctl));
                     add |= resp.submitted;
                 });
                 let right = Rect::new(slot.right() - ADD_W, slot.y, ADD_W, slot.h);
@@ -139,8 +143,8 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         ui,
         ctl,
         t!(
-            "Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos.",
-            "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart."
+            "Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.",
+            "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &."
         ),
     );
 }

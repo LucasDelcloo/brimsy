@@ -38,7 +38,12 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ctl,
         wid("set.hover"),
         slot,
-        &[t!("Rápido", "Fast"), "Normal", t!("Lento", "Slow"), t!("Solo clic", "Click only")],
+        &[
+            t!("Rápido", "Fast"),
+            t!("Normal", "Normal"),
+            t!("Lento", "Slow"),
+            t!("Solo clic", "Click only"),
+        ],
         at,
     ) {
         s.hover = HOVER[i];
@@ -59,7 +64,7 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ctl,
         wid("set.hover_close"),
         slot,
-        &[t!("Rápido", "Fast"), "Normal", t!("Lento", "Slow")],
+        &[t!("Rápido", "Fast"), t!("Normal", "Normal"), t!("Lento", "Slow")],
         at,
     ) {
         s.hover_close = CLOSE[i];

@@ -148,6 +148,7 @@ pub static TABLE: &[Entry] = &[
     ("Activado", "On", "Aan"),
     ("Desactivado", "Off", "Uit"),
     // settings_window/mod.rs
+    ("General", "General", "Algemeen"),
     ("Pantalla", "Display", "Beeldscherm"),
     ("Apariencia", "Appearance", "Uiterlijk"),
     ("Páginas", "Pages", "Pagina’s"),
@@ -437,7 +438,7 @@ pub static TABLE: &[Entry] = &[
     ("Se abre en el navegador", "Opens in your browser", "Opent in je browser"),
     ("Ha salido la versión {}", "Version {} is out", "Versie {} is uit"),
     // settings_window/sections/general.rs
-    ("Al mantener, los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.", "While you hold, clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place.", "Zolang je inhoudt, gaan klikken naar wat eronder ligt. Een toets telt met de aanwijzer bij de notch, een zijknop als je er op de notch op drukt. Na het loslaten komt de notch terug zodra de aanwijzer daar weg is."),
+    ("Al mantener, los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.", "While you hold, clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place.", "Zolang je inhoudt, gaan klikken naar wat eronder ligt. Een toets telt met de aanwijzer bij de notch, een zijknop als je er op de notch op drukt. Laat je los, dan komt de notch terug zodra de aanwijzer weg is."),
     ("Apertura", "Opening", "Openen en sluiten"),
     ("Al llegar el puntero", "As the pointer arrives", "Als de aanwijzer erop komt"),
     ("Crece un poco bajo el puntero", "Grows a little under the pointer", "Wordt iets groter onder de aanwijzer"),
@@ -449,15 +450,16 @@ pub static TABLE: &[Entry] = &[
     ("Mientras se mantiene", "While you hold", "Zolang je inhoudt"),
     ("Sistema", "System", "Systeem"),
     // settings_window/sections/own_tools.rs
+    ("Copiada", "Copied", "Gekopieerd"),
+    ("Para PowerShell", "For PowerShell", "Voor PowerShell"),
+    ("Quitar esta herramienta", "Remove this tool", "Deze tool weghalen"),
     ("Sus herramientas", "Your own tools", "Je eigen tools"),
     ("Cerrar", "Close", "Sluiten"),
     ("Detalles", "Details", "Details"),
-    ("Copiada. En cmd, sin el & del principio", "Copied. In cmd, drop the leading &", "Gekopieerd. In cmd zonder de & vooraan"),
-    ("Para PowerShell; en cmd, sin el & del principio", "For PowerShell; in cmd, drop the leading &", "Voor PowerShell; in cmd zonder de & vooraan"),
     ("Al acabar, lance", "When it ends, run", "Voer na afloop uit"),
     ("Copiar la orden", "Copy command", "Kopieer opdracht"),
     ("Probar", "Test", "Testen"),
     ("Añadir una", "Add a tool", "Tool toevoegen"),
     ("Añadir", "Add", "Toevoegen"),
-    ("Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos.", "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart.", "Voor een eigen script of programma. In plaats van done kan ook working, reading, writing, running, searching, waiting, failed of stopped. Met --session en --folder houd je taken uit elkaar."),
+    ("Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.", "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &.", "Voor een eigen script of programma. In plaats van done kan ook working, reading, writing, running, searching, waiting, failed of stopped. Met --session en --folder houd je taken uit elkaar. In cmd zonder de & vooraan."),
 ];
