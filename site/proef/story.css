@@ -1,0 +1,156 @@
+/* The page is a desktop whose colour changes with who is in the notch. */
+:root {
+  --ink: #17151c;
+  --soft: #45414c;
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --top: clamp(4.5rem, 19vw, 11rem);
+  --start: #ffe08a;
+  --focus: #ffc4b3;
+  --water: #bfe2ff;
+  --code: #c5ecd0;
+  --team: #dccfff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f6f3ee;
+    --soft: #cdc7d2;
+    --start: #0d4a47;
+    --focus: #5a2217;
+    --water: #0f3a5e;
+    --code: #14452a;
+    --team: #37266b;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--start);
+  font: 1.1875rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  transition: background-color 450ms ease;
+}
+body[data-scene="focus"] { background-color: var(--focus); }
+body[data-scene="water"] { background-color: var(--water); }
+body[data-scene="code"] { background-color: var(--code); }
+body[data-scene="team"] { background-color: var(--team); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+
+#stage, .shade, #pet { position: fixed; top: 0; }
+#stage { left: 0; z-index: 2; width: 100%; height: var(--top); pointer-events: none; }
+/* Text that scrolls up fades out before it reaches the notch. */
+.shade { inset-inline: 0; z-index: 1; height: calc(var(--top) + 2.5rem); background: inherit; pointer-events: none; -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
+#pet { left: 50%; z-index: 3; translate: -50% 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 0 0 2rem 2rem; -webkit-tap-highlight-color: transparent; }
+
+h1, h2 {
+  margin: 0 0 1.25rem;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(2.6rem, 7.4vw, 6rem); max-width: 12ch; }
+h2 { font-size: clamp(2.1rem, 4.6vw, 3.9rem); }
+p { margin: 0; max-width: 34em; color: var(--soft); text-wrap: pretty; }
+
+.scene { min-height: 130vh; }
+.scene.long { min-height: 280vh; }
+.scene.end { min-height: 70vh; }
+.inner {
+  position: sticky;
+  top: 0;
+  width: min(74rem, 100% - 2 * clamp(1.25rem, 5vw, 4rem));
+  min-height: 100vh;
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: calc(var(--top) + 3rem) 0 2rem;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+}
+.inner.solo { grid-template-columns: 1fr; align-content: center; }
+.scene.end .inner { position: static; min-height: 70vh; }
+
+.do {
+  margin-top: 1.75rem;
+  padding: 0.7rem 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg, #fff);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms var(--out), opacity 160ms ease;
+}
+@media (prefers-color-scheme: dark) { .do { color: #17151c; } }
+.do:active { transform: scale(0.97); }
+.do:disabled { opacity: 0.35; cursor: default; transform: none; }
+
+.clock { display: grid; justify-items: end; color: var(--ink); }
+.clock span { font: 700 clamp(5rem, 15vw, 12.5rem)/0.95 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 1rem; color: var(--soft); }
+
+.glass {
+  position: relative;
+  justify-self: end;
+  width: min(17rem, 60vw);
+  height: min(23rem, 44vh);
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  border-top: 0;
+  border-radius: 0.6rem 0.6rem 2.6rem 2.6rem;
+}
+.glass i { position: absolute; inset: 0; background: #4ab3ff; transform: translateY(58%); transition: transform 420ms var(--out); }
+.glass p { position: absolute; inset: auto 0 1.6rem; text-align: center; color: #10222f; font-size: 1rem; }
+.glass b { display: block; font: 700 3.6rem/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+.acts { display: grid; justify-items: start; }
+.acts button {
+  padding: 0.12em 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 clamp(1.6rem, 3.3vw, 2.7rem)/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.55;
+  transform-origin: 0 50%;
+  transition: opacity 140ms ease, transform 200ms var(--out);
+}
+.acts button[aria-pressed="true"] { opacity: 1; transform: translateX(0.5em); }
+@media (hover: hover) and (pointer: fine) { .acts button:hover { opacity: 0.85; } .acts button[aria-pressed="true"]:hover { opacity: 1; } }
+
+.team { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.1rem; }
+.team li { display: grid; padding-left: 1.6rem; position: relative; line-height: 1.3; opacity: 0; transform: translateX(1.5rem); transition: opacity 140ms ease, transform 160ms var(--out); }
+.team li.on { opacity: 1; transform: none; transition-duration: 220ms, 280ms; }
+.team li::before { content: ""; position: absolute; left: 0; top: 0.35em; width: 0.8rem; height: 0.8rem; border-radius: 0.25rem; background: var(--c); box-shadow: 0 0 0 1.5px var(--ink); }
+.team b { font-size: 1.4rem; font-weight: 650; }
+.team span { color: var(--soft); }
+.team [data-id="claude"] { --c: #ff8a3d; }
+.team [data-id="codex"] { --c: #f5f5f5; }
+.team [data-id="gravity"] { --c: #5aaeff; }
+.team [data-id="copilot"] { --c: #b28dff; }
+
+@media (max-width: 760px) {
+  :root { --top: 5.25rem; }
+  body { font-size: 1.0625rem; }
+  .inner { grid-template-columns: 1fr; align-content: center; gap: 1.75rem; padding-top: calc(var(--top) + 1.5rem); }
+  .clock { justify-items: start; }
+  .glass { justify-self: start; width: 11rem; height: min(14rem, 30vh); }
+  .glass p { bottom: 0.8rem; line-height: 1.2; }
+  .glass b { font-size: 2.6rem; }
+  .do { margin-top: 1.1rem; }
+  .team { gap: 0.7rem; }
+  .team b { font-size: 1.15rem; }
+}
+/* Not enough height to hold a scene still: it just scrolls. */
+@media (max-height: 520px) { .inner { position: relative; } }
+@media (prefers-reduced-motion: reduce) {
+  body { transition: none; }
+  .do, .glass i, .acts button, .team li, .team li.on { transition-property: opacity; }
+  .acts button[aria-pressed="true"], .team li { transform: none; }
+}

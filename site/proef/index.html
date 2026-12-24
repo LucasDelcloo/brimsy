@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Brimling: proefpagina</title>
+<link rel="icon" type="image/svg+xml" href="../assets/brimling.svg">
+<link rel="stylesheet" href="story.css">
+<script src="../assets/mascots.js" defer></script>
+<script src="story.js" defer></script>
+</head>
+<body data-scene="start">
+<div class="shade" aria-hidden="true"></div>
+<canvas id="stage" aria-hidden="true"></canvas>
+<button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
+
+<main>
+  <section class="scene" data-scene="start">
+    <div class="inner solo">
+      <h1>Er woont iemand boven in je scherm.</h1>
+      <p>Brimling maakt van de bovenrand van Windows een notch met muziek, timers en taken. En met een mannetje dat meedoet. Scroll, of aai Bolitas.</p>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="focus">
+    <div class="inner">
+      <div>
+        <h2>Jij werkt, Bolitas let op de tijd.</h2>
+        <p>Start een pomodoro en de notch telt af. Bolitas kijkt mee en springt op als je klaar bent.</p>
+      </div>
+      <p class="clock"><span id="clock">25:00</span><small id="clock-note">Scroll om de tijd te laten lopen</small></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="water">
+    <div class="inner">
+      <div>
+        <h2>Michi drinkt met je mee.</h2>
+        <p>Klik na elk glas op Drinken. Michi neemt ook een slok en de notch houdt bij hoeveel je al had.</p>
+        <button class="do" id="drink" type="button">Drinken</button>
+      </div>
+      <div class="glass"><i id="level"></i><p><b id="litres">0,50</b> van 2 liter</p></div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="code">
+    <div class="inner">
+      <div>
+        <h2>Pixel doet na wat je AI doet.</h2>
+        <p>Koppel Claude Code, Codex of een ander hulpje. Zonder van venster te wisselen zie je waar het mee bezig is.</p>
+      </div>
+      <div class="acts" id="acts" role="group" aria-label="Kies wat Pixel doet">
+        <button type="button" data-act="think">Nadenken</button>
+        <button type="button" data-act="read">Bestanden lezen</button>
+        <button type="button" data-act="write">Code schrijven</button>
+        <button type="button" data-act="run">Tests uitvoeren</button>
+        <button type="button" data-act="web">Op het web zoeken</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="team">
+    <div class="inner">
+      <div>
+        <h2>Meer hulpjes, meer robots.</h2>
+        <p>Werken er een paar tegelijk, dan schuiven ze naast elkaar aan, elk in een eigen kleur. Wacht er een op jou, dan zie je dat meteen.</p>
+        <button class="do" id="answer" type="button" disabled>Antwoord Codex</button>
+      </div>
+      <ul class="team" id="team">
+        <li data-id="claude"><b>Claude Code</b><span></span></li>
+        <li data-id="codex"><b>Codex</b><span></span></li>
+        <li data-id="gravity"><b>Antigravity</b><span></span></li>
+        <li data-id="copilot"><b>Copilot</b><span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="scene end" data-scene="team">
+    <div class="inner solo"><p>Tot hier de proef. Muziek, het einde en de andere talen komen erbij als dit bevalt.</p></div>
+  </section>
+</main>
+</body>
+</html>
