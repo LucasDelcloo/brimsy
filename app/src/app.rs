@@ -3200,6 +3200,7 @@ impl App {
         if calm != self.island.calm() {
             pinfo!("motion: Windows animation effects {}", if calm { "off" } else { "on" });
             self.island.set_calm(calm);
+            self.st.ui.calm = calm;
             self.outgoing = None;
             self.request_frame();
         }

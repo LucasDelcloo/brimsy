@@ -1,0 +1,118 @@
+//! Desplazar una lista de filas con la rueda o con dos dedos: avanza lo que
+//! se mueve el dedo, se desliza hasta allí y al parar queda en una fila
+//! entera. Un panel táctil manda muchas muescas pequeñas: contar una fila por
+//! cada una hacía volar la lista.
+
+/// Lo rápido que se llega (1/s), y cuánto sin rueda antes de cuadrar la fila (s).
+const FOLLOW: f32 = 16.0;
+const SETTLE_S: f64 = 0.14;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RowScroll {
+    at: f32,
+    to: f32,
+    wheel_t: f64,
+    last_t: f64,
+}
+
+impl RowScroll {
+    /// Cuánto está desplazada (dp).
+    pub fn at(&self) -> f32 {
+        self.at
+    }
+
+    /// `wheel` muescas (positivo: hacia arriba), una fila por muesca entera.
+    pub fn wheel(&mut self, wheel: f32, row: f32, max: f32, now: f64) {
+        self.to = (self.to - wheel * row).clamp(0.0, max);
+        self.wheel_t = now;
+    }
+
+    pub fn to_top(&mut self) {
+        self.to = 0.0;
+    }
+
+    /// Avanza. Devuelve si sigue moviéndose.
+    pub fn step(&mut self, row: f32, max: f32, now: f64, calm: bool) -> bool {
+        let dt = (now - self.last_t).clamp(0.0, 0.05) as f32;
+        self.last_t = now;
+        let waiting = now - self.wheel_t < SETTLE_S;
+        if !waiting {
+            self.to = (self.to / row).round() * row;
+        }
+        self.to = self.to.clamp(0.0, max);
+        self.at = self.at.min(max);
+        self.at += (self.to - self.at) * if calm { 1.0 } else { 1.0 - (-dt * FOLLOW).exp() };
+        if (self.to - self.at).abs() < 0.05 {
+            self.at = self.to;
+        }
+        // Mientras falte cuadrar la fila hacen falta más frames.
+        self.at != self.to || (waiting && self.to % row != 0.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROW: f32 = 22.0;
+
+    fn rest(s: &mut RowScroll, max: f32, t: &mut f64) {
+        for _ in 0..240 {
+            *t += 1.0 / 60.0;
+            if !s.step(ROW, max, *t, false) {
+                return;
+            }
+        }
+        panic!("no se para");
+    }
+
+    #[test]
+    fn a_notch_is_one_row_however_it_arrives() {
+        for parts in [1, 10, 40] {
+            let (mut s, mut t) = (RowScroll::default(), 5.0);
+            for _ in 0..parts {
+                t += 0.008;
+                s.wheel(-1.0 / parts as f32, ROW, 200.0, t);
+                s.step(ROW, 200.0, t, false);
+            }
+            rest(&mut s, 200.0, &mut t);
+            assert_eq!(s.at(), ROW, "en {parts} partes");
+        }
+    }
+
+    #[test]
+    fn it_glides_and_ends_on_a_whole_row() {
+        let (mut s, mut t) = (RowScroll::default(), 5.0);
+        s.wheel(-2.4, ROW, 200.0, t);
+        let mut last = 0.0;
+        for _ in 0..6 {
+            t += 1.0 / 60.0;
+            assert!(s.step(ROW, 200.0, t, false));
+            assert!(s.at() > last && s.at() < 2.4 * ROW);
+            last = s.at();
+        }
+        rest(&mut s, 200.0, &mut t);
+        assert_eq!(s.at(), 2.0 * ROW);
+    }
+
+    #[test]
+    fn it_stays_inside_also_when_the_list_shrinks() {
+        let (mut s, mut t) = (RowScroll::default(), 5.0);
+        s.wheel(3.0, ROW, 200.0, t);
+        rest(&mut s, 200.0, &mut t);
+        assert_eq!(s.at(), 0.0);
+        s.wheel(-50.0, ROW, 7.0 * ROW, t);
+        rest(&mut s, 7.0 * ROW, &mut t);
+        assert_eq!(s.at(), 7.0 * ROW);
+        rest(&mut s, 2.0 * ROW, &mut t);
+        assert_eq!(s.at(), 2.0 * ROW);
+    }
+
+    #[test]
+    fn without_animations_it_does_not_glide() {
+        let mut s = RowScroll::default();
+        s.wheel(-1.0, ROW, 200.0, 5.0);
+        assert!(!s.step(ROW, 200.0, 5.0, true));
+        assert_eq!(s.at(), ROW);
+    }
+}

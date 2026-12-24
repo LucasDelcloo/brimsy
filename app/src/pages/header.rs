@@ -13,6 +13,7 @@ use crate::ui::{wid, wid_n, Ui};
 use crate::winfmt;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::spring::Spring;
+use notchi_core::wave::Wave;
 
 /// Fila superior: centro vertical.
 const TOP_Y: f32 = 18.0;
@@ -28,6 +29,12 @@ const DOT_H: f32 = 3.6;
 pub const ICON_BTN: f32 = 22.0;
 pub const ICON_GAP: f32 = 8.0;
 const ICON_SIZE: f32 = 14.0;
+/// La onda de la barra: cuánto crece, sube y se aparta un icono, y hasta dónde
+/// llega. Las zonas que se pulsan no se mueven.
+const WAVE_GROW: f32 = 0.26;
+const WAVE_RISE: f32 = 2.0;
+const WAVE_PUSH: f32 = 3.0;
+const WAVE_REACH: f32 = 32.0;
 /// Flechas laterales: diámetro y centros (en la fila superior, para que la
 /// carátula de Música no las pise).
 const ARROW: f32 = 22.0;
@@ -129,6 +136,8 @@ pub struct HeaderUi {
     dots: [Spring; PageKind::ALL.len()],
     /// 0 = puntos, 1 = barra de iconos.
     reveal: Spring,
+    /// Los iconos cerca del puntero salen un poco, como una onda.
+    wave: Wave,
     /// Cuánto se aparta la barra de estado para la miniatura de un vídeo.
     shift: Spring,
     /// El notch se acaba de abrir: la barra de estado ya está en su sitio.
@@ -142,6 +151,7 @@ impl Default for HeaderUi {
         Self {
             dots: [Spring::smooth(DOT); PageKind::ALL.len()],
             reveal: Spring::smooth(0.0),
+            wave: Wave::default(),
             shift: Spring::smooth(0.0),
             just_opened: true,
             last_t: 0.0,
@@ -326,6 +336,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 
     // --- puntos y barra de iconos
+    let calm = st.ui.calm;
     let h = &mut st.ui.header;
     let hover_zone = dots_hover_zone(body, pages.len());
     let hovered = ui.hovered(hover_zone);
@@ -335,14 +346,18 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         s.set_target(if i == page.index() { DOT_ACTIVE } else { DOT });
         s.step(dt);
     }
+    // Desde el centro de la barra, que en las Letras está en otro sitio.
+    let cx = body.x + dots_x(body.w);
+    let to = ui.input.mouse.filter(|_| hovered && !calm).map(|m| m.x - cx);
+    let waving = h.wave.step(to, now, calm);
+    let wave = h.wave;
     let k = h.reveal.value.clamp(0.0, 1.0);
     let widths: Vec<f32> = pages.iter().map(|p| h.dots[p.index()].value.max(DOT)).collect();
-    let moving = !h.reveal.is_settled_eps(0.002) || !h.shift.is_settled() || h.dots.iter().any(|s| !s.is_settled());
+    let moving = waving || !h.reveal.is_settled_eps(0.002) || !h.shift.is_settled() || h.dots.iter().any(|s| !s.is_settled());
     if moving {
         ui.request_anim();
     }
     let dots_y = body.y + DOTS_Y;
-    let cx = body.x + dots_x(body.w);
     // Puntos (se desvanecen cuando aparece la barra de iconos).
     if k < 0.999 {
         let lefts = dot_lefts(cx, &widths);
@@ -373,9 +388,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 Color::white(0.08),
             )
         });
+        let outer = ui.c.save_transform();
+        let lift = |ui: &mut Ui, r: Rect| {
+            let x = r.center().x - cx;
+            let near = wave.near(x, WAVE_REACH);
+            ui.c.translate(WAVE_PUSH * wave.push(x, WAVE_REACH), -WAVE_RISE * near);
+            ui.c.scale_about(r.center(), 1.0 + WAVE_GROW * near);
+            near
+        };
         let mut go: Option<PageKind> = None;
         for (i, p) in pages.iter().enumerate() {
-            let color = if *p == page { palette::TEXT } else { palette::TEXT_FAINT };
+            let near = lift(ui, rects[i]);
+            let rest = if *p == page { palette::TEXT } else { palette::TEXT_FAINT };
+            let color = Color::lerp(rest, palette::TEXT, near);
             let mut clicked = false;
             let resp = ui.icon_button(
                 wid_n("hdr.icon", p.index() as u64),
@@ -384,6 +409,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 color.mul_alpha(k),
                 ICON_SIZE,
             );
+            ui.c.restore_transform(outer);
             if resp.clicked && *p != page {
                 clicked = true;
             }
@@ -393,10 +419,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
         // El engranaje: abre la ventana de ajustes (D106).
         let gear = rects[rects.len() - 1];
-        if ui
-            .icon_button(wid("hdr.gear"), gear, Icon::Gear, palette::TEXT_FAINT.mul_alpha(k), ICON_SIZE)
-            .clicked
-        {
+        let near = lift(ui, gear);
+        let color = Color::lerp(palette::TEXT_FAINT, palette::TEXT, near).mul_alpha(k);
+        let resp = ui.icon_button(wid("hdr.gear"), gear, Icon::Gear, color, ICON_SIZE);
+        ui.c.restore_transform(outer);
+        if resp.clicked {
             st.cmd(Command::OpenSettings);
         }
         if let Some(p) = go {

@@ -29,6 +29,8 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - Settings has its own quiet window frame. Appearance is split up, and the notch size is there now.
 - Going to another group in Settings folds the one you came from, so the list stays short.
 - Settings pages have short headers and shorter texts, and About has help links and credits.
+- The clipboard list follows your fingers or the wheel and glides, instead of jumping a row for every small touchpad step. The row under the pointer is larger.
+- The page icons under the notch swell a little around the pointer.
 - Pages slide, lists open from their button and numbers roll, all following Windows' "Animation effects".
 
 ### Fixed
