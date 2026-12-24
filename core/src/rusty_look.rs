@@ -20,6 +20,10 @@ pub struct Colors {
     pub divider: Color,
     pub hover: Color,
     pub accent_text: Color,
+    /// La ventana y la tarjeta como las da él, con su alfa: van sobre el
+    /// material.
+    pub window_see: Color,
+    pub card_see: Color,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +70,8 @@ fn colors(v: &serde_json::Value, dark: bool, accent: Option<u32>) -> Option<Colo
         divider: get("divider")?,
         hover: get("hover")?,
         accent_text: get("accent_text")?,
+        window_see: get("window")?,
+        card_see: get("card")?,
     };
     let reads = |fg: Color, min: f32| [c.window, c.sidebar, c.card].iter().all(|bg| contrast(fg, *bg) >= min);
     if !reads(c.text, 4.5) || !reads(c.text2, 3.0) {

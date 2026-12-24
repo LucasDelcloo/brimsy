@@ -181,6 +181,33 @@ pub fn glass_for(style: Style, dark: bool, hg: HyperGlass) -> GlassPrefs {
     p
 }
 
+/// El material de Windows que se ve detrás de la Configuración.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Material {
+    #[default]
+    Solid,
+    Mica,
+    MicaAlt,
+    Acrylic,
+}
+
+impl Material {
+    /// El del `look.json`. Su cristal es aquí acrílico: el suyo captura la
+    /// pantalla sin parar, demasiado para una ventana de ajustes.
+    pub fn named(name: &str) -> Self {
+        match name {
+            "mica" => Material::Mica,
+            "mica_alt" => Material::MicaAlt,
+            "acrylic" | "glass" => Material::Acrylic,
+            _ => Material::Solid,
+        }
+    }
+}
+
+/// Lo mínimo que tapa el fondo sobre el acrílico, que deja ver cualquier
+/// cosa: con menos, el texto dependería de lo que haya detrás.
+const ACRYLIC_WASH: f32 = 0.65;
+
 /// Lo que se lee de Rusty Files para pintar: su lado, el estilo y el cristal
 /// de su fondo, y su énfasis, el de la Configuración ([`accent`]) y el del
 /// notch ([`notch_accent`]). Con su `look.json`, también sus colores, su letra
@@ -197,6 +224,8 @@ pub struct Skin {
     /// El tamaño del texto: 1.0 es el normal. Crece el notch entero, para que
     /// nada se corte.
     pub text: f32,
+    /// Solo con sus colores: los de Brimsy son para un fondo opaco.
+    pub material: Material,
 }
 
 /// `accent` con el tono que haga falta para que se lea blanco encima: el que
@@ -230,6 +259,7 @@ impl Skin {
             colors: None,
             font: None,
             text: 1.0,
+            material: Material::Solid,
         }
     }
 
@@ -242,6 +272,7 @@ impl Skin {
             colors: l.colors,
             font: l.font.clone(),
             text: l.text,
+            material: l.colors.map_or(Material::Solid, |_| Material::named(&l.material)),
             ..base
         }
     }
@@ -310,7 +341,8 @@ pub fn with_accent(c: Color, accent: Color) -> Color {
 
 /// Los colores de la Configuración con los de Rusty Files: su énfasis en la
 /// sección elegida y el interruptor encendido y, si se saben, los demás.
-pub fn settings_colors(base: &SettingsColors, skin: &Skin) -> SettingsColors {
+/// `see`: el material de Windows está puesto y se ve a través del fondo.
+pub fn settings_colors(base: &SettingsColors, skin: &Skin, see: bool) -> SettingsColors {
     let accent = Color::hex(skin.accent);
     let base = SettingsColors {
         selected: accent,
@@ -318,11 +350,18 @@ pub fn settings_colors(base: &SettingsColors, skin: &Skin) -> SettingsColors {
         ..*base
     };
     let Some(c) = skin.colors else { return base };
+    let least = if skin.material == Material::Acrylic { ACRYLIC_WASH } else { 0.0 };
+    let (wash, card) = if see {
+        (c.window_see.with_alpha(c.window_see.a.max(least)), c.card_see)
+    } else {
+        (c.window, c.card)
+    };
     SettingsColors {
         window: c.window,
+        wash,
         frame: Color::lerp(c.window, c.text.with_alpha(1.0), 0.2),
         sidebar: c.sidebar,
-        card: c.card,
+        card,
         border: c.border,
         text: c.text,
         text2: c.text2,
@@ -541,7 +580,7 @@ mod tests {
             ..Default::default()
         };
         let skin = Skin::new(true, "mica", HyperGlass::default(), own);
-        let c = settings_colors(&crate::settings_theme::DARK, &skin);
+        let c = settings_colors(&crate::settings_theme::DARK, &skin, false);
         assert_eq!(c.selected, Color::hex(0xFF8800));
         assert_eq!(c.on, Color::hex(0xFF8800));
         assert_eq!(c.window, crate::settings_theme::DARK.window);
@@ -565,7 +604,7 @@ mod tests {
         assert_eq!((l.ground, l.ink), (Color::hex(0x1E1E2E), Color::hex(0xCDD6F4)));
         assert_eq!(l.paint(palette::ISLAND), Color::hex(0x1E1E2E));
         assert_eq!(l.paint(palette::GREEN), palette::GREEN, "lo que tiene significado no cambia");
-        let c = settings_colors(&crate::settings_theme::DARK, &s);
+        let c = settings_colors(&crate::settings_theme::DARK, &s, false);
         assert_eq!((c.window, c.on), (Color::hex(0x1E1E2E), Color::hex(0x60CDFF)));
         let light = look_file("light", "solid", "#FFF1DE", "#2B1B10");
         assert!(light.look(false).light);
@@ -579,6 +618,31 @@ mod tests {
         assert_eq!(s.look(false).ground, look_for(Style::Liquid).ground);
         assert_eq!(s.look(false).ink, Color::hex(0xCDD6F4));
         assert_eq!(s.look(true), GLASS_LIGHT, "tinta clara sobre cristal claro, no");
+    }
+
+    #[test]
+    fn the_settings_let_the_material_through() {
+        for (name, want) in [
+            ("mica", Material::Mica),
+            ("mica_alt", Material::MicaAlt),
+            ("acrylic", Material::Acrylic),
+            ("glass", Material::Acrylic),
+            ("solid", Material::Solid),
+        ] {
+            assert_eq!(look_file("dark", name, "#20202010", "#FFFFFF").material, want);
+        }
+        let base = &crate::settings_theme::DARK;
+        let s = look_file("dark", "mica", "#20202010", "#FFFFFF");
+        let c = settings_colors(base, &s, true);
+        assert!(
+            c.wash.a < 0.1 && c.window.a == 1.0 && c.segment.a == 1.0,
+            "las listas siguen opacas"
+        );
+        assert_eq!(settings_colors(base, &s, false).wash, c.window, "sin material, opaco");
+        let s = look_file("dark", "acrylic", "#20202010", "#FFFFFF");
+        assert_eq!(settings_colors(base, &s, true).wash.a, ACRYLIC_WASH);
+        let plain = Skin::from_look(&crate::rusty_look::parse(r#"{"theme":"dark","material":"mica"}"#).unwrap());
+        assert_eq!(plain.material, Material::Solid, "sin sus colores, opaco");
     }
 
     #[test]

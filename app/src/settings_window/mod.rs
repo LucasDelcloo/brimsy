@@ -17,7 +17,7 @@ use crate::window::{displays, Display, MonitorInfo, SETTINGS_CLASS};
 use controls::{Ctl, CtlKey};
 use notchi_core::geom::{Point, Rect};
 use notchi_core::i18n::Text;
-use notchi_core::rusty_skin::Skin;
+use notchi_core::rusty_skin::{Material, Skin};
 use notchi_core::settings::Settings;
 use notchi_core::settings_layout::clamp_scroll;
 use notchi_core::settings_page::{reading, stack, Glide};
@@ -25,16 +25,19 @@ use notchi_core::settings_theme::{colors, SettingsColors};
 use notchi_core::t;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
+use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// En cuánto entra el fondo sobre el material, desde la barra de título (dp).
+const WASH_IN: f32 = 72.0;
 /// Tamaño inicial y mínimo de la ventana (dp).
 const SIZE: (f32, f32) = (880.0, 600.0);
 /// Si las secciones no caben en la columna izquierda, se desplaza.
@@ -53,6 +56,12 @@ const DWMWA_DARK: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(20);
 const DWMWA_BORDER: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(34);
 const DWMWA_CAPTION: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(35);
 const DWMWA_TITLE_TEXT: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(36);
+/// `DWMWA_SYSTEMBACKDROP_TYPE` (Windows 11 22H2; antes no existe y la ventana
+/// se queda opaca).
+const DWMWA_MATERIAL: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(38);
+/// `DWMWA_COLOR_NONE`: la barra de título deja ver el material. Con el color
+/// de serie saldría el énfasis de Windows, si está puesto en las barras.
+const COLOR_NONE: u32 = 0xFFFF_FFFE;
 /// No lo exporta windows-rs 0.58.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -149,10 +158,10 @@ impl Section {
 /// (D157). `Ctl` los quiere `'static`: cada juego se guarda una vez (unos
 /// doscientos bytes) y se reutiliza; solo crece si el usuario va cambiando de
 /// tema.
-fn colors_with(dark: bool, skin: Option<&Skin>) -> &'static SettingsColors {
+fn colors_with(dark: bool, skin: Option<&Skin>, see: bool) -> &'static SettingsColors {
     let base = colors(dark);
     let Some(skin) = skin.filter(|s| s.dark == dark) else { return base };
-    let want = notchi_core::rusty_skin::settings_colors(base, skin);
+    let want = notchi_core::rusty_skin::settings_colors(base, skin, see);
     static KEPT: std::sync::Mutex<Vec<&'static SettingsColors>> = std::sync::Mutex::new(Vec::new());
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = kept.iter().find(|c| ***c == want) {
@@ -211,6 +220,8 @@ pub struct SettingsWindow {
     dark: bool,
     /// La skin de Rusty Files, si el notch la sigue (D157).
     skin: Option<Skin>,
+    /// Windows pinta detrás el material de Rusty Files.
+    see: bool,
     /// La escala del monitor; el texto de Rusty Files la multiplica.
     dpi: f32,
     simulate: bool,
@@ -271,7 +282,7 @@ impl SettingsWindow {
         let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
         let mut gfx = Gfx::software(dpi as f32 * text, hwnd)?;
         gfx.set_font(skin.as_ref().and_then(|s| s.font.as_deref()));
-        let win = Self {
+        let mut win = Self {
             hwnd,
             gfx,
             input: Input::default(),
@@ -280,6 +291,7 @@ impl SettingsWindow {
             sidebar: Default::default(),
             dark: wants_dark(simulate, skin.as_ref()),
             skin,
+            see: false,
             dpi: dpi as f32,
             simulate,
             tracking: false,
@@ -313,7 +325,41 @@ impl SettingsWindow {
         }
     }
 
-    fn apply_title_bar(&self) {
+    /// Pone detrás el material de Rusty Files, o lo quita.
+    fn apply_material(&mut self) {
+        let kind: i32 = match self.skin.as_ref().map(|s| s.material).unwrap_or_default() {
+            Material::Solid => 1,
+            Material::Mica => 2,
+            Material::Acrylic => 3,
+            Material::MicaAlt => 4,
+        };
+        if kind == 1 && !self.see {
+            return;
+        }
+        let set = unsafe {
+            DwmSetWindowAttribute(
+                self.hwnd,
+                DWMWA_MATERIAL,
+                &kind as *const i32 as *const _,
+                std::mem::size_of::<i32>() as u32,
+            )
+        };
+        self.see = kind != 1 && set.is_ok();
+        // Todo el cliente es marco: su alfa cuenta y el material se ve.
+        let m = if self.see { -1 } else { 0 };
+        let margins = MARGINS {
+            cxLeftWidth: m,
+            cxRightWidth: m,
+            cyTopHeight: m,
+            cyBottomHeight: m,
+        };
+        if unsafe { DwmExtendFrameIntoClientArea(self.hwnd, &margins) }.is_err() {
+            self.see = false;
+        }
+    }
+
+    fn apply_title_bar(&mut self) {
+        self.apply_material();
         let on = BOOL::from(self.dark);
         unsafe {
             let _ = DwmSetWindowAttribute(
@@ -332,14 +378,18 @@ impl SettingsWindow {
                 ),
             ] {
                 let [r, g, b] = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u32);
-                let value = r | g << 8 | b << 16;
+                let value = if self.see && what == DWMWA_CAPTION {
+                    COLOR_NONE
+                } else {
+                    r | g << 8 | b << 16
+                };
                 let _ = DwmSetWindowAttribute(self.hwnd, what, &value as *const u32 as *const _, std::mem::size_of::<u32>() as u32);
             }
         }
     }
 
     fn colors(&self) -> &'static SettingsColors {
-        colors_with(self.dark, self.skin.as_ref())
+        colors_with(self.dark, self.skin.as_ref(), self.see)
     }
 
     /// La skin de Rusty Files que sigue el notch (D157): la Configuración toma
@@ -908,7 +958,17 @@ fn draw_window(ui: &mut Ui, c: &SettingsColors, size: (f32, f32)) {
     // Como la Configuración de Rusty Files (D145): un solo fondo, el título
     // arriba y la lista con iconos monocromos; la elegida, resaltada y con
     // la raya de énfasis a la izquierda.
-    ui.c.fill_rect(Rect::new(0.0, 0.0, size.0, size.1), c.window);
+    // Sobre el material, la barra de título no lleva este fondo: entra poco a
+    // poco, línea a línea, para que no se vea dónde empieza.
+    let px = 1.0 / ui.c.scale();
+    let lines = if c.wash.a < 1.0 { (WASH_IN / px) as usize } else { 0 };
+    for i in 0..lines {
+        let t = (i as f32 + 0.5) / lines as f32;
+        let part = c.wash.mul_alpha(t * t * (3.0 - 2.0 * t));
+        ui.c.fill_rect(Rect::new(0.0, i as f32 * px, size.0, px), part);
+    }
+    let top = lines as f32 * px;
+    ui.c.fill_rect(Rect::new(0.0, top, size.0, size.1 - top), c.wash);
     let title = TextStyle::new(20.0).weight(Weight::Semibold).color(c.text);
     ui.c.text(&TITLE, Rect::new(22.0, 16.0, SIDEBAR_W - 34.0, 32.0), &title);
 }
