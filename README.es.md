@@ -17,7 +17,7 @@ Música, tiempos, tareas, archivos y baterías en lo alto de la pantalla. Cerrad
 <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Ligero.** Un solo programa de unos 3 MB, escrito en Rust y sin motor web dentro. Cerrado y sin nada moviéndose gasta 0 % de CPU y unos 10 MB de memoria.
+- **Ligero.** Un solo programa de unos 3 MB, escrito en Rust y sin motor web dentro. Cerrado y sin que pase nada gasta menos del 1 % de un núcleo del procesador y unos 50 MB de memoria. Una mascota ocupada gasta más, alrededor del 5 % de un núcleo en nuestro portátil.
 - **Privado.** Nada sale de su PC salvo la búsqueda de letras, cuando las abre, y la de versiones nuevas si la enciende.
 - **No estorba.** Nunca coge el teclado por su cuenta, y se esconde con juegos, vídeos y presentaciones a pantalla completa.
 
@@ -108,7 +108,7 @@ Si sale en los controles multimedia de Windows (los que hay sobre el volumen en 
 <details>
 <summary><b>¿Gastan más los estilos de cristal?</b></summary>
 
-Sí. El Esmerilado y el Líquido copian lo que hay detrás del notch y mantienen despierta la tarjeta gráfica: cuente con unos 75 MB de memoria y algo de CPU. Los ligeros son Clásico, Ahumado y Claro.
+Sí. El Esmerilado y el Líquido copian lo que hay detrás del notch y mantienen despierta la tarjeta gráfica: cuente con más memoria y algo de CPU. Los ligeros son Clásico, Ahumado y Claro.
 </details>
 
 <details>

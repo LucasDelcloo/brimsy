@@ -17,7 +17,7 @@ Music, timers, tasks, files and batteries at the top of your screen. Closed, it 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
 </p>
 
-- **Light.** One program of about 3 MB, written in Rust, with no browser engine inside. Closed and with nothing moving it uses 0 % CPU and about 10 MB of memory.
+- **Light.** One program of about 3 MB, written in Rust, with no browser engine inside. Closed and with nothing happening it uses less than 1 % of one processor core and about 50 MB of memory. A busy mascot takes more, around 5 % of one core on our laptop.
 - **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, and a check for new versions if you switch it on.
 - **Out of the way.** It never takes the keyboard on its own, and it hides during full-screen games, videos and presentations.
 
@@ -107,7 +107,7 @@ If it shows up in Windows' own media controls (the ones above the volume in Quic
 <details>
 <summary><b>Do the glass styles cost more?</b></summary>
 
-Yes. Frosted and Liquid copy what is behind the notch and keep the graphics card awake: count on about 75 MB of memory and some CPU. Classic, Smoked and Light are the light ones.
+Yes. Frosted and Liquid copy what is behind the notch and keep the graphics card awake: count on more memory and some CPU. Classic, Smoked and Light are the light ones.
 </details>
 
 <details>
