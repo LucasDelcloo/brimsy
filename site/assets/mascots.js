@@ -66,7 +66,17 @@
     focus: {
       pose: (t) => ({ ...AWAKE, open: steady(t) * 0.8, lookY: 0.9 * smooth(t / 0.3), look: 0.15 * sin(t * 0.7), stretch: 0.02 * sin(t * 1.7) }),
     },
+    music: {
+      pose: (t) => {
+        const on = smooth(t / 0.4), beat = sin(t * 4.5);
+        return {
+          ...HAPPY, bob: 1.4 * on * abs(beat), sway: 1.8 * on * beat, tilt: 7 * on * beat,
+          stretch: -0.05 * on * abs(beat), extra: "note", extraAt: fract(t / 1.5),
+        };
+      },
+    },
     asleep: {
+      morph: 0.9, // nobody drops off in a blink
       pose: (t) => {
         const b = mod(t, 4.2);
         const breath = 0.16 * smooth(b / 1.44) * (1 - smooth((b - 1.44) / 2.16));
@@ -153,6 +163,7 @@
   const ACCENT = { orange: "#64d2ff", white: "#6fe8b7", purple: "#6fe8b7", yellow: "#b28dff", green: "#ffd24a", blue: "#ffd24a", pink: "#8fe3ff" };
   const warm = (t) => t === "orange" || t === "pink";
   const ICON = {
+    note: [new Path2D("M9 18V5.5l11-2V16M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0"), false],
     drop: [new Path2D("M12 2.8s6.6 7 6.6 11.8a6.6 6.6 0 0 1-13.2 0C5.4 9.8 12 2.8 12 2.8z"), true],
     page: [new Path2D("M7.5 3H14l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3zM14 3v5h5"), false],
     star: [new Path2D("M12 2.6l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.8l-6.1 3.4 1.4-6.8L2.2 9.7l6.9-.8z"), true],
@@ -248,6 +259,7 @@
       switch (p.extra) {
         case "drop": return g.icon("drop", x + EXTRA_DX * (1 - t), y - 4 - 6 * sin(PI * t) + 10 * t * t, 10 - 3 * t, WATER);
         case "star": return [-1, 1].forEach((s) => g.icon("star", x + s * EXTRA_DX, up, 10, "#ffd60a"));
+        case "note": return g.icon("note", X, up, 10, "#e6e6e6");
         case "heart": return g.icon("heart", X, up, 10, "#ff375f");
         case "page": return g.icon("page", X, y, 13, "#e6e6e6");
         case "dots":
@@ -425,7 +437,8 @@
     }
     pose(now, look) {
       const t = max(now - this.t0, 0);
-      return toward(this.before, MOMENTS[this.moment].pose(t, look), t / MORPH);
+      const { pose, morph = MORPH } = MOMENTS[this.moment];
+      return toward(this.before, pose(t, look), t / morph);
     }
     act(moment, now, look, then = null) {
       if (this.moment === moment && !MOMENTS[moment].secs) return;
@@ -461,6 +474,7 @@
       this.canvas = canvas;
       this.g = new Pen(canvas.getContext("2d"));
       this.still = still;
+      this.small = false;
       this.actors = [];
       this.more = 0;
       this.look = [0, 0];
@@ -492,7 +506,8 @@
     // As big as fits, and never taller than its place.
     fit() {
       const alone = this.w.to <= ALONE;
-      this.k.to = min((this.size[1] - 4) / H, (this.size[0] * (alone && this.size[0] > 700 ? 0.62 : 0.98)) / (this.w.to + 24));
+      this.k.to = min((this.size[1] - 4) / H, (this.size[0] * (alone && this.size[0] > 760 ? 0.62 : 0.98)) / (this.w.to + 24));
+      if (this.small) this.k.to = min(this.k.to, 1.5);
     }
     // Who is on, in order: [{ id, kind, tint, moment }]. The rest duck out.
     cast(list, more = 0) {
@@ -609,5 +624,5 @@
     }
   }
 
-  window.Brimling = { Stage, MOMENTS, toward, hops };
+  window.Brimling = { Stage, MOMENTS, toward };
 })();

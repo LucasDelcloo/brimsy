@@ -8,31 +8,25 @@ const PAGE = `https://github.com/${REPO}/releases/latest`;
 const body = document.body;
 const text = body.dataset;
 
-// The notch also opens with a tap or the keyboard; Escape or a tap elsewhere closes it.
-const notch = document.querySelector(".notch");
-const setOpen = (open) => {
-  notch.classList.toggle("open", open);
-  notch.setAttribute("aria-expanded", String(open));
-};
-notch.addEventListener("click", () => setOpen(!notch.classList.contains("open")));
+// The list of languages closes with Escape or a press elsewhere.
+const langs = document.querySelector(".langs");
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  setOpen(false);
-  notch.blur();
-  const langs = document.querySelector(".langs");
-  langs.open = false;
+  if (e.key === "Escape") langs.open = false;
 });
 document.addEventListener("click", (e) => {
-  if (!notch.contains(e.target)) setOpen(false);
+  if (!langs.contains(e.target)) langs.open = false;
 });
 
 // Clips. With "reduce motion" they wait for a press; they can always be stopped.
+if (CLIPS.length) document.getElementById("clips").closest("section").hidden = false;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 for (const figure of document.querySelectorAll("figure[data-clip]")) {
   const name = figure.dataset.clip;
-  if (!CLIPS.includes(name)) continue;
+  if (!CLIPS.includes(name)) {
+    figure.remove();
+    continue;
+  }
   const screen = figure.querySelector(".screen");
-  const idle = [...screen.children];
   const img = new Image();
   img.alt = figure.querySelector("figcaption").textContent;
   img.loading = "lazy";
@@ -43,7 +37,7 @@ for (const figure of document.querySelectorAll("figure[data-clip]")) {
       img.src = `${text.clips}${name}.png`;
       screen.replaceChildren(img, button);
     } else {
-      screen.replaceChildren(...idle.filter((n) => !n.matches(".soon")), button);
+      screen.replaceChildren(button);
     }
     button.textContent = on ? text.stop : text.play;
     button.onclick = () => show(!on);

@@ -15,9 +15,11 @@
 <link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimling/">
 <link rel="icon" type="image/svg+xml" href="../assets/brimling.svg">
 <link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/mascots.js" defer></script>
+<script src="../assets/story.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-lang="nl" data-clips="../assets/clips/" data-play="Clip afspelen" data-stop="Clip stoppen" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
+<body data-scene="start" data-lang="nl" data-clips="../assets/clips/" data-play="Clip afspelen" data-stop="Clip stoppen" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
 <a class="skip" href="#main">Naar de inhoud</a>
 <header class="top">
   <a class="brand" href="../nl/"><img src="../assets/brimling.svg" width="28" height="28" alt=""><span>Brimling</span></a>
@@ -31,30 +33,97 @@
       <li><a href="../fr/" lang="fr" hreflang="fr">Français</a></li>
     </ul>
   </details>
-  <button class="notch" type="button" aria-expanded="false" aria-label="De voorbeeldnotch openen of sluiten">
-    <span class="closed" aria-hidden="true"><i class="ring"></i><b>18:09</b><i class="eq"><i></i><i></i><i></i><i></i></i></span>
-    <span class="opened" aria-hidden="true">
-      <i class="cover"></i>
-      <span class="track"><small>Speelt nu</small><b>Paper Lanterns</b><span>The Example Band</span><i class="bar"><i></i></i>
-        <span class="keys"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5 9 12l11 7z"/></svg><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></span>
-      </span>
-    </span>
-  </button>
 </header>
+<div class="shade" aria-hidden="true"></div>
+<canvas id="stage" aria-hidden="true"></canvas>
+<button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
+<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord"}</script>
 
 <main id="main">
-  <div class="hero">
-    <h1>Een levende notch voor Windows.</h1>
-    <p class="lead">Muziek, timers, taken, bestanden en batterijen bovenaan je scherm. Kijk je niet, dan is het een klein klokje.</p>
-    <p class="actions">
-      <a class="button" data-asset="x64" aria-disabled="true">Nog niet uitgebracht</a>
-      <a class="alt" data-asset="arm64" hidden>ARM64-versie</a>
-      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases op GitHub</a>
-      <a class="alt" href="https://github.com/LucasDelcloo/brimling">Broncode</a>
-    </p>
-    <p class="req">Windows 10 en 11 · x64 en ARM64 · gratis, MIT-licentie</p>
-  </div>
+  <section class="scene" data-scene="start">
+    <div class="inner solo">
+      <h1>Er woont iemand boven in je scherm.</h1>
+      <p class="lead">Brimling maakt van de bovenrand van Windows een notch met muziek, timers en taken, en met een mannetje dat meedoet. Scroll naar beneden, of aai Bolitas.</p>
+      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Nog niet uitgebracht</a></p>
+      <p class="req">Windows 10 en 11 · x64 en ARM64 · gratis, MIT-licentie</p>
+    </div>
+  </section>
 
+  <section class="scene long" data-scene="focus">
+    <div class="inner">
+      <div>
+        <h2>Jij werkt, de notch let op de tijd.</h2>
+        <p>Start een pomodoro en hij telt af. Is de tijd om, dan springt je mannetje op van blijdschap.</p>
+      </div>
+      <p class="clock"><span id="clock">25:00</span><small id="clock-note">Scroll om de tijd te laten lopen</small></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="water">
+    <div class="inner">
+      <div>
+        <h2>Michi drinkt met je mee.</h2>
+        <p>Klik na elk glas op Drinken. Michi neemt ook een slok en de notch houdt bij hoeveel je al had.</p>
+        <button class="do" id="drink" type="button">Drinken</button>
+      </div>
+      <div class="glass"><i id="level"></i><p><b id="litres">0,50</b> van 2 liter</p></div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="music">
+    <div class="inner">
+      <div>
+        <h2>Boo wiegt mee met je muziek.</h2>
+        <p>Hoes, bediening en songtekst zitten in de notch. Klik op een regel om erheen te springen. Staat het karakter op Speels, dan wiegt je mannetje mee als er een nummer begint.</p>
+        <button class="do" id="play" type="button">Pauzeren</button>
+      </div>
+      <div class="player">
+        <p><b>Paper Lanterns</b><span>The Example Band</span></p>
+        <i class="song"><i id="song"></i></i>
+        <div class="lines lyrics" id="lyrics" lang="en" role="group" aria-label="Spring naar een regel">
+          <button type="button">Paper lanterns over the bay</button>
+          <button type="button">One for every passing day</button>
+          <button type="button">Hold the light and let it glow</button>
+          <button type="button">We drift home, we take it slow</button>
+          <button type="button">Paper lanterns, row by row</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="code">
+    <div class="inner">
+      <div>
+        <h2>Pixel doet na wat je AI doet.</h2>
+        <p>Koppel Claude Code, Codex of een ander hulpje en zie waar het mee bezig is, zonder van venster te wisselen.</p>
+      </div>
+      <div class="lines" id="acts" role="group" aria-label="Kies wat Pixel doet">
+        <button type="button" data-act="think">Nadenken</button>
+        <button type="button" data-act="read">Bestanden lezen</button>
+        <button type="button" data-act="write">Code schrijven</button>
+        <button type="button" data-act="run">Tests uitvoeren</button>
+        <button type="button" data-act="web">Op het web zoeken</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="team">
+    <div class="inner">
+      <div>
+        <h2>Meer hulpjes, meer robots.</h2>
+        <p>Werken er een paar tegelijk, dan schuiven ze naast elkaar aan, elk in een eigen kleur. Wacht er een op jou, dan zie je dat meteen.</p>
+        <button class="do" id="answer" type="button" disabled>Antwoord Codex</button>
+      </div>
+      <ul class="team" id="team">
+        <li data-id="claude"><b>Claude Code</b><span></span></li>
+        <li data-id="codex"><b>Codex</b><span></span></li>
+        <li data-id="gravity"><b>Antigravity</b><span></span></li>
+        <li data-id="copilot"><b>Copilot</b><span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="scene info" data-scene="info">
   <section class="band" aria-labelledby="light">
     <h2 id="light">Licht en privé</h2>
     <div class="band-body">
@@ -67,29 +136,29 @@
     </div>
   </section>
 
-  <section class="band wide" aria-labelledby="clips">
+  <section hidden class="band wide" aria-labelledby="clips">
     <h2 id="clips">Zie het bewegen</h2>
     <div class="band-body">
       <p>Gemaakt met verzonnen taken, bestanden en songteksten.</p>
       <div class="clips">
         <figure data-clip="tour">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip nog niet opgenomen</p></div>
+          <div class="screen"></div>
           <figcaption>Openen, met het wiel bladeren, sluiten</figcaption>
         </figure>
         <figure data-clip="notices">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip nog niet opgenomen</p></div>
+          <div class="screen"></div>
           <figcaption>Het meldt iets en verdwijnt weer</figcaption>
         </figure>
         <figure data-clip="ai-helpers">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip nog niet opgenomen</p></div>
+          <div class="screen"></div>
           <figcaption>Je AI-helpers naast elkaar</figcaption>
         </figure>
         <figure data-clip="step-aside">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip nog niet opgenomen</p></div>
+          <div class="screen"></div>
           <figcaption>Het gaat opzij</figcaption>
         </figure>
         <figure data-clip="lyrics">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip nog niet opgenomen</p></div>
+          <div class="screen"></div>
           <figcaption>Songtekst in de maat van het nummer</figcaption>
         </figure>
       </div>
@@ -97,15 +166,9 @@
   </section>
 
   <section class="band" aria-labelledby="ai">
-    <h2 id="ai">Je AI-helpers naast elkaar</h2>
+    <h2 id="ai">Welke hulpjes je kunt koppelen</h2>
     <div class="band-body">
       <p>Koppel Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie of Factory Droid en een mascotte laat zien wat elk doet. Je krijgt een melding als er een klaar is of je nodig heeft (Cursor en Junie zeggen niet wanneer ze je nodig hebben). Alleen het soort stap en de mapnaam worden gelezen, en er wordt niets verstuurd.</p>
-      <ul class="crowd">
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><rect x="-21" y="-7.4" width="42" height="18" rx="6" fill="none" stroke="#ff8a3d" stroke-width="1.6"/><path d="M0 -7.4V-11" stroke="#ff8a3d" stroke-width="1.4"/><circle cx="0" cy="-11" r="1.9" fill="#64d2ff"/><g class="eyes"><rect x="-12.8" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/><rect x="5.2" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/></g><rect x="-2.5" y="6.9" width="5" height="1.2" rx=".6" fill="#64d2ff" opacity=".55"/><rect x="-24.900000000000002" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/><rect x="22.3" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/></svg><b>Claude Code</b><span>bezig</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-6 -4.2Q-10.5 -7.7 -15 -11.600000000000001Q-19.1 -7.900000000000001 -18.5 -1.7000000000000002Q-12.25 -5.2 -6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M-10 -4.8Q-12.5 -8.3 -15 -8.8Q-17.200000000000003 -6.800000000000001 -16.6 -2.3Q-13.3 -5.8 -10 -4.8Z" fill="#ff7a59" opacity=".85"/><path d="M6 -4.2Q10.5 -7.7 15 -11.600000000000001Q19.1 -7.900000000000001 18.5 -1.7000000000000002Q12.25 -5.2 6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M10 -4.8Q12.5 -8.3 15 -8.8Q17.200000000000003 -6.800000000000001 16.6 -2.3Q13.3 -5.8 10 -4.8Z" fill="#ff7a59" opacity=".85"/><g class="eyes"><circle cx="-9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="-10.850000000000001" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/><circle cx="9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="8.75" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/></g><path d="M-17.5 5.800000000000001L-25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-17.5 8L-25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 5.800000000000001L25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 8L25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-2 6.8Q0 6 2 6.8Q1.2 8.6 0 8.8Q-1.2 8.6 -2 6.8Z" fill="#ff7a59"/><path d="M0 9A1.7 1.7 0 0 1 -3.4 9" fill="none" stroke="#f5f5f5" opacity=".8"/><path d="M3.4 9A1.7 1.7 0 0 1 0 9" fill="none" stroke="#f5f5f5" opacity=".8"/></svg><b>Codex</b><span>leest</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-12 10.6Q-12 5.6 -12 1A12 12 0 0 1 12 1Q12 5.6 12 10.6Q8 5.1 4 10.6Q0 5.1 -4 10.6Q-8 5.1 -12 10.6Z" fill="#5aaeff"/><path d="M0 6.4L-4.6 3.9000000000000004Q-5.4 6.4 -4.6 8.9Z" fill="#ffd24a"/><path d="M0 6.4L4.6 3.9000000000000004Q5.4 6.4 4.6 8.9Z" fill="#ffd24a"/><g class="eyes"><rect x="-6.9" y="-5.1" width="4.4" height="6.2" rx="2.2" fill="#000"/><circle cx="-3.9000000000000004" cy="-3.4" r=".8" fill="#fff"/><rect x="2.5" y="-5.1" width="4.4" height="6.2" rx="2.2" fill="#000"/><circle cx="5.5" cy="-3.4" r=".8" fill="#fff"/></g><rect x="-1.3" y="2.4000000000000004" width="2.6" height="2" rx="1" fill="#000"/><rect x="-9.200000000000001" y="1.5" width="3.6" height="2.2" rx="1.1" fill="#ff7a59" opacity=".8"/><rect x="5.6000000000000005" y="1.5" width="3.6" height="2.2" rx="1.1" fill="#ff7a59" opacity=".8"/></svg><b>Antigravity</b><span>klaar ✓</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><g class="eyes"><circle cx="-12" cy="-1" r="5.3" fill="#f5f5f5"/><circle cx="-11.3" cy="-0.5" r="2.4" fill="#000"/><circle cx="12" cy="-1" r="5.3" fill="#f5f5f5"/><circle cx="12.7" cy="-0.5" r="2.4" fill="#000"/></g><rect x="-25.7" y="3.5" width="5.4" height="3" rx="1.5" fill="#ff7a59" opacity=".8"/><rect x="20.3" y="3.5" width="5.4" height="3" rx="1.5" fill="#ff7a59" opacity=".8"/></svg><b>Cursor</b><span>schrijft</span></li>
-      </ul>
       <p>Bolitas, Michi de kat, Pixel de robot en Boo het spook. Geef de jouwe een kleur en een naam.</p>
       <p>Alles wat een opdracht kan uitvoeren, werkt ook:</p>
       <pre tabindex="0"><code>brimling.exe --helper "My helper" --event done</code></pre>
@@ -164,10 +227,27 @@
     <div class="band-body">
       <details class="q"><summary>Werkt het met mijn muziekspeler?</summary><p>Als die in de mediaknoppen van Windows staat, boven het volume in Snelle instellingen: ja.</p></details>
       <details class="q"><summary>In welke talen is de app?</summary><p>Nederlands, Engels, Spaans, Duits en Frans.</p></details>
-      <details class="q"><summary>Kost het prestaties?</summary><p>De dekkende stijlen zijn licht. De twee glasstijlen, Frosted en Liquid, houden de grafische kaart wakker en gebruiken ongeveer 75 MB geheugen.</p></details>
+      <details class="q"><summary>Kost het prestaties?</summary><p>De dekkende stijlen zijn licht. De twee glasstijlen, Matglas en Vloeibaar, houden de grafische kaart wakker en gebruiken ongeveer 75 MB geheugen.</p></details>
       <details class="q"><summary>Het zit over iets waarop ik moet klikken.</summary><p>Rechtsklik erop om er een dunne lijn van te maken, maak het kleiner, zet het op een ander scherm of houd Shift ingedrukt.</p></details>
       <details class="q"><summary>Hoe verwijder ik het?</summary><p>Verwijder het via de instellingen van Windows. Komt het uit een zip, voer dan brimling.exe --uninstall uit en wis de map. Wis ook %APPDATA%\Brimling als je je instellingen niet wilt houden.</p></details>
       <details class="q"><summary>Ik gebruik Notchi. Wat gebeurt er met mijn instellingen?</summary><p>De eerste keer kopieert Brimling je instellingen, taken en bewaard klembord. Notchi houdt de zijne. Sluit Notchi eerst.</p></details>
+    </div>
+  </section>
+  </div>
+
+  <section class="scene end" data-scene="end">
+    <div class="inner solo">
+      <h2>Ben je even weg, dan dommelen ze in.</h2>
+      <p class="lead">Aai er een om hem wakker te maken.</p>
+      <div id="get">
+      <p class="actions">
+      <a class="button" data-asset="x64" aria-disabled="true">Nog niet uitgebracht</a>
+      <a class="alt" data-asset="arm64" hidden>ARM64-versie</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases op GitHub</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimling">Broncode</a>
+    </p>
+      <p class="req">Windows 10 en 11 · x64 en ARM64 · gratis, MIT-licentie</p>
+      </div>
     </div>
   </section>
 </main>

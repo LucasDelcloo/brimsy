@@ -15,9 +15,11 @@
 <link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimling/">
 <link rel="icon" type="image/svg+xml" href="assets/brimling.svg">
 <link rel="stylesheet" href="assets/style.css">
+<script src="assets/mascots.js" defer></script>
+<script src="assets/story.js" defer></script>
 <script src="assets/site.js" defer></script>
 </head>
-<body data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
+<body data-scene="start" data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="./"><img src="assets/brimling.svg" width="28" height="28" alt=""><span>Brimling</span></a>
@@ -31,30 +33,97 @@
       <li><a href="fr/" lang="fr" hreflang="fr">Français</a></li>
     </ul>
   </details>
-  <button class="notch" type="button" aria-expanded="false" aria-label="Show or hide the open notch">
-    <span class="closed" aria-hidden="true"><i class="ring"></i><b>18:09</b><i class="eq"><i></i><i></i><i></i><i></i></i></span>
-    <span class="opened" aria-hidden="true">
-      <i class="cover"></i>
-      <span class="track"><small>Now playing</small><b>Paper Lanterns</b><span>The Example Band</span><i class="bar"><i></i></i>
-        <span class="keys"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5 9 12l11 7z"/></svg><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></span>
-      </span>
-    </span>
-  </button>
 </header>
+<div class="shade" aria-hidden="true"></div>
+<canvas id="stage" aria-hidden="true"></canvas>
+<button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you"}</script>
 
 <main id="main">
-  <div class="hero">
-    <h1>A live notch for Windows.</h1>
-    <p class="lead">Music, timers, tasks, files and batteries at the top of your screen. When you are not looking, it is a small clock.</p>
-    <p class="actions">
-      <a class="button" data-asset="x64" aria-disabled="true">Not released yet</a>
-      <a class="alt" data-asset="arm64" hidden>ARM64 version</a>
-      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases on GitHub</a>
-      <a class="alt" href="https://github.com/LucasDelcloo/brimling">Source code</a>
-    </p>
-    <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
-  </div>
+  <section class="scene" data-scene="start">
+    <div class="inner solo">
+      <h1>Someone lives at the top of your screen.</h1>
+      <p class="lead">Brimling turns the top edge of Windows into a notch with music, timers and tasks, and a mascot that joins in. Scroll down, or pet Bolitas.</p>
+      <p class="actions"><a class="button" data-asset="x64" aria-disabled="true">Not released yet</a></p>
+      <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
+    </div>
+  </section>
 
+  <section class="scene long" data-scene="focus">
+    <div class="inner">
+      <div>
+        <h2>You work, the notch minds the time.</h2>
+        <p>Start a pomodoro and it counts down. When the time is up, your mascot jumps for joy.</p>
+      </div>
+      <p class="clock"><span id="clock">25:00</span><small id="clock-note">Scroll to let the time run</small></p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="water">
+    <div class="inner">
+      <div>
+        <h2>Michi drinks along.</h2>
+        <p>Press Drink after every glass. Michi takes a sip too, and the notch keeps count.</p>
+        <button class="do" id="drink" type="button">Drink</button>
+      </div>
+      <div class="glass"><i id="level"></i><p><b id="litres">0.50</b> of 2 litres</p></div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="music">
+    <div class="inner">
+      <div>
+        <h2>Boo sways to your music.</h2>
+        <p>Cover, controls and lyrics sit in the notch. Click a line to jump there. With the character set to Playful, your mascot sways when a song starts.</p>
+        <button class="do" id="play" type="button">Pause</button>
+      </div>
+      <div class="player">
+        <p><b>Paper Lanterns</b><span>The Example Band</span></p>
+        <i class="song"><i id="song"></i></i>
+        <div class="lines lyrics" id="lyrics" lang="en" role="group" aria-label="Jump to a line">
+          <button type="button">Paper lanterns over the bay</button>
+          <button type="button">One for every passing day</button>
+          <button type="button">Hold the light and let it glow</button>
+          <button type="button">We drift home, we take it slow</button>
+          <button type="button">Paper lanterns, row by row</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="code">
+    <div class="inner">
+      <div>
+        <h2>Pixel does what your AI does.</h2>
+        <p>Connect Claude Code, Codex or another helper and see what it is busy with, without switching windows.</p>
+      </div>
+      <div class="lines" id="acts" role="group" aria-label="Choose what Pixel does">
+        <button type="button" data-act="think">Thinking</button>
+        <button type="button" data-act="read">Reading files</button>
+        <button type="button" data-act="write">Writing code</button>
+        <button type="button" data-act="run">Running tests</button>
+        <button type="button" data-act="web">Searching the web</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="team">
+    <div class="inner">
+      <div>
+        <h2>More helpers, more robots.</h2>
+        <p>When several work at once, they line up side by side, each in its own colour. If one is waiting for you, you see it straight away.</p>
+        <button class="do" id="answer" type="button" disabled>Answer Codex</button>
+      </div>
+      <ul class="team" id="team">
+        <li data-id="claude"><b>Claude Code</b><span></span></li>
+        <li data-id="codex"><b>Codex</b><span></span></li>
+        <li data-id="gravity"><b>Antigravity</b><span></span></li>
+        <li data-id="copilot"><b>Copilot</b><span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="scene info" data-scene="info">
   <section class="band" aria-labelledby="light">
     <h2 id="light">Light and private</h2>
     <div class="band-body">
@@ -67,29 +136,29 @@
     </div>
   </section>
 
-  <section class="band wide" aria-labelledby="clips">
+  <section hidden class="band wide" aria-labelledby="clips">
     <h2 id="clips">See it move</h2>
     <div class="band-body">
       <p>Made with invented tasks, files and lyrics.</p>
       <div class="clips">
         <figure data-clip="tour">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip not recorded yet</p></div>
+          <div class="screen"></div>
           <figcaption>Open it, turn the wheel, close it</figcaption>
         </figure>
         <figure data-clip="notices">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip not recorded yet</p></div>
+          <div class="screen"></div>
           <figcaption>It tells you, then leaves</figcaption>
         </figure>
         <figure data-clip="ai-helpers">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip not recorded yet</p></div>
+          <div class="screen"></div>
           <figcaption>Your AI helpers, side by side</figcaption>
         </figure>
         <figure data-clip="step-aside">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip not recorded yet</p></div>
+          <div class="screen"></div>
           <figcaption>It steps out of the way</figcaption>
         </figure>
         <figure data-clip="lyrics">
-          <div class="screen"><span class="mini" aria-hidden="true"></span><p class="soon">Clip not recorded yet</p></div>
+          <div class="screen"></div>
           <figcaption>Lyrics in time with the song</figcaption>
         </figure>
       </div>
@@ -97,15 +166,9 @@
   </section>
 
   <section class="band" aria-labelledby="ai">
-    <h2 id="ai">Your AI helpers, side by side</h2>
+    <h2 id="ai">Which helpers you can connect</h2>
     <div class="band-body">
       <p>Connect Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie or Factory Droid and a mascot shows what each one is doing. You are told when one finishes or needs you (Cursor and Junie don't say when they need you). Only the kind of step and the folder's name are read, and nothing is sent anywhere.</p>
-      <ul class="crowd">
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><rect x="-21" y="-7.4" width="42" height="18" rx="6" fill="none" stroke="#ff8a3d" stroke-width="1.6"/><path d="M0 -7.4V-11" stroke="#ff8a3d" stroke-width="1.4"/><circle cx="0" cy="-11" r="1.9" fill="#64d2ff"/><g class="eyes"><rect x="-12.8" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/><rect x="5.2" y="-3.4999999999999996" width="7.6" height="8.6" rx="2.2" fill="#64d2ff"/></g><rect x="-2.5" y="6.9" width="5" height="1.2" rx=".6" fill="#64d2ff" opacity=".55"/><rect x="-24.900000000000002" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/><rect x="22.3" y="-1.9" width="2.6" height="7" rx="1.3" fill="#ffd24a"/></svg><b>Claude Code</b><span>working</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-6 -4.2Q-10.5 -7.7 -15 -11.600000000000001Q-19.1 -7.900000000000001 -18.5 -1.7000000000000002Q-12.25 -5.2 -6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M-10 -4.8Q-12.5 -8.3 -15 -8.8Q-17.200000000000003 -6.800000000000001 -16.6 -2.3Q-13.3 -5.8 -10 -4.8Z" fill="#ff7a59" opacity=".85"/><path d="M6 -4.2Q10.5 -7.7 15 -11.600000000000001Q19.1 -7.900000000000001 18.5 -1.7000000000000002Q12.25 -5.2 6 -4.2Z" fill="#f5f5f5" stroke="#f5f5f5" stroke-width=".8"/><path d="M10 -4.8Q12.5 -8.3 15 -8.8Q17.200000000000003 -6.800000000000001 16.6 -2.3Q13.3 -5.8 10 -4.8Z" fill="#ff7a59" opacity=".85"/><g class="eyes"><circle cx="-9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="-10.850000000000001" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/><circle cx="9.8" cy="2.8000000000000003" r="4.9" fill="#ffc857"/><rect x="8.75" y="-0.7999999999999998" width="2.1" height="7.2" rx="1.05" fill="#000"/></g><path d="M-17.5 5.800000000000001L-25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-17.5 8L-25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 5.800000000000001L25 4.4" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M17.5 8L25 8.8" stroke="#f5f5f5" stroke-width="1" opacity=".7"/><path d="M-2 6.8Q0 6 2 6.8Q1.2 8.6 0 8.8Q-1.2 8.6 -2 6.8Z" fill="#ff7a59"/><path d="M0 9A1.7 1.7 0 0 1 -3.4 9" fill="none" stroke="#f5f5f5" opacity=".8"/><path d="M3.4 9A1.7 1.7 0 0 1 0 9" fill="none" stroke="#f5f5f5" opacity=".8"/></svg><b>Codex</b><span>reading</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><path d="M-12 10.6Q-12 5.6 -12 1A12 12 0 0 1 12 1Q12 5.6 12 10.6Q8 5.1 4 10.6Q0 5.1 -4 10.6Q-8 5.1 -12 10.6Z" fill="#5aaeff"/><path d="M0 6.4L-4.6 3.9000000000000004Q-5.4 6.4 -4.6 8.9Z" fill="#ffd24a"/><path d="M0 6.4L4.6 3.9000000000000004Q5.4 6.4 4.6 8.9Z" fill="#ffd24a"/><g class="eyes"><rect x="-6.9" y="-5.1" width="4.4" height="6.2" rx="2.2" fill="#000"/><circle cx="-3.9000000000000004" cy="-3.4" r=".8" fill="#fff"/><rect x="2.5" y="-5.1" width="4.4" height="6.2" rx="2.2" fill="#000"/><circle cx="5.5" cy="-3.4" r=".8" fill="#fff"/></g><rect x="-1.3" y="2.4000000000000004" width="2.6" height="2" rx="1" fill="#000"/><rect x="-9.200000000000001" y="1.5" width="3.6" height="2.2" rx="1.1" fill="#ff7a59" opacity=".8"/><rect x="5.6000000000000005" y="1.5" width="3.6" height="2.2" rx="1.1" fill="#ff7a59" opacity=".8"/></svg><b>Antigravity</b><span>done ✓</span></li>
-        <li><svg viewBox="-27 -15 54 30" aria-hidden="true" focusable="false"><g class="eyes"><circle cx="-12" cy="-1" r="5.3" fill="#f5f5f5"/><circle cx="-11.3" cy="-0.5" r="2.4" fill="#000"/><circle cx="12" cy="-1" r="5.3" fill="#f5f5f5"/><circle cx="12.7" cy="-0.5" r="2.4" fill="#000"/></g><rect x="-25.7" y="3.5" width="5.4" height="3" rx="1.5" fill="#ff7a59" opacity=".8"/><rect x="20.3" y="3.5" width="5.4" height="3" rx="1.5" fill="#ff7a59" opacity=".8"/></svg><b>Cursor</b><span>writing</span></li>
-      </ul>
       <p>Bolitas, Michi the cat, Pixel the robot and Boo the ghost. Give yours a colour and a name.</p>
       <p>Anything else that can run a command works too:</p>
       <pre tabindex="0"><code>brimling.exe --helper "My helper" --event done</code></pre>
@@ -168,6 +231,23 @@
       <details class="q"><summary>It covers something I need to click.</summary><p>Right-click it to shrink it to a thin line, make it smaller, move it to another display, or hold Shift to move it aside.</p></details>
       <details class="q"><summary>How do I remove it?</summary><p>Uninstall it in Windows' settings. From a zip, run brimling.exe --uninstall and delete its folder. Delete %APPDATA%\Brimling too if you do not want your settings.</p></details>
       <details class="q"><summary>I use Notchi. What happens to my settings?</summary><p>The first time, Brimling copies your settings, tasks and saved clipboard. Notchi keeps its own. Close Notchi first.</p></details>
+    </div>
+  </section>
+  </div>
+
+  <section class="scene end" data-scene="end">
+    <div class="inner solo">
+      <h2>Step away and they doze off.</h2>
+      <p class="lead">Pet one to wake it up.</p>
+      <div id="get">
+      <p class="actions">
+      <a class="button" data-asset="x64" aria-disabled="true">Not released yet</a>
+      <a class="alt" data-asset="arm64" hidden>ARM64 version</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimling/releases">Releases on GitHub</a>
+      <a class="alt" href="https://github.com/LucasDelcloo/brimling">Source code</a>
+    </p>
+      <p class="req">Windows 10 and 11 · x64 and ARM64 · free, MIT licence</p>
+      </div>
     </div>
   </section>
 </main>
