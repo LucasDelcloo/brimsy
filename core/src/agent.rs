@@ -8,6 +8,7 @@ use crate::agent_step::tool_act;
 use crate::settings::AgentSettings;
 use crate::todo::lenient;
 use serde::{Deserialize, Serialize};
+use std::mem::{discriminant, Discriminant};
 
 /// Sin noticias durante tanto, se da por terminado sin avisar (se cerró la
 /// terminal, se interrumpió). Un comando largo puede tardar diez minutos.
@@ -20,6 +21,10 @@ const FOLDER_MAX: usize = 40;
 const SESSIONS: usize = 32;
 /// Y tantos avisos esperando: más ya no se leerían.
 const LATE_MAX: usize = 4;
+/// Una herramienta del usuario que repite el mismo aviso de la misma sesión
+/// antes de esto (s) no lo vuelve a dar: un bucle no llena la pantalla de
+/// avisos ni de sonidos.
+const REPEAT_S: f64 = 5.0;
 /// Con varios a la vez se sigue al último con el que habló el usuario, y a ese
 /// mientras no calle tanto; si no, la mascota saltaría de lo de uno a lo de
 /// otro. Pensar o ejecutar algo un rato no es callarse.
@@ -129,6 +134,46 @@ struct Input {
 struct Task {
     #[serde(default, deserialize_with = "lenient", rename = "type")]
     kind: String,
+    #[serde(default, deserialize_with = "lenient")]
+    agent_type: String,
+    #[serde(default, deserialize_with = "lenient")]
+    status: String,
+}
+
+/// Quién es un ayudante: uno de los que Brimling sabe conectar, u otro (una
+/// herramienta del usuario), por la clave de su nombre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Who {
+    Built(Helper),
+    Own(u64),
+}
+
+impl Who {
+    /// El de un paso o un aviso, que llega con su nombre en letras.
+    pub fn of(name: &str) -> Who {
+        Helper::of(name).map_or_else(|| Who::Own(own_key(name)), Who::Built)
+    }
+}
+
+impl From<Helper> for Who {
+    fn from(h: Helper) -> Who {
+        Who::Built(h)
+    }
+}
+
+/// La clave de un ayudante que no es de serie: da igual cómo se escriba.
+pub fn own_key(id: &str) -> u64 {
+    hash(&id.to_ascii_lowercase())
+}
+
+/// Si `c` se puede enseñar. Fuera los de control y los que no se ven o cambian
+/// el sentido de lectura, con los que un nombre puede hacerse pasar por otro.
+pub(crate) fn visible(c: char) -> bool {
+    !c.is_control()
+        && !matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180e}'
+            | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 impl Signal {
@@ -150,7 +195,10 @@ impl Signal {
             "PreToolUse" => step()?,
             // Acabó lo que hacía: vuelve a pensar.
             "PostToolBatch" => Act::Think,
-            "PostToolUse" if who == "codex" => Act::Think,
+            // Estos ya avisan antes de cada herramienta.
+            "PostToolUse" if matches!(who, "codex" | "junie" | "droid") => Act::Think,
+            // Un ayudante de Droid acabó: deja de verse, sin aviso.
+            "SubagentStop" if who == "droid" => Act::Gone,
             // Los que solo avisan después: lo que acaban de hacer. Si era
             // preguntar, ya le contestaron.
             "PostToolUse" | "postToolUse" => match step() {
@@ -166,9 +214,11 @@ impl Signal {
             },
             // Con agentes trabajando detrás, todavía no acabó: seguirá solo.
             "Stop"
-                if h.background_tasks
-                    .iter()
-                    .any(|t| matches!(t.kind.as_str(), "subagent" | "workflow")) =>
+                if h.background_tasks.iter().any(|t| {
+                    matches!(t.kind.as_str(), "subagent" | "workflow")
+                        // Qwen Code no dice la clase, sino cuál es y cómo va.
+                        || (who == "qwen" && !t.agent_type.is_empty() && t.status == "running")
+                }) =>
             {
                 Act::Think
             }
@@ -198,8 +248,10 @@ impl Signal {
         })
     }
 
-    /// Para un ayudante sin hooks: `--helper <who> --event <event>`.
-    pub fn from_event(who: &str, event: &str) -> Option<Signal> {
+    /// Para un ayudante sin hooks: `--helper <who> --event <event>`. Con otra
+    /// `session` es otro trabajo (otra mascota); de `folder` solo queda su
+    /// último nombre.
+    pub fn from_event(who: &str, event: &str, session: Option<&str>, folder: &str) -> Option<Signal> {
         let act = match event {
             "working" => Act::Think,
             "reading" => Act::Read,
@@ -214,9 +266,12 @@ impl Signal {
         };
         Some(Signal {
             who: display_name(who),
-            session: hash(who),
+            session: match session {
+                Some(s) => hash(&format!("{who}\0{s}")),
+                None => hash(who),
+            },
             act,
-            folder: String::new(),
+            folder: clean(folder_name(folder), FOLDER_MAX),
             at: 0,
             asked: false,
         })
@@ -243,7 +298,7 @@ fn display_name(who: &str) -> String {
 }
 
 fn clean(s: &str, max: usize) -> String {
-    let kept: String = s.chars().filter(|c| !c.is_control()).take(max).collect();
+    let kept: String = s.chars().filter(|c| visible(*c)).take(max).collect();
     kept.trim().to_string()
 }
 
@@ -263,6 +318,8 @@ pub struct Notice {
     pub who: String,
     pub folder: String,
     pub kind: NoticeKind,
+    /// Quién, para su mascota: `who` es lo que se lee y puede ser otro nombre.
+    pub from: Who,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,6 +393,9 @@ pub struct Agents {
     late: Vec<(Notice, u64, f64)>,
     /// A quién se sigue.
     lead: Option<u64>,
+    /// Los avisos recién dados de las herramientas del usuario: de qué sesión,
+    /// cuál y cuándo.
+    said: Vec<(u64, Discriminant<NoticeKind>, f64)>,
 }
 
 impl Agents {
@@ -349,7 +409,14 @@ impl Agents {
             return None;
         }
         // Siguió, o contestó el usuario: lo que esperaba ya no es verdad.
-        self.late.retain(|(_, session, _)| *session != s.session);
+        // Repetir lo mismo no lo desmiente.
+        let same = |k: NoticeKind| {
+            matches!(
+                (k, s.act),
+                (NoticeKind::Done(_), Act::Done) | (NoticeKind::Fail, Act::Fail) | (NoticeKind::Wait, Act::Wait)
+            )
+        };
+        self.late.retain(|(n, session, _)| *session != s.session || same(n.kind));
         let leads = |w: &Work| Some(w.session) == self.lead && now - w.last < LEAD_S;
         if s.asked || !self.works.iter().any(leads) {
             self.lead = Some(s.session);
@@ -400,11 +467,36 @@ impl Agents {
                 NoticeKind::Wait
             }
         };
-        kind.allowed(cfg).then(|| Notice {
+        let from = Who::of(&s.who);
+        if !kind.allowed(cfg) || (matches!(from, Who::Own(_)) && self.repeated(s.session, kind, now)) {
+            return None;
+        }
+        Some(Notice {
             who: s.who.clone(),
             folder: s.folder.clone(),
             kind,
+            from,
         })
+    }
+
+    /// Si ese aviso de esa sesión ya se dio hace un momento; si no, se apunta.
+    fn repeated(&mut self, session: u64, kind: NoticeKind, now: f64) -> bool {
+        self.said.retain(|(_, _, at)| now - at < REPEAT_S);
+        let kind = discriminant(&kind);
+        if self.said.iter().any(|(s, k, _)| *s == session && *k == kind) {
+            return true;
+        }
+        if self.said.len() == SESSIONS {
+            self.said.remove(0);
+        }
+        self.said.push((session, kind, now));
+        false
+    }
+
+    /// Lo de `who` se olvida: se apagó o se quitó.
+    pub fn forget(&mut self, who: Who) {
+        self.works.retain(|w| Who::of(&w.who) != who);
+        self.late.retain(|(n, _, _)| n.from != who);
     }
 
     /// Ahora no se podía enseñar: se guarda, uno por sesión.
@@ -431,9 +523,9 @@ impl Agents {
     }
 
     /// Lo mismo, y quién es. Con `first`, ese por delante de los demás.
-    pub fn leading(&self, now: f64, first: Option<Helper>) -> Option<(&str, Act)> {
+    pub fn leading(&self, now: f64, first: Option<Who>) -> Option<(&str, Act)> {
         let live = || self.works.iter().filter(|w| now - w.last < LOST_S);
-        let is_first = |w: &&Work| first.is_some() && Helper::of(&w.who) == first;
+        let is_first = |w: &&Work| first == Some(Who::of(&w.who));
         let first = live().filter(is_first).max_by(|a, b| a.last.total_cmp(&b.last));
         let waits = live().find(|w| w.act == Act::Wait);
         let lead = || live().find(|w| Some(w.session) == self.lead);
@@ -681,9 +773,107 @@ mod tests {
 
     #[test]
     fn a_plain_event_works_for_any_other_helper() {
-        let s = Signal::from_event("my-bot", "done").unwrap();
+        let s = Signal::from_event("my-bot", "done", None, "").unwrap();
         assert_eq!((s.who.as_str(), s.act), ("My-bot", Act::Done));
-        assert_eq!(Signal::from_event("my-bot", "dancing"), None);
+        assert_eq!(Signal::from_event("my-bot", "dancing", None, ""), None);
+    }
+
+    #[test]
+    fn qwen_code() {
+        let act = |json: &str| Signal::from_hook("qwen", json.as_bytes()).map(|s| s.act);
+        let tool = |name: &str| act(&format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{name}"}}"#));
+        assert_eq!(tool("run_shell_command"), Some(Act::Run));
+        assert_eq!(tool("write_file"), Some(Act::Write));
+        assert_eq!(tool("read_file"), Some(Act::Read));
+        assert_eq!(tool("grep_search"), Some(Act::Read));
+        assert_eq!(tool("web_fetch"), Some(Act::Web));
+        assert_eq!(tool("ask_user_question"), Some(Act::Wait));
+        let stop = r#"{"hook_event_name":"Stop","background_tasks":[{"id":"1","status":"running","agent_type":"x"}]}"#;
+        assert_eq!(act(stop), Some(Act::Think));
+        assert_eq!(act(&stop.replace("running", "completed")), Some(Act::Done));
+    }
+
+    #[test]
+    fn junie() {
+        let json = r#"{"hook_event_name":"PreToolUse","session_id":"s","cwd":"C:\\w\\app","tool_name":"apply_patch"}"#;
+        let s = Signal::from_hook("junie", json.as_bytes()).unwrap();
+        assert_eq!((s.who.as_str(), s.act, s.folder.as_str()), ("Junie", Act::Write, "app"));
+        let after = json.replace("PreToolUse", "PostToolUse");
+        assert_eq!(Signal::from_hook("junie", after.as_bytes()).unwrap().act, Act::Think);
+    }
+
+    #[test]
+    fn factory_droid() {
+        let act = |json: &str| Signal::from_hook("droid", json.as_bytes()).map(|s| s.act);
+        let tool = |name: &str| act(&format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{name}"}}"#));
+        assert_eq!(tool("Execute"), Some(Act::Run));
+        assert_eq!(tool("Create"), Some(Act::Write));
+        assert_eq!(tool("FetchUrl"), Some(Act::Web));
+        assert_eq!(tool("AskUser"), Some(Act::Wait));
+        assert_eq!(tool("Task"), None);
+        assert_eq!(act(r#"{"hook_event_name":"SubagentStop"}"#), Some(Act::Gone));
+    }
+
+    #[test]
+    fn sessions_and_folders_of_a_plain_event() {
+        let ev = |session, folder| Signal::from_event("bot", "working", session, folder).unwrap();
+        assert_eq!(ev(None, r"C:\work\my-app\").folder, "my-app");
+        assert_eq!(ev(None, "notes").folder, "notes");
+        assert_eq!(ev(Some("a"), "").session, ev(Some("a"), "x").session);
+        assert_ne!(ev(Some("a"), "").session, ev(Some("b"), "").session);
+        assert_ne!(ev(Some("a"), "").session, ev(None, "").session);
+        let cfg = AgentSettings::default();
+        let mut a = Agents::default();
+        a.on(&ev(Some("a"), ""), 0.0, &cfg);
+        a.on(&ev(Some("b"), ""), 0.0, &cfg);
+        assert_eq!(a.all(1.0).count(), 2, "dos sesiones, dos mascotas");
+    }
+
+    #[test]
+    fn hidden_characters_go_from_names_and_folders() {
+        let s = Signal::from_event("my\u{202e}bot\u{200b}", "done", None, "a\u{2066}b\u{feff}c").unwrap();
+        assert_eq!((s.who.as_str(), s.folder.as_str()), ("Mybot", "abc"));
+        let sent = Signal {
+            who: "a\u{200f}b".into(),
+            ..s
+        };
+        assert_eq!(Signal::decode(sent.encode().as_bytes()).unwrap().who, "ab");
+    }
+
+    #[test]
+    fn a_tool_that_repeats_itself_does_not_flood() {
+        let cfg = AgentSettings {
+            done_after_s: 0,
+            ..AgentSettings::default()
+        };
+        let own = |session, act| Signal {
+            who: "Bot".into(),
+            ..sig(session, act)
+        };
+        let mut a = Agents::default();
+        assert!(a.on(&own(1, Act::Done), 0.0, &cfg).is_some());
+        assert_eq!(a.on(&own(1, Act::Done), 1.0, &cfg), None);
+        assert!(a.on(&own(2, Act::Done), 1.0, &cfg).is_some(), "otra sesión");
+        assert!(a.on(&own(1, Act::Fail), 1.0, &cfg).is_some(), "otro aviso");
+        assert!(a.on(&own(1, Act::Done), REPEAT_S, &cfg).is_some());
+        // Un aviso que esperaba turno no se pierde porque se repita.
+        let n = a.on(&own(3, Act::Wait), 20.0, &cfg).unwrap();
+        a.later(n.clone(), 3, 20.0);
+        assert_eq!(a.on(&own(3, Act::Wait), 21.0, &cfg), None);
+        assert_eq!(a.take_late(22.0), Some(n));
+        // Los de serie, como siempre.
+        assert!(a.on(&sig(4, Act::Done), 30.0, &cfg).is_some());
+        assert!(a.on(&sig(4, Act::Done), 31.0, &cfg).is_some());
+    }
+
+    #[test]
+    fn one_that_is_forgotten_stops_being_followed() {
+        let cfg = AgentSettings::default();
+        let mut a = Agents::default();
+        a.on(&Signal::from_event("bot", "waiting", None, "").unwrap(), 0.0, &cfg);
+        a.on(&sig(1, Act::Read), 0.0, &cfg);
+        a.forget(Who::of("BOT"));
+        assert_eq!(a.all(1.0).map(|w| w.1).collect::<Vec<_>>(), ["Claude"]);
     }
 
     #[test]
@@ -771,8 +961,12 @@ mod tests {
         a.on(&sig(1, Act::Read), 0.0, &cfg);
         a.on(&codex(Act::Run), 1.0, &cfg);
         assert_eq!(a.leading(2.0, None), Some(("Claude", Act::Read)));
-        assert_eq!(a.leading(2.0, Some(Helper::Codex)), Some(("Codex", Act::Run)));
-        assert_eq!(a.leading(2.0, Some(Helper::Cursor)), Some(("Claude", Act::Read)), "no trabaja");
+        assert_eq!(a.leading(2.0, Some(Helper::Codex.into())), Some(("Codex", Act::Run)));
+        assert_eq!(
+            a.leading(2.0, Some(Helper::Cursor.into())),
+            Some(("Claude", Act::Read)),
+            "no trabaja"
+        );
         let all: Vec<_> = a.all(2.0).collect();
         assert_eq!(all, [(1, "Claude", Act::Read), (2, "Codex", Act::Run)]);
         // Uno acaba: de ese se avisa igual, y el otro sigue.

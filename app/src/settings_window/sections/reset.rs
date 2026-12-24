@@ -86,7 +86,7 @@ mod tests {
     use super::*;
 
     /// Lo que no es de ninguna sección, o no se restablece.
-    const KEPT: [&str; 9] = [
+    const KEPT: [&str; 10] = [
         "settings_version",
         "autostart",
         "autostart_asked",
@@ -98,6 +98,8 @@ mod tests {
         "agent_links",
         // Conecta con fuera: se apaga y se enciende a mano.
         "update_check",
+        // Lo que apuntó el usuario: no es un gusto que se restablezca.
+        "custom_helpers",
     ];
 
     #[test]

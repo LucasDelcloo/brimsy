@@ -20,6 +20,7 @@ use crate::ui::{map_key, CursorKind, Hit, Input, KeyInput, MouseButton, Ui};
 use crate::window::{self, FrameClock, FrameTick, MonitorInfo};
 use crate::{autostart, dragdrop, paths, shell, sim};
 use notchi_core::activity::{arrive, HudTag, Incoming, Showing, Verdict};
+use notchi_core::agent::Who;
 use notchi_core::agent_hooks::Helper;
 use notchi_core::alerts::{next_alert, Alert, TaskAlerts};
 use notchi_core::chime::Chime;
@@ -1766,6 +1767,7 @@ impl App {
                         who: h.name().into(),
                         folder: String::new(),
                         kind,
+                        from: (*h).into(),
                     }));
                 }
                 self.refresh_settings_window();
@@ -3518,12 +3520,21 @@ impl App {
                 let look = s.mascot_look(h);
                 (look.kind, look.tint)
             };
-            let own = |h: &Helper| new.agent_mascots.get(*h).is_some() && face(&old, Some(*h)) != face(&new, Some(*h));
+            let own = |w: &Who| new.own_mascot(*w).is_some() && face(&old, Some(*w)) != face(&new, Some(*w));
+            let tools = new.custom_helpers.iter().map(|c| c.who());
+            let mut all = Helper::ALL.into_iter().map(Who::Built).chain(tools);
             if (old.mascot_mood, face(&old, None)) != (new.mascot_mood, face(&new, None)) {
                 self.offer_visit(Moment::Petted);
-            } else if let Some(h) = Helper::ALL.into_iter().find(own) {
-                self.offer_visit_of(Some(h), Moment::Petted);
+            } else if let Some(w) = all.find(own) {
+                self.offer_visit_of(Some(w), Moment::Petted);
             }
+        }
+        // La herramienta que se apagó o se quitó deja de verse.
+        if old.custom_helpers != new.custom_helpers {
+            for c in old.custom_helpers.iter().filter(|c| new.custom(c.who()).is_none_or(|n| !n.on)) {
+                self.st.agents.forget(c.who());
+            }
+            self.play_along();
         }
         if old.follow_rusty_skin != new.follow_rusty_skin {
             self.refresh_skin();
@@ -3776,7 +3787,7 @@ impl App {
     }
 
     /// Lo mismo, con la mascota de un ayudante.
-    fn offer_visit_of(&mut self, who: Option<Helper>, m: Moment) {
+    fn offer_visit_of(&mut self, who: Option<Who>, m: Moment) {
         if !self.st.settings.mascot {
             return;
         }
@@ -3906,9 +3917,20 @@ impl App {
     /// Un paso de un ayudante de IA. En el log, sin nombres de carpetas.
     fn on_agent(&mut self, s: &notchi_core::agent::Signal) {
         let now = clock::mono();
+        let from = Who::of(&s.who);
+        let tool = self.st.settings.custom(from);
+        // Una herramienta apuntada y apagada no dice nada.
+        if tool.is_some_and(|c| !c.on) {
+            return;
+        }
+        let name = tool.map(|c| c.shown_name().to_string());
         let notice = self.st.agents.on(s, now, &self.st.settings.agents);
         self.play_along();
-        if let Some(n) = notice {
+        if let Some(mut n) = notice {
+            // La apuntada se llama como la llamó el usuario.
+            if let Some(name) = name {
+                n.who = name;
+            }
             pinfo!("agents: {:?}", n.kind);
             let proud = matches!(n.kind, notchi_core::agent::NoticeKind::Done(_));
             if self.alert_must_wait() {
@@ -3925,12 +3947,12 @@ impl App {
     }
 
     /// El ayudante que se llama así, si tiene mascota propia.
-    fn with_own_mascot(&self, who: &str) -> Option<Helper> {
-        Helper::of(who).filter(|h| self.st.settings.agent_mascots.get(*h).is_some())
+    fn with_own_mascot(&self, who: &str) -> Option<Who> {
+        Some(Who::of(who)).filter(|w| self.st.settings.own_mascot(*w).is_some())
     }
 
     /// De quién será la próxima visita, y si su mascota ya está a la vista.
-    fn visits_by(&mut self, who: Option<Helper>) {
+    fn visits_by(&mut self, who: Option<Who>) {
         self.st.visits.who = who;
         self.st.visits.here = self.st.mascot.is_some() && who.is_none();
     }
@@ -3954,7 +3976,8 @@ impl App {
             return self.play_along_all(free, now);
         }
         let first = match s.agents.several {
-            Several::First(h) if stays => Some(h),
+            Several::First(h) if stays => Some(Who::Built(h)),
+            Several::FirstOwn(key) if stays => Some(Who::Own(key)),
             _ => None,
         };
         if self.st.crowd.release(now) {

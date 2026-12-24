@@ -46,24 +46,40 @@ fn agents_at_once(
     r: Rect,
     several: &mut notchi_core::settings::Several,
     links: &notchi_core::agent_hooks::Links,
+    tools: &[notchi_core::settings::CustomHelper],
 ) {
+    use notchi_core::agent::Who;
     use notchi_core::agent_hooks::Helper;
-    use notchi_core::settings::Several;
+    use notchi_core::settings::{CustomHelper, Several};
     let first = |h: &Helper| links.get(*h) || *several == Several::First(*h);
     let firsts = Helper::ALL.into_iter().filter(first).map(Several::First);
-    let choices: Vec<Several> = [Several::Together, Several::Latest].into_iter().chain(firsts).collect();
+    let tool = |c: &CustomHelper| match c.who() {
+        Who::Own(key) => (c.on || *several == Several::FirstOwn(key)).then_some(Several::FirstOwn(key)),
+        Who::Built(_) => None,
+    };
+    let own = tools.iter().filter_map(tool);
+    let choices: Vec<Several> = [Several::Together, Several::Latest].into_iter().chain(firsts).chain(own).collect();
     let labels: Vec<String> = choices
         .iter()
         .map(|c| match c {
             Several::Together => t!("Uno al lado del otro", "Side by side").to_string(),
             Several::Latest => t!("Solo el último", "Only the latest").to_string(),
             Several::First(h) => notchi_core::tf!("Primero {}", "{} first", h.name()),
+            Several::FirstOwn(key) => {
+                let name = tools
+                    .iter()
+                    .find(|c| c.who() == Who::Own(*key))
+                    .map_or("", CustomHelper::shown_name);
+                notchi_core::tf!("Primero {}", "{} first", name)
+            }
         })
         .collect();
     let sub = match several {
         Several::Together => t!("Una mascota por cada uno, hasta tres", "A mascot for each, up to three"),
         Several::Latest => t!("El último al que le pidió algo", "The one you last asked something"),
-        Several::First(_) => t!("Los demás, cuando ese no trabaja", "The others only while it isn't working"),
+        Several::First(_) | Several::FirstOwn(_) => {
+            t!("Los demás, cuando ese no trabaja", "The others only while it isn't working")
+        }
     };
     let slot = row(
         ui,
@@ -85,9 +101,12 @@ fn agents_at_once(
 pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::DONE_AFTER_MAX;
     agent_links(ui, ctl, p, &mut s.agent_links);
+    super::own_tools::own_tools(ui, ctl, p, s);
+    let any = s.agent_links.any() || s.custom_helpers.iter().any(|c| c.on);
     let a = &mut s.agents;
     let mut kinds = Vec::new();
-    if s.agent_links.any() {
+    if any {
+        p.header(ui, ctl, t!("Avisos", "Notices"));
         kinds.push(RowKind::Plain);
         if a.done {
             kinds.push(RowKind::Plain);
@@ -144,7 +163,7 @@ pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings
                 a.show = SHOW[i];
             }
             if always {
-                agents_at_once(ui, ctl, next(), &mut a.several, &s.agent_links);
+                agents_at_once(ui, ctl, next(), &mut a.several, &s.agent_links, &s.custom_helpers);
             }
         }
     }

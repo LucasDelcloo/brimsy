@@ -37,7 +37,13 @@ pub fn run(args: &[String]) -> Option<i32> {
     }
     let who = who.unwrap_or("agent");
     let signal = match notchi_core::addon::launch_value(args, "--event") {
-        Some(event) => Signal::from_event(who, event),
+        Some(event) => {
+            let arg = |name| notchi_core::addon::launch_value(args, name);
+            // Sin `--folder`, la carpeta en la que se lanzó.
+            let here = || std::env::current_dir().ok().map(|d| d.display().to_string());
+            let folder = arg("--folder").map(str::to_string).or_else(here).unwrap_or_default();
+            Signal::from_event(who, event, arg("--session"), &folder)
+        }
         None => {
             let mut json = Vec::new();
             let read = std::io::stdin().lock().take(HOOK_MAX).read_to_end(&mut json);
@@ -96,6 +102,25 @@ fn send(s: &Signal) {
         let lp = LPARAM(&data as *const COPYDATASTRUCT as isize);
         SendMessageTimeoutW(hwnd, WM_COPYDATA, WPARAM(0), lp, SMTO_ABORTIFHUNG, 1000, None);
     }
+}
+
+/// Un "ya terminé" de prueba de una herramienta del usuario, por el mismo
+/// camino que los de verdad. En otro hilo: la ventana que lo recibe es la de
+/// quien lo pide.
+pub fn test(id: &str, folder: &str) {
+    let Some(s) = Signal::from_event(id, "done", Some("test"), folder) else {
+        return;
+    };
+    let spawned = std::thread::Builder::new().name("agent-test".into()).spawn(move || send(&s));
+    if let Err(e) = spawned {
+        pwarn!("agents: no thread for the test notice: {e}");
+    }
+}
+
+/// La orden que una herramienta del usuario lanza al acabar, para PowerShell.
+pub fn command_line(id: &str) -> String {
+    let exe = crate::autostart::wanted_target().display().to_string();
+    notchi_core::agent_hooks::event_command(&exe, id)
 }
 
 /// Si un `WM_COPYDATA` es de un ayudante.

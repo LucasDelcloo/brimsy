@@ -16,6 +16,9 @@ pub enum Helper {
     Cursor,
     Copilot,
     Antigravity,
+    Qwen,
+    Junie,
+    Droid,
 }
 
 /// Un momento que interesa, y su filtro.
@@ -37,7 +40,16 @@ const NAME: &str = "brimling";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
-    pub const ALL: [Helper; 5] = [Helper::Claude, Helper::Codex, Helper::Cursor, Helper::Copilot, Helper::Antigravity];
+    pub const ALL: [Helper; 8] = [
+        Helper::Claude,
+        Helper::Codex,
+        Helper::Cursor,
+        Helper::Copilot,
+        Helper::Antigravity,
+        Helper::Qwen,
+        Helper::Junie,
+        Helper::Droid,
+    ];
 
     /// El de un aviso, que lleva su `id` con mayúscula.
     pub fn of(who: &str) -> Option<Helper> {
@@ -52,6 +64,9 @@ impl Helper {
             Helper::Cursor => "cursor",
             Helper::Copilot => "copilot",
             Helper::Antigravity => "antigravity",
+            Helper::Qwen => "qwen",
+            Helper::Junie => "junie",
+            Helper::Droid => "droid",
         }
     }
 
@@ -62,6 +77,9 @@ impl Helper {
             Helper::Cursor => "Cursor",
             Helper::Copilot => "GitHub Copilot",
             Helper::Antigravity => "Antigravity",
+            Helper::Qwen => "Qwen Code",
+            Helper::Junie => "Junie",
+            Helper::Droid => "Factory Droid",
         }
     }
 
@@ -74,13 +92,21 @@ impl Helper {
             Helper::Cursor => (None, ".cursor"),
             Helper::Copilot => (Some("COPILOT_HOME"), ".copilot"),
             Helper::Antigravity => (None, ".gemini/config"),
+            // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/configuration/settings.md
+            Helper::Qwen => (Some("QWEN_HOME"), ".qwen"),
+            Helper::Junie => (None, ".junie"),
+            Helper::Droid => (None, ".factory"),
         }
     }
 
     /// Su archivo de hooks en esa carpeta.
     pub fn file(self) -> &'static str {
         match self {
-            Helper::Claude => "settings.json",
+            Helper::Claude | Helper::Qwen => "settings.json",
+            Helper::Junie => "config.json",
+            // No `hooks.json`: un momento puesto ahí tapa el mismo de
+            // `settings.json`. Lo de este archivo se suma sin tapar nada.
+            Helper::Droid => "settings.local.json",
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
             Helper::Copilot => "hooks/brimling.json",
@@ -89,7 +115,7 @@ impl Helper {
 
     fn shape(self) -> Shape {
         match self {
-            Helper::Claude | Helper::Codex => Shape::Groups,
+            Helper::Claude | Helper::Codex | Helper::Qwen | Helper::Junie | Helper::Droid => Shape::Groups,
             Helper::Cursor | Helper::Copilot => Shape::Plain,
             Helper::Antigravity => Shape::Named,
         }
@@ -136,6 +162,41 @@ impl Helper {
                 ("SessionEnd", None),
             ],
             Helper::Antigravity => &[("PreInvocation", None), ("PreToolUse", Some("*")), ("Stop", None)],
+            // https://raw.githubusercontent.com/QwenLM/qwen-code/main/docs/users/features/hooks.md
+            // Con `async` no puede decidir nada, y solo un código 2 bloquea.
+            Helper::Qwen => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolBatch", None),
+                ("Notification", Some("permission_prompt|idle_prompt")),
+                ("Stop", None),
+                ("StopFailure", None),
+                ("SessionEnd", None),
+            ],
+            // https://junie.jetbrains.com/docs/junie-cli-hooks.html
+            // Sin `PermissionRequest`: allí, acabar bien sin decir nada aprueba
+            // la acción. Por eso no avisa cuando Junie pide permiso.
+            Helper::Junie => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolUse", None),
+                ("Stop", None),
+                ("StopFailure", None),
+                ("SessionEnd", None),
+            ],
+            // https://docs.factory.com/reference/hooks-reference
+            // Solo un código 2 bloquea, y aquí se acaba siempre con 0 y sin
+            // escribir nada.
+            Helper::Droid => &[
+                ("UserPromptSubmit", None),
+                ("PreToolUse", None),
+                ("PostToolUse", None),
+                ("Notification", Some("permission_prompt|elicitation_dialog|idle_prompt")),
+                ("Stop", None),
+                // Sus ayudantes tienen sesión propia y no dan `Stop`.
+                ("SubagentStop", None),
+                ("SessionEnd", None),
+            ],
         }
     }
 
@@ -143,7 +204,9 @@ impl Helper {
     fn handler(self, exe: &str, event: &str) -> Value {
         let id = self.id();
         match self {
-            Helper::Claude => {
+            // En Qwen Code, con `args` se lanza el exe sin consola de por medio:
+            // no hay comillas que valgan.
+            Helper::Claude | Helper::Qwen => {
                 json!({ "type": "command", "command": exe, "args": ["--helper", id], "async": true, "timeout": 10 })
             }
             // Los dos del final no admiten más de 3 s. Sin `async`: hay
@@ -152,7 +215,16 @@ impl Helper {
                 let timeout = if matches!(event, "Interrupt" | "SessionEnd") { 3 } else { 10 };
                 json!({ "type": "command", "command": cmd_line(exe, id), "timeout": timeout })
             }
-            Helper::Antigravity => json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 }),
+            // Droid lo lanza en Windows con `cmd.exe /d /s /c`.
+            Helper::Antigravity | Helper::Droid => {
+                json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 })
+            }
+            // En Windows va por `cmd /c`. Con `async` no puede frenar nada; el
+            // de `SessionEnd` no admite más de 2 s.
+            Helper::Junie => {
+                let timeout = if event == "SessionEnd" { 2 } else { 10 };
+                json!({ "type": "command", "command": cmd_line(exe, id), "async": true, "timeout": timeout })
+            }
             Helper::Cursor => json!({ "command": powershell_line(exe, id), "timeout": 10 }),
             Helper::Copilot => json!({ "type": "command", "powershell": powershell_line(exe, id), "timeoutSec": 10 }),
         }
@@ -168,6 +240,9 @@ pub struct Links {
     cursor: bool,
     copilot: bool,
     antigravity: bool,
+    qwen: bool,
+    junie: bool,
+    droid: bool,
 }
 
 impl Links {
@@ -182,6 +257,9 @@ impl Links {
             Helper::Cursor => &mut self.cursor,
             Helper::Copilot => &mut self.copilot,
             Helper::Antigravity => &mut self.antigravity,
+            Helper::Qwen => &mut self.qwen,
+            Helper::Junie => &mut self.junie,
+            Helper::Droid => &mut self.droid,
         }
     }
 
@@ -200,6 +278,17 @@ fn cmd_line(exe: &str, id: &str) -> String {
 
 fn powershell_line(exe: &str, id: &str) -> String {
     format!("& '{}' --helper {id}", exe.replace('\'', "''"))
+}
+
+/// La orden para una herramienta del usuario, para pegar en PowerShell. Entre
+/// comillas simples si dentro de las dobles cambiaría algo del camino.
+pub fn event_command(exe: &str, id: &str) -> String {
+    let exe = if exe.contains(['$', '`']) {
+        format!("'{}'", exe.replace('\'', "''"))
+    } else {
+        format!("\"{exe}\"")
+    };
+    format!("& {exe} --helper {id} --event done")
 }
 
 /// El programa de una orden, si es de Notchi.
@@ -546,6 +635,97 @@ mod tests {
             powershell_line(r"C:\O'Neil\n.exe", "cursor"),
             r"& 'C:\O''Neil\n.exe' --helper cursor"
         );
+    }
+
+    #[test]
+    fn the_command_to_copy() {
+        assert_eq!(
+            event_command(r"C:\a b\brimling.exe", "mytool"),
+            r#"& "C:\a b\brimling.exe" --helper mytool --event done"#
+        );
+        assert_eq!(
+            event_command(r"C:\$x\O'Neil\brimling.exe", "t"),
+            r"& 'C:\$x\O''Neil\brimling.exe' --helper t --event done"
+        );
+    }
+
+    /// Con un archivo como el de su documentación y los hooks de Notchi: al
+    /// encender se conservan, y al apagar vuelve el mismo texto.
+    fn on_and_off(h: Helper, theirs: &str) -> Value {
+        let on = rewrite(h, theirs, Some(EXE)).unwrap();
+        assert_eq!(linked_exe(h, &on).as_deref(), Some(EXE), "{on}");
+        assert!(linked_exe(h, theirs).is_none());
+        assert_eq!(rewrite(h, &on, None).as_deref(), Some(theirs));
+        value(&on)
+    }
+
+    #[test]
+    fn qwen_code() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "write_file", "hooks": [ { "type": "command", "command": "\"$QWEN_PROJECT_DIR/.qwen/hooks/security-check.sh\"", "name": "security-check", "timeout": 10 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "C:\\x\\notchi.exe", "args": ["--agent", "qwen"] } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Qwen, theirs);
+        let ours = &v["hooks"]["PreToolUse"][1]["hooks"][0];
+        assert_eq!((ours["command"].as_str(), ours["async"].as_bool()), (Some(EXE), Some(true)));
+        assert_eq!(ours["args"], json!(["--helper", "qwen"]));
+        assert_eq!(v["hooks"]["Notification"][0]["matcher"], "permission_prompt|idle_prompt");
+    }
+
+    #[test]
+    fn junie() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "\"$JUNIE_PROJECT_DIR\"/.junie/hooks/check.sh" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "notchi.exe --agent junie" } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Junie, theirs);
+        let run = format!("{EXE} --helper junie");
+        for (event, _) in Helper::Junie.events() {
+            let h = &v["hooks"][event].as_array().unwrap().last().unwrap()["hooks"][0];
+            assert_eq!(
+                (h["command"].as_str(), h["async"].as_bool()),
+                (Some(run.as_str()), Some(true)),
+                "{event}"
+            );
+        }
+        assert_eq!(v["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 2);
+        assert!(v["hooks"].get("PermissionRequest").is_none(), "aprobaría por el usuario");
+    }
+
+    #[test]
+    fn factory_droid() {
+        let theirs = r#"{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Execute", "hooks": [ { "type": "command", "command": "python check.py", "timeout": 10 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "notchi.exe --agent droid" } ] }
+    ]
+  }
+}
+"#;
+        let v = on_and_off(Helper::Droid, theirs);
+        let run = format!("{EXE} --helper droid");
+        for (event, _) in Helper::Droid.events() {
+            let h = &v["hooks"][event].as_array().unwrap().last().unwrap()["hooks"][0];
+            assert_eq!(h["command"].as_str(), Some(run.as_str()), "{event}");
+        }
+        assert_eq!(Helper::Droid.file(), "settings.local.json");
     }
 
     #[test]
