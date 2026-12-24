@@ -353,6 +353,39 @@ pub fn switch(wifi: bool, on: bool) -> Result<(), String> {
     }
 }
 
+/// Lo que apagó el modo avión, para volver a encender eso y nada más.
+static FLYING: Mutex<Vec<RadioKind>> = Mutex::new(Vec::new());
+
+/// Apaga todo lo que emite (también los datos móviles), o enciende lo que
+/// estaba; sin saber qué estaba, la Wi-Fi. Todo lo que se pueda, aunque algo
+/// falle.
+pub fn airplane(on: bool) -> Result<(), String> {
+    let all = all_radios().map_err(|e| e.to_string())?;
+    let mut before = FLYING.lock().map_err(|e| e.to_string())?;
+    let which: Vec<RadioKind> = if on {
+        let lit = all.iter().filter(|r| r.State() == Ok(RadioState::On));
+        *before = lit.filter_map(|r| r.Kind().ok()).collect();
+        before.clone()
+    } else {
+        let known = std::mem::take(&mut *before);
+        if known.is_empty() {
+            vec![RadioKind::WiFi]
+        } else {
+            known
+        }
+    };
+    let want = if on { RadioState::Off } else { RadioState::On };
+    let mut out = Ok(());
+    for r in all.iter().filter(|r| r.Kind().is_ok_and(|k| which.contains(&k))) {
+        match r.SetStateAsync(want).and_then(|op| op.get()) {
+            Ok(RadioAccessStatus::Allowed) => {}
+            Ok(s) => out = Err(format!("a radio: {}", s.0)),
+            Err(e) => out = Err(format!("a radio: {e}")),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

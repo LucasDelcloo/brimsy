@@ -9,14 +9,17 @@
 
 use std::time::{Duration, Instant};
 
-use notchi_core::panels::Screen;
+use notchi_core::panels::{Screen, Show};
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, GetMonitorBrightness,
     GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR, GetVCPFeatureAndVCPFeatureReply, QueryDisplayConfig,
-    SetMonitorBrightness, SetVCPFeature, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
-    DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL,
-    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED, DISPLAYCONFIG_PATH_INFO,
-    DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, PHYSICAL_MONITOR, QDC_ONLY_ACTIVE_PATHS,
+    SetDisplayConfig, SetMonitorBrightness, SetVCPFeature, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
+    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, DISPLAYCONFIG_TOPOLOGY_CLONE,
+    DISPLAYCONFIG_TOPOLOGY_EXTEND, DISPLAYCONFIG_TOPOLOGY_EXTERNAL, DISPLAYCONFIG_TOPOLOGY_ID, PHYSICAL_MONITOR, QDC_ALL_PATHS,
+    QDC_DATABASE_CURRENT, QDC_ONLY_ACTIVE_PATHS, SDC_APPLY, SDC_TOPOLOGY_CLONE, SDC_TOPOLOGY_EXTEND, SDC_TOPOLOGY_EXTERNAL,
+    SDC_TOPOLOGY_INTERNAL, SDC_VALIDATE,
 };
 use windows::Win32::Foundation::{BOOL, LPARAM, RECT, TRUE};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW};
@@ -173,6 +176,59 @@ fn external() -> Vec<One> {
         });
     }
     out
+}
+
+/// En qué pantallas se ve ahora; `None` si no hay una segunda conectada.
+pub fn shown() -> Option<Show> {
+    let (mut paths_n, mut modes_n) = (0u32, 0u32);
+    let mut topology = DISPLAYCONFIG_TOPOLOGY_ID::default();
+    let mut paths;
+    unsafe {
+        // Todas las salidas, también las que tienen algo enchufado sin usar.
+        GetDisplayConfigBufferSizes(QDC_ALL_PATHS, &mut paths_n, &mut modes_n).ok().ok()?;
+        paths = vec![DISPLAYCONFIG_PATH_INFO::default(); paths_n as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); modes_n as usize];
+        let (p, m) = (paths.as_mut_ptr(), modes.as_mut_ptr());
+        QueryDisplayConfig(QDC_ALL_PATHS, &mut paths_n, p, &mut modes_n, m, None)
+            .ok()
+            .ok()?;
+        paths.truncate(paths_n as usize);
+        let there = paths.iter().filter(|p| p.targetInfo.targetAvailable.as_bool());
+        let one = |p: &DISPLAYCONFIG_PATH_INFO| (p.targetInfo.adapterId.HighPart, p.targetInfo.adapterId.LowPart, p.targetInfo.id);
+        if there.map(one).collect::<std::collections::HashSet<_>>().len() < 2 {
+            return None;
+        }
+        GetDisplayConfigBufferSizes(QDC_DATABASE_CURRENT, &mut paths_n, &mut modes_n)
+            .ok()
+            .ok()?;
+        paths.resize(paths_n as usize, Default::default());
+        modes.resize(modes_n as usize, Default::default());
+        let (p, m) = (paths.as_mut_ptr(), modes.as_mut_ptr());
+        QueryDisplayConfig(QDC_DATABASE_CURRENT, &mut paths_n, p, &mut modes_n, m, Some(&mut topology))
+            .ok()
+            .ok()?;
+    }
+    Some(match topology {
+        DISPLAYCONFIG_TOPOLOGY_CLONE => Show::Same,
+        DISPLAYCONFIG_TOPOLOGY_EXTEND => Show::Wide,
+        DISPLAYCONFIG_TOPOLOGY_EXTERNAL => Show::Other,
+        _ => Show::Pc,
+    })
+}
+
+/// Lo que hace Win+P; sin `apply`, solo pregunta si se podría.
+pub fn show(what: Show, apply: bool) -> Result<(), String> {
+    let topology = match what {
+        Show::Pc => SDC_TOPOLOGY_INTERNAL,
+        Show::Same => SDC_TOPOLOGY_CLONE,
+        Show::Wide => SDC_TOPOLOGY_EXTEND,
+        Show::Other => SDC_TOPOLOGY_EXTERNAL,
+    };
+    let how = if apply { SDC_APPLY } else { SDC_VALIDATE };
+    match unsafe { SetDisplayConfig(None, None, topology | how) } {
+        0 => Ok(()),
+        e => Err(format!("Windows did not change the screens: {e}")),
+    }
 }
 
 /// Una salida de vídeo en uso.

@@ -177,7 +177,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             Button::Network => press(ui, id, *r, panel, &mut icon(network_icon(st))),
             Button::Volume => press(ui, id, *r, panel, &mut |ui, c, color| {
                 icon(volume_icon(st))(ui, c, color);
-                crate::activities::in_use_dots(ui, st, Point::new(c.x + 9.5, c.y - 5.5), 2.0);
+                crate::activities::in_use_dots(ui, st, Point::new(c.x, c.y + 11.0));
             }),
         }
     }

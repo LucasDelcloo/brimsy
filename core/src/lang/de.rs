@@ -613,7 +613,6 @@ pub static TABLE: &[Entry] = &[
     ("Luz nocturna", "Night light", "Nachtmodus"),
     ("Modo avión", "Airplane mode", "Flugzeugmodus"),
     ("Proyectar", "Project", "Projizieren"),
-    ("Enviar a una pantalla", "Cast to a screen", "Auf einen Bildschirm übertragen"),
     ("Recortar la pantalla", "Snip the screen", "Bildschirm ausschneiden"),
     ("Brillo y energía", "Brightness and power", "Helligkeit und Energie"),
     ("Pantalla externa", "External screen", "Externer Bildschirm"),
@@ -626,4 +625,10 @@ pub static TABLE: &[Entry] = &[
     ("Cámara", "Camera", "Kamera"),
     ("Micrófono y cámara en uso", "Microphone and camera in use", "Mikrofon und Kamera in Benutzung"),
     ("Un punto en el notch mientras un programa los usa", "A dot on the notch while a program uses them", "Ein Punkt am Notch, solange ein Programm sie benutzt"),
+    ("Buscar sin cable", "Look for wireless", "Drahtlos suchen"),
+    ("No hay una segunda pantalla", "No second screen connected", "Kein zweiter Bildschirm"),
+    ("Solo el PC", "PC only", "Nur PC"),
+    ("Duplicar", "Duplicate", "Duplizieren"),
+    ("Ampliar", "Extend", "Erweitern"),
+    ("Solo la segunda", "Second only", "Nur zweiter"),
 ];

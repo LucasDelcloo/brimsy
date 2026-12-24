@@ -150,6 +150,8 @@ impl Source {
         match self {
             Source::Network(n) => Some(News::Network(notchi_core::panels::Network {
                 dark: super::quick::is_dark(),
+                night: super::quick::night(),
+                show: screens::shown(),
                 ..n.read()
             })),
             Source::Sound(m) => m.read().map(News::Sound),
@@ -192,6 +194,9 @@ impl Source {
                 Ok(())
             }
             (Source::Network(_), Do::Dark(on)) => super::quick::set_dark(*on).map_err(|e| e.to_string()),
+            (Source::Network(_), Do::Night(on)) => super::quick::set_night(*on),
+            (Source::Network(_), Do::Airplane(on)) => net::airplane(*on),
+            (Source::Network(_), Do::Show(s)) => screens::show(*s, true),
             (Source::Power(s), Do::Screen(i, level)) => s.set(*i, *level),
             (Source::Power(_), Do::Mode(m)) => power::set_mode(*m),
             (Source::Power(_), Do::Brightness(b)) => power::set_brightness(*b),
@@ -259,6 +264,11 @@ mod tests {
                     );
                     if n.wifi == Some(notchi_core::panels::Radio::On) {
                         println!("  wifi on again: {:?}", net::switch(true, true));
+                        println!("  night light {:?}, two screens {:?}, airplane {:?}", n.night, n.show, n.airplane());
+                        use notchi_core::panels::Show;
+                        for s in [Show::Pc, Show::Same, Show::Wide, Show::Other] {
+                            println!("  would show {s:?}: {:?}", screens::show(s, false));
+                        }
                         println!("  dark {}, same again: {:?}", n.dark, super::super::quick::set_dark(n.dark));
                     }
                 }

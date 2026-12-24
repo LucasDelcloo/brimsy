@@ -611,7 +611,6 @@ pub static TABLE: &[Entry] = &[
     ("Luz nocturna", "Night light", "Nachtlamp"),
     ("Modo avión", "Airplane mode", "Vliegtuigstand"),
     ("Proyectar", "Project", "Projecteren"),
-    ("Enviar a una pantalla", "Cast to a screen", "Casten naar een scherm"),
     ("Recortar la pantalla", "Snip the screen", "Schermknipsel maken"),
     ("Brillo y energía", "Brightness and power", "Helderheid en energie"),
     ("Pantalla externa", "External screen", "Extern scherm"),
@@ -624,4 +623,10 @@ pub static TABLE: &[Entry] = &[
     ("Cámara", "Camera", "Camera"),
     ("Micrófono y cámara en uso", "Microphone and camera in use", "Microfoon en camera in gebruik"),
     ("Un punto en el notch mientras un programa los usa", "A dot on the notch while a program uses them", "Een stipje op de notch zolang een programma ze gebruikt"),
+    ("Buscar sin cable", "Look for wireless", "Draadloos zoeken"),
+    ("No hay una segunda pantalla", "No second screen connected", "Geen tweede scherm aangesloten"),
+    ("Solo el PC", "PC only", "Alleen pc"),
+    ("Duplicar", "Duplicate", "Dupliceren"),
+    ("Ampliar", "Extend", "Uitbreiden"),
+    ("Solo la segunda", "Second only", "Alleen tweede"),
 ];

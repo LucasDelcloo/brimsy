@@ -92,10 +92,7 @@ pub enum Uri {
     Region,
     Notices,
     Focus,
-    NightLight,
-    Airplane,
-    /// El panel de Windows para elegir en qué pantallas se ve.
-    Project,
+    /// Buscar una pantalla sin cable: Windows no deja hacerlo a otros.
     Cast,
     Snip,
 }
@@ -135,9 +132,6 @@ pub fn open_uri(page: Uri) {
             Uri::Region => (w!("ms-settings:regionlanguage"), none),
             Uri::Notices => (w!("ms-settings:notifications"), none),
             Uri::Focus => (w!("ms-settings:quiethours"), none),
-            Uri::NightLight => (w!("ms-settings:nightlight"), none),
-            Uri::Airplane => (w!("ms-settings:network-airplanemode"), none),
-            Uri::Project => (w!("DisplaySwitch.exe"), none),
             Uri::Cast => (w!("ms-settings-connectabledevices:devicediscovery"), none),
             Uri::Snip => (w!("ms-screenclip:"), none),
         };

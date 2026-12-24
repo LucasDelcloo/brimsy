@@ -350,6 +350,33 @@ pub struct Network {
     pub devices: Option<Vec<Device>>,
     /// Windows está en modo oscuro.
     pub dark: bool,
+    /// La luz nocturna; `None` si Windows no la tiene o no se entiende.
+    pub night: Option<bool>,
+    /// En qué pantallas se ve; `None` si solo hay una.
+    pub show: Option<Show>,
+}
+
+impl Network {
+    /// Si todo lo que emite está apagado; `None` si no hay nada que apagar.
+    pub fn airplane(&self) -> Option<bool> {
+        let all = [self.wifi, self.bluetooth];
+        let mut there = all.iter().flatten().filter(|r| **r != Radio::Locked).peekable();
+        there.peek()?;
+        Some(there.all(|r| *r == Radio::Off))
+    }
+}
+
+/// Lo que se enseña con dos pantallas, como en Win+P.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Show {
+    /// Solo la del PC.
+    Pc,
+    /// Lo mismo en las dos.
+    Same,
+    /// Una detrás de otra.
+    Wide,
+    /// Solo la segunda.
+    Other,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -499,6 +526,11 @@ pub enum Do {
     Screen(usize, u8),
     /// El modo oscuro de Windows.
     Dark(bool),
+    /// La luz nocturna.
+    Night(bool),
+    /// Apagar todo lo que emite, o encender lo que estaba.
+    Airplane(bool),
+    Show(Show),
     /// Quitar estos avisos.
     Dismiss(Vec<u32>),
     /// El "No molestar" de Windows.
@@ -640,6 +672,31 @@ impl Data {
                     n.dark = *on;
                 }
             }
+            Do::Night(on) => {
+                if let Some(n) = &mut self.network {
+                    n.night = Some(*on);
+                }
+            }
+            Do::Show(show) => {
+                if let Some(n) = &mut self.network {
+                    n.show = Some(*show);
+                }
+            }
+            Do::Airplane(fly) => {
+                if let Some(n) = &mut self.network {
+                    let free = |r: &&mut Radio| **r != Radio::Locked;
+                    if let Some(r) = n.wifi.as_mut().filter(free) {
+                        *r = on(!fly);
+                    }
+                    // El Bluetooth vuelve solo si estaba: lo dirá la lectura.
+                    if let Some(r) = n.bluetooth.as_mut().filter(free).filter(|_| *fly) {
+                        *r = Radio::Off;
+                    }
+                    if *fly {
+                        n.list.clear();
+                    }
+                }
+            }
             Do::Dismiss(ids) => {
                 if let Some(Notes::List(l)) = &mut self.notes {
                     l.retain(|n| !ids.contains(&n.id));
@@ -729,6 +786,26 @@ mod tests {
         ] {
             assert_eq!((care_center_with(odd, true), care_center_limit(odd)), (None, None), "{odd}");
         }
+    }
+
+    #[test]
+    fn airplane_mode_is_every_radio_off() {
+        let of = |wifi, bluetooth| Network {
+            wifi,
+            bluetooth,
+            ..Default::default()
+        };
+        assert_eq!(of(None, None).airplane(), None);
+        assert_eq!(of(Some(Radio::Locked), None).airplane(), None);
+        assert_eq!(of(Some(Radio::Off), Some(Radio::On)).airplane(), Some(false));
+        assert_eq!(of(Some(Radio::Off), None).airplane(), Some(true));
+        let mut d = Data::default();
+        d.take(News::Network(of(Some(Radio::On), Some(Radio::On))));
+        d.expect(&Do::Airplane(true), 0.0);
+        assert_eq!(d.network.as_ref().unwrap().airplane(), Some(true));
+        d.expect(&Do::Airplane(false), 0.0);
+        let n = d.network.unwrap();
+        assert_eq!((n.wifi, n.bluetooth), (Some(Radio::On), Some(Radio::Off)));
     }
 
     #[test]

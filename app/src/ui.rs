@@ -391,7 +391,7 @@ impl<'a, 'g> Ui<'a, 'g> {
 
     /// Move `key` towards `to` over `secs` and ask for frames until it is
     /// there. `rest` is where it is when it has not moved.
-    fn ease(&mut self, key: WidgetId, rest: f32, to: f32, secs: f64) -> f32 {
+    pub fn ease(&mut self, key: WidgetId, rest: f32, to: f32, secs: f64) -> f32 {
         let (v, moving) = self.input.fades.toward(key, rest, to, secs, self.now);
         self.animating |= moving;
         v

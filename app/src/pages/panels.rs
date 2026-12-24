@@ -8,11 +8,11 @@ use crate::icons::Icon;
 use crate::rows::{even, RowLook, SoftRows};
 use crate::shell::Uri;
 use crate::state::{AppState, LimitAsk};
-use crate::ui::{wid, wid_n, PillStyle, Ui};
+use crate::ui::{wid, wid_in, wid_n, PillStyle, Ui};
 use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
-    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Secret, Sound, Way,
+    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Secret, Show, Sound, Way,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
@@ -32,6 +32,7 @@ const MAX_APPS: usize = 4;
 const TILE: f32 = 50.0;
 /// La tira de botones rápidos.
 const QUICK: f32 = 32.0;
+const BETWEEN: f32 = 6.0;
 const MAX_SCREENS: usize = 3;
 const PILL: f32 = 28.0;
 /// La contraseña de una red: su nombre, el campo y lo que se dice debajo.
@@ -68,6 +69,8 @@ pub struct PanelsUi {
     reveal: bool,
     /// Se pulsó la red en la que se está: enseña cómo salir.
     leaving: bool,
+    /// Las pantallas en lugar de los botones rápidos.
+    projecting: bool,
     /// Los micrófonos en lugar de los programas.
     inputs: bool,
     /// Los textos de los avisos ya partidos en líneas, y lo que mide su lista.
@@ -172,14 +175,13 @@ fn slider(ui: &mut Ui, id: u64, r: Rect, level: f32, color: Color) -> Option<f32
     let bar = Rect::new(r.x, r.center().y - 2.5, r.w - pct_w - 8.0, 5.0);
     let s = ui.progress_bar(id, bar, level, color, true);
     let shown = s.held.or(s.released).unwrap_or(level);
-    // El tirador, mientras el puntero anda por la barra.
-    if s.held.is_some() || ui.hovered(bar.inset(-4.0, -6.0)) {
-        ui.c.fill_circle(
-            Point::new(bar.x + bar.w * shown.clamp(0.0, 1.0), bar.center().y),
-            6.0,
-            palette::ON_ACCENT,
-        );
-    }
+    // El tirador, siempre a la vista: es lo que dice que se puede mover. Con
+    // el puntero encima crece, y nunca se sale de la barra.
+    let over = s.held.is_some() || ui.hovered(bar.inset(-4.0, -6.0));
+    let grow = ui.ease(wid_in(id, ".knob", 0), 0.0, if over { 1.0 } else { 0.0 }, 0.14);
+    let radius = 5.0 + 1.5 * grow;
+    let x = bar.x + radius + (bar.w - 2.0 * radius) * shown.clamp(0.0, 1.0);
+    ui.c.fill_circle(Point::new(x, bar.center().y), radius, palette::ON_ACCENT);
     let text = notchi_core::i18n::percent((shown * 100.0).round().clamp(0.0, 100.0) as u8);
     let pr = Rect::new(r.right() - pct_w, r.y, pct_w, r.h);
     ui.c.text(&text, pr, &line(12.0).color(palette::TEXT_DIM).tabular().right());
@@ -224,16 +226,19 @@ fn middle(n: &Network, p: &PanelsUi) -> f32 {
     }
 }
 
-/// Los botones rápidos, en una tira bajo las dos radios. Los dos primeros
-/// cambian algo y se quedan encendidos; los demás abren lo de Windows.
-fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, dark: bool) {
+/// Los botones rápidos, en una tira bajo las dos radios. Todo pasa aquí mismo;
+/// solo el recorte es la herramienta de Windows, y se pone encima.
+fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, n: &Network) {
+    if st.ui.panels.projecting {
+        return project(ui, st, r, n);
+    }
     let awake = st.awake;
     let mut all = vec![
         (
             Icon::Contrast,
             t!("Modo oscuro", "Dark mode"),
-            dark.then_some(palette::TASK_VIOLET),
-            Command::Panel(Do::Dark(!dark)),
+            n.dark.then_some(palette::TASK_VIOLET),
+            Some(Command::Panel(Do::Dark(!n.dark))),
         ),
         (
             Icon::Coffee,
@@ -245,17 +250,32 @@ fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, dark: bool) {
                 false => t!("Mantener el PC despierto", "Keep the PC awake"),
             },
             awake.then_some(palette::TASK_SUN),
-            Command::KeepAwake(!awake),
+            Some(Command::KeepAwake(!awake)),
         ),
     ];
-    let pages = [
-        (Icon::Sunset, t!("Luz nocturna", "Night light"), Uri::NightLight),
-        (Icon::Plane, t!("Modo avión", "Airplane mode"), Uri::Airplane),
-        (Icon::Project, t!("Proyectar", "Project"), Uri::Project),
-        (Icon::Cast, t!("Enviar a una pantalla", "Cast to a screen"), Uri::Cast),
-        (Icon::Scissors, t!("Recortar la pantalla", "Snip the screen"), Uri::Snip),
-    ];
-    all.extend(pages.map(|(icon, label, page)| (icon, label, None, Command::OpenUri(page))));
+    if let Some(on) = n.night {
+        all.push((
+            Icon::Sunset,
+            t!("Luz nocturna", "Night light"),
+            on.then_some(palette::TASK_CORAL),
+            Some(Command::Panel(Do::Night(!on))),
+        ));
+    }
+    if let Some(on) = n.airplane() {
+        all.push((
+            Icon::Plane,
+            t!("Modo avión", "Airplane mode"),
+            on.then_some(palette::CYAN),
+            Some(Command::Panel(Do::Airplane(!on))),
+        ));
+    }
+    all.push((Icon::Project, t!("Proyectar", "Project"), None, None));
+    all.push((
+        Icon::Scissors,
+        t!("Recortar la pantalla", "Snip the screen"),
+        None,
+        Some(Command::OpenUri(Uri::Snip)),
+    ));
     if !st.power.has_battery {
         // Sin batería no hay icono que lleve a los monitores.
         let screen = crate::services::rusty_dock::Panel::Button(notchi_core::taskbar_row::Button::Battery);
@@ -263,27 +283,82 @@ fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, dark: bool) {
             Icon::Sun,
             t!("Brillo y energía", "Brightness and power"),
             None,
-            Command::OpenPanel(screen),
+            Some(Command::OpenPanel(screen)),
         ));
     }
-    const BETWEEN: f32 = 6.0;
     let w = (r.w - BETWEEN * (all.len() - 1) as f32) / all.len() as f32;
     for (i, (icon, label, lit, what)) in all.into_iter().enumerate() {
         let b = Rect::new(r.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
         let id = wid_n("panel.quick", i as u64);
-        let resp = ui.button(id, b);
-        let fill = match (&resp, lit) {
-            (p, _) if p.pressed => palette::SURFACE_PRESSED,
-            (_, Some(c)) => c.mul_alpha(if resp.hovered { 0.34 } else { 0.24 }),
-            (p, _) if p.hovered => palette::SURFACE_HOVER,
-            _ => palette::SURFACE,
-        };
-        ui.c.fill_rrect(b, 10.0, fill);
-        let ink = lit.unwrap_or(if resp.hovered { palette::TEXT } else { palette::TEXT_DIM });
+        let (clicked, ink) = key(ui, id, b, lit);
         ui.c.icon(icon, Rect::from_center(b.center(), 17.0, 17.0), ink);
         crate::tips::tip(ui, id, b, || label.into());
-        if resp.clicked {
-            st.cmd(what);
+        if clicked {
+            match what {
+                Some(what) => st.cmd(what),
+                None => {
+                    st.ui.panels.projecting = true;
+                    ui.request_repaint();
+                }
+            }
+        }
+    }
+}
+
+/// El fondo de un botón de la tira; devuelve si se pulsó y el color de lo que
+/// lleva dentro.
+fn key(ui: &mut Ui, id: u64, r: Rect, lit: Option<Color>) -> (bool, Color) {
+    let resp = ui.button(id, r);
+    let fill = match lit {
+        _ if resp.pressed => palette::SURFACE_PRESSED,
+        Some(c) => c.mul_alpha(if resp.hovered { 0.34 } else { 0.24 }),
+        None if resp.hovered => palette::SURFACE_HOVER,
+        None => palette::SURFACE,
+    };
+    ui.c.fill_rrect(r, 10.0, fill);
+    let ink = lit.unwrap_or(if resp.hovered { palette::TEXT } else { palette::TEXT_DIM });
+    (resp.clicked, ink)
+}
+
+/// En qué pantallas se ve, en el sitio de la tira. Sin una segunda, lo dice y
+/// ofrece buscarla sin cable: eso solo lo sabe hacer la ventana de Windows.
+fn project(ui: &mut Ui, st: &mut AppState, r: Rect, n: &Network) {
+    let back = Rect::new(r.x, r.y, 30.0, r.h);
+    if ui
+        .icon_button(wid("panel.project.back"), back, Icon::ChevronLeft, palette::TEXT_DIM, 14.0)
+        .clicked
+    {
+        st.ui.panels.projecting = false;
+        ui.request_repaint();
+    }
+    let rest = Rect::new(back.right() + BETWEEN, r.y, r.w - back.w - BETWEEN, r.h);
+    let Some(now) = n.show else {
+        let label = t!("Buscar sin cable", "Look for wireless");
+        let w = ui.pill_width(label, false, true);
+        let pill = Rect::new(rest.right() - w, r.center().y - PILL / 2.0, w, PILL);
+        let id = wid("panel.project.cast");
+        if ui.pill_button(id, pill, label, None, palette::SURFACE, palette::TEXT_DIM).clicked {
+            st.cmd(Command::OpenUri(Uri::Cast));
+        }
+        let text = Rect::new(rest.x, r.y, rest.w - w - 10.0, r.h);
+        let none = t!("No hay una segunda pantalla", "No second screen connected");
+        ui.c.text(none, text, &line(12.0).color(palette::TEXT_DIM));
+        return;
+    };
+    let all = [
+        (Show::Pc, t!("Solo el PC", "PC only")),
+        (Show::Same, t!("Duplicar", "Duplicate")),
+        (Show::Wide, t!("Ampliar", "Extend")),
+        (Show::Other, t!("Solo la segunda", "Second only")),
+    ];
+    let w = (rest.w - BETWEEN * 3.0) / 4.0;
+    for (i, (show, label)) in all.into_iter().enumerate() {
+        let b = Rect::new(rest.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
+        let lit = (show == now).then_some(palette::BLUE);
+        let (clicked, ink) = key(ui, wid_n("panel.project", i as u64), b, lit);
+        ui.c.text(label, b.inset(4.0, 0.0), &strong(11.0).color(ink).center());
+        if clicked && show != now {
+            st.cmd(Command::Panel(Do::Show(show)));
         }
     }
 }
@@ -355,7 +430,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(text, r, &strong(13.0).center());
     }
 
-    quick(ui, st, Rect::new(area.x, area.y + TILE + GAP, area.w, QUICK), n.dark);
+    quick(ui, st, Rect::new(area.x, area.y + TILE + GAP, area.w, QUICK), &n);
     let top = TILE + GAP + QUICK + GAP;
     let list = Rect::new(area.x, area.y + top, area.w, area.h - top - GAP - PILL);
     let dim = line(12.0).color(palette::TEXT_DIM);
