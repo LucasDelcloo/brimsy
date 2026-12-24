@@ -163,6 +163,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::Resumed => "resume",
         AppEvent::SimMove => "move",
         AppEvent::SimAskAutostart => "ask_autostart",
+        AppEvent::NotchiLinks(_) => "notchi_links",
         AppEvent::SimVisit(_) => "visit",
         AppEvent::SimSettings(_) => "settings",
         AppEvent::Device(_) => "device",

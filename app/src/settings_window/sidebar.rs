@@ -16,7 +16,13 @@ use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIE
 /// sección; con una sola, el grupo es esa sección.
 const GROUPS: [&[Section]; 6] = [
     &[Section::General, Section::Display],
-    &[Section::Appearance, Section::Mascot],
+    &[
+        Section::Appearance,
+        Section::Shape,
+        Section::Clock,
+        Section::Hiding,
+        Section::Mascot,
+    ],
     &[
         Section::Pages,
         Section::Music,

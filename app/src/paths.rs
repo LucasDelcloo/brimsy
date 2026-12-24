@@ -54,6 +54,13 @@ pub fn lyrics_cache_dir() -> PathBuf {
     cache_dir().join("lyrics")
 }
 
+/// Los ajustes de Notchi, que siguen siendo suyos.
+pub fn notchi_settings_path() -> Option<PathBuf> {
+    home_override()
+        .is_none()
+        .then(|| env_dir("APPDATA").join("Notchi").join("settings.json"))
+}
+
 /// Lo que se copia de Notchi. Los ayudantes de IA conectados y el arranque
 /// con Windows no viajan: se leen de donde están de verdad, y allí Brimling
 /// tiene lo suyo.
@@ -76,7 +83,8 @@ fn import_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<u
     let settings = part.join("settings.json");
     let json = std::fs::read_to_string(&settings).ok().and_then(|t| serde_json::from_str(&t).ok());
     if let Some(serde_json::Value::Object(mut all)) = json {
-        if all.remove("autostart_asked").is_some() {
+        let asked = ["autostart_asked", "links_asked"].map(|k| all.remove(k).is_some());
+        if asked.contains(&true) {
             std::fs::write(&settings, serde_json::Value::Object(all).to_string())?;
         }
     }

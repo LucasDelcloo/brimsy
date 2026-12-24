@@ -9,7 +9,7 @@ use notchi_core::step_aside::{AsideSettings, Trigger};
 
 /// Las dos listas de "Apartar el notch", una al lado de la otra. En una fila
 /// estrecha van más juntas y con los botones del ratón en corto.
-const ASIDE_W: f32 = 312.0;
+const ASIDE_W: f32 = 2.0 * SEGMENTED_W + 8.0;
 const ASIDE_NARROW_W: f32 = 216.0;
 const NARROW_ROW: f32 = 500.0;
 

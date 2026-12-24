@@ -44,6 +44,12 @@ const WHEEL_STEP: f32 = 48.0;
 const TIMER_ANIM: usize = 1;
 /// `DWMWA_USE_IMMERSIVE_DARK_MODE`: barra de título oscura.
 const DWMWA_DARK: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(20);
+/// `DWMWA_BORDER_COLOR` y `DWMWA_CAPTION_COLOR` (Windows 11; en Windows 10 no
+/// hacen nada): el borde y la barra de título son los de la ventana, aunque
+/// Windows ponga ahí su color de énfasis.
+const DWMWA_BORDER: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(34);
+const DWMWA_CAPTION: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(35);
+const DWMWA_TITLE_TEXT: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(36);
 /// No lo exporta windows-rs 0.58.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -55,6 +61,10 @@ pub enum Section {
     General,
     Display,
     Appearance,
+    /// El tamaño y lo que enseña el notch cerrado.
+    Shape,
+    Clock,
+    Hiding,
     Pages,
     Notices,
     Agents,
@@ -70,10 +80,13 @@ pub enum Section {
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 13] = [
+    pub const ALL: [Section; 16] = [
         Section::General,
         Section::Display,
         Section::Appearance,
+        Section::Shape,
+        Section::Clock,
+        Section::Hiding,
         Section::Pages,
         Section::Notices,
         Section::Agents,
@@ -91,6 +104,9 @@ impl Section {
             Section::General => t!("General", "General"),
             Section::Display => t!("Pantalla", "Display"),
             Section::Appearance => t!("Apariencia", "Appearance"),
+            Section::Shape => t!("Tamaño y contenido", "Size and content"),
+            Section::Clock => t!("Fecha y hora", "Date and time"),
+            Section::Hiding => t!("Ocultar el notch", "Hide the notch"),
             Section::Pages => t!("Páginas", "Pages"),
             Section::Notices => t!("Avisos y HUD", "Notifications and HUD"),
             Section::Agents => t!("Ayudantes de IA", "AI helpers"),
@@ -109,6 +125,9 @@ impl Section {
             Section::General => Icon::Gear,
             Section::Display => Icon::Monitor,
             Section::Appearance => Icon::Palette,
+            Section::Shape => Icon::Expand,
+            Section::Clock => Icon::Clock,
+            Section::Hiding => Icon::Collapse,
             Section::Pages => Icon::Copy,
             Section::Notices => Icon::Bell,
             Section::Agents => Icon::Sparkle,
@@ -289,6 +308,19 @@ impl SettingsWindow {
                 &on as *const BOOL as *const _,
                 std::mem::size_of::<BOOL>() as u32,
             );
+            let c = colors(self.dark);
+            for (what, color) in [
+                (DWMWA_BORDER, c.frame),
+                (DWMWA_CAPTION, c.window),
+                (
+                    DWMWA_TITLE_TEXT,
+                    notchi_core::geom::Color::lerp(c.window, c.text.with_alpha(1.0), c.text.a),
+                ),
+            ] {
+                let [r, g, b] = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u32);
+                let value = r | g << 8 | b << 16;
+                let _ = DwmSetWindowAttribute(self.hwnd, what, &value as *const u32 as *const _, std::mem::size_of::<u32>() as u32);
+            }
         }
     }
 
@@ -883,6 +915,9 @@ mod tests {
                 "General",
                 "Display",
                 "Appearance",
+                "Size and content",
+                "Date and time",
+                "Hide the notch",
                 "Pages",
                 "Notifications and HUD",
                 "AI helpers",

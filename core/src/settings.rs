@@ -828,6 +828,9 @@ pub struct Settings {
     /// pregunta una vez en el notch.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub autostart_asked: bool,
+    /// Contestó si quería aquí los ayudantes de IA que tenía en Notchi.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub links_asked: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub mascot: bool,
     #[serde(deserialize_with = "or_bool::<_, false>")]
@@ -970,6 +973,7 @@ impl Default for Settings {
             language: Language::En,
             language_chosen: false,
             autostart_asked: false,
+            links_asked: false,
             pages: PageToggles::default(),
             notices: NoticeToggles::default(),
             alert_sound: AlertSound::Notchi,

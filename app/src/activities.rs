@@ -153,7 +153,9 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             notchi_core::tf!("Ha salido Brimling {}", "Brimling {} is out", v),
             notchi_core::t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
         ),
-        PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart => (String::new(), String::new()),
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => {
+            (String::new(), String::new())
+        }
     };
     (title, sub)
 }
@@ -246,7 +248,7 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             title_w = 238.0;
             ui.c.icon(Icon::Info, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
         }
-        PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart => return,
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => return,
     }
     let (title, sub) = system_peek_text(kind);
     ui.c.text(
@@ -372,6 +374,8 @@ pub fn draw_task_peek(ui: &mut Ui, st: &mut AppState, body: Rect, id: u64) {
 
 const ASK_TITLE: Text = Text::new("¿Iniciar con Windows?", "Start with Windows?");
 const ASK_SUB: Text = Text::new("Se cambia en Configuración", "Change it in Settings");
+const LINKS_TITLE: Text = Text::new("¿Conectar sus IA?", "Connect your AI helpers?");
+const LINKS_SUB: Text = Text::new("Como en Notchi", "As they were in Notchi");
 const ASK_NO: Text = Text::new("No", "No");
 const ASK_YES: Text = Text::new("Sí", "Yes");
 
@@ -379,33 +383,39 @@ const ASK_YES: Text = Text::new("Sí", "Yes");
 /// el rayo, la pregunta y No y Sí. Nada se escribe en la clave Run hasta que
 /// el usuario pulsa Sí.
 pub fn draw_autostart_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if let Some(yes) = draw_question(ui, body, Icon::Bolt, &ASK_TITLE, &ASK_SUB) {
+        st.cmds.push(Command::AnswerAutostart(yes));
+    }
+}
+
+/// La de los ayudantes de IA que estaban conectados a Notchi.
+pub fn draw_links_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if let Some(yes) = draw_question(ui, body, Icon::Sparkle, &LINKS_TITLE, &LINKS_SUB) {
+        st.cmds.push(Command::AnswerLinks(yes));
+    }
+}
+
+/// Un icono, la pregunta y No y Sí; devuelve la respuesta.
+fn draw_question(ui: &mut Ui, body: Rect, icon: Icon, ask: &str, sub: &str) -> Option<bool> {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
-    ui.c.icon(Icon::Bolt, at(21.0, 20.0, 20.0, 20.0), palette::TEXT);
+    ui.c.icon(icon, at(21.0, 20.0, 20.0, 20.0), palette::TEXT);
     let title = TextStyle::new(12.5).weight(Weight::Semibold);
-    ui.c.text(&ASK_TITLE, at(50.0, 12.0, 160.0, 18.0), &title);
-    ui.c.text(
-        &ASK_SUB,
-        at(50.0, 31.0, 160.0, 14.0),
-        &TextStyle::new(11.0).color(palette::TEXT_DIM),
-    );
+    ui.c.text(ask, at(50.0, 12.0, 160.0, 18.0), &title);
+    ui.c.text(sub, at(50.0, 31.0, 160.0, 14.0), &TextStyle::new(11.0).color(palette::TEXT_DIM));
     if ui
         .pill(wid("peek.ask_no"), at(214.0, 19.0, 40.0, 22.0), &ASK_NO, None, PillStyle::Neutral)
         .clicked
     {
-        st.cmds.push(Command::AnswerAutostart(false));
+        return Some(false);
     }
-    if ui
-        .pill(
-            wid("peek.ask_yes"),
-            at(258.0, 19.0, 42.0, 22.0),
-            &ASK_YES,
-            None,
-            PillStyle::Primary(palette::BLUE),
-        )
-        .clicked
-    {
-        st.cmds.push(Command::AnswerAutostart(true));
-    }
+    let yes = ui.pill(
+        wid("peek.ask_yes"),
+        at(258.0, 19.0, 42.0, 22.0),
+        &ASK_YES,
+        None,
+        PillStyle::Primary(palette::BLUE),
+    );
+    yes.clicked.then_some(true)
 }
 
 /// El notch cerrado (sección 5.6): anillo de batería a x=20, hora en

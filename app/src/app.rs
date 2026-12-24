@@ -559,6 +559,8 @@ pub struct App {
     sleep_after: f64,
     /// Si la mascota ya se preocupó por la batería del PC.
     battery_watch: BatteryWatch,
+    /// Los ayudantes de IA de Notchi que aquí aún no están conectados.
+    notchi_links: notchi_core::agent_hooks::Links,
     /// Ya se anotó `rest: asleep` en este reposo.
     asleep_logged: bool,
 }
@@ -684,6 +686,7 @@ impl App {
             rest_env: false,
             sleep_after: SLEEP_AFTER_S,
             battery_watch: BatteryWatch::default(),
+            notchi_links: Default::default(),
             asleep_logged: false,
         })
     }
@@ -1750,8 +1753,14 @@ impl App {
                 if first && notchi_core::addon::should_ask_autostart(self.st.settings.autostart_asked, on) {
                     pinfo!("autostart: asking");
                     self.offer_system(PeekKind::AskAutostart);
+                } else if first {
+                    self.ask_links();
                 }
                 self.refresh_settings_window();
+            }
+            AppEvent::NotchiLinks(links) => {
+                self.notchi_links = links;
+                self.ask_links();
             }
             AppEvent::AgentLinks { on, problem } => {
                 let mut links = self.st.settings.agent_links;
@@ -3539,8 +3548,7 @@ impl App {
         if old.follow_rusty_skin != new.follow_rusty_skin {
             self.refresh_skin();
         }
-        if (old.agents.show, old.agents.several, old.mascot, old.minimal) != (new.agents.show, new.agents.several, new.mascot, new.minimal)
-        {
+        if (old.agents.show, old.agents.several, old.mascot) != (new.agents.show, new.agents.several, new.mascot) {
             // De nuevo, según lo que se acaba de elegir.
             self.st.visits.release(clock::mono());
             self.play_along();
@@ -3958,14 +3966,14 @@ impl App {
     }
 
     /// La mascota hace lo mismo que el ayudante que se sigue, o una por cada
-    /// uno, según los ajustes. En minimalista no se queda: el notch dejaría de
-    /// serlo.
+    /// uno, según los ajustes. También en minimalista: "Siempre" es siempre, y
+    /// al acabar vuelve a la raya.
     fn play_along(&mut self) {
         use notchi_core::settings::{AgentShow, Several};
         let now = clock::mono();
         let s = &self.st.settings;
         let show = if s.mascot { s.agents.show } else { AgentShow::Never };
-        let stays = show == AgentShow::Always && !s.minimal;
+        let stays = show == AgentShow::Always;
         let free = self.free_for_visit();
         if let Some(at) = self.st.agents.next_change(now) {
             unsafe {
@@ -4028,6 +4036,19 @@ impl App {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
             self.show_peek(kind, false);
+        }
+    }
+
+    /// Pregunta una vez si conecta aquí los ayudantes que tenía Notchi, cuando
+    /// ya no queda por contestar la del arranque con Windows.
+    fn ask_links(&mut self) {
+        let s = &self.st.settings;
+        let waits = match self.st.autostart {
+            Some(on) => notchi_core::addon::should_ask_autostart(s.autostart_asked, on),
+            None => true,
+        };
+        if !waits && !s.links_asked && self.notchi_links.any() && self.peek != Some(PeekKind::AskLinks) {
+            self.offer_system(PeekKind::AskLinks);
         }
     }
 
@@ -4229,6 +4250,22 @@ impl App {
                     autostart::report(self.sink.clone(), Some(on));
                 }
                 Command::SetAgentLink(h, on) => crate::agent_link::report(self.sink.clone(), Some((h, on))),
+                Command::AnswerLinks(on) => {
+                    pinfo!("agents: Notchi's helpers wanted here: {on}");
+                    self.st.settings.links_asked = true;
+                    let wanted = std::mem::take(&mut self.notchi_links);
+                    for h in notchi_core::agent_hooks::Helper::ALL {
+                        if on && wanted.get(h) {
+                            *self.st.settings.agent_links.at(h) = true;
+                            crate::agent_link::report(self.sink.clone(), Some((h, true)));
+                        }
+                    }
+                    self.save_settings();
+                    if self.peek == Some(PeekKind::AskLinks) {
+                        self.end_peek();
+                    }
+                    self.refresh_settings_window();
+                }
                 Command::AnswerAutostart(on) => {
                     pinfo!("autostart: answered {}", if on { "yes" } else { "no" });
                     self.st.settings.autostart = on;
@@ -4240,6 +4277,7 @@ impl App {
                     if self.peek == Some(PeekKind::AskAutostart) {
                         self.end_peek();
                     }
+                    self.ask_links();
                     self.refresh_settings_window();
                 }
                 Command::DismissPeek => self.end_peek(),
@@ -4386,6 +4424,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Water) => activities::draw_water_peek(ui, st, body),
         Mode::Peek(PeekKind::Task(id)) => activities::draw_task_peek(ui, st, body, *id),
         Mode::Peek(PeekKind::Move) => crate::move_peek::draw(ui, st, body),
+        Mode::Peek(PeekKind::AskLinks) => activities::draw_links_peek(ui, st, body),
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
         Mode::Peek(k) => {
             let told = matches!(k, PeekKind::Agent(n) if crate::agent_peek::draw(ui, st, body, n));
@@ -4745,13 +4784,17 @@ fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::Task(_) => "task",
         PeekKind::Move => "move",
         PeekKind::AskAutostart => "autostart question",
+        PeekKind::AskLinks => "AI helpers question",
         PeekKind::Update(_) => "new version",
     }
 }
 
 /// Si el aviso es un recordatorio (agua o "Time's up"), con botones y cola.
 fn is_reminder(kind: &PeekKind) -> bool {
-    matches!(kind, PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart)
+    matches!(
+        kind,
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks
+    )
 }
 
 /// Con qué suena un aviso, si suena.
@@ -4922,7 +4965,7 @@ fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
         PeekKind::Move => s.moves.on,
-        PeekKind::AskAutostart => true,
+        PeekKind::AskAutostart | PeekKind::AskLinks => true,
         PeekKind::Update(_) => s.update_check,
     }
 }

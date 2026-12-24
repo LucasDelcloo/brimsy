@@ -268,6 +268,16 @@ impl Links {
     }
 }
 
+/// Los ayudantes conectados según el `settings.json` de Notchi.
+pub fn links_in(settings: &str) -> Links {
+    let v: serde_json::Value = serde_json::from_str(settings).unwrap_or_default();
+    let mut links = Links::default();
+    for h in Helper::ALL {
+        *links.at(h) = v["agent_links"][h.id()].as_bool().unwrap_or(false);
+    }
+    links
+}
+
 /// Para `cmd /C`. Las comillas, solo si hacen falta: según quién la lance,
 /// `cmd` las recibe con una barra delante y no encuentra el programa.
 fn cmd_line(exe: &str, id: &str) -> String {
@@ -755,5 +765,17 @@ mod tests {
         assert!(both.contains("notchi.exe") && linked_exe(Helper::Claude, &both).as_deref() == Some(EXE));
         let back = rewrite(Helper::Claude, &both, None).unwrap();
         assert!(back.contains("notchi.exe") && linked_exe(Helper::Claude, &back).is_none());
+    }
+}
+
+#[cfg(test)]
+mod notchi_tests {
+    use super::*;
+
+    #[test]
+    fn notchis_helpers_are_read_from_its_settings() {
+        let l = links_in(r#"{"agent_links":{"claude":true,"codex":false,"cursor":true,"new":true}}"#);
+        assert!(l.get(Helper::Claude) && l.get(Helper::Cursor) && !l.get(Helper::Codex) && !l.get(Helper::Droid));
+        assert!(!links_in("{").any() && !links_in(r#"{"agent_links":3}"#).any());
     }
 }

@@ -159,6 +159,9 @@ pub fn draw(
         Section::General => general::general(ui, ctl, &mut p, &mut s),
         Section::Display => display(ui, ctl, &mut p, &mut s, displays),
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
+        Section::Shape => shape(ui, ctl, &mut p, &mut s),
+        Section::Clock => clock(ui, ctl, &mut p, &mut s),
+        Section::Hiding => hiding(ui, ctl, &mut p, &mut s),
         Section::Pages => pages(ui, ctl, &mut p, &mut s),
         Section::Notices => notices(ui, ctl, &mut p, &mut s),
         Section::Agents => agents::agents(ui, ctl, &mut p, &mut s),
@@ -273,21 +276,6 @@ fn display(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, displays
                 })
         };
     }
-
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let pct = notchi_core::i18n::percent((s.scale * 100.0).round() as u32);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Tamaño del notch", "Notch size"),
-        Some(&pct),
-        SLIDER_W,
-        ctl.c(),
-    );
-    if let Some(v) = slider(ui, ctl, wid("set.scale"), slot, s.scale, (0.8, 1.6, 0.05)) {
-        s.scale = (v * 100.0).round() / 100.0;
-    }
 }
 
 /// Las miniaturas de los estilos (D112). Como complemento, la primera es
@@ -380,8 +368,26 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if !follows_rusty_skin(s) {
         glass_controls::draw(ui, ctl, p, s);
     }
+}
+
+/// El tamaño del notch y lo que enseña cerrado.
+fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let pct = notchi_core::i18n::percent((s.scale * 100.0).round() as u32);
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Tamaño del notch", "Notch size"),
+        Some(&pct),
+        SLIDER_W,
+        ctl.c(),
+    );
+    if let Some(v) = slider(ui, ctl, wid("set.scale"), slot, s.scale, (0.8, 1.6, 0.05)) {
+        s.scale = (v * 100.0).round() / 100.0;
+    }
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
         ctl,
@@ -392,19 +398,9 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Cerrado, queda en una raya", "Closed, it's a thin line")),
         &mut s.minimal,
     );
-    switch_row(
-        ui,
-        ctl,
-        rows[1],
-        "set.clock_date",
-        None,
-        t!("Fecha completa", "Full date"),
-        Some(t!("Junto a la hora", "Next to the time")),
-        &mut s.clock_date,
-    );
     let slot = row(
         ui,
-        rows[2],
+        rows[1],
         None,
         t!("Anillo de batería", "Battery ring"),
         Some(t!("El de su PC", "Your PC's battery")),
@@ -423,8 +419,20 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.closed_battery = BATTERY[i];
     }
-    p.header(ui, ctl, t!("Fecha y hora", "Date and time"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
+}
+
+fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
+    switch_row(
+        ui,
+        ctl,
+        rows[2],
+        "set.clock_date",
+        None,
+        t!("Fecha en el notch cerrado", "Date on the closed notch"),
+        Some(t!("Junto a la hora", "Next to the time")),
+        &mut s.clock_date,
+    );
     let slot = row(ui, rows[1], None, t!("Formato de fecha", "Date format"), None, SEGMENTED_W, ctl.c());
     const DATES: [DateFormat; 4] = [DateFormat::Full, DateFormat::Short, DateFormat::DayMonth, DateFormat::Numeric];
     let at = DATES.iter().position(|f| *f == s.date_format).unwrap_or(0);
@@ -456,10 +464,11 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.time_format = FORMATS[i];
     }
+}
 
-    // Cuándo desaparece el notch: lo decide el usuario, con cualquier
-    // estilo (D118).
-    p.header(ui, ctl, t!("Ocultar el notch", "Hide the notch"));
+/// Cuándo desaparece el notch: lo decide el usuario, con cualquier estilo
+/// (D118).
+fn hiding(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::TwoLine]);
     switch_row(
         ui,

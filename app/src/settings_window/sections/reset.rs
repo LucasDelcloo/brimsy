@@ -16,20 +16,11 @@ fn keys(s: Section) -> &'static [&'static str] {
     match s {
         // Sin el idioma ni el arranque con Windows: no son gustos del notch.
         Section::General => &["hover", "hover_close", "lift_on_hover", "right_click", "aside"],
-        Section::Display => &["monitor", "scale"],
-        Section::Appearance => &[
-            "style",
-            "frost_glass",
-            "liquid_glass",
-            "follow_rusty_skin",
-            "minimal",
-            "closed_battery",
-            "clock_date",
-            "time_format",
-            "date_format",
-            "hide_fullscreen",
-            "hide_in_capture",
-        ],
+        Section::Display => &["monitor"],
+        Section::Appearance => &["style", "frost_glass", "liquid_glass", "follow_rusty_skin"],
+        Section::Shape => &["scale", "minimal", "closed_battery"],
+        Section::Clock => &["clock_date", "time_format", "date_format"],
+        Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages", "keep_clipboard"],
         Section::Notices => &["notices", "alert_sound", "huds", "moves"],
         Section::Agents => &["agents"],
@@ -86,7 +77,7 @@ mod tests {
     use super::*;
 
     /// Lo que no es de ninguna sección, o no se restablece.
-    const KEPT: [&str; 10] = [
+    const KEPT: [&str; 11] = [
         "settings_version",
         "autostart",
         "autostart_asked",
@@ -96,6 +87,7 @@ mod tests {
         // Conecta otro programa: restablecer no lo desconecta.
         "claude_link",
         "agent_links",
+        "links_asked",
         // Conecta con fuera: se apaga y se enciende a mano.
         "update_check",
         // Lo que apuntó el usuario: no es un gusto que se restablezca.

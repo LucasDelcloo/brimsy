@@ -262,7 +262,6 @@ pub static TABLE: &[Entry] = &[
     // settings_window/sections.rs
     ("Notch cerrado", "Closed notch", "Geschlossener Notch"),
     ("Cerrado, queda en una raya", "Closed, it's a thin line", "Geschlossen nur eine dünne Linie"),
-    ("Fecha completa", "Full date", "Vollständiges Datum"),
     ("Junto a la hora", "Next to the time", "Neben der Uhrzeit"),
     ("Anillo de batería", "Battery ring", "Akkuring"),
     ("El de su PC", "Your PC's battery", "Der Akku des PCs"),
@@ -464,4 +463,11 @@ pub static TABLE: &[Entry] = &[
     ("Añadir una", "Add a tool", "Tool hinzufügen"),
     ("Añadir", "Add", "Hinzufügen"),
     ("Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.", "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &.", "Für ein eigenes Skript oder Programm. Statt done geht auch working, reading, writing, running, searching, waiting, failed oder stopped. Mit --session und --folder lassen sich Aufgaben unterscheiden. In cmd ohne das & am Anfang."),
+    // app/src/activities.rs
+    ("¿Conectar sus IA?", "Connect your AI helpers?", "KI-Helfer verbinden?"),
+    ("Como en Notchi", "As they were in Notchi", "Wie in Notchi"),
+    // app/src/settings_window/mod.rs
+    ("Tamaño y contenido", "Size and content", "Größe und Inhalt"),
+    // app/src/settings_window/sections.rs
+    ("Fecha en el notch cerrado", "Date on the closed notch", "Datum im Notch"),
 ];

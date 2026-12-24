@@ -498,9 +498,10 @@ pub fn dropdown(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, labels: &[
     let c = ctl.c();
     let st = TextStyle::new(14.0).color(c.text);
     let label = labels.get(selected).copied().unwrap_or("");
-    let widest = labels.iter().map(|l| ui.c.measure(l, &st, slot.w).0).fold(0.0, f32::max);
-    let w = (widest + 46.0).clamp(96.0, slot.w);
-    let r = Rect::new(slot.right() - w, slot.center().y - BTN_H / 2.0, w, BTN_H);
+    // Todo el hueco: las listas de una página quedan igual de anchas, digan
+    // lo que digan sus opciones.
+    let w = slot.w;
+    let r = Rect::new(slot.x, slot.center().y - BTN_H / 2.0, w, BTN_H);
     let resp = ui.interact(id, r, CursorKind::Hand);
     let (_, key) = ctl.focus(r, BTN_R);
     button_face(ui, r, resp.hovered || ctl.open == Some(id), resp.pressed, c);

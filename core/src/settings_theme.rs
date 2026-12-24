@@ -9,6 +9,8 @@ use crate::geom::Color;
 pub struct SettingsColors {
     /// Fondo de la ventana (la columna de navegación y el panel).
     pub window: Color,
+    /// El borde de la ventana, sin el color de énfasis de Windows.
+    pub frame: Color,
     /// Fondo de la columna izquierda (el mismo que la ventana).
     pub sidebar: Color,
     /// Fondo de las tarjetas.
@@ -35,6 +37,7 @@ pub struct SettingsColors {
 
 pub const LIGHT: SettingsColors = SettingsColors {
     window: Color::hex(0xF3F3F3),
+    frame: Color::hex(0xC8C8C8),
     sidebar: Color::hex(0xF3F3F3),
     card: Color::hex(0xFBFBFB),
     border: Color::rgba(0.0, 0.0, 0.0, 0.07),
@@ -51,6 +54,7 @@ pub const LIGHT: SettingsColors = SettingsColors {
 
 pub const DARK: SettingsColors = SettingsColors {
     window: Color::hex(0x202020),
+    frame: Color::hex(0x4A4A4A),
     sidebar: Color::hex(0x202020),
     card: Color::hex(0x2B2B2B),
     border: Color::rgba(1.0, 1.0, 1.0, 0.08),

@@ -80,6 +80,8 @@ pub enum Command {
     SetAgentLink(notchi_core::agent_hooks::Helper, bool),
     /// La respuesta a "¿Iniciar Notchi con Windows?" (D148).
     AnswerAutostart(bool),
+    /// La respuesta a "¿Conectar sus ayudantes de IA?".
+    AnswerLinks(bool),
     /// Quitar el aviso que se ve.
     DismissPeek,
     /// La página Portapapeles (D142).

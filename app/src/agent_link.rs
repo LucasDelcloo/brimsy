@@ -176,7 +176,16 @@ pub fn report(sink: EventSink, set: Option<(Helper, bool)>) {
                 if let Ok(mut f) = FOUND.lock() {
                     *f = Some(here);
                 }
-                Helper::ALL.map(is_on).to_vec()
+                let on = Helper::ALL.map(is_on).to_vec();
+                let had = crate::paths::notchi_settings_path().and_then(|p| std::fs::read_to_string(p).ok());
+                let mut missing = notchi_core::agent_hooks::links_in(&had.unwrap_or_default());
+                for &(h, linked) in &on {
+                    *missing.at(h) &= here.get(h) && !linked;
+                }
+                if missing.any() {
+                    sink.send(AppEvent::NotchiLinks(missing));
+                }
+                on
             }
         };
         sink.send(AppEvent::AgentLinks { on, problem });
