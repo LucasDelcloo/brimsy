@@ -3,7 +3,7 @@
 //! hacerle sitio o cerrar el hueco.
 
 use crate::agent::{Act, Who};
-use crate::visit::{Visit, Visits};
+use crate::visit::{Moment, Visit, Visits};
 
 /// Las que se ven a la vez; de las demás, solo cuántas son.
 pub const CROWD_MAX: usize = 3;
@@ -21,6 +21,9 @@ const SLIDE_S: f64 = 0.3;
 
 /// Lo que hace uno: su sesión, su mascota propia si la tiene, y el paso.
 pub type Doing = (u64, Option<Who>, Act);
+
+/// La que viene a contar algo no es de ninguna sesión.
+const GUEST: u64 = u64::MAX;
 
 #[derive(Debug)]
 struct Member {
@@ -143,6 +146,30 @@ impl Crowd {
         self.members.iter_mut().for_each(|m| m.visits.hurry(now));
     }
 
+    /// Pasó algo de `who`: lo cuenta la suya sin que las demás se muevan, o
+    /// una que viene solo a eso, si cabe.
+    pub fn react(&mut self, who: Option<Who>, m: Moment, now: f64) {
+        let at = self.members.iter().position(|x| x.visits.who == who);
+        let at = match at {
+            None if self.members.len() >= CROWD_MAX => return,
+            None => {
+                let mut visits = Visits::default();
+                visits.who = who;
+                self.members.push(Member {
+                    session: GUEST,
+                    visits,
+                    from: f32::NAN,
+                    to: f32::NAN,
+                    moved: now,
+                });
+                self.members.len() - 1
+            }
+            Some(i) => i,
+        };
+        self.members[at].visits.act_out(m, now);
+        self.arrange(now);
+    }
+
     /// Una caricia a la que está más cerca de `x`, desde el centro.
     pub fn pet(&mut self, x: f32, now: f64) {
         let far = |m: &Member| (m.x(now) - x).abs();
@@ -225,6 +252,22 @@ mod tests {
         assert_eq!(seen(&c, gone)[0].0, 34.0);
         assert_eq!(seen(&c, gone + 1.0), vec![(0.0, Moment::Work(Act::Run))]);
         assert_eq!(c.width(), ALONE_W);
+    }
+
+    #[test]
+    fn news_of_one_does_not_move_the_others() {
+        let mut c = Crowd::default();
+        c.follow(&[A, B], true, false, 0.0);
+        c.react(None, Moment::Proud, 5.0);
+        let moments: Vec<_> = seen(&c, 5.1).into_iter().map(|s| s.1).collect();
+        assert_eq!(moments, [Moment::Proud, Moment::Work(Act::Run)]);
+        // Otra viene solo a contarlo, y se va sola.
+        c.react(Some(Who::Built(Helper::Cursor)), Moment::Proud, 5.0);
+        assert_eq!(c.seats(5.0).count(), 3);
+        c.follow(&[A, B], true, false, 5.5);
+        assert!(c.tick(9.0));
+        let moments: Vec<_> = seen(&c, 9.0).into_iter().map(|s| s.1).collect();
+        assert_eq!(moments, [Moment::Work(Act::Read), Moment::Work(Act::Run)]);
     }
 
     #[test]

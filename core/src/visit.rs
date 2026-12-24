@@ -20,6 +20,9 @@ pub const MUSIC_GAP_S: f64 = 600.0;
 /// Entre dos vistazos a lo que hace un ayudante de IA: cambia de paso cada
 /// pocos segundos, y el reloj también hace falta.
 pub const WORK_GAP_S: f64 = 25.0;
+/// Con trabajo esperando, lo que dura al menos lo que no es una respuesta al
+/// usuario (estar orgullosa, la música).
+const KEEP_S: f64 = 0.9;
 /// Los frames por segundo de una que se queda: puede ser un buen rato.
 pub const STAY_FPS: f64 = 12.0;
 /// Caricias seguidas que la marean, y en cuánto tiempo.
@@ -62,6 +65,15 @@ impl Moment {
         Moment::Petted,
         Moment::Dizzy,
     ];
+
+    /// Lo que dura si hay trabajo esperando: lo que contesta a un clic o a un
+    /// trago se ve entero.
+    fn least(self) -> f64 {
+        match self {
+            Moment::Proud | Moment::Worried | Moment::Relieved | Moment::Music | Moment::Work(_) => KEEP_S,
+            m => m.secs(),
+        }
+    }
 
     pub fn secs(self) -> f64 {
         match self {
@@ -271,9 +283,10 @@ pub struct Visit {
     pub who: Option<Who>,
     t0: f64,
     until: f64,
-    /// La visita que interrumpió, por dónde iba y lo escondida que estaba:
-    /// su cara es la primera.
-    before: Option<(Moment, f64, f32)>,
+    /// La cara que tenía al interrumpirse lo anterior: es la primera.
+    before: Option<Pose>,
+    /// A lo que se pone al acabar, sin agacharse antes.
+    then: Option<Act>,
     /// Si llega asomándose, y si al acabar se agacha: no cuando la mascota ya
     /// estaba, o se queda.
     enters: bool,
@@ -293,6 +306,7 @@ impl Visit {
             t0,
             until: t0 + moment.secs() + if leaves { DUCK_S } else { 0.0 },
             before: None,
+            then: None,
             enters,
             leaves,
         }
@@ -301,18 +315,22 @@ impl Visit {
     /// Lo escondida que está bajo el borde.
     fn hidden(&self, now: f64) -> f32 {
         let start = match self.before {
-            Some((_, _, h)) => h * (1.0 - smooth(((now - self.t0) / MORPH_S) as f32)),
+            Some(p) => p.hidden * (1.0 - smooth(((now - self.t0) / MORPH_S) as f32)),
             None if self.enters => rising(now - (self.t0 - ENTER_S)),
             None => 0.0,
         };
-        let end = if self.leaves { ducking(now - (self.until - DUCK_S)) } else { 0.0 };
+        let end = if self.leaves && self.then.is_none() {
+            ducking(now - (self.until - DUCK_S))
+        } else {
+            0.0
+        };
         start.max(end)
     }
 
     pub fn pose(&self, now: f64, look: (f32, f32)) -> Pose {
         let t = (now - self.t0).max(0.0);
         let from = match self.before {
-            Some((m, t, _)) => m.pose(t, look),
+            Some(p) => p,
             // Viene de saludar, sonriendo.
             None if self.moment == Moment::Curious => Pose::happy(),
             None => Pose::awake(),
@@ -325,6 +343,11 @@ impl Visit {
 
     pub fn until(&self) -> f64 {
         self.until
+    }
+
+    /// Si todavía está pasando de una cara a otra.
+    pub fn changing(&self, now: f64) -> bool {
+        now - self.t0 < MORPH_S + 0.02
     }
 
     /// Se queda hasta que se le diga.
@@ -344,6 +367,8 @@ pub struct Visits {
     pub here: bool,
     /// De qué ayudante es la próxima: la de otro no sigue desde su cara.
     pub who: Option<Who>,
+    /// Hacia dónde queda el puntero.
+    pub look: (f32, f32),
     showing: Option<Visit>,
     waiting: Option<(Moment, Option<Who>, f64)>,
     pets: Vec<f64>,
@@ -364,15 +389,27 @@ impl Visits {
         true
     }
 
-    /// Se queda haciendo lo mismo que el ayudante, tras la visita que haya.
-    /// `true` si cambia algo.
+    /// Se queda haciendo lo mismo que el ayudante. La visita que haya se
+    /// acorta, y sigue desde su cara. `true` si cambia algo.
     pub fn stay(&mut self, act: Act, now: f64) -> bool {
         let moment = Moment::Work(act);
+        let ducking = |v: &Visit| v.leaves && v.then.is_none() && now > v.until - DUCK_S;
+        if let Some(v) = self.showing.as_mut().filter(|v| !v.stays()) {
+            if v.who != self.who || !WORKS.contains(&act) {
+                return false;
+            }
+            if !ducking(v) && !matches!(v.moment, Moment::Work(_)) {
+                v.then = Some(act);
+                let until = (v.t0 + v.moment.least()).max(now).min(v.until);
+                return std::mem::replace(&mut v.until, until) != until;
+            }
+            // Se iba, o era un vistazo: vuelve desde donde está.
+        }
         if self.showing.is_some_and(|v| v.stays() && v.who != self.who) {
             // Trabaja otro: esta se agacha, y al irse sale la suya.
             return self.release(now);
         }
-        if !WORKS.contains(&act) || self.showing.is_some_and(|v| !v.stays() || v.moment == moment) {
+        if !WORKS.contains(&act) || self.showing.is_some_and(|v| v.stays() && v.moment == moment) {
             return false;
         }
         self.showing = Some(Visit {
@@ -388,6 +425,12 @@ impl Visits {
         match &mut self.showing {
             Some(v) if v.stays() => {
                 v.until = now + if v.leaves { DUCK_S } else { 0.0 };
+                true
+            }
+            // Ya no hay a qué volver: al acabar se va.
+            Some(v) if v.then.is_some() => {
+                v.then = None;
+                v.until += if v.leaves { DUCK_S } else { 0.0 };
                 true
             }
             _ => false,
@@ -407,8 +450,9 @@ impl Visits {
         match self.showing {
             Some(v) => Visit {
                 who: v.who,
-                before: Some((v.moment, (now - v.t0).max(0.0), v.hidden(now))),
+                before: Some(v.pose(now, self.look)),
                 t0: now,
+                until: now + moment.secs() + if new.leaves { DUCK_S } else { 0.0 },
                 ..new
             },
             None => new,
@@ -422,6 +466,15 @@ impl Visits {
     /// Pasó `m`. Con el notch libre sale ya; si no, espera un poco (la música
     /// no: es cosa del instante). `true` si sale.
     pub fn offer(&mut self, m: Moment, mood: MascotMood, free: bool, now: f64) -> bool {
+        let comes = self.admit(m, mood, free, now);
+        if comes {
+            self.act_out(m, now);
+        }
+        comes
+    }
+
+    /// Si sale ya, sin sacarla; si el notch está ocupado, la apunta.
+    pub fn admit(&mut self, m: Moment, mood: MascotMood, free: bool, now: f64) -> bool {
         if !m.wanted(mood) {
             return false;
         }
@@ -431,19 +484,38 @@ impl Visits {
             }
             self.last_music = Some(now);
         }
-        if free {
-            self.showing = Some(self.visit(m, now));
-            self.waiting = None;
-        } else {
-            self.waiting = Some((m, self.who, now + WAIT_S));
-        }
+        self.waiting = (!free).then_some((m, self.who, now + WAIT_S));
         free
     }
 
+    /// Hace `m`. La que ya se ve sigue desde su cara, y luego a lo suyo.
+    pub fn act_out(&mut self, m: Moment, now: f64) {
+        let seen = self.showing.filter(|v| v.who == self.who && !v.done(now));
+        let mut new = match seen {
+            Some(_) => self.next(m, now),
+            None => self.visit(m, now),
+        };
+        if let Some(Visit {
+            moment: Moment::Work(act), ..
+        }) = seen.filter(Visit::stays)
+        {
+            new.then = Some(act);
+            new.until = now + m.secs();
+        }
+        self.showing = Some(new);
+    }
+
+    /// La que esperaba al notch, si no es tarde.
+    pub fn take_waiting(&mut self, now: f64) -> Option<(Moment, Option<Who>)> {
+        let (m, who, until) = self.waiting.take()?;
+        (now < until).then_some((m, who))
+    }
+
     /// El notch quedó libre: sale la que esperaba, si no es tarde.
+    #[cfg(test)]
     pub fn now_free(&mut self, now: f64) -> bool {
-        match self.waiting.take() {
-            Some((m, who, until)) if now < until => {
+        match self.take_waiting(now) {
+            Some((m, who)) => {
                 self.showing = Some(Visit {
                     who,
                     ..Visit::new(m, now, self.here && who.is_none())
@@ -473,6 +545,9 @@ impl Visits {
     /// El puntero llegó al notch: la visita se acorta.
     pub fn hurry(&mut self, now: f64) {
         if let Some(v) = &mut self.showing {
+            if v.then.take().is_some() && v.leaves {
+                v.until += DUCK_S;
+            }
             v.until = v.until.min(now + HOVER_S);
         }
     }
@@ -480,6 +555,13 @@ impl Visits {
     /// Quita la que terminó; `true` si había una.
     pub fn tick(&mut self, now: f64) -> bool {
         let ended = self.showing.is_some_and(|v| v.done(now));
+        if let Some(act) = self.showing.filter(|_| ended).and_then(|v| v.then) {
+            self.showing = Some(Visit {
+                until: f64::INFINITY,
+                ..self.next(Moment::Work(act), now)
+            });
+            return false;
+        }
         if ended {
             self.showing = None;
         }
@@ -693,8 +775,13 @@ mod tests {
         assert!((0..50).all(|i| hidden(&v, 700.0 + i as f64 / 50.0) == 0.0));
         // Una caricia pasa, y luego vuelve a lo suyo.
         v.pet(800.0);
-        assert!(!v.stay(Act::Run, 800.5), "termina la caricia");
-        assert!(v.tick(810.0) && v.stay(Act::Run, 810.0));
+        // y sin agacharse.
+        assert!(v.stay(Act::Run, 800.5));
+        assert_eq!(v.showing().unwrap().moment, Moment::Petted, "termina la caricia");
+        let back = 800.0 + Moment::Petted.secs();
+        assert!((0..80).all(|i| hidden(&v, 800.0 + i as f64 / 60.0) == 0.0));
+        assert!(!v.tick(back) && v.showing().unwrap().moment == Moment::Work(Act::Run));
+        assert!((0..50).all(|i| hidden(&v, back + i as f64 / 50.0) == 0.0));
         assert!(v.release(900.0) && v.tick(900.0 + DUCK_S));
         assert!(!v.release(901.0));
         // Con el puntero encima se aparta.
@@ -771,5 +858,49 @@ mod tests {
                 assert!(p.extra.is_none_or(|(_, t)| (0.0..=1.0).contains(&t)), "{m:?}: {p:?}");
             }
         }
+    }
+
+    #[test]
+    fn quick_steps_never_make_the_face_jump() {
+        // Cada paso llega a medio cambio del anterior.
+        let mut v = Visits::default();
+        v.stay(Act::Think, 0.0);
+        let (mut t, mut last) = (1.0, v.showing().unwrap().pose(1.0, (0.0, 0.0)));
+        for i in 0..400 {
+            if i % 5 == 0 {
+                v.stay(WORKS[(i / 5) % WORKS.len()], t);
+            }
+            t += 1.0 / 60.0;
+            let pose = v.showing().unwrap().pose(t, (0.0, 0.0));
+            assert!(biggest_step(&last, &pose) <= 0.4, "{i}: {last:?} {pose:?}");
+            assert!((last.look - pose.look).abs() <= 0.4, "{i}");
+            // Lo que la acompaña se cambia cuando no se ve.
+            if last.extra.map(|e| e.0) != pose.extra.map(|e| e.0) {
+                assert!(last.extra_on < 0.5 && pose.extra_on < 0.5, "{i}: {last:?} {pose:?}");
+            }
+            last = pose;
+        }
+    }
+
+    #[test]
+    fn work_does_not_wait_for_the_end_of_a_cheer() {
+        let mut v = Visits::default();
+        v.offer(Moment::Proud, Normal, true, 0.0);
+        assert!(v.stay(Act::Read, ENTER_S + 0.2));
+        assert!(!v.tick(ENTER_S + KEEP_S) && v.showing().unwrap().stays());
+        // El trago es respuesta a un clic: entero, y de vuelta sin agacharse.
+        v.offer(Moment::Sip, Normal, true, 10.0);
+        v.stay(Act::Write, 10.1);
+        assert!(!v.tick(10.0 + 2.1) && !v.showing().unwrap().stays());
+        assert!(!v.tick(10.0 + Moment::Sip.secs()));
+        assert_eq!(v.showing().unwrap().moment, Moment::Work(Act::Write));
+        // Acabó mientras tanto: se va.
+        v.pet(20.0);
+        v.stay(Act::Write, 20.1);
+        assert!(v.release(20.2) && v.tick(20.0 + Moment::Petted.secs() + DUCK_S));
+        // Y la que se iba vuelve si hay más trabajo.
+        v.stay(Act::Read, 30.0);
+        v.release(31.0);
+        assert!(v.stay(Act::Run, 31.1) && v.showing().unwrap().stays());
     }
 }

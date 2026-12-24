@@ -45,12 +45,12 @@ const EXTRA_DX: f32 = 38.0;
 const EXTRA_D: f32 = 10.0;
 
 /// Lo que se ve junto a la cara, por donde va en `t` (0 a 1).
-fn draw_extra(ui: &mut Ui, c: Point, extra: Extra, t: f32, hidden: f32) {
+fn draw_extra(ui: &mut Ui, c: Point, extra: Extra, t: f32, shown: f32) {
     // Aparece y se va sin saltos; la que se queda, con la mascota.
     let alpha = if extra.stays() {
-        1.0 - hidden
+        shown
     } else {
-        (t.min(1.0 - t) * 6.0).clamp(0.0, 1.0)
+        shown.min((t.min(1.0 - t) * 6.0).clamp(0.0, 1.0))
     };
     let icon = |ui: &mut Ui, icon: Icon, x: f32, y: f32, d: f32, color: Color| {
         ui.c.icon(icon, Rect::from_center(Point::new(x, y), d, d), color.with_alpha(alpha));
@@ -214,7 +214,8 @@ pub fn draw_mascot(ui: &mut Ui, body: Rect, pose: Pose) {
 /// Como `draw_mascot`, con la que se diga (las miniaturas de los ajustes).
 pub fn draw_look(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: MascotTint) {
     if let Some((extra, t)) = pose.extra {
-        draw_extra(ui, body.center(), extra, t, pose.hidden);
+        let shown = pose.extra_on * if extra.stays() { 1.0 - pose.hidden } else { 1.0 };
+        draw_extra(ui, body.center(), extra, t, shown);
     }
     if pose.hidden > 0.0 {
         // Asomada al borde de abajo: lo que queda fuera del notch no se ve.

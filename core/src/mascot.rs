@@ -135,6 +135,9 @@ pub struct Pose {
     pub spin: Option<f32>,
     /// Lo que la acompaña y por dónde va (0 a 1).
     pub extra: Option<(Extra, f32)>,
+    /// Cuánto se ve lo que la acompaña: entre dos cosas, una se va y luego
+    /// llega la otra.
+    pub extra_on: f32,
 }
 
 impl Pose {
@@ -157,6 +160,7 @@ impl Pose {
             hidden: 0.0,
             spin: None,
             extra: None,
+            extra_on: 1.0,
         }
     }
 
@@ -169,9 +173,19 @@ impl Pose {
         }
     }
 
-    /// Entre esta cara (`t` = 0) y `to` (`t` = 1). Lo que da vueltas o la
-    /// acompaña es ya lo de `to`.
+    /// Entre esta cara (`t` = 0) y `to` (`t` = 1). Lo que da vueltas es ya lo
+    /// de `to`; lo que la acompaña se cambia por el camino.
     pub fn toward(self, to: Pose, t: f32) -> Pose {
+        /// La parte en la que se va lo de antes.
+        const OUT: f32 = 0.35;
+        let t = t.clamp(0.0, 1.0);
+        let same = self.extra.map(|e| e.0) == to.extra.map(|e| e.0);
+        let (extra, extra_on) = match self.extra {
+            _ if same => (to.extra, self.extra_on + (to.extra_on - self.extra_on) * t),
+            Some(_) if t < OUT => (self.extra, self.extra_on * (1.0 - t / OUT)),
+            Some(_) => (to.extra, to.extra_on * (t - OUT) / (1.0 - OUT)),
+            None => (to.extra, to.extra_on * t),
+        };
         let t = smoothstep(t);
         let mix = |a: f32, b: f32| a + (b - a) * t;
         Pose {
@@ -190,7 +204,8 @@ impl Pose {
             stretch: mix(self.stretch, to.stretch),
             hidden: mix(self.hidden, to.hidden),
             spin: to.spin,
-            extra: to.extra,
+            extra,
+            extra_on,
         }
     }
 

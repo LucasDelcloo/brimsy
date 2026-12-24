@@ -15,7 +15,7 @@ pub fn draw(ui: &mut Ui, st: &AppState, body: Rect) {
     let mut calm = !st.crowd.sliding(now);
     for (x, visit) in st.crowd.seats(now) {
         let pose = visit.pose(now, (0.0, 0.0));
-        calm &= visit.stays() && pose.hidden == 0.0;
+        calm &= visit.stays() && !visit.changing(now) && pose.hidden == 0.0;
         let look = st.settings.mascot_look(visit.who);
         draw_look(ui, body.offset(x, 0.0), pose, look.kind, look.tint);
     }

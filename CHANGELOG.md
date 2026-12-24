@@ -24,6 +24,7 @@ The first version under its own name, built on [Notchi 0.2.0](https://github.com
 - It asks before it starts with Windows, and sets nothing until you say yes.
 - Coming from Notchi, it asks once whether to connect the AI helpers you had there.
 - The mascot also stays while an AI helper works when the closed notch is minimal.
+- The mascot goes from one step of an AI helper to the next at once, from the face it has, and back to work after you pet it.
 - Settings has its own quiet window frame. Appearance is split up, and the notch size is there now.
 - Settings pages have short headers and shorter texts, and About has help links and credits.
 - Pages slide, lists open from their button and numbers roll, all following Windows' "Animation effects".

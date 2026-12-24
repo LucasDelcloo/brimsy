@@ -2420,6 +2420,7 @@ impl App {
 
         if self.st.visits.showing().is_some() {
             self.st.mascot_look = self.pointer_look();
+            self.st.visits.look = self.st.mascot_look;
         }
         let target = self.target_mode();
         let mut retarget = false;
@@ -3801,19 +3802,32 @@ impl App {
         }
         let free = self.free_for_visit();
         self.visits_by(who);
-        if self.st.visits.offer(m, self.st.settings.mascot_mood, free, clock::mono()) {
+        let (mood, now) = (self.st.settings.mascot_mood, clock::mono());
+        if self.st.visits.admit(m, mood, free, now) {
             pinfo!("mascot: {m:?}");
-            self.st.crowd.clear();
-            self.arm_visit();
+            self.act_out(who, m, now);
         }
+    }
+
+    /// La mascota de `who` hace `m`; si hay varias trabajando, entre ellas.
+    fn act_out(&mut self, who: Option<Who>, m: Moment, now: f64) {
+        if self.st.crowd.is_empty() {
+            self.st.visits.act_out(m, now);
+        } else {
+            self.st.crowd.react(who, m, now);
+        }
+        self.arm_visit();
     }
 
     /// El notch acaba de quedar libre: sale la visita que esperaba.
     fn waiting_visit(&mut self) {
         self.st.visits.here = self.st.mascot.is_some();
-        if self.free_for_visit() && self.st.visits.now_free(clock::mono()) {
-            self.st.crowd.clear();
-            self.arm_visit();
+        let now = clock::mono();
+        if self.free_for_visit() {
+            if let Some((m, who)) = self.st.visits.take_waiting(now) {
+                self.visits_by(who);
+                self.act_out(who, m, now);
+            }
         }
         self.play_along();
     }
@@ -4435,9 +4449,10 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Hud(k) => activities::draw_hud(ui, body, k),
         Mode::Rest => {
             if let Some(v) = st.visits.showing() {
-                let pose = v.pose(clock::mono(), st.mascot_look);
+                let now = clock::mono();
+                let pose = v.pose(now, st.mascot_look);
                 crate::mascot::draw_mascot(ui, body, pose);
-                if v.stays() && pose.hidden == 0.0 {
+                if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
                     ui.request_live_fps(notchi_core::visit::STAY_FPS);
                 } else {
                     ui.request_live();
