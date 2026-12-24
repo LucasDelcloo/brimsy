@@ -35,16 +35,20 @@
   const at = { x: 0, y: 0 };
 
   // Everything runs on the frames of the page, so a hidden tab waits.
-  const over = (secs, fn = () => {}) =>
+  // With a moment of the music, `till`, it ends exactly there.
+  const over = (secs, fn = () => {}, till) =>
     new Promise((ok, no) => {
       const mine = run;
       let t = 0;
       let last = performance.now();
+      const from = tune?.now();
       const frame = (ms) => {
         if (run !== mine) return no(STOP);
         t += Math.min(Math.max(ms - last, 0) / 1000, 0.05);
         last = ms;
-        const k = Math.min(t / secs, 1);
+        // A sound device that stands still does not hold up the demo.
+        const heard = till && t < till - from + 0.5;
+        const k = Math.min(heard ? (tune.now() - from) / (till - from) : t / secs, 1);
         fn(k);
         if (k < 1) requestAnimationFrame(frame);
         else ok();
@@ -53,7 +57,7 @@
     });
   const scene = (name) => document.querySelector(`.scene[data-scene="${name}"]`);
   // To a place in a scene: 0 is where it has just arrived, 1 is its end.
-  function glide(name, p, secs, { ease = smooth, each } = {}) {
+  function glide(name, p, secs, { ease = smooth, each, till } = {}) {
     const el = scene(name) || $(name).closest(".band");
     const from = scrollY;
     return over(secs, (k) => {
@@ -63,7 +67,7 @@
       scrollTo(0, calm.matches ? to : from + (to - from) * ease(k));
       tune?.scene(document.body.dataset.scene);
       each?.(k);
-    });
+    }, till);
   }
   function put(x, y) {
     at.x = x;
@@ -90,6 +94,8 @@
     tune?.[sound](note);
     hand.classList.remove("down");
   }
+  // Waits for a moment of the music, or for a while without music.
+  const wait = (till, secs) => over(secs, undefined, till);
   const go = async (el, sound, note, secs) => {
     await point(el, secs);
     await press(el, sound, note);
@@ -147,16 +153,26 @@
       await over(1.5);
     },
     async function music() {
-      await glide("music", 0.04, 1.7);
+      // It arrives on the first beat, where the song starts from the top. Every
+      // line lasts two beats, and the pause falls right after the fourth line.
+      const top = tune?.next(1.3);
+      tune?.restart(top);
+      await glide("music", 0, 1.7, { till: top });
       if ($("play").textContent !== all.pause) $("play").click();
-      await glide("music", 0.62, 3.4, { ease: even });
-      await point($("play"), 0.6);
+      const two = 2 * Brimsy.Tune.BEAT;
+      const rest = top && top + 4 * two;
+      tune?.halt(rest);
+      await glide("music", 0.7, 3.5 * two, { ease: even, till: top && top + 3.5 * two });
+      await point($("play"), 0.35);
+      await wait(rest && rest - 0.09, 0.1);
       await press($("play"));
       tune?.hold(true);
       await over(0.9);
       await press($("play"));
       tune?.hold(false);
-      await over(1.9);
+      // The last line comes one beat later.
+      await glide("music", 0.98, 1.4 * two, { ease: even });
+      await over(0.7);
     },
     async function code() {
       await glide("code", 0.02, 1.7);
@@ -188,7 +204,7 @@
       await over(0.7);
       await go($("plug"), "charge");
       // And it is back at once, fuller than before.
-      await over(0.25);
+      await wait(tune?.next(0.25, 4), 0.25);
       tune?.back();
       await over(2.3);
     },
