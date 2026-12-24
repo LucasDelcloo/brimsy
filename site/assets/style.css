@@ -114,6 +114,8 @@ h2 { font-size: clamp(2.1rem, 4.6vw, 3.9rem); }
 p { margin: 0; max-width: 34em; color: var(--soft); text-wrap: pretty; }
 
 .scene { min-height: 130vh; }
+/* what waits beside the page to slide in gives no scroll bar */
+.scene:not(.info) { overflow-x: clip; }
 .scene.long { min-height: 280vh; }
 .scene.end { min-height: 130vh; }
 .inner {
