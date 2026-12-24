@@ -25,11 +25,12 @@
     code: [0.35, 1, 0.3, 0.8, 0, 0],
     team: [1, 1, 0.5, 0.9, 0, 0],
     battery: [0.5, 0.8, 0.7, 0.4, 0, 0],
-    aside: [0.8, 0.8, 0.4, 0.6, 0, 0],
+    aside: [1, 1, 0.5, 0.9, 0, 0],
     yours: [1, 1, 0.6, 1, 0.5, 0],
     info: [0.5, 0.4, 0.6, 0, 0, 0],
     end: [0.25, 0, 0.8, 0, 0, 0],
   };
+  const BACK = [1, 1, 0.6, 1, 0.6, 0];
   const hz = (n) => 261.63 * 2 ** (n / 12);
 
   class Tune {
@@ -148,6 +149,11 @@
     // A lid on the music: 0 is closed, 1 is open.
     open(v) {
       this.glide(this.lid.frequency, 260 * 35 ** v, 0.12);
+    }
+    // The whole band again, after the battery ran down.
+    back() {
+      BACK.forEach((v, i) => this.glide(this.voices[i].gain, v, 0.08));
+      this.glide(this.lid.frequency, 9100, 0.1);
     }
     hold(on) {
       this.glide(this.band.gain, on ? 0 : 1, 0.04);
