@@ -109,14 +109,39 @@
     }
 
     ahead() {
-      if (this.c.state !== "running") return;
+      if (this.c.state !== "running" || this.rests()) return;
       // After a hiccup it goes on from now instead of catching up.
       if (this.at < this.c.currentTime - 0.1) this.at = this.c.currentTime + 0.05;
-      while (this.at < this.c.currentTime + 0.18) {
+      while (this.at < this.c.currentTime + 0.18 && !this.rests()) {
+        if (this.top && this.at > this.top - 0.01) this.step = this.top = 0;
         this.play(this.step, this.at + (this.step % 2 ? STEP * 0.16 : 0));
         this.step = (this.step + 1) % 64;
         this.at += STEP;
       }
+    }
+    // What is heard at this moment.
+    now() {
+      return this.c.currentTime - (this.c.outputLatency || 0);
+    }
+    // When the next bar starts (or with 4 steps, the next beat), but not within
+    // `secs`.
+    next(secs, steps = 16) {
+      let { at, step } = this;
+      while (step % steps || at < this.c.currentTime + secs) {
+        step++;
+        at += STEP;
+      }
+      return at;
+    }
+    // At that moment the tune starts from the top, or stops until `hold(false)`.
+    restart(at) {
+      this.top = at;
+    }
+    halt(at) {
+      this.end = at;
+    }
+    rests() {
+      return this.end && this.at > this.end - 0.01;
     }
     play(step, at) {
       const bar = step >> 4;
@@ -156,7 +181,11 @@
       this.glide(this.lid.frequency, 9100, 0.1);
     }
     hold(on) {
-      this.glide(this.band.gain, on ? 0 : 1, 0.04);
+      this.glide(this.band.gain, on ? 0 : 1, on ? 0.03 : 0.005);
+      if (on) return;
+      this.end = 0;
+      this.at = this.c.currentTime + 0.03;
+      this.ahead();
     }
     // From 0 to 1, as the ear hears it.
     volume(v) {
@@ -209,9 +238,9 @@
     // The tune comes home: four plucks that slow down, up to a high C over a
     // warm chord that dies away by itself.
     last() {
+      const t = this.next(0.2, 4);
       clearInterval(this.timer);
       this.voices.forEach((v) => this.glide(v.gain, 0, 0.12));
-      const t = this.c.currentTime + 0.25;
       const bell = (n, at, len, loud) => {
         for (const to of [this.band, this.echo]) this.note(to, "sine", hz(n), len, loud, at);
         this.note(this.band, "sine", hz(n + 24), len / 5, loud / 6, at);
@@ -230,5 +259,6 @@
       setTimeout(() => this.c.close(), 500);
     }
   }
+  Tune.BEAT = BEAT;
   Brimsy.Tune = Tune;
 })();
