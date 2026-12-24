@@ -18,6 +18,7 @@
 <script src="../assets/mascots.js" defer></script>
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
+<script src="../assets/rail.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="nl" data-clips="../assets/clips/" data-play="Clip afspelen" data-stop="Clip stoppen" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
@@ -39,7 +40,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug."}</script>
+<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","light":"Licht en privé","faq":"Vragen","end":"Downloaden"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -196,11 +197,11 @@
     <h2 id="light">Licht en privé</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>0 %</dt><dd>CPU als de notch dicht is en niets beweegt</dd></div>
+        <div><dt>&lt; 1 %</dt><dd>van één processorkern als de notch dicht is en er niets gebeurt</dd></div>
         <div><dt>3 MB</dt><dd>één programma, geschreven in Rust, zonder browserengine</dd></div>
         <div><dt>1</dt><dd>internetverbinding standaard: songteksten van LRCLIB, en alleen als je ze opent</dd></div>
       </dl>
-      <p>Ongeveer 10 MB geheugen in rust. Geen account, geen telemetrie, geen beheerdersrechten.</p>
+      <p>Ongeveer 50 MB geheugen in rust. Een mascotte die druk bezig is, vraagt meer: rond 5 % van één kern op onze laptop. Geen account, geen telemetrie, geen beheerdersrechten.</p>
     </div>
   </section>
 
@@ -295,7 +296,7 @@
     <div class="band-body">
       <details class="q"><summary>Werkt het met mijn muziekspeler?</summary><p>Als die in de mediaknoppen van Windows staat, boven het volume in Snelle instellingen: ja.</p></details>
       <details class="q"><summary>In welke talen is de app?</summary><p>Nederlands, Engels, Spaans, Duits en Frans.</p></details>
-      <details class="q"><summary>Kost het prestaties?</summary><p>De dekkende stijlen zijn licht. De twee glasstijlen, Matglas en Vloeibaar, houden de grafische kaart wakker en gebruiken ongeveer 75 MB geheugen.</p></details>
+      <details class="q"><summary>Kost het prestaties?</summary><p>De dekkende stijlen zijn licht. De twee glasstijlen, Matglas en Vloeibaar, houden de grafische kaart wakker en gebruiken meer geheugen. Een drukke mascotte kost ook iets; je kunt hem uitzetten.</p></details>
       <details class="q"><summary>Het zit over iets waarop ik moet klikken.</summary><p>Rechtsklik erop om er een dunne lijn van te maken, maak het kleiner, zet het op een ander scherm of houd Shift ingedrukt.</p></details>
       <details class="q"><summary>Hoe verwijder ik het?</summary><p>Verwijder het via de instellingen van Windows. Komt het uit een zip, voer dan brimsy.exe --uninstall uit en wis de map. Wis ook %APPDATA%\Brimsy als je je instellingen niet wilt houden.</p></details>
       <details class="q"><summary>Ik gebruik Notchi. Wat gebeurt er met mijn instellingen?</summary><p>De eerste keer kopieert Brimsy je instellingen, taken en bewaard klembord. Notchi houdt de zijne. Sluit Notchi eerst.</p></details>

@@ -18,6 +18,7 @@
 <script src="../assets/mascots.js" defer></script>
 <script src="../assets/world.js" defer></script>
 <script src="../assets/story.js" defer></script>
+<script src="../assets/rail.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="es" data-clips="../assets/clips/" data-play="Ver clip" data-stop="Parar clip" data-download="Descargar para Windows" data-loading="Cargando…" data-fail="No se han podido cargar las notas." data-none="Aún no hay versiones.">
@@ -39,7 +40,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Acariciar a la mascota del notch"></button>
-<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve."}</script>
+<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -196,11 +197,11 @@
     <h2 id="light">Ligero y privado</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>0 %</dt><dd>de CPU con el notch cerrado y nada moviéndose</dd></div>
+        <div><dt>&lt; 1 %</dt><dd>de un núcleo del procesador con el notch cerrado y sin que pase nada</dd></div>
         <div><dt>3 MB</dt><dd>un solo programa, escrito en Rust y sin motor web dentro</dd></div>
         <div><dt>1</dt><dd>conexión a Internet de serie: las letras de LRCLIB, y solo cuando las abre</dd></div>
       </dl>
-      <p>Unos 10 MB de memoria en reposo. Sin cuenta, sin telemetría, sin permisos de administrador.</p>
+      <p>Unos 50 MB de memoria en reposo. Una mascota ocupada gasta más: alrededor del 5 % de un núcleo en nuestro portátil. Sin cuenta, sin telemetría, sin permisos de administrador.</p>
     </div>
   </section>
 
@@ -295,7 +296,7 @@
     <div class="band-body">
       <details class="q"><summary>¿Funciona con mi reproductor de música?</summary><p>Si sale en los controles multimedia de Windows, sobre el volumen en la Configuración rápida, sí.</p></details>
       <details class="q"><summary>¿En qué idiomas está la app?</summary><p>En español, inglés, neerlandés, alemán y francés.</p></details>
-      <details class="q"><summary>¿Afecta al rendimiento?</summary><p>Los estilos opacos son ligeros. Los dos de cristal, Esmerilado y Líquido, mantienen despierta la tarjeta gráfica y usan unos 75 MB de memoria.</p></details>
+      <details class="q"><summary>¿Afecta al rendimiento?</summary><p>Los estilos opacos son ligeros. Los dos de cristal, Esmerilado y Líquido, mantienen despierta la tarjeta gráfica y usan más memoria. Una mascota ocupada también gasta un poco; puede quitarla.</p></details>
       <details class="q"><summary>Tapa algo que tengo que pulsar.</summary><p>Con un clic derecho queda en una raya; también puede hacerlo más pequeño, llevarlo a otra pantalla o mantener Mayús para apartarlo.</p></details>
       <details class="q"><summary>¿Cómo lo quito?</summary><p>Desinstálelo en la configuración de Windows. Si salió de un zip, lance brimsy.exe --uninstall y borre su carpeta. Borre también %APPDATA%\Brimsy si no quiere sus ajustes.</p></details>
       <details class="q"><summary>Uso Notchi. ¿Qué pasa con mis ajustes?</summary><p>La primera vez, Brimsy copia sus ajustes, tareas y portapapeles guardado. Notchi conserva los suyos. Ciérrelo antes.</p></details>

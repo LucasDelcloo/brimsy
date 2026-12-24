@@ -18,6 +18,7 @@
 <script src="assets/mascots.js" defer></script>
 <script src="assets/world.js" defer></script>
 <script src="assets/story.js" defer></script>
+<script src="assets/rail.js" defer></script>
 <script src="assets/site.js" defer></script>
 </head>
 <body data-scene="start" data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
@@ -39,7 +40,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go."}</script>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","light":"Light and private","faq":"Questions","end":"Download"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -196,11 +197,11 @@
     <h2 id="light">Light and private</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>0 %</dt><dd>of the CPU while the notch is closed and nothing moves</dd></div>
+        <div><dt>&lt; 1 %</dt><dd>of one processor core while the notch is closed and nothing happens</dd></div>
         <div><dt>3 MB</dt><dd>one program, written in Rust, with no browser engine inside</dd></div>
         <div><dt>1</dt><dd>connection to the Internet by default: song lyrics from LRCLIB, and only when you open them</dd></div>
       </dl>
-      <p>About 10 MB of memory at rest. No account, no telemetry, no administrator rights.</p>
+      <p>About 50 MB of memory at rest. A mascot that is busy takes more: around 5 % of one core on our laptop. No account, no telemetry, no administrator rights.</p>
     </div>
   </section>
 
@@ -295,7 +296,7 @@
     <div class="band-body">
       <details class="q"><summary>Does it work with my music player?</summary><p>If it shows up in Windows' media controls, above the volume in Quick Settings, yes.</p></details>
       <details class="q"><summary>Which languages does the app speak?</summary><p>English, Spanish, Dutch, German and French.</p></details>
-      <details class="q"><summary>Does it cost anything in performance?</summary><p>The solid styles are light. The two glass styles, Frosted and Liquid, keep the graphics card awake and use about 75 MB of memory.</p></details>
+      <details class="q"><summary>Does it cost anything in performance?</summary><p>The solid styles are light. The two glass styles, Frosted and Liquid, keep the graphics card awake and use more memory. A busy mascot costs a little too; you can turn it off.</p></details>
       <details class="q"><summary>It covers something I need to click.</summary><p>Right-click it to shrink it to a thin line, make it smaller, move it to another display, or hold Shift to move it aside.</p></details>
       <details class="q"><summary>How do I remove it?</summary><p>Uninstall it in Windows' settings. From a zip, run brimsy.exe --uninstall and delete its folder. Delete %APPDATA%\Brimsy too if you do not want your settings.</p></details>
       <details class="q"><summary>I use Notchi. What happens to my settings?</summary><p>The first time, Brimsy copies your settings, tasks and saved clipboard. Notchi keeps its own. Close Notchi first.</p></details>

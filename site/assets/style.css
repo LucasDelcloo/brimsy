@@ -81,7 +81,7 @@ a { color: inherit; text-underline-offset: 0.18em; }
 /* the small notch of the reading part needs less room */
 body[data-scene="info"] .shade { transform: scaleY(0.36); }
 
-.top { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 1rem clamp(1rem, 3vw, 2.25rem); pointer-events: none; }
+.top { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 1rem clamp(1rem, 3vw, 2.25rem); pointer-events: none; }
 .top > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 650; }
 .langs { position: relative; font-size: 1rem; }
@@ -100,6 +100,22 @@ body[data-scene="info"] .shade { transform: scaleY(0.36); }
   .langs li a:hover { background: var(--panel); }
 }
 .langs li a[aria-current], .langs li a[aria-current]:hover { background: var(--ink); color: var(--on); }
+
+/* ---------- the rail: every part of the page, one press away ---------- */
+.rail { --cell: min(36px, (100vh - 9rem) / var(--n)); position: fixed; right: 0; top: 50%; z-index: 2; width: 2.75rem; height: calc(var(--n) * var(--cell)); translate: 0 -50%; -webkit-tap-highlight-color: transparent; }
+/* once out, the icons can be pressed where they are */
+.rail.open { width: 5.25rem; }
+.rail a { position: relative; display: block; height: var(--cell); color: var(--ink); outline: 0; }
+.rail .pop { position: absolute; right: 0.4rem; top: 50%; display: block; width: 2.75rem; height: 2.75rem; margin-top: -1.375rem; pointer-events: none; }
+.rail i { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; transform: scale(0.64); transform-origin: 100% 50%; transition: background-color 180ms ease, color 180ms ease; }
+.rail.open i { background: var(--info); box-shadow: 0 0 0 1px var(--line); }
+.rail svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rail a[aria-current] i, .rail .near i { background: var(--ink); color: var(--on); box-shadow: none; }
+.rail a:focus-visible i { outline: 3px solid var(--ink); outline-offset: 3px; }
+.rail b { position: absolute; right: calc(100% + 0.7rem); top: 50%; translate: 0 -50%; padding: 0.3rem 0.85rem; border-radius: 999px; background: var(--ink); color: var(--on); font-size: 1rem; font-weight: 600; line-height: 1.4; white-space: nowrap; opacity: 0; transition: opacity 90ms ease; }
+.rail .near b { opacity: 1; transition-duration: 140ms; }
+/* no room beside the text */
+@media (max-width: 760px), (max-height: 520px) { .rail { display: none; } }
 
 h1, h2 {
   margin: 0 0 1.25rem;
