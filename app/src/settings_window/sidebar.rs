@@ -85,6 +85,8 @@ pub struct Sidebar {
     scroll: f32,
     /// Las flechas movieron la elección: que quede a la vista.
     follow: bool,
+    /// El grupo de la sección elegida la última vez.
+    group: Option<usize>,
 }
 
 impl Default for Sidebar {
@@ -94,6 +96,7 @@ impl Default for Sidebar {
             folds: std::array::from_fn(|g| Fold::still(open & (1 << g) != 0)),
             scroll: 0.0,
             follow: false,
+            group: None,
         }
     }
 }
@@ -108,10 +111,25 @@ impl Sidebar {
         OPEN.store(bits, Ordering::Relaxed);
     }
 
-    /// Flecha arriba o abajo: la sección a la que se pasa.
+    /// Se está en el grupo `g`: al llegar desde otro, los demás se recogen,
+    /// para que la lista no crezca con cada visita.
+    fn enter(&mut self, g: usize, now: Option<f64>) {
+        if self.group.replace(g) == Some(g) {
+            return;
+        }
+        for other in (0..GROUPS.len()).filter(|o| *o != g) {
+            if self.folds[other].is_open() {
+                self.set(other, false, now);
+            }
+        }
+    }
+
+    /// Flecha arriba o abajo: la sección a la que se pasa. Con el teclado, sin
+    /// animación.
     pub fn step(&mut self, s: Section, down: bool) -> Section {
         self.follow = true;
         let (g, i) = step(&counts(), &self.folds.map(|f| f.is_open()), place(s), down);
+        self.enter(g, None);
         GROUPS[g][i]
     }
 
@@ -133,11 +151,18 @@ impl Sidebar {
     pub fn draw(&mut self, ui: &mut Ui, c: &SettingsColors, h: f32, section: Section, ring: bool) -> Option<Section> {
         let mut go = None;
         let now = ui.now;
+        let at = place(section);
+        if self.group != Some(at.0) {
+            // Al abrir la ventana ya están recogidos; al cambiar, se ve.
+            let glide = self.group.is_some() && animations();
+            self.enter(at.0, glide.then_some(now));
+        }
         let shown = self.folds.map(|f| f.shown(now));
         if self.folds.iter().any(|f| f.moving(now)) {
             ui.request_anim();
+            // Lo que se recoge por encima no se lleva la elegida de la vista.
+            self.follow = true;
         }
-        let at = place(section);
         let height = lay_out(&counts(), &shown, 0.0).height;
         let wheel = ui.wheel_in(Rect::new(0.0, 0.0, SIDEBAR_W, h));
         self.scroll = clamp_scroll(self.scroll - wheel * super::WHEEL_STEP, height, h);
@@ -257,6 +282,21 @@ mod tests {
             assert_eq!(n, 1, "{s:?}");
         }
         assert_eq!(counts().iter().sum::<usize>(), Section::ALL.len());
+    }
+
+    #[test]
+    fn arriving_from_another_group_closes_the_rest() {
+        let mut s = Sidebar::default();
+        s.enter(0, None);
+        s.unfold(Section::General, true);
+        s.unfold(Section::Pages, true);
+        s.enter(2, None);
+        assert_eq!(s.folds.map(|f| f.is_open()), [false, false, true, false, false, false]);
+        // En el mismo grupo no se toca nada; en uno de una sección, se recoge.
+        s.enter(2, None);
+        assert!(s.folds[2].is_open());
+        assert_eq!(s.step(Section::Devices, true), Section::Notices);
+        assert!(s.folds.iter().all(|f| !f.is_open()));
     }
 
     #[test]
