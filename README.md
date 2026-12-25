@@ -28,7 +28,7 @@
 
 Closed, Brimsy is a small clock. Point at it and it opens; turn the wheel or swipe sideways with two fingers to change page. Move away and it is a clock again.
 
-| **Under 1 %** | **3.6 MB** | **1 connection** |
+| **Under 1 %** | **4.8 MB** | **1 connection** |
 | :-- | :-- | :-- |
 | of one processor core and about 50 MB of memory while closed and nothing happens | to download: one native program written in Rust, with no browser engine inside | to the Internet by default: song lyrics, and only when you open them |
 
