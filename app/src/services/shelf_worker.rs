@@ -416,7 +416,7 @@ fn note_net_success(key: &str, root: &str) {
 
 /// El tamaño que cubre un cuadrado de `px` sin deformar (el lado corto mide
 /// `px`); lo que ya es pequeño se queda.
-fn cover(w: u32, h: u32, px: u32) -> (u32, u32) {
+pub(crate) fn cover(w: u32, h: u32, px: u32) -> (u32, u32) {
     let short = w.min(h);
     if short <= px {
         return (w, h);

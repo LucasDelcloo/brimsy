@@ -289,8 +289,9 @@ impl Drop for Pidls {
 /// Saca estas rutas con un arrastre OLE modal (copiar, mover o vínculo, lo
 /// que elija el destino), con el objeto de datos del Shell: el destino
 /// recibe lo mismo que si vinieran del Explorador, con su vista previa y los
-/// rótulos "Copiar a…"/"Mover a…". Las que ya no existen se saltan.
-pub fn drag_out(paths: &[String]) -> windows::core::Result<DragOutcome> {
+/// rótulos "Copiar a…"/"Mover a…". Las que ya no existen se saltan. Con
+/// `copy_only` el destino no puede llevarse el original.
+pub fn drag_out(paths: &[String], copy_only: bool) -> windows::core::Result<DragOutcome> {
     unsafe {
         let mut pidls = Pidls(Vec::with_capacity(paths.len()));
         let mut parsed = Vec::with_capacity(paths.len());
@@ -325,7 +326,12 @@ pub fn drag_out(paths: &[String]) -> windows::core::Result<DragOutcome> {
         let mut effect = DROPEFFECT_NONE;
         let was = DRAGGING_OUT.swap(true, Ordering::Relaxed);
         // DRAGDROP_S_DROP y DRAGDROP_S_CANCEL son éxitos.
-        let hr = DoDragDrop(&data, &source, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &mut effect);
+        let allowed = if copy_only {
+            DROPEFFECT_COPY
+        } else {
+            DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK
+        };
+        let hr = DoDragDrop(&data, &source, allowed, &mut effect);
         DRAGGING_OUT.store(was, Ordering::Relaxed);
         hr.ok()?;
         Ok(DragOutcome {

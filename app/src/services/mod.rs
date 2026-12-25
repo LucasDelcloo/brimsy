@@ -9,6 +9,7 @@ mod bell_signal;
 pub mod bluetooth;
 pub mod brightness;
 pub mod charge;
+pub mod clip_images;
 pub mod clipboard;
 pub mod fullscreen;
 pub mod gamepad;

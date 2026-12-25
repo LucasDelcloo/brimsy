@@ -51,13 +51,15 @@ pub struct RestBlockers {
     pub busy: bool,
     pub music_playing: bool,
     pub fullscreen: bool,
+    /// "No molestar": ni siestas ni saludos.
+    pub dnd: bool,
 }
 
 /// Si se puede entrar en reposo (spec 6.5): con la mascota activada, sin
-/// minimal (no cabe en 6 dp), libre, sin música sonando y sin pantalla
-/// completa.
+/// minimal (no cabe en 6 dp), libre, sin música sonando, sin pantalla
+/// completa y sin "No molestar".
 pub fn can_rest(b: &RestBlockers) -> bool {
-    b.mascot_on && !b.minimal && !b.busy && !b.music_playing && !b.fullscreen
+    b.mascot_on && !b.minimal && !b.busy && !b.music_playing && !b.fullscreen && !b.dnd
 }
 
 /// Lo que falta para el reposo tras `idle_s` sin entrada (al menos 0).
@@ -709,6 +711,7 @@ mod tests {
             ..free
         }));
         assert!(!can_rest(&RestBlockers { fullscreen: true, ..free }));
+        assert!(!can_rest(&RestBlockers { dnd: true, ..free }));
     }
 
     #[test]

@@ -55,7 +55,7 @@ Press it to watch with sound.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/shelf-en.webp" width="100%" alt="The shelf with a picture, two documents and a folder"><br><b>Shelf</b><br>Drop files on the notch and drag them out anywhere. Removing one never deletes the file.</td>
-<td width="50%" valign="top"><img src=".github/readme/clipboard-en.webp" width="100%" alt="The clipboard page with the last copied texts, one of them pinned"><br><b>Clipboard</b><br>Recent texts, with pins. What password managers mark as private is never saved.</td>
+<td width="50%" valign="top"><img src=".github/readme/clipboard-en.webp" width="100%" alt="The clipboard page with the last copied texts, one of them pinned"><br><b>Clipboard</b><br>Recent texts, and your screenshots and images as small pictures. Pin them, or drag several out at once. What password managers mark as private is never saved.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/tasks-en.webp" width="100%" alt="The tasks page with three tasks for today and the button to the calendar"><br><b>Tasks and planner</b><br>Type one and press Enter. In the planner, drag tasks between days and give them a time, a note, a colour list or a repeat.</td>
@@ -171,6 +171,7 @@ No account and no telemetry. Your settings and data stay in `%APPDATA%\Brimsy`.
 <details>
 <summary><b>What it looks at on your PC, and why</b></summary>
 
+- **Clipboard.** Texts stay in memory; images wait in `%LOCALAPPDATA%\Brimsy\clips`. Both are gone when Brimsy closes, unless you turn on *Save clipboard history*.
 - **Keyboard.** It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - **Microphone and camera.** The dot only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
 - **Taskbar panels** show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.

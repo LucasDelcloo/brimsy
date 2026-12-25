@@ -19,10 +19,14 @@ use windows::Win32::System::DataExchange::{
     RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::UI::Shell::DROPFILES;
 
 /// Largest clipboard text we read or write: 1 MiB of UTF-16 (512 Ki units).
 const MAX_TEXT_UNITS: usize = 1024 * 1024 / 2;
+
+/// Largest image we read: an 8K screen in 32 bits, with room to spare.
+const MAX_IMAGE_BYTES: usize = 192 * 1024 * 1024;
 
 /// Pauses between `OpenClipboard` attempts (at most ~50 ms in total).
 const OPEN_RETRY_MS: [u64; 4] = [4, 8, 16, 24];
@@ -37,9 +41,11 @@ pub fn read_text(hwnd: HWND) -> Option<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub enum HistoryRead {
     Text(String),
+    /// Una imagen, sin texto: la lee el trabajador (`clip_images`).
+    Image,
     /// Un gestor de contraseñas (u otra app) pidió quedar fuera.
     Private,
-    /// Sin texto (una imagen, archivos, nada) o no se pudo abrir.
+    /// Ni texto ni imagen (archivos, nada) o no se pudo abrir.
     Nothing,
 }
 
@@ -74,8 +80,95 @@ pub fn read_for_history(hwnd: HWND) -> HistoryRead {
         }
         match read_unicode_text() {
             Some(t) => HistoryRead::Text(t),
+            None if has_image() => HistoryRead::Image,
             None => HistoryRead::Nothing,
         }
+    }
+}
+
+unsafe fn has_image() -> bool {
+    has_format(w!("PNG")).is_some() || IsClipboardFormatAvailable(u32::from(CF_DIB.0)).is_ok()
+}
+
+/// Los bytes de una imagen, tal como estaban en el portapapeles.
+pub enum ImageBytes {
+    Png(Vec<u8>),
+    /// Un `BITMAPINFO` con sus píxeles detrás.
+    Dib(Vec<u8>),
+}
+
+/// La imagen copiada, si sigue ahí y no es privada. La llama el trabajador:
+/// la app que copió puede tardar en dibujarla. Primero el PNG, que trae la
+/// transparencia.
+pub fn read_image() -> Option<ImageBytes> {
+    let _open = OpenGuard::open(HWND::default())?;
+    unsafe {
+        if is_private() || IsClipboardFormatAvailable(u32::from(CF_UNICODETEXT.0)).is_ok() {
+            return None;
+        }
+        let bytes = |f: u32| {
+            let h = GetClipboardData(f).ok()?;
+            with_locked(h, MAX_IMAGE_BYTES, |b| b.to_vec()).filter(|b| b.len() < MAX_IMAGE_BYTES)
+        };
+        if let Some(png) = has_format(w!("PNG")).and_then(bytes) {
+            return Some(ImageBytes::Png(png));
+        }
+        IsClipboardFormatAvailable(u32::from(CF_DIB.0)).ok()?;
+        bytes(u32::from(CF_DIB.0)).map(ImageBytes::Dib)
+    }
+}
+
+/// Copia una imagen como PNG y como mapa de bits: cada programa coge el suyo.
+pub fn set_image(hwnd: HWND, png: &[u8], dib: &[u8]) -> bool {
+    let f = unsafe { RegisterClipboardFormatW(w!("PNG")) };
+    set_bytes(hwnd, &[(f, png), (u32::from(CF_DIB.0), dib)])
+}
+
+/// Copia estos archivos, como el Explorador.
+pub fn set_files(hwnd: HWND, paths: &[std::path::PathBuf]) -> bool {
+    set_bytes(hwnd, &[(u32::from(CF_HDROP.0), &drop_files(paths))])
+}
+
+/// Un `DROPFILES` con las rutas detrás, en UTF-16.
+fn drop_files(paths: &[std::path::PathBuf]) -> Vec<u8> {
+    use std::os::windows::ffi::OsStrExt;
+    let head = std::mem::size_of::<DROPFILES>() as u32;
+    let mut out = head.to_le_bytes().to_vec();
+    out.resize(head as usize - 4, 0);
+    out.extend(1u32.to_le_bytes());
+    for p in paths {
+        out.extend(p.as_os_str().encode_wide().chain([0]).flat_map(u16::to_le_bytes));
+    }
+    out.extend([0, 0]);
+    out
+}
+
+/// Vacía el portapapeles y pone cada formato con sus bytes.
+fn set_bytes(hwnd: HWND, formats: &[(u32, &[u8])]) -> bool {
+    let Some(_open) = OpenGuard::open(hwnd) else { return false };
+    unsafe {
+        if let Err(e) = EmptyClipboard() {
+            crate::pwarn!("clipboard: EmptyClipboard failed ({e})");
+            return false;
+        }
+        let mut all = true;
+        for (format, bytes) in formats {
+            let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) else {
+                all = false;
+                continue;
+            };
+            let dst = GlobalLock(mem) as *mut u8;
+            if !dst.is_null() {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+                let _ = GlobalUnlock(mem);
+            }
+            if dst.is_null() || SetClipboardData(*format, HANDLE(mem.0)).is_err() {
+                crate::pwarn!("clipboard: setting format {format} failed");
+                let _ = GlobalFree(mem);
+                all = false;
+            }
+        }
+        all
     }
 }
 
@@ -96,7 +189,7 @@ unsafe fn is_private() -> bool {
     // El formato está: privado salvo que se lea un DWORD distinto de 0 (si
     // no se puede leer, mejor dejar fuera una copia que guardar una clave).
     let Ok(h) = GetClipboardData(f) else { return true };
-    with_locked(h, stays_out).unwrap_or(true)
+    with_locked(h, MAX_TEXT_UNITS * 2, stays_out).unwrap_or(true)
 }
 
 /// Si el valor de `CanIncludeInClipboardHistory` pide quedar fuera: un DWORD
@@ -186,7 +279,7 @@ unsafe fn read_unicode_text() -> Option<String> {
         return None;
     }
     let handle = GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?;
-    with_locked(handle, |bytes| {
+    with_locked(handle, MAX_TEXT_UNITS * 2, |bytes| {
         if bytes.as_ptr().align_offset(std::mem::align_of::<u16>()) == 0 {
             // Global memory is 8-byte aligned: read the UTF-16 in place.
             decode_clipboard_text(std::slice::from_raw_parts(bytes.as_ptr().cast::<u16>(), bytes.len() / 2))
@@ -200,11 +293,11 @@ unsafe fn read_unicode_text() -> Option<String> {
     .flatten()
 }
 
-/// Locks a clipboard `HGLOBAL` and lends its bytes (at most 1 MiB) to `f`.
+/// Locks a clipboard `HGLOBAL` and lends its bytes (at most `max`) to `f`.
 /// The clipboard keeps ownership; we only lock and unlock.
-unsafe fn with_locked<R>(handle: HANDLE, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+unsafe fn with_locked<R>(handle: HANDLE, max: usize, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
     let mem = HGLOBAL(handle.0);
-    let size = GlobalSize(mem).min(MAX_TEXT_UNITS * 2);
+    let size = GlobalSize(mem).min(max);
     let ptr = GlobalLock(mem) as *const u8;
     if ptr.is_null() {
         return None;
@@ -247,6 +340,15 @@ mod tests {
         assert!(!stays_out(&[1, 0, 0, 0]));
         assert!(stays_out(&[1, 0]), "corto: no se entiende, falla cerrado");
         assert!(stays_out(&[]));
+    }
+
+    #[test]
+    fn dropped_files_end_in_two_nuls() {
+        let b = drop_files(&["C:\\a.png".into(), "C:\\ñ.png".into()]);
+        assert_eq!(b[0], 20, "las rutas empiezan tras la cabecera");
+        assert_eq!(b[16], 1, "en UTF-16");
+        let units: Vec<u16> = b[20..].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), "C:\\a.png\0C:\\ñ.png\0\0");
     }
 
     #[test]

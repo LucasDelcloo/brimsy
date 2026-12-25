@@ -13,6 +13,7 @@ use crate::island::{shoulder_for, Geom, Island, HIT_MARGIN, MAX_SHOULDER};
 use crate::pages::{self, PageKind};
 use crate::saver::Saver;
 use crate::services;
+use crate::services::clip_images;
 use crate::services::shelf_worker;
 use crate::state::{self, AppState, Did, HudKind, LyricsStatus, Mode, PeekKind};
 use crate::tray::{self, Tray};
@@ -190,6 +191,8 @@ pub enum Deferred {
     Menu(POINT),
     /// Sacar estas tarjetas del Shelf con `DoDragDrop` (D85).
     DragOut(Vec<u64>),
+    /// Y estas imágenes del portapapeles, siempre como copia.
+    DragClips(Vec<u64>),
 }
 
 pub fn main_entry() -> i32 {
@@ -386,11 +389,20 @@ fn run_deferred(d: Deferred) {
             let Some(paths) = with_app(|app| app.begin_drag_out(&ids)).flatten() else {
                 return;
             };
-            let outcome = dragdrop::drag_out(&paths).unwrap_or_else(|e| {
+            let outcome = dragdrop::drag_out(&paths, false).unwrap_or_else(|e| {
                 pwarn!("shelf: drag out failed: {e}");
                 dragdrop::DragOutcome::default()
             });
             with_app(|app| app.end_drag_out(&ids, &outcome));
+        }
+        Deferred::DragClips(ids) => {
+            let Some(paths) = with_app(|app| app.begin_drag_clips(&ids)).flatten() else {
+                return;
+            };
+            if let Err(e) = dragdrop::drag_out(&paths, true) {
+                pwarn!("clipboard: drag out failed: {e}");
+            }
+            with_app(|app| app.request_frame());
         }
         Deferred::Menu(pt) => {
             let Some((helper, items)) =
@@ -639,7 +651,10 @@ impl App {
         let mut st = AppState::new(settings, store);
         if st.settings.keep_clipboard {
             st.clips = load_clips();
+            // Sin su PNG (la caché se puede vaciar) una imagen no es nada.
+            st.clips.images.retain(|c| clip_images::path_of(&c.name).is_file());
         }
+        clip_images::keep_only(st.clips.images.iter().map(|c| c.name.clone()).collect());
         st.now = clock::mono();
         st.local = clock::local_now();
         let mode = Mode::Closed;
@@ -949,6 +964,9 @@ impl App {
         self.save_now();
         self.save_settings_now();
         self.save_clips();
+        if !self.st.settings.keep_clipboard {
+            clip_images::wipe();
+        }
         self.saver.flush(SAVE_FLUSH);
         if self.clip_listening {
             services::clipboard::listen(self.helper, false);
@@ -2031,6 +2049,7 @@ impl App {
                     *slot = image;
                 }
             }
+            AppEvent::ClipImage { w, h, hash, name } => self.add_clip_image(w, h, hash, &name),
             AppEvent::Volume { level, muted, user } => {
                 // Al log solo los saltos de 5 % (o de silencio) desde lo último anotado.
                 let v = &mut self.st.volume;
@@ -2637,6 +2656,26 @@ impl App {
         // Ni lo que falta ni lo que está en un recurso de red caído: leer su
         // ruta congelaría el notch lo que tarde la red en rendirse (D85).
         let paths = notchi_core::shelf::drag_payload(&items, |p| drag_skips(info.get(p), shelf_worker::is_blocked(p)));
+        self.dragging_out(paths)
+    }
+
+    /// Lo mismo con las imágenes del portapapeles.
+    fn begin_drag_clips(&mut self, ids: &[u64]) -> Option<Vec<String>> {
+        if !self.input.down {
+            return None;
+        }
+        self.release_mouse();
+        let names = self.clip_names(ids);
+        self.dragging_out(
+            names
+                .iter()
+                .map(|n| clip_images::path_of(n).to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    /// Aparta el notch del arrastre. None si no hay nada que sacar.
+    fn dragging_out(&mut self, paths: Vec<String>) -> Option<Vec<String>> {
         if paths.is_empty() {
             return None;
         }
@@ -4180,14 +4219,75 @@ impl App {
                     }
                 }
             }
+            services::clipboard::HistoryRead::Image if self.st.settings.clip_images => clip_images::grab(self.sink.clone()),
+            services::clipboard::HistoryRead::Image => {}
             services::clipboard::HistoryRead::Private => pdebug!("clipboard: skipped (private)"),
             services::clipboard::HistoryRead::Nothing => {}
         }
     }
 
+    /// El trabajador guardó una imagen copiada. Las que salen de la lista por
+    /// llenarse, y una que ya estaba, se van con su archivo.
+    fn add_clip_image(&mut self, w: u32, h: u32, hash: u64, name: &str) {
+        if !self.clip_listening || !self.st.settings.clip_images {
+            return clip_images::delete(vec![name.to_string()]);
+        }
+        let clips = &mut self.st.clips;
+        let mut gone: Vec<String> = clips.images.iter().map(|c| c.name.clone()).chain([name.to_string()]).collect();
+        clips.add_image(w, h, hash, name, clock::wall() as i64);
+        gone.retain(|n| !clips.images.iter().any(|c| c.name == *n));
+        clip_images::delete(gone);
+        pdebug!("clipboard: image added");
+        if self.expanded && self.st.page == PageKind::Clipboard {
+            self.request_frame();
+        }
+    }
+
+    fn clip_names(&self, ids: &[u64]) -> Vec<String> {
+        ids.iter()
+            .filter_map(|id| self.st.clips.image(*id))
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
     fn clip_cmd(&mut self, c: ClipCmd) {
         let clips = &mut self.st.clips;
         match c {
+            ClipCmd::CopyImages(ids) => {
+                // La copia es del notch; vuelve por WM_CLIPBOARDUPDATE.
+                clip_images::copy(self.clip_names(&ids), SendHwnd::new(self.hwnd));
+            }
+            ClipCmd::PinImage(id, on) => {
+                if !clips.set_image_pinned(id, on) {
+                    pinfo!("clipboard: pin refused (full)");
+                }
+            }
+            ClipCmd::RemoveImages(ids) => {
+                clip_images::delete(self.clip_names(&ids));
+                self.st.clips.remove_images(&ids);
+            }
+            ClipCmd::ClearImages => {
+                clip_images::delete(clips.images.iter().filter(|c| !c.pinned).map(|c| c.name.clone()).collect());
+                clips.clear_images();
+                pinfo!("clipboard: images cleared");
+            }
+            ClipCmd::WantThumbs(names) => {
+                let px = (notchi_core::shelf_layout::THUMB * self.gfx.scale()).ceil() as u32;
+                for n in names {
+                    let path = clip_images::path_of(&n).to_string_lossy().into_owned();
+                    if let std::collections::hash_map::Entry::Vacant(e) = self.st.shelf_thumbs.entry(path) {
+                        e.insert(None);
+                        clip_images::request_thumb(n, px, self.sink.clone());
+                    }
+                }
+                return;
+            }
+            ClipCmd::DragImages(ids) => {
+                if !self.pending_deferred.iter().any(|d| matches!(d, Deferred::DragClips(_))) {
+                    self.pending_deferred.push(Deferred::DragClips(ids));
+                }
+                return;
+            }
             ClipCmd::Copy(id) => {
                 if let Some(text) = clips.get(id).map(|c| c.text.clone()) {
                     // Vuelve por WM_CLIPBOARDUPDATE y sube arriba sin repetirse.
@@ -4506,6 +4606,7 @@ impl App {
             busy: self.expanded || self.peek.is_some() || self.hud.is_some() || self.st.drop_zone.is_some(),
             music_playing: self.st.media.as_ref().is_some_and(|m| m.is_playing()),
             fullscreen: self.fullscreen,
+            dnd: self.st.settings.dnd,
         }
     }
 
@@ -4574,7 +4675,8 @@ impl App {
     /// Sale del reposo si algo lo pide: música, el notch abierto, la
     /// pantalla completa o la bandeja (D101).
     fn check_rest(&mut self) {
-        let setting_off = !self.st.settings.mascot || self.st.settings.minimal;
+        let s = &self.st.settings;
+        let setting_off = !s.mascot || s.minimal || s.dnd;
         let playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
         match rest_exit_for(playing, self.expanded, self.fullscreen, setting_off) {
             Some(why) => self.leave_rest(why),

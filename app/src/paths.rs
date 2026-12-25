@@ -45,6 +45,11 @@ pub fn clipboard_path() -> PathBuf {
     data_dir().join("clipboard.json")
 }
 
+/// Los PNG de las imágenes copiadas.
+pub fn clip_images_dir() -> PathBuf {
+    cache_dir().join("clips")
+}
+
 /// Cómo estaba el "No molestar" de Windows antes de que Brimsy lo pusiera.
 pub fn quiet_note_path() -> PathBuf {
     data_dir().join("windows-dnd.txt")

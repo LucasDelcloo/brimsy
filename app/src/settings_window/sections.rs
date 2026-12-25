@@ -860,7 +860,20 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     );
     // El historial del portapapeles (D142): de serie, solo en memoria.
     p.header(ui, ctl, t!("Privacidad", "Privacy"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.clip.images",
+        Some((Icon::Copy, Color::hex(0x5AC8FA))),
+        t!("Imágenes en el portapapeles", "Images in the clipboard"),
+        Some(t!(
+            "Las capturas y las imágenes copiadas, junto a los textos",
+            "Screenshots and copied images, next to the texts"
+        )),
+        &mut s.clip_images,
+    );
     switch_row(
         ui,
         ctl,
@@ -875,8 +888,8 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Lo que los gestores de contraseñas marcan como privado nunca entra en el historial, y nada sale del PC.",
-            "Anything password managers mark as private never enters the history, and nothing leaves your PC."
+            "Lo que los gestores de contraseñas marcan como privado nunca entra en el historial, y nada sale del PC. Las imágenes esperan en una carpeta de Brimsy, que se vacía al cerrar si no guarda el historial.",
+            "Anything password managers mark as private never enters the history, and nothing leaves your PC. Images wait in a folder of Brimsy's own, which is emptied on closing unless you save the history."
         ),
     );
 }
@@ -1077,8 +1090,8 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some((Icon::Moon, Color::hex(0xBF5AF2))),
         t!("No molestar", "Do not disturb"),
         Some(t!(
-            "Nada sale ni suena; los recordatorios esperan",
-            "Nothing pops up or rings; reminders wait"
+            "Nada sale ni suena, y la mascota no viene; los recordatorios esperan",
+            "Nothing pops up or rings, and the mascot stays away; reminders wait"
         )),
         &mut s.dnd,
     );

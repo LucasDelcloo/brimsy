@@ -2,14 +2,16 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.6.0
 
 ### New
+- The Clipboard page has two buttons at the top: Text and Images. Screenshots and copied images stand next to each other like the files on the Shelf. Click one to copy it again, drag it into a folder or a chat, or pin it. Select several to copy or remove them together. You can turn images off in Settings → Pages.
 - Lock the notch aside: press the mouse's back button on it, or a shortcut of your own, and it moves out of the way by itself whenever the pointer comes close, and returns when it leaves. Press again to unlock. You choose how close, in Settings → General.
 - A shortcut can turn Minimal on and off, in Settings → Shortcuts.
 
 ### Better
 - The mascot drinks smoothly when a shortcut logs a glass, and the bar on the Water page grows along with the litres.
+- With Do not disturb on, the mascot stays away: no naps and no greetings.
 
 ## 0.5.0
 

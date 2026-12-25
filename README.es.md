@@ -55,7 +55,7 @@ Púlselo para verlo con sonido.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/shelf-es.webp" width="100%" alt="El estante con una imagen, dos documentos y una carpeta"><br><b>Estante</b><br>Suelte archivos en el notch y sáquelos arrastrando a donde quiera. Quitar uno nunca borra el archivo.</td>
-<td width="50%" valign="top"><img src=".github/readme/clipboard-es.webp" width="100%" alt="La página Portapapeles con los últimos textos copiados, uno de ellos fijado"><br><b>Portapapeles</b><br>Los últimos textos, y puede fijarlos. Lo que un gestor de contraseñas marca como privado nunca se guarda.</td>
+<td width="50%" valign="top"><img src=".github/readme/clipboard-es.webp" width="100%" alt="La página Portapapeles con los últimos textos copiados, uno de ellos fijado"><br><b>Portapapeles</b><br>Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Lo que un gestor de contraseñas marca como privado nunca se guarda.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/tasks-es.webp" width="100%" alt="La página Tareas con tres tareas para hoy y el botón del calendario"><br><b>Tareas y planificador</b><br>Escriba una y pulse Enter. En el planificador, arrastre tareas entre días y póngales hora, nota, lista de color o repetición.</td>
@@ -171,6 +171,7 @@ Sin cuenta y sin telemetría. Sus ajustes y datos se quedan en `%APPDATA%\Brimsy
 <details>
 <summary><b>Qué mira en su PC, y por qué</b></summary>
 
+- **Portapapeles.** Los textos se quedan en memoria; las imágenes esperan en `%LOCALAPPDATA%\Brimsy\clips`. Unos y otras desaparecen al cerrar Brimsy, salvo que encienda *Guardar el historial del portapapeles*.
 - **Teclado.** Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - **Micrófono y cámara.** El punto solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira.
 - **Los paneles de la barra de tareas** enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. Con la fila encendida, o con los avisos de los programas en el notch, Brimsy también lleva la cuenta de las notificaciones de Windows con el notch cerrado. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.

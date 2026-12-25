@@ -1127,6 +1127,10 @@ pub struct Settings {
     /// de serie solo vive en memoria.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub keep_clipboard: bool,
+    /// Guardar también las imágenes copiadas (capturas, fotos) en la página
+    /// Portapapeles.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub clip_images: bool,
     /// Avisar de versiones nuevas preguntando a GitHub una vez al día. Apagado
     /// de serie: Brimsy no hace conexiones que no se le pidan.
     #[serde(deserialize_with = "or_bool::<_, false>")]
@@ -1200,6 +1204,7 @@ impl Default for Settings {
             liquid_glass: GlassPrefs::defaults(Style::Liquid),
             devices: DeviceSettings::default(),
             keep_clipboard: false,
+            clip_images: true,
             update_check: false,
         }
     }

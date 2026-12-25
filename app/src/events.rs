@@ -118,6 +118,13 @@ pub enum AppEvent {
         path: String,
         image: Option<Image>,
     },
+    /// Se copió una imagen y ya está guardada como PNG con ese nombre.
+    ClipImage {
+        w: u32,
+        h: u32,
+        hash: u64,
+        name: String,
+    },
     /// Una lectura de batería de un dispositivo, nueva o cambiada (spec de
     /// dispositivos, 5.1).
     Device(notchi_core::devices::DeviceReading),

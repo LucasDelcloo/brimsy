@@ -32,7 +32,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         ],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
-        Section::Pages => &["pages", "keep_clipboard"],
+        Section::Pages => &["pages", "keep_clipboard", "clip_images"],
         Section::Notices => &[
             "dnd",
             "in_use_dot",

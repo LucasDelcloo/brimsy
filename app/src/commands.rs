@@ -158,7 +158,7 @@ pub enum Command {
 }
 
 /// Lo que pide la página Portapapeles (D142).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClipCmd {
     /// Volver a copiar una entrada.
     Copy(u64),
@@ -167,4 +167,12 @@ pub enum ClipCmd {
     Remove(u64),
     /// Quitar las no fijadas.
     Clear,
+    /// Las imágenes: volver a copiarlas (varias, como archivos), fijar,
+    /// quitar, vaciar, pedir miniaturas y sacarlas arrastrando.
+    CopyImages(Vec<u64>),
+    PinImage(u64, bool),
+    RemoveImages(Vec<u64>),
+    ClearImages,
+    WantThumbs(Vec<String>),
+    DragImages(Vec<u64>),
 }

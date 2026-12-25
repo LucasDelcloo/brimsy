@@ -1,9 +1,10 @@
 //! El historial del portapapeles (spec
 //! `superpowers/specs/2026-12-21-rustyfiles-portapapeles-design.md`, 3; D142).
 //!
-//! Solo texto. Las entradas fijadas no salen al llenarse la lista ni al
+//! Textos e imágenes, cada uno en su lista. Las entradas fijadas no salen al llenarse la lista ni al
 //! vaciarla. Vive en memoria; con "Guardar el historial" se escribe en
-//! `clipboard.json`, aparte de `data.json`.
+//! `clipboard.json`, aparte de `data.json`. De una imagen aquí solo está la
+//! ficha: sus píxeles son un PNG en la carpeta de la caché (`name`).
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,9 @@ pub const MAX_PINNED: usize = 20;
 pub const MAX_CHARS: usize = 16_000;
 /// Como mucho tantos caracteres en la línea que se ve.
 pub const LINE_CHARS: usize = 120;
+/// Como mucho tantas imágenes sin fijar, y tantas fijadas.
+pub const MAX_IMAGES: usize = 30;
+pub const MAX_PINNED_IMAGES: usize = 10;
 /// La versión de `clipboard.json`.
 pub const VERSION: u32 = 1;
 
@@ -32,6 +36,62 @@ pub struct Clip {
     pub line: String,
 }
 
+/// Una imagen copiada: una captura, una foto del navegador…
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClipImage {
+    pub id: u64,
+    pub at: i64,
+    #[serde(default)]
+    pub pinned: bool,
+    pub w: u32,
+    pub h: u32,
+    /// La huella de sus píxeles: la misma imagen no entra dos veces.
+    pub hash: u64,
+    /// Su PNG, dentro de la carpeta de las imágenes. Es el nombre que se ve al
+    /// arrastrarla o pegarla en otro sitio.
+    pub name: String,
+}
+
+/// Si `name` es un PNG de la propia carpeta: nada leído de disco puede
+/// señalar a otra parte.
+pub fn is_image_name(name: &str) -> bool {
+    let stem = name.strip_suffix(".png").unwrap_or("");
+    !stem.is_empty() && name.chars().count() <= 100 && !name.contains(|c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c))
+}
+
+/// El nombre de una imagen copiada en ese momento.
+pub fn image_name(at: crate::datetime::LocalDateTime) -> String {
+    format!(
+        "{} {:04}-{:02}-{:02} {:02}.{:02}.{:02}",
+        crate::t!("Imagen", "Image"),
+        at.year,
+        at.month,
+        at.day,
+        at.hour,
+        at.minute,
+        at.second
+    )
+}
+
+/// La huella (FNV-1a de 64 bits, de ocho en ocho bytes) de una imagen.
+pub fn image_hash(w: u32, h: u32, pixels: &[u8]) -> u64 {
+    let mut x = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |v: u64| {
+        x = (x ^ v).wrapping_mul(0x0000_0100_0000_01b3);
+        // Sin esto, los bits altos de cada bloque no bajarían nunca.
+        x ^= x >> 32;
+    };
+    mix((w as u64) << 32 | h as u64);
+    let (blocks, rest) = pixels.as_chunks::<8>();
+    for b in blocks {
+        mix(u64::from_le_bytes(*b));
+    }
+    for b in rest {
+        mix(*b as u64);
+    }
+    x
+}
+
 /// El historial: la entrada más nueva primero.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClipHistory {
@@ -39,6 +99,8 @@ pub struct ClipHistory {
     pub version: u32,
     #[serde(default)]
     pub items: Vec<Clip>,
+    #[serde(default)]
+    pub images: Vec<ClipImage>,
     #[serde(default)]
     pub next_id: u64,
 }
@@ -48,6 +110,7 @@ impl Default for ClipHistory {
         Self {
             version: VERSION,
             items: Vec::new(),
+            images: Vec::new(),
             next_id: 1,
         }
     }
@@ -183,6 +246,83 @@ impl ClipHistory {
             .chain(self.items.iter().filter(|c| !c.pinned))
     }
 
+    /// Apunta una imagen copiada en `now`. Una que ya está sube arriba (con su
+    /// chincheta) y conserva su archivo. Devuelve su id.
+    pub fn add_image(&mut self, w: u32, h: u32, hash: u64, name: &str, now: i64) -> u64 {
+        if let Some(pos) = self.images.iter().position(|c| c.hash == hash) {
+            let mut clip = self.images.remove(pos);
+            clip.at = now;
+            let id = clip.id;
+            self.images.insert(0, clip);
+            return id;
+        }
+        let id = self.next_id.max(1);
+        self.next_id = id + 1;
+        self.images.insert(
+            0,
+            ClipImage {
+                id,
+                at: now,
+                pinned: false,
+                w,
+                h,
+                hash,
+                name: name.to_string(),
+            },
+        );
+        self.trim_images();
+        id
+    }
+
+    fn trim_images(&mut self) {
+        let (mut pinned, mut loose) = (0, 0);
+        self.images.retain_mut(|c| {
+            if c.pinned {
+                pinned += 1;
+                c.pinned = pinned <= MAX_PINNED_IMAGES;
+            }
+            if !c.pinned {
+                loose += 1;
+            }
+            c.pinned || loose <= MAX_IMAGES
+        });
+    }
+
+    pub fn image(&self, id: u64) -> Option<&ClipImage> {
+        self.images.iter().find(|c| c.id == id)
+    }
+
+    /// Fija o suelta una imagen. `false` si no está o si ya hay
+    /// `MAX_PINNED_IMAGES` fijadas.
+    pub fn set_image_pinned(&mut self, id: u64, pinned: bool) -> bool {
+        let full = self.images.iter().filter(|c| c.pinned && c.id != id).count() >= MAX_PINNED_IMAGES;
+        match self.images.iter_mut().find(|c| c.id == id) {
+            Some(_) if pinned && full => false,
+            Some(c) => {
+                c.pinned = pinned;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn remove_images(&mut self, ids: &[u64]) {
+        self.images.retain(|c| !ids.contains(&c.id));
+    }
+
+    /// Quita las imágenes sin fijar.
+    pub fn clear_images(&mut self) {
+        self.images.retain(|c| c.pinned);
+    }
+
+    /// Las imágenes en el orden de la página, como `ordered`.
+    pub fn ordered_images(&self) -> impl Iterator<Item = &ClipImage> {
+        self.images
+            .iter()
+            .filter(|c| c.pinned)
+            .chain(self.images.iter().filter(|c| !c.pinned))
+    }
+
     /// Repara lo leído de disco: quita vacías y repetidas, corta textos,
     /// acota cuántas hay, rehace las líneas y los ids repetidos o a 0.
     pub fn sanitize(&mut self) {
@@ -206,9 +346,25 @@ impl ClipHistory {
             }
             true
         });
+        let mut seen = std::collections::HashSet::new();
+        for c in &self.images {
+            next = next.max(c.id.saturating_add(1));
+        }
+        self.images.retain_mut(|c| {
+            if c.w == 0 || c.h == 0 || !is_image_name(&c.name) || !seen.insert(c.hash) {
+                return false;
+            }
+            if c.id == 0 || !ids.insert(c.id) {
+                c.id = next;
+                next += 1;
+                ids.insert(c.id);
+            }
+            true
+        });
         self.next_id = next;
         self.version = VERSION;
         self.trim();
+        self.trim_images();
     }
 }
 
@@ -359,6 +515,69 @@ mod tests {
         h.sanitize();
         assert_eq!(h.pinned_count(), MAX_PINNED);
         assert!(h.items.iter().filter(|c| !c.pinned).count() <= MAX_ITEMS);
+    }
+
+    #[test]
+    fn images_have_their_own_list_and_do_not_repeat() {
+        let mut h = ClipHistory::default();
+        h.add("texto", 1);
+        let a = h.add_image(10, 5, 7, "a.png", 2);
+        let b = h.add_image(10, 5, 8, "b.png", 3);
+        assert_eq!(h.items.len(), 1);
+        assert_eq!(h.add_image(10, 5, 7, "c.png", 4), a, "la misma sube arriba");
+        assert_eq!(h.images[0].name, "a.png", "con su archivo de siempre");
+        assert_eq!(h.images.iter().map(|c| c.id).collect::<Vec<_>>(), [a, b]);
+        assert!(h.set_image_pinned(b, true));
+        assert_eq!(h.ordered_images().next().unwrap().id, b);
+        h.clear_unpinned();
+        assert_eq!(h.images.len(), 2, "vaciar los textos no toca las imágenes");
+        h.clear_images();
+        assert_eq!(h.images.len(), 1);
+        h.remove_images(&[b]);
+        assert!(h.images.is_empty());
+    }
+
+    #[test]
+    fn a_full_list_of_images_drops_the_oldest_unpinned() {
+        let mut h = ClipHistory::default();
+        let first = h.add_image(1, 1, 1000, "x.png", 0);
+        h.set_image_pinned(first, true);
+        for i in 0..MAX_IMAGES as u64 + 3 {
+            h.add_image(1, 1, i, "x.png", 1);
+        }
+        assert_eq!(h.images.len(), MAX_IMAGES + 1);
+        assert!(h.image(first).is_some());
+        let ids: Vec<u64> = h.images.iter().map(|c| c.id).take(MAX_PINNED_IMAGES).collect();
+        assert_eq!(ids.iter().filter(|i| h.set_image_pinned(**i, true)).count(), MAX_PINNED_IMAGES - 1);
+    }
+
+    #[test]
+    fn images_read_from_disk_are_repaired() {
+        let json = r#"{"next_id":1,"items":[{"id":3,"text":"a","at":1}],"images":[
+            {"id":3,"at":1,"w":2,"h":2,"hash":5,"name":"a.png"},{"id":4,"at":1,"w":2,"h":2,"hash":5,"name":"b.png"},
+            {"id":5,"at":1,"w":0,"h":2,"hash":6,"name":"c.png"},{"id":6,"at":1,"w":2,"h":2,"hash":7,"name":"..\\\\x.png"}]}"#;
+        let mut h: ClipHistory = serde_json::from_str(json).unwrap();
+        h.sanitize();
+        assert_eq!(h.images.len(), 1);
+        assert_ne!(h.images[0].id, h.items[0].id, "un id es de una sola entrada");
+        assert!(is_image_name("Image 2026-12-25 22.03.12 (2).png"));
+        for bad in ["", ".png", "a.txt", "..\\a.png", "a/b.png", "C:a.png", "a\n.png"] {
+            assert!(!is_image_name(bad), "{bad:?}");
+        }
+        let old: ClipHistory = serde_json::from_str(r#"{"items":[]}"#).unwrap();
+        assert!(old.images.is_empty(), "un archivo de antes de las imágenes");
+    }
+
+    #[test]
+    fn the_hash_sees_every_pixel_and_the_shape() {
+        let px = vec![9u8; 4 * 4 * 3];
+        let base = image_hash(4, 3, &px);
+        assert_ne!(base, image_hash(3, 4, &px));
+        for i in 0..px.len() {
+            let mut other = px.clone();
+            other[i] ^= 0x80;
+            assert_ne!(base, image_hash(4, 3, &other), "byte {i}");
+        }
     }
 
     #[test]
