@@ -176,6 +176,14 @@ pub fn draw_device(ui: &mut Ui, d: &Device, style: BatteryStyle, c: Point) {
     draw_numbered(ui, &p, style, c);
 }
 
+/// La de `d` tal cual, sin número al lado; una raya si no se sabe.
+pub fn draw_plain(ui: &mut Ui, d: &Device, style: BatteryStyle, c: Point) {
+    match power_of(d) {
+        Some(p) => draw(ui, &p, style, c),
+        None => draw_device(ui, d, style, c),
+    }
+}
+
 /// La batería y su número, centrados en `c`: el número al lado, si el dibujo no
 /// lo lleva ya.
 pub fn draw_numbered(ui: &mut Ui, p: &PowerState, style: BatteryStyle, c: Point) {

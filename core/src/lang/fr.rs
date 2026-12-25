@@ -305,7 +305,7 @@ pub static TABLE: &[Entry] = &[
     ("Privacidad", "Privacy", "Confidentialité"),
     ("Leer la batería", "Read device battery", "Lire la batterie"),
     ("Inalámbricos, cada pocos minutos", "Wireless, every few minutes", "Sans fil, toutes les quelques minutes"),
-    ("Anillos en la parte de arriba del notch", "Rings along the top of the notch", "Anneaux en haut de l’encoche"),
+    ("Con su batería, en lo alto del notch", "With their battery, along the top of the notch", "Avec leur batterie, en haut de l’encoche"),
     ("Con la batería de cada uno", "Lists each one with its battery", "Chaque appareil et sa batterie"),
     ("Avisar por debajo de", "Alert below", "Alerter sous"),
     ("Sale cuando no usa el PC", "Comes out when you're away", "Sort quand vous êtes absent"),
@@ -762,5 +762,5 @@ pub static TABLE: &[Entry] = &[
     ("Ocultar", "Hide", "Masquer"),
     ("Desconectado", "Disconnected", "Déconnecté"),
     ("En reposo", "Asleep", "En veille"),
-    ("No cabe con la barra de tareas en el notch", "No room with the taskbar in the notch", "Pas de place avec la barre des tâches dans l’encoche"),
+    ("No caben junto al buscador", "No room next to the search field", "Pas de place à côté de la recherche"),
 ];

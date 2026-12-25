@@ -906,8 +906,9 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         &mut s.devices.enabled,
     );
     let on = s.devices.enabled;
-    // La barra de tareas ocupa el sitio de los anillos.
-    ctl.enable(ui, on && !s.taskbar_row);
+    // El buscador de la barra de tareas ocupa su sitio.
+    let no_room = s.taskbar_row && s.taskbar_search;
+    ctl.enable(ui, on && !no_room);
     switch_row(
         ui,
         ctl,
@@ -915,13 +916,13 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         "set.dev.bar",
         None,
         t!("Mostrar en la barra", "Show in the bar"),
-        Some(if s.taskbar_row {
-            t!(
-                "No cabe con la barra de tareas en el notch",
-                "No room with the taskbar in the notch"
-            )
+        Some(if no_room {
+            t!("No caben junto al buscador", "No room next to the search field")
         } else {
-            t!("Anillos en la parte de arriba del notch", "Rings along the top of the notch")
+            t!(
+                "Con su batería, en lo alto del notch",
+                "With their battery, along the top of the notch"
+            )
         }),
         &mut s.devices.in_bar,
     );
