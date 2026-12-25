@@ -263,6 +263,7 @@ mod tests {
             battery: pct.map(|percent| Battery { percent, charging: None }),
             parts: Default::default(),
             asleep: pct.is_none(),
+            link: Default::default(),
         }
     }
 

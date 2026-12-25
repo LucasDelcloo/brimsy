@@ -57,9 +57,17 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     }
     if s.custom_helpers.len() < CUSTOM_MAX {
         lines.push(Line::Add);
-        kinds.push(RowKind::Plain);
+        kinds.push(RowKind::TwoLine);
     }
-    let rows = p.card(ui, ctl, &kinds);
+    let more: Vec<&'static str> = lines
+        .iter()
+        .map(|l| match l {
+            Line::Command(_) => t!("En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.", "Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &."),
+            Line::Add => t!("Póngale un nombre y Brimsy le da una orden. Láncela al final de su script, y el notch avisa de que ha acabado, con su propia mascota si quiere.", "Give it a name and Brimsy gives you a command. Run it at the end of your script, and the notch tells you it is done, with a mascot of its own if you like."),
+            _ => "",
+        })
+        .collect();
+    let rows = p.card_told(ui, ctl, &kinds, &more);
     let mut remove = None;
     let mut add = false;
     for (line, r) in lines.iter().zip(rows) {
@@ -113,7 +121,15 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 }
             }
             Line::Add => {
-                let slot = row(ui, r, None, t!("Añadir una", "Add a tool"), None, FIELD_W + 8.0 + ADD_W, ctl.c());
+                let slot = row(
+                    ui,
+                    r,
+                    None,
+                    t!("Añadir una", "Add a tool"),
+                    Some(t!("Un script o programa suyo", "A script or program of yours")),
+                    FIELD_W + 8.0 + ADD_W,
+                    ctl.c(),
+                );
                 let field = Rect::new(slot.right() - ADD_W - 8.0 - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
                 NEW.with_borrow_mut(|name| {
                     let hint = t!("Nombre", "Name");
@@ -139,12 +155,4 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             }
         });
     }
-    p.note(
-        ui,
-        ctl,
-        t!(
-            "Para un script o programa suyo. En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.",
-            "For a script or program of your own. Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &."
-        ),
-    );
 }

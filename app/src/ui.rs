@@ -431,6 +431,17 @@ impl<'a, 'g> Ui<'a, 'g> {
         self.interact(id, r, CursorKind::Hand)
     }
 
+    /// A clickable surface: `face` draws on it, told how lit it is (0 to 1).
+    pub fn tile(&mut self, id: WidgetId, r: Rect, radius: f32, rest: Color, face: impl FnOnce(&mut Self, f32)) -> Resp {
+        let resp = self.button(id, r);
+        let f = self.feel(id, &resp);
+        self.pressed_in(r, f, |ui| {
+            ui.c.fill_rrect(r, radius, f.mix(rest, palette::SURFACE_HOVER, palette::SURFACE_PRESSED));
+            face(ui, f.hover);
+        });
+        resp
+    }
+
     /// Round icon button with hover/pressed background.
     pub fn icon_button(&mut self, id: WidgetId, r: Rect, icon: Icon, color: Color, icon_size: f32) -> Resp {
         let resp = self.button(id, r);

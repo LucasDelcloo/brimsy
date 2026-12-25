@@ -663,6 +663,14 @@ impl Default for AgentSettings {
     }
 }
 
+/// Los dispositivos en su página: cada uno en su casilla, o en una lista.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeviceView {
+    #[default]
+    Tiles,
+    List,
+}
+
 /// La batería de los dispositivos (spec de dispositivos, 6.3 y 7.1).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -676,6 +684,9 @@ pub struct DeviceSettings {
     pub low_alert: bool,
     #[serde(deserialize_with = "or_u8::<_, 15>")]
     pub low_threshold: u8,
+    /// Cómo salen en la página Dispositivos.
+    #[serde(deserialize_with = "lenient")]
+    pub view: DeviceView,
     /// Los `DeviceId` que el usuario ocultó.
     #[serde(deserialize_with = "lenient")]
     pub hidden: Vec<String>,
@@ -688,6 +699,7 @@ impl Default for DeviceSettings {
             in_bar: true,
             low_alert: true,
             low_threshold: 15,
+            view: DeviceView::Tiles,
             hidden: Vec::new(),
         }
     }

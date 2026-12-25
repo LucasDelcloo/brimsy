@@ -107,11 +107,11 @@ pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings
     let mut kinds = Vec::new();
     if any {
         p.header(ui, ctl, t!("Avisos", "Notices"));
-        kinds.push(RowKind::Plain);
+        kinds.push(RowKind::TwoLine);
         if a.done {
-            kinds.push(RowKind::Plain);
+            kinds.push(RowKind::TwoLine);
         }
-        kinds.extend([RowKind::Plain; 2]);
+        kinds.extend([RowKind::TwoLine; 2]);
         if s.mascot {
             kinds.push(RowKind::TwoLine);
             if a.show == notchi_core::settings::AgentShow::Always {
@@ -125,7 +125,8 @@ pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings
         let mut next = || *rest.next().unwrap_or(&rows[0]);
         let timed = a.done;
         let title = t!("Avisar cuando acabe", "Tell me when it is done");
-        switch_row(ui, ctl, next(), "set.agents.done", None, title, None, &mut a.done);
+        let sub = t!("Con su respuesta lista para leer", "Its answer is ready to read");
+        switch_row(ui, ctl, next(), "set.agents.done", None, title, Some(sub), &mut a.done);
         if timed {
             let label = match a.done_after_s {
                 0 => t!("Siempre", "Always").to_string(),
@@ -133,13 +134,29 @@ pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings
                 n => format!("{n} s"),
             };
             let title = t!("Solo si tardó al menos", "Only if it took at least");
+            let sub = t!("Lo que acaba antes no avisa", "Anything quicker stays silent");
             let range = (0, DONE_AFTER_MAX, 30);
-            stepper_row(ui, ctl, next(), "set.agents.after", title, &mut a.done_after_s, range, &label);
+            stepper_row(
+                ui,
+                ctl,
+                next(),
+                "set.agents.after",
+                title,
+                Some(sub),
+                &mut a.done_after_s,
+                range,
+                &label,
+            );
         }
         let title = t!("Avisar cuando me necesite", "Tell me when it needs me");
-        switch_row(ui, ctl, next(), "set.agents.waits", None, title, None, &mut a.waits);
+        let sub = t!(
+            "Si espera un permiso o una respuesta",
+            "When it waits for a permission or an answer"
+        );
+        switch_row(ui, ctl, next(), "set.agents.waits", None, title, Some(sub), &mut a.waits);
         let title = t!("Con un sonido", "With a sound");
-        switch_row(ui, ctl, next(), "set.agents.sound", None, title, None, &mut a.sound);
+        let sub = t!("El que eligió en Avisos", "The one you chose under Notifications");
+        switch_row(ui, ctl, next(), "set.agents.sound", None, title, Some(sub), &mut a.sound);
         if s.mascot {
             use notchi_core::settings::AgentShow::{self, *};
             let always = a.show == Always;

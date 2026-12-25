@@ -63,7 +63,7 @@ Púlselo para verlo con sonido.
 </tr>
 </table>
 
-También hay una página con las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y algunos ratones y teclados inalámbricos. Está apagada hasta que la encienda.
+También hay una página con las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y muchos ratones, teclados y auriculares inalámbricos con su propio receptor. Pulse uno para saber más de él, o para desconectar el sonido Bluetooth. Está apagada hasta que la encienda.
 
 Con su propio receptor de 2,4 GHz o por cable lee muchos ratones, teclados, cascos y mandos de Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Ajazz, Inphic, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony y otros, gracias a los lectores de [BatTray](https://github.com/MertBak/battray), de MertBak.
 
@@ -133,7 +133,7 @@ Detrás de la flecha hay más: botones rápidos para el modo oscuro, la luz noct
 - **No estorba.** Mantenga **Mayús** cerca, o el botón adelante del ratón encima, y pulse lo de debajo. Se esconde con juegos, vídeos y presentaciones a pantalla completa, y nunca coge el teclado por su cuenta.
 - **Idioma.** Español, inglés, neerlandés, alemán y francés. Sigue a Windows hasta que elija uno.
 
-Todo se aplica al momento, **Ctrl+F** busca en los ajustes y cada sección se puede restablecer.
+Todo se aplica al momento, **Ctrl+F** busca en los ajustes, una flechita explica más donde hace falta y cada sección se puede restablecer.
 
 ## Se entiende con Rusty Files
 

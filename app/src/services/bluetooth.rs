@@ -817,7 +817,7 @@ impl Worker {
     /// lo que cambió; los que se fueron, `DeviceGone`. La próxima ronda, en
     /// `POLL_EVERY_S` si queda alguno conectado (spec de dispositivos, 5.3).
     fn battery_round(&mut self, now: Instant) {
-        use notchi_core::devices::{Battery, DeviceReading, Source};
+        use notchi_core::devices::{Battery, DeviceReading, Link, Source, Via};
         let connected: Vec<String> = self.devices.iter().filter(|(_, d)| d.connected()).map(|(k, _)| k.clone()).collect();
         let mut seen = Vec::new();
         for key in &connected {
@@ -844,6 +844,15 @@ impl Worker {
                 }),
                 parts: Default::default(),
                 asleep: false,
+                link: Link {
+                    via: Some(Via::Bluetooth),
+                    // Solo el sonido se conecta y se suelta desde aquí: un
+                    // ratón vuelve él solo.
+                    address: audio
+                        .unwrap_or(false)
+                        .then(|| dev.endpoints.iter().find_map(|e| super::panels::bt::address_of(&e.id)))
+                        .flatten(),
+                },
             };
             seen.push(key.clone());
             if self.battery_sent.get(key) != Some(&r) {

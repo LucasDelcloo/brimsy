@@ -85,7 +85,7 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         ),
     );
     p.header(ui, ctl, t!("Mientras se mantiene pulsado", "While you hold"));
-    let r = p.card(ui, ctl, &[RowKind::TwoLine])[0];
+    let r = p.card_told(ui, ctl, &[RowKind::TwoLine], &[general::aside_help()])[0];
     general::aside(ui, ctl, r, &mut s.aside, "keys");
 }
 

@@ -5,8 +5,8 @@
 //! una misma interfaz se quitarían las respuestas.
 
 use super::hid::{HidInfo, ROOT_CONTAINER};
-use brimsy_devices::{Extra, Kind, Part, Poller, Reading};
-use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Parts, Source};
+use brimsy_devices::{Connection, Extra, Kind, Part, Poller, Reading};
+use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Link, Parts, Source, Via};
 use notchi_core::t;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
@@ -112,6 +112,14 @@ fn translate(r: Reading) -> DeviceReading {
             Parts::default()
         },
         asleep: r.sleeping,
+        link: Link {
+            via: Some(match r.connection {
+                Connection::Radio => Via::Receiver,
+                Connection::Bluetooth => Via::Bluetooth,
+                Connection::Cable => Via::Cable,
+            }),
+            address: None,
+        },
         name: match r.name.as_str() {
             brimsy_devices::UNNAMED_MOUSE => t!("Ratón inalámbrico", "Wireless mouse").to_string(),
             _ => r.name,
@@ -122,7 +130,6 @@ fn translate(r: Reading) -> DeviceReading {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brimsy_devices::Connection;
     use notchi_core::devices::table::Collection;
 
     const GUID: &str = "0a1b2c3d-0000-1111-2222-333344445555";

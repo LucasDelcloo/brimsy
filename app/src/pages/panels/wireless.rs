@@ -158,6 +158,7 @@ mod tests {
                 battery: p.map(|percent| Battery { percent, charging: None }),
                 parts: Default::default(),
                 asleep: false,
+                link: Default::default(),
             };
             st.devices.upsert(r, 1.0);
         }

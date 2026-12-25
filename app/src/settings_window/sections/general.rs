@@ -21,7 +21,8 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
 
 fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Apertura", "Opening"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let more = [t!("«Al instante» no espera, y el notch crece más deprisa. Las demás esperan un momento, para que no se abra cuando el puntero solo pasa por arriba. Con «Solo clic», el puntero no lo abre.", "Instant does not wait, and the notch grows faster. The others wait a moment, so it does not open when the pointer only passes along the top. With Click only, the pointer never opens it.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let slot = row(
         ui,
         rows[0],
@@ -96,7 +97,11 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Ratón y teclado", "Mouse and keys"));
     // Qué hace el clic derecho sobre el notch (D135).
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let more = [
+        t!("Minimalista: el notch cerrado queda en una raya fina, y otro clic derecho lo devuelve. Otra pantalla: se va al monitor siguiente; con uno solo no hace nada.", "Minimal: the closed notch becomes a thin line, and another right-click brings it back. Next display: it moves to the next monitor; with only one it does nothing."),
+        aside_help(),
+    ];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 2], &more);
     let slot = row(
         ui,
         rows[0],
@@ -119,14 +124,14 @@ fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         s.right_click = CLICKS[i];
     }
     aside(ui, ctl, rows[1], &mut s.aside, "general");
-    p.note(
-        ui,
-        ctl,
-        t!(
-            "Al mantener, los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.",
-            "While you hold, clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place."
-        ),
-    );
+}
+
+/// Lo que hay que saber de apartar el notch, para quien despliegue su fila.
+pub(super) fn aside_help() -> &'static str {
+    t!(
+        "Al mantener, los clics llegan a lo que hay debajo. Una tecla cuenta con el puntero junto al notch, y un botón lateral si se pulsa sobre él. Al soltar, vuelve en cuanto el puntero deja su sitio.",
+        "While you hold, clicks reach what is underneath. A key counts while the pointer is near the notch, a side button when you press it on the notch. Once you let go, it returns as soon as the pointer leaves its place."
+    )
 }
 
 /// Con qué se aparta el notch mientras se mantiene pulsado: dos a la vez.
@@ -175,7 +180,7 @@ pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: &mut AsideSettings, 
 
 fn system(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Sistema", "System"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
         ctl,
@@ -183,12 +188,16 @@ fn system(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.autostart",
         None,
         t!("Iniciar con Windows", "Start with Windows"),
-        None,
+        Some(t!("Listo en cuanto inicia sesión", "Ready as soon as you sign in")),
         &mut s.autostart,
     );
     // El idioma de la interfaz (D147): "Sistema" sigue a Rusty Files o a
     // Windows; los nombres de los idiomas van en su propio idioma.
-    let slot = row(ui, rows[1], None, t!("Idioma", "Language"), None, SEGMENTED_W, ctl.c());
+    let sub = t!(
+        "Sistema: el de Rusty Files o el de Windows",
+        "System: the one Rusty Files or Windows uses"
+    );
+    let slot = row(ui, rows[1], None, t!("Idioma", "Language"), Some(sub), SEGMENTED_W, ctl.c());
     let system = notchi_core::tf!("Sistema ({})", "System ({})", crate::language::system().native_name());
     let mut names = vec![system.as_str()];
     names.extend(Lang::ALL.map(Lang::native_name));

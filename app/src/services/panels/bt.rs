@@ -33,7 +33,7 @@ fn is_hex12(s: &[u8]) -> bool {
 }
 
 /// La dirección en el identificador de WinRT, que acaba en `-aa:bb:cc:dd:ee:ff`.
-fn address_of(id: &str) -> Option<String> {
+pub fn address_of(id: &str) -> Option<String> {
     let tail = id.rsplit('-').next()?;
     let hex: String = tail.chars().filter(|c| *c != ':').collect();
     (tail.len() == 17 && is_hex12(hex.as_bytes())).then(|| hex.to_ascii_uppercase())
@@ -259,6 +259,19 @@ fn walk() -> Vec<(End, windows::core::Result<IMMDevice>)> {
 const BT_AUDIO: GUID = GUID::from_u128(0x7fa06c40_b8f6_4c7e_8556_e8c33a12e54d);
 const RECONNECT: u32 = 0;
 const DISCONNECT: u32 = 1;
+
+/// Lo mismo que `link`, en su hilo: el controlador tarda.
+pub fn link_soon(address: String, on: bool) {
+    let spawned = std::thread::Builder::new().name("notchi-link".into()).spawn(move || {
+        let _com = crate::services::http::MtaGuard::new();
+        if let Err(e) = link(&address, on) {
+            crate::pwarn!("devices: {e}");
+        }
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("devices: no thread to link one ({e})");
+    }
+}
 
 /// Pide al controlador que conecte el sonido de `address`, o que lo suelte.
 pub fn link(address: &str, on: bool) -> Result<(), String> {

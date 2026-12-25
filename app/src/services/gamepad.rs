@@ -47,6 +47,7 @@ pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
             battery: Some(Battery { percent, charging }),
             parts: Default::default(),
             asleep: false,
+            link: Default::default(),
         });
     }
     out

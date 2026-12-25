@@ -9,7 +9,7 @@
 //! (MIT, de gelenmedya), donde llevan tiempo probadas.
 
 mod agenda;
-mod bt;
+pub mod bt;
 mod net;
 pub mod notes;
 mod power;

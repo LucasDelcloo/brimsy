@@ -5,7 +5,8 @@ use notchi_core::panels::{BackArrow, PullPick, WayUp};
 use notchi_core::settings::TopBar;
 
 pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let more = [t!("La fila de arriba del notch abierto hace de barra de tareas: cada icono abre su panel dentro del notch. Es una prueba; la barra de tareas de Windows sigue donde estaba.", "The top row of the open notch works as a taskbar: each icon opens its panel inside the notch. It is an experiment; Windows' own taskbar stays where it was.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
     switch_row(
         ui,
         ctl,
@@ -63,37 +64,58 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     }
     panels(ui, ctl, p, s);
     p.header(ui, ctl, t!("A lo ancho de la pantalla", "Across the screen"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Barra completa (en prueba)", "Full-width bar (experimental)"),
-        Some(t!("La fila, de lado a lado arriba", "The row, from side to side at the top")),
-        SEGMENTED_W,
-        ctl.c(),
-    );
     const BARS: [TopBar; 3] = [TopBar::Off, TopBar::Always, TopBar::AutoHide];
     let at = BARS.iter().position(|b| *b == s.top_bar).unwrap_or(0);
     let names = [t!("Apagada", "Off"), t!("Siempre", "Always"), t!("Se esconde", "Hides itself")];
-    if let Some(i) = dropdown(ui, ctl, wid("set.top_bar"), slot, &names, at) {
+    let title = t!("Barra completa (en prueba)", "Full-width bar (experimental)");
+    let picked = p.tiles(ui, ctl, ("set.top_bar", title), &names, at, |ui, i, r| bar_preview(ui, r, BARS[i]));
+    if let Some(i) = picked {
         s.top_bar = BARS[i];
     }
     p.note(
         ui,
         ctl,
         t!(
-            "Si se esconde, queda una raya fina: lleve el puntero al borde de arriba y baja.",
-            "When it hides, a thin line stays: move the pointer to the top edge and it comes down."
+            "En prueba: la fila, de lado a lado de la pantalla. Si se esconde, queda una raya fina: lleve el puntero al borde de arriba y baja.",
+            "An experiment: the row, from one side of the screen to the other. When it hides, a thin line stays: move the pointer to the top edge and it comes down."
         ),
     );
     ctl.enable(ui, true);
 }
 
+/// La fila a lo ancho, como queda en la pantalla.
+fn bar_preview(ui: &mut Ui, r: Rect, bar: TopBar) {
+    desk(ui, r);
+    ui.c.clip(r);
+    let ink = Color::white(0.85);
+    if bar == TopBar::AutoHide {
+        // La barra que baja, y la raya que queda.
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 9.0), Color::black(0.35));
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.5), Color::black(1.0));
+    } else if bar == TopBar::Always {
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 9.0), Color::black(1.0));
+        for x in [r.x + 9.0, r.right() - 21.0, r.right() - 15.0, r.right() - 9.0] {
+            ui.c.fill_circle(Point::new(x, r.y + 4.5), 1.5, ink);
+        }
+    } else {
+        ui.c.fill_rrect(
+            Rect::from_center(Point::new(r.center().x, r.y), r.w * 0.4, 18.0),
+            5.0,
+            Color::black(1.0),
+        );
+    }
+    ui.c.unclip();
+}
+
 /// Cómo se entra en los paneles de la fila y cómo se vuelve.
 fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Paneles", "Panels"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let more = [
+        "",
+        "",
+        t!("Un panel es más alto que las páginas. Al volver, el notch se encoge y el puntero puede quedar fuera: esto es lo que espera antes de cerrarse.", "A panel is taller than the pages. When you go back, the notch shrinks and the pointer may end up outside it: this is how long it waits before closing."),
+    ];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let slot = row(
         ui,
         rows[0],

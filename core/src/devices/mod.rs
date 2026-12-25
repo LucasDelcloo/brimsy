@@ -53,6 +53,12 @@ pub struct Parts {
     pub case: Option<u8>,
 }
 
+impl Parts {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Identidad estable entre arranques (la guardan los ajustes para ocultar):
 /// `ctr:{guid}[#ranura]` si hay contenedor PnP; si no, `hid:VVVV:PPPP[#n]`
 /// o `xbox:{NonRoamableId}`. Dos aparatos de un mismo receptor que no tienen
@@ -90,6 +96,23 @@ impl DeviceId {
     }
 }
 
+/// Por dónde llega al PC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Via {
+    /// Con su propio receptor.
+    Receiver,
+    Bluetooth,
+    Cable,
+}
+
+/// Cómo está conectado, si se sabe.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Link {
+    pub via: Option<Via>,
+    /// La dirección Bluetooth, si desde aquí se puede conectar y soltar.
+    pub address: Option<String>,
+}
+
 /// Una lectura de una fuente.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeviceReading {
@@ -101,6 +124,7 @@ pub struct DeviceReading {
     pub battery: Option<Battery>,
     pub parts: Parts,
     pub asleep: bool,
+    pub link: Link,
 }
 
 /// Lo que se enseña de un dispositivo, unidas sus fuentes.
@@ -116,4 +140,5 @@ pub struct Device {
     pub seen_s: f64,
     /// La fuente que manda (para la lista de Ajustes).
     pub source: Source,
+    pub link: Link,
 }

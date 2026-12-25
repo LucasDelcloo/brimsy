@@ -1,125 +1,391 @@
-//! La página Dispositivos (spec de dispositivos, 6.2): una fila por
-//! dispositivo con su icono, su nombre, su batería y si carga o desde cuándo
-//! no contesta. De menos a más batería.
+//! La página Dispositivos (spec de dispositivos, 6.2): cada uno con su icono,
+//! su nombre y su batería, de menos a más. En casillas o en una lista; un clic
+//! en uno enseña lo demás que se sabe de él y lo que se puede hacer.
 
+use crate::battery;
+use crate::commands::Command;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::AppState;
-use crate::ui::Ui;
-use notchi_core::devices::Device;
+use crate::ui::{wid, wid_in, PillStyle, Ui};
+use notchi_core::devices::{Device, Parts, Source, Via};
+use notchi_core::fade::Fade;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
+use notchi_core::settings::{BatteryStyle, DeviceView};
+use notchi_core::{t, tf};
 
 const EMPTY: Text = Text::new("No hay dispositivos con batería conectados", "No devices with a battery connected");
 const OFF: Text = Text::new(
     "Active la lectura de la batería en Configuración > Dispositivos",
     "Turn on battery reading in Settings > Devices",
 );
-const CHARGING: Text = Text::new("cargando", "charging");
 
-/// Primera fila (y del centro), alto de fila y filas por columna.
-const ROW_Y: f32 = 52.0;
-const ROW_H: f32 = 24.0;
+/// La parte de la página que ocupan, entre las flechas de los lados.
+const AREA: (f32, f32, f32, f32) = (32.0, 41.0, 356.0, 76.0);
+const GAP: f32 = 8.0;
+/// Hasta estos, cada uno en su casilla; con más, en dos columnas.
+const TILES: usize = 4;
+const TILE_MAX_W: f32 = 132.0;
+const TILE_R: f32 = 14.0;
+/// Las filas de una columna: seis dispositivos en dos.
 const ROWS: usize = 3;
-/// Márgenes de la página.
-const LEFT: f32 = 30.0;
-const RIGHT: f32 = 22.0;
+const ROW_R: f32 = 8.0;
+/// Lo que tarda en pasar de uno a todos, y lo que se desliza.
+const TURN_S: f64 = 0.18;
+const TURN_X: f32 = 12.0;
+const ASLEEP: f32 = 0.45;
+
+/// Lo que la página recuerda entre fotogramas.
+#[derive(Clone, Debug)]
+pub struct DevicesUi {
+    /// El que se mira de cerca. Entero, porque al soltarlo se va del libro.
+    open: Option<Device>,
+    turn: Fade,
+}
+
+impl Default for DevicesUi {
+    fn default() -> Self {
+        Self {
+            open: None,
+            turn: Fade::still(0.0),
+        }
+    }
+}
+
+impl DevicesUi {
+    /// Otra vez todos, sin deslizarse: el notch se acaba de abrir.
+    pub fn back(&mut self) {
+        *self = Self::default();
+    }
+}
 
 /// "visto hace un momento", "visto hace 12 min" o "visto hace 2 h"
 /// ("seen just now", "seen 12 min ago", "seen 2 h ago").
 pub fn ago_text(seen_s: f64, now_s: f64) -> String {
     let s = (now_s - seen_s).max(0.0);
     if s < 60.0 {
-        notchi_core::t!("visto hace un momento", "seen just now").into()
+        t!("visto hace un momento", "seen just now").into()
     } else if s < 3600.0 {
         let m = (s / 60.0) as u64;
-        notchi_core::tf!("visto hace {} min", "seen {} min ago", m)
+        tf!("visto hace {} min", "seen {} min ago", m)
     } else {
         let h = (s / 3600.0) as u64;
-        notchi_core::tf!("visto hace {} h", "seen {} h ago", h)
+        tf!("visto hace {} h", "seen {} h ago", h)
+    }
+}
+
+/// Por dónde llega, si se sabe.
+pub fn via_text(d: &Device) -> Option<&'static str> {
+    match (d.link.via, d.source) {
+        (Some(Via::Receiver), _) => Some(t!("Receptor inalámbrico", "Wireless receiver")),
+        (Some(Via::Cable), _) => Some(t!("Por cable", "On its cable")),
+        (Some(Via::Bluetooth), _) | (None, Source::Bluetooth) => Some("Bluetooth"),
+        (None, Source::Gamepad) => Some("Xbox"),
+        (None, _) => None,
     }
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let area = Rect::new(area.x + AREA.0, area.y + AREA.1, AREA.2, AREA.3);
     let s = &st.settings.devices;
-    let note = |ui: &mut Ui, text: &str| {
-        let r = Rect::new(area.x + LEFT, area.y + ROW_Y - 10.0, area.w - LEFT - RIGHT, 20.0);
-        ui.c.text(text, r, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
-    };
-    if !s.enabled {
-        note(ui, &OFF);
-        return;
+    let list = if s.enabled { st.devices.visible(&s.hidden) } else { Vec::new() };
+    let mut du = std::mem::take(&mut st.ui.devices);
+    // Mientras se mira uno, sus lecturas nuevas; apagada la función, ninguno.
+    let mut gone = false;
+    if let Some(d) = &mut du.open {
+        match list.iter().find(|n| n.id == d.id) {
+            Some(new) => *d = new.clone(),
+            // Soltado: se queda, para poder volver a conectarlo.
+            None if s.enabled && d.link.address.is_some() && !s.hidden.contains(&d.id.0) => gone = true,
+            None => du.turn.aim(0.0, TURN_S, ui.now),
+        }
     }
-    let list = st.devices.visible(&s.hidden);
+    let k = if ui.input.calm { du.turn.at(f64::MAX) } else { du.turn.at(ui.now) };
+    if !ui.input.calm && !du.turn.done(ui.now) {
+        ui.request_anim();
+    }
+    // Primero se va una vista y luego viene la otra: nunca una sobre otra.
+    match &du.open {
+        Some(d) if k > 0.5 => {
+            let d = d.clone();
+            let a = k * 2.0 - 1.0;
+            let back = faded(ui, a, TURN_X * (1.0 - a), |ui| detail(ui, st, area, &d, gone));
+            if back {
+                du.turn.aim(0.0, TURN_S, ui.now);
+                ui.request_repaint();
+            }
+        }
+        _ => {
+            if k <= 0.0 {
+                du.open = None;
+            }
+            let a = 1.0 - k * 2.0;
+            let picked = faded(ui, a, -TURN_X * (1.0 - a), |ui| all(ui, st, area, &list));
+            if let Some(d) = picked {
+                du.open = Some(d);
+                du.turn.aim(1.0, TURN_S, ui.now);
+                ui.request_repaint();
+            }
+        }
+    }
+    st.ui.devices = du;
+}
+
+/// Dibuja con menos fuerza y un poco apartado; lo que se pulsa no se mueve.
+fn faded<R>(ui: &mut Ui, alpha: f32, dx: f32, f: impl FnOnce(&mut Ui) -> R) -> R {
+    if alpha >= 1.0 {
+        return f(ui);
+    }
+    let (was, at) = (ui.c.alpha(), ui.c.save_transform());
+    let snap = ui.c.set_text_snap(false);
+    ui.c.set_alpha(was * alpha.max(0.0));
+    ui.c.translate(dx, 0.0);
+    let r = f(ui);
+    ui.c.restore_transform(at);
+    ui.c.set_alpha(was);
+    ui.c.set_text_snap(snap);
+    r
+}
+
+/// Dónde va cada uno de `n`, y si son casillas o filas.
+fn places(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool) {
+    if view == DeviceView::Tiles && n <= TILES {
+        let gaps = GAP * n.saturating_sub(1) as f32;
+        let w = ((area.w - gaps) / n.max(1) as f32).min(TILE_MAX_W);
+        let x = area.center().x - (w * n as f32 + gaps) / 2.0;
+        let r = (0..n).map(|i| Rect::new(x + i as f32 * (w + GAP), area.y, w, area.h));
+        return (r.collect(), true);
+    }
+    let cols = if n > ROWS { 2 } else { 1 };
+    let gap = if view == DeviceView::Tiles { 4.0 } else { 1.0 };
+    let w = (area.w - GAP * (cols - 1) as f32) / cols as f32;
+    let h = (area.h - gap * (ROWS - 1) as f32) / ROWS as f32;
+    // Una lista corta, en medio.
+    let used = n.min(ROWS) as f32 * (h + gap) - gap;
+    let y = area.y + (area.h - used) / 2.0;
+    let r = (0..n.min(ROWS * 2)).map(|i| {
+        let (col, row) = ((i / ROWS) as f32, (i % ROWS) as f32);
+        Rect::new(area.x + col * (w + GAP), y + row * (h + gap), w, h)
+    });
+    (r.collect(), false)
+}
+
+/// Todos; devuelve el que se pulsa.
+fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<Device> {
     if list.is_empty() {
-        note(ui, &EMPTY);
-        return;
+        let text: &str = if st.settings.devices.enabled { &EMPTY } else { &OFF };
+        ui.c.text(text, area, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
+        return None;
     }
-    let threshold = s.low_threshold;
-    let two_cols = list.len() > ROWS;
-    let col_w = if two_cols {
-        (area.w - LEFT - RIGHT) / 2.0
+    let (style, view) = (st.battery_style(), st.settings.devices.view);
+    let (places, tiles) = places(list.len(), view, area);
+    let rest = if view == DeviceView::Tiles {
+        palette::SURFACE
     } else {
-        area.w - LEFT - RIGHT
+        Color::white(0.0)
     };
-    for (i, d) in list.iter().take(ROWS * 2).enumerate() {
-        let (col, row) = (i / ROWS, i % ROWS);
-        let x = area.x + LEFT + col as f32 * col_w;
-        let cy = area.y + ROW_Y + row as f32 * ROW_H;
-        draw_row(
-            ui,
-            d,
-            Rect::new(x, cy - ROW_H / 2.0, col_w - 8.0, ROW_H),
-            threshold,
-            st.now,
-            !two_cols,
-        );
+    // Los que no caben están en el panel de la batería, que se desliza.
+    let extra = list.len().saturating_sub(places.len());
+    let mut picked = None;
+    for (i, (d, r)) in list.iter().zip(&places).enumerate() {
+        if extra > 0 && i + 1 == places.len() {
+            let text = tf!("{} más", "{} more", extra + 1);
+            let more = ui.tile(wid("dev.more"), *r, ROW_R, rest, |ui, _| {
+                ui.c.text(&text, *r, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
+            });
+            if more.clicked {
+                st.cmd(Command::OpenPanel(crate::services::rusty_dock::Panel::Button(
+                    notchi_core::taskbar_row::Button::Battery,
+                )));
+            }
+            break;
+        }
+        let id = wid_in(wid("dev."), &d.id.0, 0);
+        let radius = if tiles { TILE_R } else { ROW_R };
+        let resp = ui.tile(id, *r, radius, rest, |ui, lit| {
+            if tiles {
+                tile(ui, d, *r, style, lit);
+            } else {
+                row(ui, d, *r, style, st.now);
+            }
+        });
+        if resp.clicked {
+            picked = Some(d.clone());
+        }
+    }
+    picked
+}
+
+fn shade(d: &Device) -> f32 {
+    if d.asleep {
+        ASLEEP
+    } else {
+        1.0
     }
 }
 
-fn draw_row(ui: &mut Ui, d: &Device, r: Rect, threshold: u8, now: f64, wide: bool) {
-    let dim = if d.asleep { 0.45 } else { 1.0 };
-    let cy = r.y + r.h / 2.0;
+/// Una casilla: el icono, el nombre y la batería, uno bajo otro.
+fn tile(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, lit: f32) {
+    let (a, cx) = (shade(d), r.center().x);
     let icon = crate::activities::device_icon(d.kind);
     ui.c.icon(
         icon,
-        Rect::from_center(Point::new(r.x + 8.0, cy), 16.0, 16.0),
-        Color::white(0.9 * dim),
+        Rect::from_center(Point::new(cx, r.y + 17.0), 20.0, 20.0),
+        palette::TEXT.mul_alpha(a),
     );
-    let pct_w = 38.0;
-    let ring_c = Point::new(r.right() - pct_w - 10.0, cy);
-    let status_w = if wide { 110.0 } else { 0.0 };
-    let name_w = (ring_c.x - 12.0 - status_w - (r.x + 24.0)).max(20.0);
-    let name_st = TextStyle::new(13.0).weight(Weight::Semibold).color(Color::white(0.96 * dim));
-    ui.c.text(&d.name, Rect::new(r.x + 24.0, cy - 9.0, name_w, 18.0), &name_st);
-    let charging = d.battery.and_then(|b| b.charging) == Some(true);
-    if wide {
-        let sr = Rect::new(ring_c.x - 12.0 - status_w, cy - 8.0, status_w, 16.0);
-        let st = TextStyle::new(11.5).color(palette::TEXT_DIM).right();
-        if charging {
-            ui.c.text(&CHARGING, sr, &st);
-        } else if d.asleep {
-            ui.c.text(&ago_text(d.seen_s, now), sr, &st);
-        }
+    let name = TextStyle::new(11.5).weight(Weight::Semibold).center();
+    let at = Rect::new(r.x + 8.0, r.y + 30.0, r.w - 16.0, 18.0);
+    ui.c.text(&d.name, at, &name.color(palette::TEXT.mul_alpha(a)));
+    let was = ui.c.alpha();
+    ui.c.set_alpha(was * a);
+    battery::draw_device(ui, d, style, Point::new(cx, r.y + 59.0));
+    ui.c.set_alpha(was);
+    // Bajo el puntero: hay más que ver.
+    let more = Rect::from_center(Point::new(r.right() - 12.0, r.y + 12.0), 10.0, 10.0);
+    ui.c.icon(Icon::ChevronRight, more, palette::TEXT_DIM.mul_alpha(lit));
+}
+
+/// Una fila: lo mismo, seguido; si sobra sitio, también cómo está.
+fn row(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, now: f64) {
+    let (a, cy) = (shade(d), r.center().y);
+    let icon = crate::activities::device_icon(d.kind);
+    ui.c.icon(
+        icon,
+        Rect::from_center(Point::new(r.x + 16.0, cy), 15.0, 15.0),
+        palette::TEXT.mul_alpha(a),
+    );
+    let bw = battery::device_width(style);
+    let was = ui.c.alpha();
+    ui.c.set_alpha(was * a);
+    battery::draw_device(ui, d, style, Point::new(r.right() - 8.0 - bw / 2.0, cy));
+    ui.c.set_alpha(was);
+    let mut right = r.right() - 8.0 - bw - 8.0;
+    let state = if d.asleep { ago_text(d.seen_s, now) } else { String::new() };
+    if r.w > 250.0 && !state.is_empty() {
+        let sr = Rect::new(right - 120.0, r.y, 120.0, r.h);
+        ui.c.text(&state, sr, &TextStyle::new(11.0).color(palette::TEXT_DIM).right());
+        right -= 128.0;
     }
-    let (pct, fill) = match d.battery {
-        Some(b) if b.percent <= threshold && !charging => (Some(b.percent), palette::RED),
-        Some(b) => (Some(b.percent), palette::GREEN),
-        None => (None, Color::white(0.6)),
+    let name = TextStyle::new(12.0).weight(Weight::Semibold).color(palette::TEXT.mul_alpha(a));
+    ui.c.text(&d.name, Rect::new(r.x + 31.0, r.y, right - r.x - 31.0, r.h), &name);
+}
+
+/// Cómo está y por dónde llega, en una línea.
+fn state_text(d: &Device, gone: bool, linking: Option<bool>) -> String {
+    let state = match linking {
+        Some(true) => t!("Conectando…", "Connecting…"),
+        Some(false) => t!("Desconectando…", "Disconnecting…"),
+        None if gone => t!("Desconectado", "Disconnected"),
+        None if d.asleep => t!("En reposo", "Asleep"),
+        None if d.battery.and_then(|b| b.charging) == Some(true) => t!("Cargando", "Charging"),
+        None => t!("En uso", "In use"),
     };
-    let fill = fill.with_alpha(dim);
-    let p = pct.unwrap_or(0) as f32 / 100.0;
-    ui.c.ring(ring_c, 8.0, 2.5, p, fill.with_alpha(0.28 * dim), fill);
-    if charging {
-        ui.c.icon(Icon::Bolt, Rect::from_center(ring_c, 9.0, 9.0), Color::white(0.95));
+    match via_text(d) {
+        Some(via) => format!("{state} · {via}"),
+        None => state.to_string(),
     }
-    let text = pct.map(notchi_core::i18n::percent).unwrap_or_else(|| "—".into());
-    let st = TextStyle::new(13.0)
-        .weight(Weight::Semibold)
-        .right()
-        .tabular()
-        .color(Color::white(0.96 * dim));
-    ui.c.text(&text, Rect::new(r.right() - pct_w, cy - 9.0, pct_w, 18.0), &st);
+}
+
+/// Uno de cerca; devuelve si hay que volver a todos.
+fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) -> bool {
+    let arrow = Rect::new(area.x, area.y + 4.0, 26.0, 26.0);
+    let mut back = ui
+        .icon_button(wid("dev.back"), arrow, Icon::ChevronLeft, palette::TEXT_DIM, 14.0)
+        .clicked;
+    let a = if gone { ASLEEP } else { shade(d) };
+    let cy = arrow.center().y;
+    let icon = crate::activities::device_icon(d.kind);
+    ui.c.icon(
+        icon,
+        Rect::from_center(Point::new(area.x + 46.0, cy), 24.0, 24.0),
+        palette::TEXT.mul_alpha(a),
+    );
+    let style = st.battery_style();
+    let bw = battery::device_width(style);
+    let was = ui.c.alpha();
+    ui.c.set_alpha(was * a);
+    battery::draw_device(ui, d, style, Point::new(area.right() - bw / 2.0, cy));
+    ui.c.set_alpha(was);
+    let x = area.x + 66.0;
+    let w = area.right() - bw - 10.0 - x;
+    let name = TextStyle::new(14.0).weight(Weight::Semibold).color(palette::TEXT);
+    ui.c.text(&d.name, Rect::new(x, cy - 18.0, w, 20.0), &name);
+    let address = d.link.address.as_deref();
+    let linking = address.and_then(|a| st.panels.linking(a, ui.now));
+    // Ya está como se pidió: no hay nada que esperar.
+    let linking = linking.filter(|on| *on == gone);
+    let small = TextStyle::new(11.5).color(palette::TEXT_DIM);
+    ui.c.text(&state_text(d, gone, linking), Rect::new(x, cy + 2.0, w, 16.0), &small);
+
+    // Abajo, lo que se puede hacer; y a su izquierda, lo de cada parte.
+    let bottom = area.bottom() - 28.0;
+    let hide = t!("Ocultar", "Hide");
+    let hw = ui.pill_width(hide, false, true);
+    let hr = Rect::new(area.right() - hw, bottom, hw, 28.0);
+    let hid = ui.pill(wid("dev.hide"), hr, hide, None, PillStyle::Utility);
+    let mut right = hr.x - 6.0;
+    if let Some(address) = address {
+        let label = if gone {
+            t!("Conectar", "Connect")
+        } else {
+            t!("Desconectar", "Disconnect")
+        };
+        let lw = ui.pill_width(label, false, true);
+        let r = Rect::new(right - lw, bottom, lw, 28.0);
+        let pill = if linking.is_some() {
+            PillStyle::Disabled
+        } else {
+            PillStyle::Neutral
+        };
+        if ui.pill(wid("dev.link"), r, label, None, pill).clicked && linking.is_none() {
+            st.cmd(Command::LinkDevice(address.to_string(), gone));
+        }
+        right = r.x - 6.0;
+    }
+    let facts = Rect::new(area.x + 34.0, bottom, right - area.x - 40.0, 28.0);
+    if hid.hovered {
+        // Que se sepa antes de pulsarlo: aquí no hay vuelta.
+        let text = t!("Vuelve desde Configuración", "Bring it back in Settings");
+        ui.c.text(text, facts, &small);
+    } else if !d.parts.is_empty() && !gone {
+        parts(ui, &d.parts, facts);
+    } else if d.battery.is_some() {
+        ui.c.text(&capital(&ago_text(d.seen_s, st.now)), facts, &small);
+    }
+    if hid.clicked {
+        st.settings.devices.hidden.push(d.id.0.clone());
+        st.cmd(Command::SaveSettings);
+        back = true;
+    }
+    back
+}
+
+/// Cada auricular y el estuche, con lo suyo.
+fn parts(ui: &mut Ui, p: &Parts, r: Rect) {
+    let all = [
+        (t!("Izq.", "L"), p.left),
+        (t!("Der.", "R"), p.right),
+        (t!("Estuche", "Case"), p.case),
+    ];
+    let mut x = r.x;
+    for (name, level) in all.iter().filter_map(|(n, v)| Some((n, (*v)?))) {
+        let quiet = TextStyle::new(11.0).color(palette::TEXT_FAINT);
+        let nw = ui.c.measure(name, &quiet, 80.0).0;
+        ui.c.text(name, Rect::new(x, r.y, nw + 2.0, r.h), &quiet);
+        let ink = if level <= battery::LOW { palette::ORANGE } else { palette::TEXT };
+        let st = TextStyle::new(12.0).weight(Weight::Semibold).tabular().color(ink);
+        let text = notchi_core::i18n::percent(level);
+        let tw = ui.c.measure(&text, &st, 60.0).0;
+        ui.c.text(&text, Rect::new(x + nw + 4.0, r.y, tw + 2.0, r.h), &st);
+        x += nw + tw + 16.0;
+    }
+}
+
+/// Con mayúscula, al principio de una línea.
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
 #[cfg(test)]
@@ -131,5 +397,25 @@ mod tests {
         assert_eq!(ago_text(100.0, 130.0), "visto hace un momento");
         assert_eq!(ago_text(0.0, 720.0), "visto hace 12 min");
         assert_eq!(ago_text(0.0, 7200.0), "visto hace 2 h");
+        assert_eq!(capital("vor 2 min"), "Vor 2 min");
+    }
+
+    #[test]
+    fn they_all_fit_without_touching() {
+        let area = Rect::new(32.0, 41.0, 356.0, 76.0);
+        for view in [DeviceView::Tiles, DeviceView::List] {
+            for n in 1..12 {
+                let (r, tiles) = places(n, view, area);
+                assert_eq!(r.len(), n.min(6));
+                assert_eq!(tiles, view == DeviceView::Tiles && n <= TILES);
+                for (i, a) in r.iter().enumerate() {
+                    assert!(a.x >= area.x - 0.01 && a.right() <= area.right() + 0.01, "{n}: {a:?}");
+                    assert!(a.y >= area.y - 0.01 && a.bottom() <= area.bottom() + 0.01, "{n}: {a:?}");
+                    for b in &r[i + 1..] {
+                        assert!(a.right() <= b.x || a.bottom() <= b.y || b.bottom() <= a.y, "{n}: {a:?} {b:?}");
+                    }
+                }
+            }
+        }
     }
 }

@@ -120,6 +120,7 @@ impl Reader {
                     battery,
                     parts: Default::default(),
                     asleep: battery.is_none(),
+                    link: Default::default(),
                 }),
             }
         }

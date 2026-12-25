@@ -63,7 +63,7 @@ Press it to watch with sound.
 </tr>
 </table>
 
-There is also a page with the batteries of your Bluetooth headphones and mice, Xbox controllers and some wireless mice and keyboards. It is off until you turn it on.
+There is also a page with the batteries of your Bluetooth headphones and mice, Xbox controllers and many wireless mice, keyboards and headsets with their own receiver. Click one for more about it, or to disconnect Bluetooth audio. It is off until you turn it on.
 
 With their own 2.4 GHz receiver or cable it reads many mice, keyboards, headsets and controllers from Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Ajazz, Inphic, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, thanks to the readers of [BatTray](https://github.com/MertBak/battray) by MertBak.
 
@@ -133,7 +133,7 @@ Seeing things twice? The notch can show the notifications of your apps and hide 
 - **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
 - **Language.** English, Spanish, Dutch, German and French. It follows Windows until you pick one.
 
-Everything changes at once, **Ctrl+F** searches the settings, and each section can be reset.
+Everything changes at once, **Ctrl+F** searches the settings, a small arrow explains more where it helps, and each section can be reset.
 
 ## Works with Rusty Files
 

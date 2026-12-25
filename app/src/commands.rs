@@ -88,6 +88,8 @@ pub enum Command {
     Clip(ClipCmd),
     /// Pedir una ronda de lecturas de batería de los dispositivos.
     RefreshDevices,
+    /// Conectar (o soltar) el sonido de un dispositivo Bluetooth.
+    LinkDevice(String, bool),
     /// Al reproductor activo.
     Media(MediaCmd),
     /// Traer al frente la ventana de lo que suena (D159).

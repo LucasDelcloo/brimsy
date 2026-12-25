@@ -6,6 +6,7 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::PowerState;
 use crate::ui::Ui;
+use notchi_core::devices::Device;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::settings::BatteryStyle;
 use notchi_core::svgpath::Seg;
@@ -139,6 +140,47 @@ pub fn draw(ui: &mut Ui, p: &PowerState, style: BatteryStyle, c: Point) {
             ui.c.text(&notchi_core::i18n::percent(pct as u32), text, &st);
         }
     }
+}
+
+/// La de un dispositivo, como la quiera el usuario para la del PC.
+fn power_of(d: &Device) -> Option<PowerState> {
+    let b = d.battery?;
+    let charging = b.charging == Some(true);
+    Some(PowerState {
+        has_battery: true,
+        percent: Some(b.percent),
+        charging,
+        ac_online: charging,
+        ..Default::default()
+    })
+}
+
+/// Si el dibujo no lleva ya el número.
+fn wants_number(style: BatteryStyle) -> bool {
+    matches!(style, BatteryStyle::Ring | BatteryStyle::Rusty | BatteryStyle::Symbol)
+}
+
+const NUMBER_W: f32 = 32.0;
+
+/// Lo que ocupa la de un dispositivo, con su número al lado si hace falta.
+pub fn device_width(style: BatteryStyle) -> f32 {
+    width(style) + if wants_number(style) { 5.0 + NUMBER_W } else { 0.0 }
+}
+
+/// La batería de `d` centrada en `c`; una raya si no se sabe.
+pub fn draw_device(ui: &mut Ui, d: &Device, style: BatteryStyle, c: Point) {
+    let Some(p) = power_of(d) else {
+        let st = TextStyle::new(12.0).center().color(palette::TEXT_FAINT);
+        return ui.c.text("—", Rect::from_center(c, 28.0, 16.0), &st);
+    };
+    if !wants_number(style) {
+        return draw(ui, &p, style, c);
+    }
+    let x = c.x - device_width(style) / 2.0;
+    draw(ui, &p, style, Point::new(x + width(style) / 2.0, c.y));
+    let st = TextStyle::new(12.0).weight(Weight::Semibold).tabular().color(palette::TEXT);
+    let text = notchi_core::i18n::percent(p.percent.unwrap_or(0) as u32);
+    ui.c.text(&text, Rect::new(x + width(style) + 5.0, c.y - 8.0, NUMBER_W + 4.0, 16.0), &st);
 }
 
 /// El anillo: verde (rojo si queda poca), con el rayo dentro mientras carga.

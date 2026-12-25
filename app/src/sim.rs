@@ -7,7 +7,7 @@
 use crate::events::AppEvent;
 use crate::gfx::{Image, ImageData};
 use crate::state::{MediaSession, PowerState};
-use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Parts, Source};
+use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Link, Parts, Source, Via};
 use notchi_core::timeline::Timeline;
 use serde_json::Value;
 
@@ -160,8 +160,17 @@ fn source(s: &str) -> Option<Source> {
     })
 }
 
+fn via(s: &str) -> Option<Via> {
+    Some(match s {
+        "receiver" => Via::Receiver,
+        "bluetooth" => Via::Bluetooth,
+        "cable" => Via::Cable,
+        _ => return None,
+    })
+}
+
 /// `{"id","source","name","kind","battery","charging","asleep","left","right",
-/// "case"}`; un porcentaje de más de 100 no vale.
+/// "case","via","address"}`; un porcentaje de más de 100 no vale.
 fn device(d: &Value, byte: impl Fn(&Value) -> Option<u8>) -> Option<DeviceReading> {
     let battery = match d.get("battery") {
         Some(b) => Some(Battery {
@@ -182,6 +191,10 @@ fn device(d: &Value, byte: impl Fn(&Value) -> Option<u8>) -> Option<DeviceReadin
             case: d.get("case").and_then(&byte),
         },
         asleep: d.get("asleep").and_then(Value::as_bool).unwrap_or(false),
+        link: Link {
+            via: d.get("via").and_then(Value::as_str).and_then(via),
+            address: d.get("address").and_then(Value::as_str).map(Into::into),
+        },
     })
 }
 

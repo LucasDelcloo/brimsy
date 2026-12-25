@@ -94,6 +94,26 @@ impl Record {
     }
 }
 
+/// Una fila con más explicación: dónde está y cuánto se ha desplegado.
+#[derive(Clone, Copy)]
+struct Told {
+    at: Rect,
+    text: &'static str,
+    open: f32,
+    lit: bool,
+}
+
+thread_local! {
+    /// Las de la tarjeta que se dibuja: `row` les pone su flecha.
+    static TOLD: std::cell::RefCell<Vec<Told>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// De un icono de fila a su título.
+pub const ICON_STEP: f32 = 18.0 + 16.0;
+/// Lo que baja la explicación desde el pie de su fila, y el aire de debajo.
+const TOLD_UP: f32 = 8.0;
+const TOLD_PAD: f32 = 14.0;
+
 #[derive(Default)]
 pub struct Ctl {
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
@@ -139,6 +159,8 @@ pub struct Ctl {
     pub record: Option<Record>,
     /// Los atajos que ya tenía otro programa.
     pub taken: Vec<notchi_core::shortcuts::Action>,
+    /// Las explicaciones desplegadas.
+    told: std::collections::HashSet<WidgetId>,
 }
 
 impl Ctl {
@@ -335,17 +357,72 @@ impl Ctl {
     }
 }
 
+impl Ctl {
+    /// Pliega todas las explicaciones.
+    pub fn fold_all(&mut self) {
+        self.told.clear();
+    }
+
+    /// Las filas `heads` (seguidas, de arriba abajo), con lo que hay que
+    /// explicar de cada una ("" si nada): un clic en la fila, o su flecha, lo
+    /// despliega debajo. Dibuja las tarjetas y devuelve la cabeza de cada fila
+    /// y dónde acaba la última.
+    pub fn told(&mut self, ui: &mut Ui, heads: &[Rect], more: &[&'static str], indent: f32) -> (Vec<Rect>, f32) {
+        let c = self.c();
+        let mut down = 0.0;
+        let mut out = Vec::with_capacity(heads.len());
+        TOLD.with_borrow_mut(Vec::clear);
+        for (i, head) in heads.iter().enumerate() {
+            let head = head.offset(0.0, down);
+            let text = more.get(i).copied().unwrap_or("");
+            out.push(head);
+            if text.is_empty() {
+                card_box(ui, head, c);
+                continue;
+            }
+            let id = wid_n(text, i as u64);
+            let resp = ui.interact(id, head, CursorKind::Hand);
+            let (_, key) = self.focus(head, notchi_core::settings_layout::CARD_R);
+            if (resp.clicked || key == Some(CtlKey::Activate)) && !self.told.remove(&id) {
+                self.told.insert(id);
+            }
+            let open = self.slide(ui, id, if self.told.contains(&id) { 1.0 } else { 0.0 });
+            let mut full = head;
+            if open > 0.0 {
+                let st = TextStyle::new(12.0).color(c.text2).wrap().top();
+                let w = head.w - 36.0 - indent;
+                let h = ui.c.measure(text, &st, w).1;
+                full.h += (h + TOLD_PAD - TOLD_UP) * open;
+                card_box(ui, full, c);
+                ui.c.clip(full);
+                let at = Rect::new(head.x + 18.0 + indent, head.bottom() - TOLD_UP, w, h + 2.0);
+                ui.c.with_alpha(open, |c| c.text(text, at, &st));
+                ui.c.unclip();
+            } else {
+                card_box(ui, full, c);
+            }
+            down += full.h - head.h;
+            let lit = resp.hovered;
+            TOLD.with_borrow_mut(|t| t.push(Told { at: head, text, open, lit }));
+        }
+        // Con lo que haya crecido la última.
+        let end = heads.last().map_or(0.0, |r| r.bottom()) + down;
+        (out, end)
+    }
+}
+
+/// La flecha de una fila que se despliega: abajo, y arriba si ya lo está.
+fn chevron(ui: &mut Ui, at: Point, open: f32, ink: Color) {
+    let dy = lerp(2.0, -2.0, open);
+    let tip = Point::new(at.x, at.y + dy);
+    for dx in [-4.0, 4.0] {
+        ui.c.line(Point::new(at.x + dx, at.y - dy), tip, ink, 1.4);
+    }
+}
+
 /// El hueco de la opción `i` en la lista `menu`.
 fn menu_item(menu: Rect, i: usize) -> Rect {
     Rect::new(menu.x + 4.0, menu.y + 4.0 + i as f32 * MENU_ITEM_H, menu.w - 8.0, MENU_ITEM_H)
-}
-
-/// Un grupo de tarjetas: cada fila es su tarjeta, con el fondo y el borde
-/// de las de Rusty Files (D145). `_r` es la caja del grupo.
-pub fn card(ui: &mut Ui, _r: Rect, rows: &[Rect], c: &SettingsColors) {
-    for row in rows {
-        card_box(ui, *row, c);
-    }
 }
 
 /// Una tarjeta suelta: fondo y borde de 1 dp.
@@ -392,11 +469,16 @@ impl Ctl {
 /// derecha, de `ctl_w` de ancho, donde va su control; el texto ocupa el
 /// resto.
 pub fn row(ui: &mut Ui, r: Rect, icon: Option<(Icon, Color)>, title: &str, subtitle: Option<&str>, ctl_w: f32, c: &SettingsColors) -> Rect {
-    super::search::note(title, subtitle, r);
+    let told = TOLD.with_borrow(|t| t.iter().find(|t| t.at == r).copied());
+    match told {
+        // Lo que está plegado también se encuentra.
+        Some(t) => super::search::note(title, Some(&format!("{} {}", subtitle.unwrap_or(""), t.text)), r),
+        None => super::search::note(title, subtitle, r),
+    }
     let mut x = r.x + 18.0;
     if let Some((ico, _)) = icon {
         ui.c.icon(ico, Rect::new(x, r.center().y - 9.0, 18.0, 18.0), c.text);
-        x += 18.0 + 16.0;
+        x += ICON_STEP;
     }
     let right_w = ctl_w.min(r.w * 0.6);
     let text_w = (r.right() - right_w - 36.0 - x).max(40.0);
@@ -407,6 +489,11 @@ pub fn row(ui: &mut Ui, r: Rect, icon: Option<(Icon, Color)>, title: &str, subti
             ui.c.text(sub, Rect::new(x, r.y + 33.0, text_w, 18.0), &TextStyle::new(12.0).color(c.text2));
         }
         None => ui.c.text(title, Rect::new(x, r.y, text_w, r.h), &title_st),
+    }
+    if let Some(t) = told {
+        let w = ui.c.measure(title, &title_st, text_w).0.min(text_w - 14.0);
+        let y = if subtitle.is_some() { r.y + 23.0 } else { r.center().y + 1.0 };
+        chevron(ui, Point::new(x + w + 13.0, y), t.open, if t.lit { c.text } else { c.text2 });
     }
     Rect::new(r.right() - right_w - 18.0, r.y, right_w, r.h)
 }

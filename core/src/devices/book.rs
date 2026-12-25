@@ -2,7 +2,7 @@
 //! dispositivo, y lo que se enseña de cada uno (spec 5.2): la de más
 //! prioridad despierta y con batería; si no, la dormida con batería.
 
-use super::{Device, DeviceId, DeviceReading, Source};
+use super::{Device, DeviceId, DeviceReading, Link, Source};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -56,6 +56,10 @@ impl DeviceBook {
             .find(|n| !n.is_empty())
             .unwrap_or_default()
             .to_string();
+        let link = Link {
+            via: best.link.via,
+            address: sources.values().find_map(|(r, _)| r.link.address.clone()),
+        };
         Some(Device {
             id: id.clone(),
             name,
@@ -65,6 +69,7 @@ impl DeviceBook {
             asleep: best.asleep,
             seen_s: *seen_s,
             source: best.source,
+            link,
         })
     }
 
@@ -123,6 +128,7 @@ mod tests {
             }),
             parts: Default::default(),
             asleep: false,
+            link: Default::default(),
         }
     }
 

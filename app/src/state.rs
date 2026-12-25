@@ -282,6 +282,7 @@ pub struct PageUiState {
     pub shelf: crate::pages::shelf::ShelfUi,
     pub clipboard: crate::pages::clipboard::ClipUi,
     pub panels: crate::pages::panels::PanelsUi,
+    pub devices: crate::pages::devices::DevicesUi,
 }
 
 pub struct AppState {
@@ -696,6 +697,7 @@ mod device_tests {
                 }),
                 parts: Default::default(),
                 asleep: false,
+                link: Default::default(),
             },
             1.0,
         );

@@ -46,6 +46,7 @@ mod tests {
             asleep,
             seen_s: 0.0,
             source: Source::Vendor,
+            link: Default::default(),
         }
     }
 

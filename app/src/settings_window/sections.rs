@@ -4,7 +4,7 @@
 //! algo cambió.
 
 use super::controls::{
-    card, card_box, choice_tile, dropdown, link_button, row, segmented, slider, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
+    card_box, choice_tile, dropdown, link_button, row, segmented, slider, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
 };
 use super::Section;
 use notchi_core::i18n::Text;
@@ -48,7 +48,8 @@ const MOVE_W: f32 = 62.0;
 /// Alto del dibujo de los monitores y de la miniatura del estilo.
 const MONITORS_H: f32 = 170.0;
 const STYLE_H: f32 = 112.0;
-const BATTERY_H: f32 = 98.0;
+/// Una tarjeta de casillas con su nombre debajo.
+const TILES_H: f32 = 98.0;
 /// Donde empieza la primera tarjeta, bajo el título de la sección.
 const TOP: f32 = 84.0;
 
@@ -65,18 +66,68 @@ struct Panel {
 
 impl Panel {
     /// Una tarjeta con estas filas; devuelve la caja de cada una.
-    fn card(&mut self, ui: &mut Ui, ctl: &Ctl, rows: &[RowKind]) -> Vec<Rect> {
+    fn card(&mut self, ui: &mut Ui, ctl: &mut Ctl, rows: &[RowKind]) -> Vec<Rect> {
+        self.card_told(ui, ctl, rows, &[])
+    }
+
+    /// Lo mismo, con una explicación más larga en las filas que la necesiten
+    /// ("" en las demás): se despliega con un clic en la fila.
+    fn card_told(&mut self, ui: &mut Ui, ctl: &mut Ctl, rows: &[RowKind], more: &[&'static str]) -> Vec<Rect> {
+        self.card_from(ui, ctl, rows, more, 0.0)
+    }
+
+    /// Lo mismo, en filas con icono: la explicación empieza bajo el título.
+    fn card_told_icons(&mut self, ui: &mut Ui, ctl: &mut Ctl, rows: &[RowKind], more: &[&'static str]) -> Vec<Rect> {
+        self.card_from(ui, ctl, rows, more, super::controls::ICON_STEP)
+    }
+
+    fn card_from(&mut self, ui: &mut Ui, ctl: &mut Ctl, rows: &[RowKind], more: &[&'static str], indent: f32) -> Vec<Rect> {
         let spec = CardSpec {
             rows: rows.to_vec(),
             footer_lines: 0,
         };
-        let (mut rows, boxes, _) = lay_out(&[spec], self.w, self.y);
+        let (mut rows, _, _) = lay_out(&[spec], self.w, self.y);
         let rows: Vec<Rect> = rows.remove(0).into_iter().map(|r| r.offset(self.x, 0.0)).collect();
-        let b = boxes[0].offset(self.x, 0.0);
-        card(ui, b, &rows, ctl.c());
-        self.y = b.bottom() + CARD_GAP;
+        if rows.is_empty() {
+            return rows;
+        }
+        let (rows, end) = ctl.told(ui, &rows, more, indent);
+        self.y = end + CARD_GAP;
         self.after_card = true;
         rows
+    }
+
+    /// Opciones que se entienden mejor viéndolas: una casilla por cada una, con
+    /// su muestra (`paint`) y su nombre debajo. `title` es para el buscador.
+    /// Devuelve la que se elige.
+    fn tiles(
+        &mut self,
+        ui: &mut Ui,
+        ctl: &mut Ctl,
+        (key, title): (&str, &str),
+        names: &[&str],
+        chosen: usize,
+        mut paint: impl FnMut(&mut Ui, usize, Rect),
+    ) -> Option<usize> {
+        let c = ctl.c();
+        let area = self.free_card(ui, ctl, TILES_H);
+        super::search::note(title, Some(&names.join(" ")), area);
+        let n = names.len();
+        let gap = 12.0;
+        let w = ((area.w - 36.0 - gap * (n - 1) as f32) / n as f32).min(110.0);
+        let x0 = area.center().x - (w * n as f32 + gap * (n - 1) as f32) / 2.0;
+        let mut picked = None;
+        for (i, name) in names.iter().enumerate() {
+            let r = Rect::new(x0 + i as f32 * (w + gap), area.y + 18.0, w, 44.0);
+            if choice_tile(ui, ctl, wid_n(key, i as u64), r, i == chosen) {
+                picked = Some(i);
+            }
+            paint(ui, i, r);
+            let weight = if i == chosen { Weight::Semibold } else { Weight::Regular };
+            let st = TextStyle::new(12.0).weight(weight).color(c.text).center();
+            ui.c.text(name, Rect::new(r.x - 6.0, r.bottom() + 7.0, r.w + 12.0, 18.0), &st);
+        }
+        picked
     }
 
     /// Los huecos de una tarjeta de `n` filas que se dibujan aparte, porque
@@ -203,10 +254,37 @@ fn switch_row(
     }
 }
 
+/// El escritorio en pequeño, de fondo de las muestras.
+fn desk(ui: &mut Ui, r: Rect) {
+    ui.c.fill_rrect(r, 10.0, Color::hex(0x5B6B8C));
+}
+
+/// El notch en pequeño, colgado de arriba: `w` y `h` son partes de `r`.
+fn small_notch(ui: &mut Ui, r: Rect, w: f32, h: f32) -> Rect {
+    desk(ui, r);
+    let n = Rect::new(r.center().x - r.w * w / 2.0, r.y, r.w * w, r.h * h);
+    ui.c.clip(r);
+    // Las esquinas de arriba quedan fuera: solo se redondean las de abajo.
+    let rad = (n.h * 0.4).min(7.0);
+    ui.c.fill_rrect(Rect::new(n.x, n.y - rad, n.w, n.h + rad), rad, Color::black(1.0));
+    ui.c.unclip();
+    n
+}
+
 /// Una fila con un contador − +.
 #[allow(clippy::too_many_arguments)]
-fn stepper_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, key: &str, title: &str, value: &mut u32, range: (u32, u32, u32), label: &str) {
-    let slot = row(ui, r, None, title, None, STEPPER_W, ctl.c());
+fn stepper_row(
+    ui: &mut Ui,
+    ctl: &mut Ctl,
+    r: Rect,
+    key: &str,
+    title: &str,
+    subtitle: Option<&str>,
+    value: &mut u32,
+    range: (u32, u32, u32),
+    label: &str,
+) {
+    let slot = row(ui, r, None, title, subtitle, STEPPER_W, ctl.c());
     if let Some(v) = stepper(ui, ctl, wid(key), slot, *value, range, label) {
         *value = v;
     }
@@ -401,7 +479,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 
 /// El tamaño del notch y lo que enseña cerrado.
 fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let pct = notchi_core::i18n::percent((s.scale * 100.0).round() as u32);
     let slot = row(
         ui,
@@ -416,40 +494,54 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         s.scale = (v * 100.0).round() / 100.0;
     }
     use notchi_core::settings::NotchWidth;
-    let slot = row(
-        ui,
-        rows[1],
-        None,
-        t!("Ancho al abrirse", "Width when open"),
-        Some(t!(
-            "Más sitio en la fila de arriba, el mismo alto",
-            "More room in the top row, the same height"
-        )),
-        SEGMENTED_W,
-        ctl.c(),
-    );
+    let title = t!("Ancho al abrirse", "Width when open");
+    p.header(ui, ctl, title);
     const WIDTHS: [NotchWidth; 3] = [NotchWidth::Normal, NotchWidth::Wide, NotchWidth::ExtraWide];
     let at = WIDTHS.iter().position(|w| *w == s.notch_width).unwrap_or(0);
-    let names = ["Normal", t!("Ancho", "Wide"), t!("Muy ancho", "Extra wide")];
-    if let Some(i) = segmented(ui, ctl, wid("set.notch_width"), slot, &names, at) {
+    let names = [t!("Normal", "Normal"), t!("Ancho", "Wide"), t!("Muy ancho", "Extra wide")];
+    let picked = p.tiles(ui, ctl, ("set.notch_width", title), &names, at, |ui, i, r| {
+        let n = small_notch(ui, r, [0.44, 0.6, 0.78][i], 0.6);
+        // La fila de arriba, que es la que gana sitio, y la página.
+        let ink = Color::white(0.85);
+        for x in [n.x + 7.0, n.right() - 13.0, n.right() - 7.0] {
+            ui.c.fill_circle(Point::new(x, n.y + 6.0), 1.5, ink);
+        }
+        ui.c.fill_rrect(
+            Rect::from_center(Point::new(r.center().x, n.y + 16.0), 26.0, 3.0),
+            1.5,
+            Color::white(0.45),
+        );
+    });
+    if let Some(i) = picked {
         s.notch_width = WIDTHS[i];
     }
-    battery(ui, ctl, p, s);
-    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
-    switch_row(
+    p.note(
         ui,
         ctl,
-        rows[0],
-        "set.minimal",
-        None,
-        t!("Minimalista", "Minimal"),
-        Some(t!("Cerrado, queda en una raya", "Closed, it's a thin line")),
-        &mut s.minimal,
+        t!(
+            "Más sitio en la fila de arriba, el mismo alto",
+            "More room in the top row, the same height"
+        ),
     );
+    battery(ui, ctl, p, s);
+    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
+    let title = t!("Minimalista", "Minimal");
+    let names = [t!("Normal", "Normal"), title];
+    let picked = p.tiles(ui, ctl, ("set.minimal", title), &names, usize::from(s.minimal), |ui, i, r| {
+        if i == 0 {
+            let n = small_notch(ui, r, 0.56, 0.32);
+            ui.c.fill_rrect(Rect::from_center(n.center(), 16.0, 3.0), 1.5, Color::white(0.85));
+        } else {
+            small_notch(ui, r, 0.34, 0.09);
+        }
+    });
+    if let Some(i) = picked {
+        s.minimal = i == 1;
+    }
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
         ui,
-        rows[1],
+        rows[0],
         None,
         t!("Batería", "Battery"),
         Some(t!("La de su PC, con el notch cerrado", "Your PC's, on the closed notch")),
@@ -472,9 +564,7 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 
 /// Cómo se dibuja la batería, cada una con su muestra.
 fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let c = ctl.c();
     p.header(ui, ctl, t!("Batería", "Battery"));
-    let area = p.free_card(ui, ctl, BATTERY_H);
     const STYLES: [(BatteryStyle, Text); 5] = [
         (BatteryStyle::Block, Text::new("Bloque", "Block")),
         (BatteryStyle::Ring, Text::new("Anillo", "Ring")),
@@ -484,9 +574,6 @@ fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ];
     let rusty = crate::addon::rusty_battery();
     let n = STYLES.len() - usize::from(rusty.is_none());
-    let gap = 12.0;
-    let w = ((area.w - 36.0 - gap * (n - 1) as f32) / n as f32).min(110.0);
-    let x0 = area.x + (area.w - (w * n as f32 + gap * (n - 1) as f32)) / 2.0;
     // Sin Rusty Files, la suya se ve como la de fábrica.
     let chosen = if rusty.is_none() {
         s.battery_style.drawn(None)
@@ -498,20 +585,15 @@ fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         percent: Some(72),
         ..Default::default()
     };
-    for (i, (style, name)) in STYLES.iter().take(n).enumerate() {
-        let r = Rect::new(x0 + i as f32 * (w + gap), area.y + 18.0, w, 44.0);
-        let on = chosen == *style;
-        if choice_tile(ui, ctl, wid_n("set.battery", i as u64), r, on) {
-            s.battery_style = *style;
-        }
+    let names: Vec<&str> = STYLES.iter().take(n).map(|(_, name)| &**name).collect();
+    let at = STYLES.iter().position(|(style, _)| *style == chosen).unwrap_or(0);
+    let picked = p.tiles(ui, ctl, ("set.battery", t!("Batería", "Battery")), &names, at, |ui, i, r| {
         // Como en el notch: sobre negro.
         ui.c.fill_rrect(r, 10.0, Color::black(1.0));
-        crate::battery::draw(ui, &sample, style.drawn(rusty), r.center());
-        let st = TextStyle::new(12.0)
-            .weight(if on { Weight::Semibold } else { Weight::Regular })
-            .color(c.text)
-            .center();
-        ui.c.text(name, Rect::new(r.x - 6.0, r.bottom() + 7.0, r.w + 12.0, 18.0), &st);
+        crate::battery::draw(ui, &sample, STYLES[i].0.drawn(rusty), r.center());
+    });
+    if let Some(i) = picked {
+        s.battery_style = STYLES[i].0;
     }
     if chosen == BatteryStyle::Rusty {
         p.note(
@@ -526,7 +608,9 @@ fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 }
 
 fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    // Como se ven ahora mismo: se entiende mejor que explicado.
+    let now = crate::clock::local_now();
     switch_row(
         ui,
         ctl,
@@ -537,7 +621,16 @@ fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Junto a la hora", "Next to the time")),
         &mut s.clock_date,
     );
-    let slot = row(ui, rows[1], None, t!("Formato de fecha", "Date format"), None, SEGMENTED_W, ctl.c());
+    let sample = crate::winfmt::date_long(&now, s.date_format);
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("Formato de fecha", "Date format"),
+        Some(&sample),
+        SEGMENTED_W,
+        ctl.c(),
+    );
     const DATES: [DateFormat; 4] = [DateFormat::Full, DateFormat::Short, DateFormat::DayMonth, DateFormat::Numeric];
     let at = DATES.iter().position(|f| *f == s.date_format).unwrap_or(0);
     if let Some(i) = segmented(
@@ -555,7 +648,16 @@ fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.date_format = DATES[i];
     }
-    let slot = row(ui, rows[0], None, t!("Formato de hora", "Time format"), None, SEGMENTED_W, ctl.c());
+    let sample = crate::winfmt::time_short(&now, s.time_format);
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Formato de hora", "Time format"),
+        Some(&sample),
+        SEGMENTED_W,
+        ctl.c(),
+    );
     const FORMATS: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
     let at = FORMATS.iter().position(|f| *f == s.time_format).unwrap_or(0);
     if let Some(i) = segmented(
@@ -789,8 +891,9 @@ fn grip(ui: &mut Ui, r: Rect, ink: Color) {
 
 /// Ajustes > Dispositivos (spec de dispositivos, 6.3).
 fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, list: &[notchi_core::devices::Device]) {
-    use notchi_core::devices::Source;
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    use notchi_core::settings::DeviceView;
+    let more = [t!("Ratones, teclados, auriculares y mandos, por Bluetooth o con su propio receptor. Brimsy solo les pregunta cuánta batería les queda, y nada sale del PC. No todos lo dicen: los que callan no salen aquí.", "Mice, keyboards, headphones and controllers, over Bluetooth or with their own receiver. Brimsy only asks how much battery they have left, and nothing leaves your PC. Not every device tells: the ones that don't are not listed here.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let green = Color::hex(0x30D158);
     switch_row(
         ui,
@@ -803,7 +906,8 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         &mut s.devices.enabled,
     );
     let on = s.devices.enabled;
-    ctl.enable(ui, on);
+    // La barra de tareas ocupa el sitio de los anillos.
+    ctl.enable(ui, on && !s.taskbar_row);
     switch_row(
         ui,
         ctl,
@@ -811,7 +915,14 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         "set.dev.bar",
         None,
         t!("Mostrar en la barra", "Show in the bar"),
-        Some(t!("Anillos en la parte de arriba del notch", "Rings along the top of the notch")),
+        Some(if s.taskbar_row {
+            t!(
+                "No cabe con la barra de tareas en el notch",
+                "No room with the taskbar in the notch"
+            )
+        } else {
+            t!("Anillos en la parte de arriba del notch", "Rings along the top of the notch")
+        }),
         &mut s.devices.in_bar,
     );
     ctl.enable(ui, true);
@@ -826,7 +937,27 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         &mut s.pages.devices,
     );
 
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
+    ctl.enable(ui, on && s.pages.devices);
+    let title = t!("En la página Dispositivos", "On the Devices page");
+    p.header(ui, ctl, title);
+    const VIEWS: [DeviceView; 2] = [DeviceView::Tiles, DeviceView::List];
+    let names = [t!("Casillas", "Tiles"), t!("Lista", "List")];
+    let at = VIEWS.iter().position(|v| *v == s.devices.view).unwrap_or(0);
+    let picked = p.tiles(ui, ctl, ("set.dev.view", title), &names, at, |ui, i, r| {
+        view_preview(ui, r, VIEWS[i])
+    });
+    if let Some(i) = picked {
+        s.devices.view = VIEWS[i];
+    }
+    p.note(
+        ui,
+        ctl,
+        t!("Un clic en un dispositivo enseña más de él; un Bluetooth de sonido se desconecta desde ahí. Con más de cuatro, las casillas se hacen filas. La batería se dibuja como la eligió en Tamaño y contenido.", "Click a device to see more of it; a Bluetooth audio one can be disconnected there. With more than four, the tiles become rows. The battery is drawn the way you chose under Size and content."),
+    );
+
+    ctl.enable(ui, true);
+    p.header(ui, ctl, t!("Avisos", "Notifications"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     ctl.enable(ui, on);
     switch_row(
         ui,
@@ -835,7 +966,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         "set.dev.alert",
         None,
         t!("Avisar con batería baja", "Low battery alert"),
-        None,
+        Some(t!("Una vez, cada vez que se queda sin carga", "Once, each time one runs low")),
         &mut s.devices.low_alert,
     );
     let (lo, hi) = notchi_core::settings::LOW_THRESHOLD_RANGE;
@@ -847,6 +978,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         rows[1],
         "set.dev.threshold",
         t!("Avisar por debajo de", "Alert below"),
+        Some(t!("Lo que le queda al dispositivo", "What the device has left")),
         &mut t,
         (lo as u32, hi as u32, 5),
         &label,
@@ -856,21 +988,25 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
 
     p.header(ui, ctl, t!("Detectados", "Detected"));
     if list.is_empty() {
-        p.note(ui, ctl, t!("Ninguno detectado todavía.", "None detected yet."));
+        let text = if on {
+            t!(
+                "Ninguno todavía. Encienda un dispositivo y espere un par de minutos.",
+                "None yet. Turn a device on and give it a couple of minutes."
+            )
+        } else {
+            t!(
+                "Active «Leer la batería» y sus dispositivos salen aquí.",
+                "Turn on Read device battery and your devices appear here."
+            )
+        };
+        p.note(ui, ctl, text);
         return;
     }
     let rows = p.card(ui, ctl, &vec![RowKind::TwoLine; list.len()]);
     for (i, (d, r)) in list.iter().zip(rows).enumerate() {
-        let family = match d.source {
-            Source::Vendor => t!("Marca", "Brand"),
-            Source::HidStandard => "HID",
-            Source::Bluetooth => "Bluetooth",
-            Source::Gamepad => "Xbox",
-        };
-        let sub = match d.battery {
-            Some(b) => format!("{family} · {}", notchi_core::i18n::percent(b.percent)),
-            None => family.to_string(),
-        };
+        let level = d.battery.map(|b| notchi_core::i18n::percent(b.percent));
+        let sub = [crate::pages::devices::via_text(d).map(str::to_string), level];
+        let sub = sub.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let mut shown = !s.devices.hidden.contains(&d.id.0);
         let icon = crate::activities::device_icon(d.kind);
         let slot = row(ui, r, Some((icon, green)), &d.name, Some(&sub), SWITCH_W, ctl.c());
@@ -882,10 +1018,42 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
             }
         }
     }
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Los que apague no salen en el notch ni avisan.",
+            "The ones you turn off stay out of the notch and don't alert you."
+        ),
+    );
+}
+
+/// La página Dispositivos en pequeño: en casillas o en una lista.
+fn view_preview(ui: &mut Ui, r: Rect, view: notchi_core::settings::DeviceView) {
+    use notchi_core::settings::DeviceView;
+    ui.c.fill_rrect(r, 10.0, Color::black(1.0));
+    let (soft, ink, green) = (Color::white(0.16), Color::white(0.75), Color::hex(0x30D158));
+    let a = r.inset(9.0, 8.0);
+    for i in 0..3 {
+        let i = i as f32;
+        if view == DeviceView::Tiles {
+            let w = (a.w - 10.0) / 3.0;
+            let t = Rect::new(a.x + i * (w + 5.0), a.y, w, a.h);
+            ui.c.fill_rrect(t, 5.0, soft);
+            ui.c.fill_circle(Point::new(t.center().x, t.y + 9.0), 3.0, ink);
+            ui.c.fill_rrect(Rect::from_center(Point::new(t.center().x, t.bottom() - 7.0), 12.0, 5.0), 1.5, green);
+        } else {
+            let y = a.y + 4.0 + i * 10.0;
+            ui.c.fill_circle(Point::new(a.x + 5.0, y), 2.5, ink);
+            ui.c.fill_rrect(Rect::new(a.x + 13.0, y - 1.5, a.w * 0.4, 3.0), 1.5, soft);
+            ui.c.fill_rrect(Rect::new(a.right() - 14.0, y - 2.5, 12.0, 5.0), 1.5, green);
+        }
+    }
 }
 
 fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let more = [t!("Los recordatorios de agua, tareas y Pomodoro esperan y salen al quitarlo; los demás avisos se pierden. También se pone con un clic derecho en el icono junto al reloj, o con un atajo.", "Water, task and Pomodoro reminders wait and come out when you turn it off; other notices are dropped. You can also switch it from the icon next to the clock with a right-click, or with a shortcut.")];
+    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 2], &more);
     switch_row(
         ui,
         ctl,
@@ -913,7 +1081,8 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &mut s.dnd,
     );
     p.header(ui, ctl, t!("En lugar de los de Windows", "Instead of Windows' own"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let more = [t!("Los avisos de sus programas salen en el notch y no en la esquina. Para que no salgan dos veces, Brimsy calla los de Windows con su No molestar. Al apagar esto o cerrar Brimsy, Windows queda como estaba.", "Your programs' notifications come out in the notch instead of in the corner. So they don't show twice, Brimsy silences Windows with its Do not disturb. Turn this off or close Brimsy, and Windows is back as it was.")];
+    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 2], &more);
     switch_row(
         ui,
         ctl,
@@ -944,7 +1113,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     );
     ctl.enable(ui, true);
     p.header(ui, ctl, t!("Avisos", "Notifications"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 3]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     let n = &mut s.notices;
     switch_row(
         ui,
@@ -953,7 +1122,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.n.charger",
         Some((Icon::Bolt, Color::hex(0x30D158))),
         t!("Cargador", "Charger"),
-        None,
+        Some(t!("Al enchufarlo y al desenchufarlo", "When you plug it in or unplug it")),
         &mut n.charger,
     );
     switch_row(
@@ -963,7 +1132,10 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.n.headphones",
         Some((Icon::Headphones, Color::hex(0x0A84FF))),
         t!("Auriculares", "Headphones"),
-        None,
+        Some(t!(
+            "Al conectarse por Bluetooth, con su batería",
+            "When they connect over Bluetooth, with their battery"
+        )),
         &mut n.headphones,
     );
     switch_row(
@@ -973,12 +1145,15 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.n.network",
         Some((Icon::Wifi, Color::hex(0x64D2FF))),
         "Internet",
-        None,
+        Some(t!(
+            "Al perder la conexión y al volver",
+            "When the connection drops and when it is back"
+        )),
         &mut n.network,
     );
     alert_sound(ui, ctl, p, s);
-    p.header(ui, ctl, "HUD");
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 4]);
+    p.header(ui, ctl, t!("Al cambiar algo", "When you change something"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
     let h = &mut s.huds;
     switch_row(
         ui,
@@ -987,7 +1162,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.h.volume",
         Some((Icon::Volume, Color::hex(0xFF375F))),
         t!("Volumen", "Volume"),
-        None,
+        Some(t!("Enseña el nivel en el notch", "Shows the level in the notch")),
         &mut h.volume,
     );
     switch_row(
@@ -997,7 +1172,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.h.brightness",
         Some((Icon::Sun, Color::hex(0xFF9F0A))),
         t!("Brillo", "Brightness"),
-        None,
+        Some(t!("Enseña el nivel en el notch", "Shows the level in the notch")),
         &mut h.brightness,
     );
     switch_row(
@@ -1007,7 +1182,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.h.caps",
         Some((Icon::CapsLock, Color::hex(0x8E8E93))),
         t!("Bloq Mayús", "Caps Lock"),
-        None,
+        Some(t!("Dice si queda activado o no", "Says whether it is on or off")),
         &mut h.caps_lock,
     );
     switch_row(
@@ -1017,7 +1192,7 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.h.language",
         Some((Icon::Keyboard, Color::hex(0x8E8E93))),
         t!("Idioma del teclado", "Keyboard language"),
-        None,
+        Some(t!("Dice a cuál ha cambiado", "Says which one you switched to")),
         &mut h.language,
     );
     p.note(
@@ -1036,8 +1211,11 @@ fn moves(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::MOVE_RANGE;
     let m = &mut s.moves;
     p.header(ui, ctl, t!("Pausas", "Breaks"));
-    let kinds = [RowKind::TwoLine, RowKind::Plain];
-    let rows = p.card(ui, ctl, &kinds[..if m.on { 2 } else { 1 }]);
+    let more = [t!(
+        "Cinco minutos sin tocar el ratón ni el teclado ya cuentan como pausa. Durante una concentración del Pomodoro, espera.",
+        "Five minutes away from the mouse and keyboard already count as a break. It waits while a Pomodoro focus is running."
+    )];
+    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 2][..if m.on { 2 } else { 1 }], &more);
     switch_row(
         ui,
         ctl,
@@ -1052,16 +1230,9 @@ fn moves(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         let label = format!("{} min", m.every_min);
         let title = t!("Cada", "Every");
         let range = (MOVE_RANGE.0, MOVE_RANGE.1, 5);
-        stepper_row(ui, ctl, *r, "set.moves.every", title, &mut m.every_min, range, &label);
+        let sub = t!("De uso seguido del PC", "Of using the PC without a break");
+        stepper_row(ui, ctl, *r, "set.moves.every", title, Some(sub), &mut m.every_min, range, &label);
     }
-    p.note(
-        ui,
-        ctl,
-        t!(
-            "Cinco minutos sin tocar el ratón ni el teclado ya cuentan como pausa. Durante una concentración del Pomodoro, espera.",
-            "Five minutes away from the mouse and keyboard already count as a break. It waits while a Pomodoro focus is running."
-        ),
-    );
 }
 
 /// Con qué suenan los avisos; al elegir uno, se oye.
@@ -1094,7 +1265,11 @@ fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 }
 
 fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
+    let more = [t!(
+        "No sale con música sonando, en pantalla completa ni en minimalista.",
+        "It doesn't appear while music is playing, in full screen or in minimal mode."
+    )];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 2], &more);
     switch_row(
         ui,
         ctl,
@@ -1105,7 +1280,8 @@ fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Sale cuando no usa el PC", "Comes out when you're away")),
         &mut s.mascot,
     );
-    let slot = row(ui, rows[1], None, t!("Sale tras", "Appears after"), None, SEGMENTED_W, ctl.c());
+    let sub = t!("Sin tocar el ratón ni el teclado", "Without touching the mouse or keyboard");
+    let slot = row(ui, rows[1], None, t!("Sale tras", "Appears after"), Some(sub), SEGMENTED_W, ctl.c());
     let at = MASCOT_AFTER_OPTIONS.iter().position(|v| *v == s.mascot_after_s).unwrap_or(2);
     if let Some(i) = segmented(
         ui,
@@ -1117,14 +1293,6 @@ fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.mascot_after_s = MASCOT_AFTER_OPTIONS[i];
     }
-    p.note(
-        ui,
-        ctl,
-        t!(
-            "No sale con música sonando, en pantalla completa ni en minimalista.",
-            "It doesn't appear while music is playing, in full screen or in minimal mode."
-        ),
-    );
     if s.mascot {
         mascots::mascots(ui, ctl, p, s);
         mascot_visits(ui, ctl, p, s);
@@ -1194,7 +1362,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     // podría salir, y su fila tampoco (D161).
     let thumb = s.pages.music || s.equalizer;
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2][..if thumb { 2 } else { 1 }]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2][..if thumb { 2 } else { 1 }]);
     switch_row(
         ui,
         ctl,
@@ -1202,7 +1370,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.equalizer",
         None,
         t!("Ecualizador", "Equalizer"),
-        None,
+        Some(t!("Barras que se mueven con la música", "Bars that move with the music")),
         &mut s.equalizer,
     );
     if thumb {
@@ -1213,7 +1381,10 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "set.video_thumb",
             None,
             t!("Miniatura del vídeo", "Video thumbnail"),
-            None,
+            Some(t!(
+                "Una imagen del vídeo que está viendo",
+                "A picture of the video you are watching"
+            )),
             &mut s.video_thumb,
         );
     }
@@ -1222,7 +1393,8 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     // El preajuste rellena todo; tocar cualquier valor lo deja en
     // "Personalizado" (D126).
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let more = [t!("Elija uno y se ponen las duraciones, los nombres y el inicio automático de abajo. Si después cambia algo, pasa a «Personalizado» y se queda como lo deje.", "Pick one and it fills in the durations, names and auto start below. Change anything afterwards and it becomes Custom, and stays the way you leave it.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
     let pm = &mut s.pomodoro;
     let slot = row(
         ui,
@@ -1243,17 +1415,47 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     }
 
     p.header(ui, ctl, t!("Duraciones", "Durations"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 4]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
     let l = format!("{} min", pm.focus_min);
     let title = phase_name(pm, Phase::Focus).to_string();
-    stepper_row(ui, ctl, rows[0], "set.pomo.focus", &title, &mut pm.focus_min, (1, 120, 5), &l);
+    stepper_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.pomo.focus",
+        &title,
+        Some(t!("Un rato de trabajo", "One stretch of work")),
+        &mut pm.focus_min,
+        (1, 120, 5),
+        &l,
+    );
     let l = format!("{} min", pm.short_min);
     let title = phase_name(pm, Phase::ShortBreak).to_string();
-    stepper_row(ui, ctl, rows[1], "set.pomo.short", &title, &mut pm.short_min, (1, 60, 1), &l);
+    stepper_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.pomo.short",
+        &title,
+        Some(t!("Después de cada uno", "After each one")),
+        &mut pm.short_min,
+        (1, 60, 1),
+        &l,
+    );
     let l = format!("{} min", pm.long_min);
     ctl.enable(ui, pm.long_every > 0);
     let title = phase_name(pm, Phase::LongBreak).to_string();
-    stepper_row(ui, ctl, rows[2], "set.pomo.long", &title, &mut pm.long_min, (1, 60, 5), &l);
+    stepper_row(
+        ui,
+        ctl,
+        rows[2],
+        "set.pomo.long",
+        &title,
+        Some(t!("En lugar del corto, de vez en cuando", "Instead of the short one, now and then")),
+        &mut pm.long_min,
+        (1, 60, 5),
+        &l,
+    );
     ctl.enable(ui, true);
     let l = match pm.long_every {
         0 => t!("Nunca", "Never").to_string(),
@@ -1266,6 +1468,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[3],
         "set.pomo.every",
         t!("Frecuencia del largo", "Long break frequency"),
+        Some(t!("Tras cuántos ratos de trabajo", "After how many stretches of work")),
         &mut pm.long_every,
         (0, 8, 1),
         &l,
@@ -1302,9 +1505,17 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         let field = Rect::new(slot.right() - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
         ui.text_field_with(wid(key), field, buf, phase.label(), PHASE_NAME_MAX, &look);
     }
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Déjelo vacío para usar el nombre de siempre.",
+            "Leave it empty to use the usual name."
+        ),
+    );
 
     p.header(ui, ctl, t!("Inicio automático", "Auto start"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain, RowKind::Plain, RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     switch_row(
         ui,
         ctl,
@@ -1312,7 +1523,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.pomo.auto",
         None,
         t!("Descansos solos", "Auto-start breaks"),
-        None,
+        Some(t!("Si no, espera a que pulse iniciar", "Otherwise it waits for you to press start")),
         &mut pm.auto_breaks,
     );
     switch_row(
@@ -1322,7 +1533,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.pomo.autofocus",
         None,
         t!("Concentración sola", "Auto-start focus"),
-        None,
+        Some(t!("En cuanto acaba el descanso", "As soon as the break is over")),
         &mut pm.auto_focus,
     );
     switch_row(
@@ -1337,7 +1548,7 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     );
 
     p.header(ui, ctl, t!("Al acabar cada fase", "When a phase ends"));
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
         ctl,
@@ -1345,10 +1556,19 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.pomo.open",
         None,
         t!("Desplegar el notch", "Show the notch"),
-        None,
+        Some(t!("Se abre solo unos segundos", "It opens by itself for a few seconds")),
         &mut pm.open_on_end,
     );
-    switch_row(ui, ctl, rows[1], "set.pomo.sound", None, t!("Sonido", "Sound"), None, &mut pm.sound);
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.pomo.sound",
+        None,
+        t!("Sonido", "Sound"),
+        Some(t!("El que eligió en Avisos", "The one you chose under Notifications")),
+        &mut pm.sound,
+    );
 }
 
 /// Los colores de un campo de texto en Ajustes, con su tema (D126).
@@ -1367,7 +1587,7 @@ fn field_look(ctl: &Ctl) -> FieldLook {
 }
 
 fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let w = &mut s.water;
     let l = format!("{} ml", w.goal_ml);
     stepper_row(
@@ -1376,6 +1596,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.water.goal",
         t!("Objetivo diario", "Daily goal"),
+        Some(t!("La barra se llena al llegar", "The bar is full when you reach it")),
         &mut w.goal_ml,
         (250, 5000, 250),
         &l,
@@ -1387,11 +1608,14 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.water.sip",
         t!("Tamaño del trago", "Sip size"),
+        Some(t!("Lo que suma cada toque en Beber", "What each tap on Drink adds")),
         &mut w.sip_ml,
         (50, 1000, 50),
         &l,
     );
-    let rows = p.card(ui, ctl, &[RowKind::Plain; 4]);
+    let more = [t!("El tiempo cuenta desde el último trago o el último aviso: si bebe antes, el siguiente se retrasa. Fuera de las horas de abajo no avisa.", "The time counts from your last drink or the last reminder: drink earlier and the next one moves back. It stays quiet outside the hours below.")];
+    let kinds = [RowKind::TwoLine, RowKind::Plain, RowKind::Plain, RowKind::TwoLine];
+    let rows = p.card_told(ui, ctl, &kinds, &more);
     switch_row(
         ui,
         ctl,
@@ -1399,7 +1623,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.water.reminders",
         None,
         t!("Recordatorios", "Reminders"),
-        None,
+        Some(t!("Un aviso en el notch para beber", "A nudge in the notch to drink")),
         &mut w.reminders,
     );
     // Sin recordatorios, sus horas no hacen nada.
@@ -1414,6 +1638,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.water.from",
         t!("Desde", "From"),
+        None,
         &mut from,
         (from_range.0, from_range.1, 1),
         &l,
@@ -1427,6 +1652,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[2],
         "set.water.to",
         t!("Hasta", "Until"),
+        None,
         &mut to,
         (to_range.0, to_range.1, 1),
         &l,
@@ -1439,6 +1665,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[3],
         "set.water.every",
         t!("Cada", "Every"),
+        Some(t!("Desde el último trago", "Since your last drink")),
         &mut w.every_min,
         (15, 240, 15),
         &l,
@@ -1447,7 +1674,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 }
 
 fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let t = &mut s.todo;
     switch_row(
         ui,
@@ -1470,6 +1697,10 @@ fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.todo.snooze",
         t!("Posponer", "Snooze"),
+        Some(t!(
+            "Cuánto espera antes de volver a avisar",
+            "How long it waits before it alerts again"
+        )),
         &mut t.snooze_min,
         (1, 60, 5),
         &l,

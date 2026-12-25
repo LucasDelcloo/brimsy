@@ -995,6 +995,8 @@ impl SettingsWindow {
                 };
                 if let Some(to) = self.search.draw(&mut ui, c, &page) {
                     go = Some((to.section, to.scroll));
+                    // El buscador mide las páginas con todo plegado.
+                    self.ctl.fold_all();
                 }
                 let panel = Rect::new(SIDEBAR_W, 0.0, size.0 - SIDEBAR_W, size.1);
                 // Acotada antes de dibujar: si no, una sección que cabe entera

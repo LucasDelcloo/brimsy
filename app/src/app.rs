@@ -2509,6 +2509,7 @@ impl App {
             return;
         }
         self.leave_rest(RestExit::Open);
+        self.st.ui.devices.back();
         self.st.visits.clear();
         self.st.crowd.clear();
         // Abrir el notch descarta el aviso o el HUD que se veía (cuenta como
@@ -5065,6 +5066,14 @@ impl App {
                     self.offer_visit(m);
                 }
                 Command::SetDnd(on) => self.set_dnd(on),
+                Command::LinkDevice(address, on) => {
+                    let what = notchi_core::panels::Do::Link(address.clone(), on);
+                    self.st.panels.expect(&what, clock::mono());
+                    // En las simulaciones no hay nada que soltar.
+                    if !self.simulate {
+                        services::panels::bt::link_soon(address, on);
+                    }
+                }
                 Command::RefreshDevices => {
                     if let Some(s) = &self.services {
                         s.refresh_devices();
