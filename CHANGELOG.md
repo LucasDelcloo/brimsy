@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.7.0
 
 ### New
 - An Agents page shows your AI helpers, each with its own little mascot doing what the helper does. For Claude Code and Codex you see how full the conversation is, the limits of your plan and the tokens of today and the last five hours. With several, click one to see all of it. Turn it on in Settings → AI helpers → Agents page.

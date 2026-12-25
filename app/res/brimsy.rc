@@ -2,8 +2,8 @@
 1 24 "brimsy.manifest"
 
 1 VERSIONINFO
-FILEVERSION 0,6,0,0
-PRODUCTVERSION 0,6,0,0
+FILEVERSION 0,7,0,0
+PRODUCTVERSION 0,7,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -13,12 +13,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Brimsy contributors\0"
       VALUE "FileDescription", "Brimsy - a live notch for Windows\0"
-      VALUE "FileVersion", "0.6.0\0"
+      VALUE "FileVersion", "0.7.0\0"
       VALUE "InternalName", "brimsy\0"
       VALUE "LegalCopyright", "Copyright (C) 2026 NiAlCa (Notchi) and Brimsy contributors\0"
       VALUE "OriginalFilename", "brimsy.exe\0"
       VALUE "ProductName", "Brimsy\0"
-      VALUE "ProductVersion", "0.6.0\0"
+      VALUE "ProductVersion", "0.7.0\0"
     END
   END
   BLOCK "VarFileInfo"
