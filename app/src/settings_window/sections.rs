@@ -193,6 +193,7 @@ pub fn draw(
     displays: &[Display],
     devices: &[notchi_core::devices::Device],
 ) -> (Option<Settings>, f32) {
+    ctl.place = section as u64;
     let c = ctl.c();
     let mut s = settings.clone();
     let title = TextStyle::new(28.0).weight(Weight::Semibold).color(c.text);

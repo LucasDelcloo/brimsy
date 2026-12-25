@@ -164,6 +164,9 @@ pub struct Ctl {
     pub taken: Vec<notchi_core::shortcuts::Action>,
     /// Las explicaciones desplegadas.
     told: std::collections::HashSet<WidgetId>,
+    /// La sección que se dibuja: la misma explicación puede salir en dos de
+    /// una página, y cada una se despliega por su cuenta.
+    pub place: u64,
 }
 
 impl Ctl {
@@ -383,7 +386,7 @@ impl Ctl {
                 card_box(ui, head, c);
                 continue;
             }
-            let id = wid_n(text, i as u64);
+            let id = crate::ui::wid_in(wid_n(text, i as u64), "@", self.place);
             let resp = ui.interact(id, head, CursorKind::Hand);
             let (_, key) = self.focus(head, notchi_core::settings_layout::CARD_R);
             if (resp.clicked || key == Some(CtlKey::Activate)) && !self.told.remove(&id) {
