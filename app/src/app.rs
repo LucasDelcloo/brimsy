@@ -2004,14 +2004,13 @@ impl App {
                     self.request_frame();
                 }
             }
-            AppEvent::AgentLinks { on, problem, limits } => {
+            AppEvent::AgentLinks { on, problem } => {
                 let mut links = self.st.settings.agent_links;
                 for &(h, linked) in &on {
                     *links.at(h) = linked;
                 }
-                if (self.st.settings.agent_links, self.st.settings.claude_limits) != (links, limits) {
+                if self.st.settings.agent_links != links {
                     self.st.settings.agent_links = links;
-                    self.st.settings.claude_limits = limits;
                     self.save_settings();
                 }
                 if let (Some(kind), Some((h, _))) = (problem, on.first()) {
@@ -4569,9 +4568,6 @@ impl App {
                 self.st.cmd(Command::SetAgentLink(h, on));
             }
         }
-        if old.claude_limits != new.claude_limits {
-            self.st.cmd(Command::SetClaudeLimits(new.claude_limits));
-        }
         if old.dnd != new.dnd {
             self.dnd_changed();
         }
@@ -5216,7 +5212,6 @@ impl App {
                     autostart::report(self.sink.clone(), Some(on));
                 }
                 Command::SetAgentLink(h, on) => crate::agent_link::report(self.sink.clone(), Some((h, on))),
-                Command::SetClaudeLimits(on) => crate::agent_link::set_limits(self.sink.clone(), on),
                 Command::WantUsage => {
                     use services::agent_usage::{ask, READABLE};
                     let links = &self.st.settings.agent_links;
@@ -5224,7 +5219,8 @@ impl App {
                     if !who.is_empty() {
                         let t = clock::local_now();
                         let today = t.minute_of_day() as i64 * 60 + t.second as i64;
-                        ask(who, clock::unix_now() - today, self.sink.clone());
+                        let limits = self.st.settings.claude_limits && self.st.settings.agent_page.limits;
+                        ask(who, limits, clock::unix_now() - today, self.sink.clone());
                     }
                 }
                 Command::AnswerLinks(on) => {

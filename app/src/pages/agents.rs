@@ -19,7 +19,7 @@ use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::{percent, Text};
 use notchi_core::mascot::{Pose, MORPH_S};
 use notchi_core::settings::DeviceView;
-use notchi_core::usage::{tokens_text, Limit, Usage};
+use notchi_core::usage::{tokens_text, Limit, LimitsState, Usage};
 use notchi_core::visit::{Visits, STAY_FPS};
 use notchi_core::{t, tf};
 
@@ -361,7 +361,7 @@ enum Line {
     /// Un nombre, lo lleno que está, su cifra y lo que la acompaña.
     Meter(&'static str, String, f32, String, String),
     Plain(String, String),
-    /// Los límites que aún no dijo, y cuándo los dirá.
+    /// Los límites que no hay, y por qué.
     Quiet(&'static str),
     /// Los que no se leen: un clic lleva a los ajustes.
     Off,
@@ -424,7 +424,13 @@ fn lines_of(st: &AppState, one: &One, wall: i64) -> Vec<Line> {
         if one.no_limits {
             lines.push(Line::Off);
         } else if one.who == Who::Built(Helper::Claude) && u.limits.is_empty() {
-            lines.push(Line::Quiet(t!("Abra Claude en una terminal", "Open Claude in a terminal")));
+            lines.push(Line::Quiet(match u.limits_state {
+                LimitsState::Waiting => t!("Leyendo…", "Reading…"),
+                LimitsState::SignedOut => t!("Lance: claude auth login", "Run: claude auth login"),
+                LimitsState::NoProgram => t!("Falta Claude Code", "Claude Code not found"),
+                LimitsState::Failed => t!("Ahora no se puede", "Not available now"),
+                LimitsState::Fine => t!("No se encontró un plan", "No plan found"),
+            }));
         }
     }
     if show.tokens {

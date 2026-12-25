@@ -166,10 +166,10 @@ pub(super) fn agent_page(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
     if s.agent_links.get(Helper::Claude) {
         ctl.enable(ui, s.pages.agents && s.agent_page.limits);
         p.header(ui, ctl, "Claude Code");
-        let more = [t!("Claude Code solo dice sus límites a su línea de estado, la de la terminal. Al encenderlo, Brimsy se pone delante de ella y anota los porcentajes; la suya, si tiene una, sigue saliendo igual. Los números se ponen al día cuando usa Claude Code en una terminal, con un plan Pro o Max. Al apagarlo queda como estaba.", "Claude Code only tells its limits to its status line, the one in the terminal. When you turn this on, Brimsy stands in front of it and notes the percentages; your own line, if you have one, still shows as before. The numbers are renewed when you use Claude Code in a terminal, with a Pro or Max plan. Turn it off and everything is as it was.")];
+        let more = [t!("Sus límites los sabe Anthropic, no este PC. Al encenderlo, Brimsy lanza la orden /usage de Claude Code cada cinco minutos, solo con la página abierta. No gasta tokens, y Brimsy no ve su sesión. Cuentan todo lo que hace con su cuenta, también en la app de escritorio. Hace falta Claude Code para la terminal, con la sesión iniciada (claude auth login), y un plan Pro o Max.", "Anthropic knows your limits, not this PC. When you turn this on, Brimsy runs Claude Code's own /usage command every five minutes, only while the page is open. It uses no tokens, and Brimsy does not see your sign-in. They count everything you do with your account, in the desktop app too. It needs Claude Code for the terminal, signed in (claude auth login), and a Pro or Max plan.")];
         let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
         let title = t!("Leer sus límites", "Read its limits");
-        let sub = t!("Cambia su línea de estado", "Changes its status line");
+        let sub = t!("Pregunta a Claude Code con /usage", "Asks Claude Code with /usage");
         switch_row(
             ui,
             ctl,

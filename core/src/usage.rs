@@ -45,6 +45,19 @@ pub fn live_limits(mut limits: Vec<Limit>, now: i64) -> Vec<Limit> {
     limits
 }
 
+/// Cómo fue al pedir los límites.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LimitsState {
+    #[default]
+    Fine,
+    Waiting,
+    /// Claude Code pide volver a entrar.
+    SignedOut,
+    /// No está el programa que los sabe.
+    NoProgram,
+    Failed,
+}
+
 /// Lo de un ayudante, de su conversación más reciente.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
@@ -52,6 +65,7 @@ pub struct Usage {
     pub limits: Vec<Limit>,
     /// Cuándo dijo los límites (segundos Unix): pueden ser de hace rato.
     pub limits_at: i64,
+    pub limits_state: LimitsState,
     /// Los tokens de hoy y los de las últimas cinco horas.
     pub today: u64,
     pub recent: u64,
@@ -75,10 +89,12 @@ pub struct Turn {
     pub limits: Vec<Limit>,
 }
 
-/// Segundos Unix de "2026-12-25T21:55:01.123Z".
+/// Segundos Unix de "2026-12-25T21:55:01.123Z", o con "+00:00" al final.
 pub fn iso_secs(s: &str) -> Option<i64> {
     let b = s.as_bytes();
-    let shaped = b.len() >= 20 && (b[4], b[7], b[10], b[13], b[16]) == (b'-', b'-', b'T', b':', b':') && b.ends_with(b"Z");
+    let shaped = b.len() >= 20
+        && (b[4], b[7], b[10], b[13], b[16]) == (b'-', b'-', b'T', b':', b':')
+        && (b.ends_with(b"Z") || b.ends_with(b"+00:00"));
     let n = |from: usize, to: usize| s.get(from..to)?.parse::<i64>().ok();
     if !shaped {
         return None;
@@ -277,23 +293,36 @@ pub fn codex_turn(line: &str, session: u64) -> Option<Turn> {
     Some(turn)
 }
 
-/// Los límites que Claude Code da a su línea de estado
-/// (https://code.claude.com/docs/en/statusline).
-pub fn status_limits(json: &[u8]) -> Vec<Limit> {
-    let json = json.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(json);
-    let v: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+/// Lo que Claude Code apunta en `.claude.json` al mirar sus límites: cuándo fue
+/// (segundos Unix) y los que dijo.
+pub fn cached_limits(json: &[u8]) -> Option<(i64, Vec<Limit>)> {
+    let notes: ClaudeNotes = serde_json::from_slice(json).ok()?;
+    let said = notes.usage?;
+    let all = &said["utilization"];
     let window = |key: &str, minutes: u32| {
-        let w = &v["rate_limits"][key];
+        let w = &all[key];
         Some(Limit {
             minutes,
-            used: w["used_percentage"].as_f64()? as f32,
-            resets_at: w["resets_at"].as_i64()?,
+            used: w["utilization"].as_f64()? as f32,
+            resets_at: iso_secs(w["resets_at"].as_str()?)?,
         })
     };
-    [window("five_hour", 300), window("seven_day", 10_080)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let limits = [window("five_hour", 300), window("seven_day", 10_080)];
+    Some((said["fetchedAtMs"].as_i64()? / 1000, limits.into_iter().flatten().collect()))
+}
+
+/// Lo demás del archivo (la cuenta, los proyectos) no se guarda.
+#[derive(Deserialize)]
+struct ClaudeNotes {
+    #[serde(default, rename = "cachedUsageUtilization")]
+    usage: Option<serde_json::Value>,
+}
+
+/// Si lo que contesta Claude Code es que hay que volver a entrar.
+pub fn asks_to_sign_in(json: &[u8]) -> bool {
+    let v: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+    let text = v["result"].as_str().unwrap_or("").to_lowercase();
+    text.contains("authenticate") || text.contains("login")
 }
 
 /// Lo que tarda cada casilla de la cuenta (s).
@@ -438,16 +467,18 @@ mod tests {
         };
         let live = live_limits(vec![l(10_080, 900), l(300, 700), l(60, 100)], 500);
         assert_eq!(live.iter().map(|l| l.minutes).collect::<Vec<_>>(), [300, 10_080]);
-        let json = br#"{"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1738425600}}}"#;
-        assert_eq!(
-            status_limits(json),
-            [Limit {
-                minutes: 300,
-                used: 23.5,
-                resets_at: 1_738_425_600
-            }]
-        );
-        assert!(status_limits(b"{}").is_empty() && status_limits(b"no").is_empty());
+        let json = br#"{"oauthAccount":{"x":1},"cachedUsageUtilization":{"fetchedAtMs":1798237425746,"utilization":{
+            "five_hour":{"utilization":3,"resets_at":"2025-02-01T16:00:00.5+00:00"},"seven_day":null}}}"#;
+        let l = Limit {
+            minutes: 300,
+            used: 3.0,
+            resets_at: 1_738_425_600,
+        };
+        assert_eq!(cached_limits(json), Some((1_798_237_425, vec![l])));
+        assert_eq!(cached_limits(b"{}"), None);
+        assert_eq!(cached_limits(br#"{"cachedUsageUtilization":null}"#), None);
+        assert!(asks_to_sign_in(br#"{"result":"Failed to authenticate: run `claude auth login`"}"#));
+        assert!(!asks_to_sign_in(b"{}") && !asks_to_sign_in(b"no"));
     }
 
     #[test]

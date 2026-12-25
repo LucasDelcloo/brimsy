@@ -26,6 +26,8 @@ const FILES_MAX: usize = 4000;
 /// Qué leer: de quién, y cuándo empezó el día (segundos Unix).
 struct Job {
     who: Vec<Helper>,
+    /// También los límites de Claude Code.
+    limits: bool,
     midnight: i64,
     sink: EventSink,
 }
@@ -33,8 +35,13 @@ struct Job {
 static QUEUE: Mutex<Option<Sender<Job>>> = Mutex::new(None);
 
 /// Contesta `AppEvent::AgentUsage` con lo de cada uno.
-pub fn ask(who: Vec<Helper>, midnight: i64, sink: EventSink) {
-    let mut job = Job { who, midnight, sink };
+pub fn ask(who: Vec<Helper>, limits: bool, midnight: i64, sink: EventSink) {
+    let mut job = Job {
+        who,
+        limits,
+        midnight,
+        sink,
+    };
     let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(tx) = queue.as_ref() {
         match tx.send(job) {
@@ -55,23 +62,29 @@ pub fn ask(who: Vec<Helper>, midnight: i64, sink: EventSink) {
 fn worker(rx: Receiver<Job>) {
     crate::services::background_thread();
     let mut books: HashMap<&'static str, Book> = HashMap::new();
+    let mut claude = super::claude_limits::Limits::default();
     while let Ok(mut job) = rx.recv() {
         // Mientras se leía se pidió otra vez: con una basta.
         while let Ok(newer) = rx.try_recv() {
             job = newer;
         }
         let now = crate::clock::unix_now();
-        let read = |h: Helper| {
+        let mut read = |h: Helper| {
             let root = crate::agent_link::folder(h)?.join(if h == Helper::Codex { "sessions" } else { "projects" });
             let book = books.entry(h.id()).or_default();
             let mut usage = book.read(h, &root, job.midnight, now);
-            if h == Helper::Claude {
-                usage.limits = live_limits(crate::agent_link::saved_limits(), now);
-                usage.limits_at = crate::agent_link::limits_said_at();
+            if h == Helper::Claude && job.limits {
+                claude.fill(&mut usage, now);
             }
             Some((h, usage))
         };
-        let found: Vec<(Helper, Usage)> = job.who.iter().copied().filter(|h| READABLE.contains(h)).filter_map(read).collect();
+        let found: Vec<(Helper, Usage)> = job
+            .who
+            .iter()
+            .copied()
+            .filter(|h| READABLE.contains(h))
+            .filter_map(&mut read)
+            .collect();
         job.sink.send(AppEvent::AgentUsage(found));
     }
 }

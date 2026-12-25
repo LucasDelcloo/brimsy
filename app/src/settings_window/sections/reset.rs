@@ -44,7 +44,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "moves",
         ],
         Section::Agents => &[],
-        Section::AgentPage => &["agent_page"],
+        Section::AgentPage => &["agent_page", "claude_limits"],
         Section::AgentNotices => &["agents"],
         Section::Devices => &["devices"],
         Section::Mascot => &[
@@ -99,7 +99,7 @@ mod tests {
     use super::*;
 
     /// Lo que no es de ninguna sección, o no se restablece.
-    const KEPT: [&str; 12] = [
+    const KEPT: [&str; 11] = [
         "settings_version",
         "autostart",
         "autostart_asked",
@@ -109,7 +109,6 @@ mod tests {
         // Conecta otro programa: restablecer no lo desconecta.
         "claude_link",
         "agent_links",
-        "claude_limits",
         "links_asked",
         // Conecta con fuera: se apaga y se enciende a mano.
         "update_check",

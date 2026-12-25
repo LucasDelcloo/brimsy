@@ -28,7 +28,7 @@
 
 Closed, Brimsy is a small clock. Point at it and it opens; turn the wheel or swipe sideways with two fingers to change page. Move away and it is a clock again.
 
-| **Under 1 %** | **4.8 MB** | **1 connection** |
+| **Under 1 %** | **3.8 MB** | **1 connection** |
 | :-- | :-- | :-- |
 | of one processor core and about 50 MB of memory while closed and nothing happens | to download: one native program written in Rust, with no browser engine inside | to the Internet by default: song lyrics, and only when you open them |
 
@@ -55,7 +55,7 @@ Press it to watch with sound.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/shelf-en.webp" width="100%" alt="The shelf with a picture, two documents and a folder"><br><b>Shelf</b><br>Drop files on the notch and drag them out anywhere. Removing one never deletes the file.</td>
-<td width="50%" valign="top"><img src=".github/readme/clipboard-en.webp" width="100%" alt="The clipboard page with the last copied texts, one of them pinned"><br><b>Clipboard</b><br>Recent texts, and your screenshots and images as small pictures. Pin them, or drag several out at once. What password managers mark as private is never saved.</td>
+<td width="50%" valign="top"><img src=".github/readme/clipboard-en.webp" width="100%" alt="The clipboard page with five copied images side by side, one of them pinned, and the buttons Text and Images"><br><b>Clipboard</b><br>Recent texts, and your screenshots and images as small pictures. Pin them, or drag several out at once. What password managers mark as private is never saved.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/tasks-en.webp" width="100%" alt="The tasks page with three tasks for today and the button to the calendar"><br><b>Tasks and planner</b><br>Type one and press Enter. In the planner, drag tasks between days and give them a time, a note, a colour list or a repeat.</td>
@@ -78,7 +78,16 @@ Connect a coding tool and a mascot shows what it is doing: thinking, reading, wr
 </tr>
 </table>
 
-Want to know how far along they are? Turn on the **Agents page**: every helper with its own little mascot acting out what it does, how full its conversation is, your five-hour and weekly limits, and the tokens of today. The figures are there for Claude Code and Codex; the others show what they are doing.
+Want to know how far along they are? Turn on the **Agents page** in Settings → AI helpers.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/agents-en.webp" width="100%" alt="The Agents page: Claude Code writing at 74%, Codex running at 82% and Antigravity reading"><br><b>All of them</b><br>Each with its own mascot, what it is doing and how full its conversation is.</td>
+<td width="50%" valign="top"><img src=".github/readme/agent-en.webp" width="100%" alt="Claude Code up close: context, the five-hour and weekly limits and the tokens of today"><br><b>One up close</b><br>Click one for its context, the limits of your plan and the tokens of today.</td>
+</tr>
+</table>
+
+The figures are there for Claude Code and Codex; the others show what they are doing. Claude Code's limits count your whole account, the desktop app included. Reading them is a switch of its own and uses no tokens.
 
 Works with **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** and **Factory Droid**. Turn them on in Settings → AI helpers. Codex asks you to approve the hooks once, with `/hooks`; Cursor and Junie don't say when they need you.
 
@@ -177,7 +186,7 @@ No account and no telemetry. Your settings and data stay in `%APPDATA%\Brimsy`.
 - **Keyboard.** It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - **Microphone and camera.** The dot only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
 - **Taskbar panels** show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.
-- **AI helpers.** Connecting one adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere. The Agents page is off until you turn it on. While it is open, Brimsy reads the token counts, the model, the time and the folder's name from the conversations Claude Code and Codex keep on your PC; what was written is not used, and nothing is sent. *Read its limits* puts Brimsy in front of Claude Code's status line and keeps only the percentages and when they start again.
+- **AI helpers.** Connecting one adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere. The Agents page is off until you turn it on. While it is open, Brimsy reads the token counts, the model, the time and the folder's name from the conversations Claude Code and Codex keep on your PC; what was written is not used, and nothing is sent. *Read its limits* is a second switch, also off: while the page is open, Brimsy then runs Claude Code's own `/usage` command every five minutes. Claude Code asks Anthropic with its own sign-in, and Brimsy only reads the percentages and when they start again.
 - **Administrator rights** are never needed, except to change the 80 % charge limit of some Acer laptops. Windows asks you each time.
 - **Starting with Windows.** It asks once, on the notch. Nothing is set until you say yes.
 </details>

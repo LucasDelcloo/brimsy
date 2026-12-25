@@ -10,6 +10,7 @@ mod bell_signal;
 pub mod bluetooth;
 pub mod brightness;
 pub mod charge;
+mod claude_limits;
 pub mod clip_images;
 pub mod clipboard;
 pub mod fullscreen;

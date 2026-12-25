@@ -14,7 +14,7 @@ use notchi_core::settings::{MascotLook, Settings};
 /// La que da el aviso: la suya, o la de todo si tiene nombre. `None`, el
 /// aviso de siempre.
 fn teller(s: &Settings, n: &Notice) -> Option<MascotLook> {
-    if !s.mascot || matches!(n.kind, NoticeKind::NotFound | NoticeKind::Unreadable | NoticeKind::StatusLine) {
+    if !s.mascot || matches!(n.kind, NoticeKind::NotFound | NoticeKind::Unreadable) {
         return None;
     }
     let look = s.mascot_look(Some(n.from));

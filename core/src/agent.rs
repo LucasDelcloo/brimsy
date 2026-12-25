@@ -331,8 +331,6 @@ pub enum NoticeKind {
     /// No se pudo conectar: no está, o su archivo no se entiende.
     NotFound,
     Unreadable,
-    /// Su línea de estado no admite otra delante.
-    StatusLine,
 }
 
 impl NoticeKind {
@@ -340,7 +338,7 @@ impl NoticeKind {
         match self {
             NoticeKind::Done(_) | NoticeKind::Fail => cfg.done,
             NoticeKind::Wait => cfg.waits,
-            NoticeKind::NotFound | NoticeKind::Unreadable | NoticeKind::StatusLine => true,
+            NoticeKind::NotFound | NoticeKind::Unreadable => true,
         }
     }
 }

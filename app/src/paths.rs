@@ -55,11 +55,6 @@ pub fn quiet_note_path() -> PathBuf {
     data_dir().join("windows-dnd.txt")
 }
 
-/// Los límites que Claude Code dijo la última vez.
-pub fn claude_limits_path() -> PathBuf {
-    cache_dir().join("claude-limits.json")
-}
-
 pub fn log_path() -> PathBuf {
     cache_dir().join("brimsy.log")
 }

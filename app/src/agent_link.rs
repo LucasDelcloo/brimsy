@@ -9,8 +9,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use notchi_core::agent::{NoticeKind, Signal};
-use notchi_core::agent_hooks::{is_blank, linked_exe, outdated, rewrite, rewrite_status, status_exe, Helper, Links};
-use notchi_core::usage::{status_limits, Limit};
+use notchi_core::agent_hooks::{is_blank, linked_exe, outdated, rewrite, Helper, Links};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{FILETIME, LPARAM, WPARAM};
 use windows::Win32::Storage::FileSystem::{GetLongPathNameW, GetShortPathNameW};
@@ -32,10 +31,6 @@ const HOOK_MAX: u64 = 32 * 1024 * 1024;
 /// contar nada de vuelta, porque el ayudante leería lo que se escriba. Siempre sale
 /// con 0: un fallo aquí no es asunto suyo.
 pub fn run(args: &[String]) -> Option<i32> {
-    if args.first().is_some_and(|a| a == "--status-line") {
-        status_line(args.get(1).is_some_and(|a| a == "pass"));
-        return Some(0);
-    }
     let who = notchi_core::addon::launch_value(args, "--helper");
     if who.is_none() && !args.iter().any(|a| a == "--helper") {
         return (args.is_empty() && lost_hook()).then_some(0);
@@ -63,46 +58,6 @@ pub fn run(args: &[String]) -> Option<i32> {
         let _ = std::io::stdout().write_all(b"{}");
     }
     Some(0)
-}
-
-/// Lo que Claude Code cuenta a su línea de estado: se apuntan los límites y, si
-/// el usuario tenía la suya, se le pasa todo tal cual (`pass`).
-fn status_line(pass: bool) {
-    let mut json = Vec::new();
-    let _ = std::io::stdin().lock().take(HOOK_MAX).read_to_end(&mut json);
-    let limits = status_limits(&json);
-    // Aunque digan lo mismo, la fecha del archivo es la de cuándo se dijeron.
-    let old = crate::clock::unix_now() - limits_said_at() >= 60;
-    if !limits.is_empty() && (old || limits != saved_limits()) {
-        let path = crate::paths::claude_limits_path();
-        let _ = path.parent().map(std::fs::create_dir_all);
-        let _ = notchi_core::store::write_bytes_atomic(&path, &serde_json::to_vec(&limits).unwrap_or_default());
-    }
-    let text = if pass {
-        json
-    } else {
-        let part = |l: &Limit| {
-            let name = if l.minutes == 300 { "5h" } else { "week" };
-            format!("{name} {:.0}%", l.used)
-        };
-        limits.iter().map(part).collect::<Vec<_>>().join(" · ").into_bytes()
-    };
-    let _ = std::io::stdout().write_all(&text);
-}
-
-/// Cuándo los dijo por última vez (segundos Unix); 0, nunca.
-pub fn limits_said_at() -> i64 {
-    let at = std::fs::metadata(crate::paths::claude_limits_path())
-        .and_then(|m| m.modified())
-        .ok();
-    at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs() as i64)
-}
-
-/// Los límites de Claude Code, de la última vez que los dijo.
-pub fn saved_limits() -> Vec<Limit> {
-    let text = std::fs::read(crate::paths::claude_limits_path()).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
 }
 
 /// Si esto es un hook que perdió sus argumentos: Cursor lanza los de Claude
@@ -233,63 +188,11 @@ pub fn report(sink: EventSink, set: Option<(Helper, bool)>) {
                 on
             }
         };
-        sink.send(AppEvent::AgentLinks {
-            on,
-            problem,
-            limits: reads_limits(),
-        });
+        sink.send(AppEvent::AgentLinks { on, problem });
     });
     if let Err(e) = spawned {
         pwarn!("agents: no thread to look at the AI helpers on: {e}");
     }
-}
-
-fn reads_limits() -> bool {
-    current(Helper::Claude).is_some_and(|(_, text)| status_exe(&text).is_some())
-}
-
-/// Se pone en la línea de estado de Claude Code, o la deja como estaba, y manda
-/// cómo quedó.
-pub fn set_limits(sink: EventSink, on: bool) {
-    let spawned = std::thread::Builder::new().name("agent-link".into()).spawn(move || {
-        let problem = change_status(on).err();
-        if problem.is_some() {
-            pwarn!("agents: Claude Code's status line was not changed");
-        }
-        let linked = current(Helper::Claude).is_some_and(|(_, text)| linked_exe(Helper::Claude, &text).is_some());
-        sink.send(AppEvent::AgentLinks {
-            on: vec![(Helper::Claude, linked)],
-            problem,
-            limits: reads_limits(),
-        });
-    });
-    if let Err(e) = spawned {
-        pwarn!("agents: no thread to change the status line on: {e}");
-    }
-}
-
-fn change_status(on: bool) -> Result<(), NoticeKind> {
-    let (path, text) = current(Helper::Claude).ok_or(NoticeKind::NotFound)?;
-    if !on && status_exe(&text).is_none() {
-        return Ok(());
-    }
-    // La lanza Git Bash o PowerShell: sin espacios ni barras invertidas.
-    let exe = on.then(|| {
-        let exe = crate::autostart::wanted_target().display().to_string();
-        let exe = if exe.contains(' ') {
-            other_name(&exe, GetShortPathNameW)
-        } else {
-            exe
-        };
-        exe.replace('\\', "/")
-    });
-    let new = rewrite_status(&text, exe.as_deref()).ok_or(NoticeKind::StatusLine)?;
-    if on {
-        keep_first(&path, &text);
-    }
-    save(&path, new)?;
-    pinfo!("agents: Claude Code's limits {}", if on { "are read" } else { "are left alone" });
-    Ok(())
 }
 
 /// La carpeta de un ayudante, si está en este PC.
@@ -316,8 +219,7 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
     }
     let (path, text) = current(h).ok_or(NoticeKind::Unreadable)?;
     let linked = linked_exe(h, &text).is_some();
-    let limits = h == Helper::Claude && status_exe(&text).is_some();
-    if !on && !linked && !limits {
+    if !on && !linked {
         return Ok(());
     }
     let mut exe = on.then(|| crate::autostart::wanted_target().display().to_string());
@@ -326,44 +228,20 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
         // camino que no las necesite.
         exe = exe.map(|e| if e.contains(' ') { other_name(&e, GetShortPathNameW) } else { e });
     }
-    let mut new = rewrite(h, &text, exe.as_deref()).ok_or(NoticeKind::Unreadable)?;
-    if !on && limits {
-        // Desconectado, tampoco se queda en su línea de estado.
-        new = rewrite_status(&new, None).ok_or(NoticeKind::Unreadable)?;
-    }
-    if on && !linked && h != Helper::Copilot {
-        keep_first(&path, &text);
-    }
-    if !on && h != Helper::Claude && is_blank(&new) {
-        // Solo tenía lo de Notchi.
-        std::fs::remove_file(real(&path)).map_err(|_| NoticeKind::Unreadable)?;
-    } else {
-        save(&path, new)?;
-    }
-    pinfo!("agents: {} {}", h.name(), if on { "connected" } else { "disconnected" });
-    Ok(())
-}
-
-/// Un enlace (ajustes en un repositorio propio) sigue siendo un enlace.
-fn real(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.into())
-}
-
-/// Guarda cómo estaba antes de la primera vez, por si acaso. En la carpeta de
-/// hooks de Copilot no: leería también la copia.
-fn keep_first(path: &Path, text: &str) {
-    let real = real(path);
+    let new = rewrite(h, &text, exe.as_deref()).ok_or(NoticeKind::Unreadable)?;
+    // Un enlace (ajustes en un repositorio propio) sigue siendo un enlace.
+    let real = std::fs::canonicalize(&path).unwrap_or(path);
     let name = real.file_stem().unwrap_or_default().to_string_lossy();
+    // Cómo estaba antes de la primera vez, por si acaso. En la carpeta de
+    // hooks de Copilot no: leería también la copia.
     let keep = real.with_file_name(format!("{name}.before-brimsy.json"));
-    if !is_blank(text) && !keep.exists() {
-        let _ = std::fs::write(&keep, text);
+    if on && !linked && !is_blank(&text) && h != Helper::Copilot && !keep.exists() {
+        let _ = std::fs::write(&keep, &text);
     }
-}
-
-fn save(path: &Path, new: String) -> Result<(), NoticeKind> {
-    let real = real(path);
-    let name = real.file_stem().unwrap_or_default().to_string_lossy();
-    let saved = {
+    let saved = if !on && h != Helper::Claude && is_blank(&new) {
+        // Solo tenía lo de Notchi.
+        std::fs::remove_file(&real)
+    } else {
         let tmp = real.with_file_name(format!(".{name}.brimsy.tmp"));
         let dir = real.parent().map_or(Ok(()), std::fs::create_dir_all);
         let saved = dir
@@ -373,7 +251,9 @@ fn save(path: &Path, new: String) -> Result<(), NoticeKind> {
             let _ = std::fs::remove_file(&tmp);
         })
     };
-    saved.map_err(|_| NoticeKind::Unreadable)
+    saved.map_err(|_| NoticeKind::Unreadable)?;
+    pinfo!("agents: {} {}", h.name(), if on { "connected" } else { "disconnected" });
+    Ok(())
 }
 
 /// `path` con sus nombres cortos (8.3) o largos, o tal cual si no tiene.
@@ -395,9 +275,6 @@ fn other_name(path: &str, get: unsafe fn(PCWSTR, Option<&mut [u16]>) -> u32) -> 
 /// momentos, se ponen los que faltan.
 fn heal(h: Helper) {
     let Some((_, text)) = current(h) else { return };
-    if h == Helper::Claude && status_exe(&text).is_some_and(|exe| !Path::new(&exe).is_file()) {
-        let _ = change_status(true);
-    }
     let Some(exe) = linked_exe(h, &text) else { return };
     if !Path::new(&exe).is_file() {
         let _ = change(h, true);
@@ -413,9 +290,7 @@ fn heal(h: Helper) {
 /// Al desinstalar: fuera las entradas que apuntan dentro de `root`.
 pub fn forget_inside(root: &Path) {
     for h in Helper::ALL {
-        let limits = |text: &str| status_exe(text).filter(|_| h == Helper::Claude);
-        let ours = current(h).and_then(|(_, text)| linked_exe(h, &text).or_else(|| limits(&text)));
-        let ours = ours.map(|exe| exe.replace('/', "\\"));
+        let ours = current(h).and_then(|(_, text)| linked_exe(h, &text));
         let ours = ours.map(|exe| other_name(&exe, GetLongPathNameW));
         if ours.is_some_and(|exe| notchi_core::addon::run_value_inside(&format!("\"{exe}\""), root)) {
             let _ = change(h, false);

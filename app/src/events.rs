@@ -175,8 +175,6 @@ pub enum AppEvent {
     AgentLinks {
         on: Vec<(notchi_core::agent_hooks::Helper, bool)>,
         problem: Option<notchi_core::agent::NoticeKind>,
-        /// Si se leen los límites de Claude Code.
-        limits: bool,
     },
     /// Lo que llevan gastado los ayudantes de IA.
     AgentUsage(Vec<(notchi_core::agent_hooks::Helper, notchi_core::usage::Usage)>),

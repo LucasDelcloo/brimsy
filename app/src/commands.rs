@@ -78,8 +78,6 @@ pub enum Command {
     SaveSettings,
     /// Conectar o desconectar un ayudante de IA.
     SetAgentLink(notchi_core::agent_hooks::Helper, bool),
-    /// Leer los límites en la línea de estado de Claude Code, o dejarla.
-    SetClaudeLimits(bool),
     /// Lo que llevan gastado los ayudantes de IA.
     WantUsage,
     /// Los ajustes, por la página Agentes.

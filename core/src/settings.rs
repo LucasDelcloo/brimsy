@@ -1076,8 +1076,7 @@ pub struct Settings {
     pub agents: AgentSettings,
     #[serde(deserialize_with = "lenient")]
     pub agent_page: AgentPage,
-    /// Leer los límites en la línea de estado de Claude Code: manda lo que diga
-    /// su archivo.
+    /// Preguntar a Claude Code por los límites del plan: sale a Internet.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub claude_limits: bool,
     /// Las herramientas del usuario.

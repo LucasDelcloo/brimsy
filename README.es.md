@@ -28,7 +28,7 @@
 
 Cerrado, Brimsy es un reloj pequeño. Lleve el puntero encima y se abre; con la rueda, o con dos dedos hacia los lados, cambia de página. Aparte el puntero y vuelve a ser un reloj.
 
-| **Menos del 1 %** | **4,8 MB** | **1 conexión** |
+| **Menos del 1 %** | **3,8 MB** | **1 conexión** |
 | :-- | :-- | :-- |
 | de un núcleo del procesador y unos 50 MB de memoria, cerrado y sin que pase nada | de descarga: un solo programa nativo, escrito en Rust y sin motor web dentro | a Internet de serie: las letras de las canciones, y solo cuando las abre |
 
@@ -55,7 +55,7 @@ Púlselo para verlo con sonido.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/shelf-es.webp" width="100%" alt="El estante con una imagen, dos documentos y una carpeta"><br><b>Estante</b><br>Suelte archivos en el notch y sáquelos arrastrando a donde quiera. Quitar uno nunca borra el archivo.</td>
-<td width="50%" valign="top"><img src=".github/readme/clipboard-es.webp" width="100%" alt="La página Portapapeles con los últimos textos copiados, uno de ellos fijado"><br><b>Portapapeles</b><br>Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Lo que un gestor de contraseñas marca como privado nunca se guarda.</td>
+<td width="50%" valign="top"><img src=".github/readme/clipboard-es.webp" width="100%" alt="La página del portapapeles con cinco imágenes copiadas, una de ellas fijada, y los botones Texto e Imágenes"><br><b>Portapapeles</b><br>Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Lo que un gestor de contraseñas marca como privado nunca se guarda.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src=".github/readme/tasks-es.webp" width="100%" alt="La página Tareas con tres tareas para hoy y el botón del calendario"><br><b>Tareas y planificador</b><br>Escriba una y pulse Enter. En el planificador, arrastre tareas entre días y póngales hora, nota, lista de color o repetición.</td>
@@ -78,7 +78,16 @@ Conecte una herramienta de programación y una mascota enseña qué hace: pensar
 </tr>
 </table>
 
-¿Quiere saber cuánto llevan? Encienda la **página Agentes**: cada ayudante con su pequeña mascota haciendo lo que él hace, lo llena que está su conversación, sus límites de cinco horas y de la semana, y los tokens de hoy. Las cifras son de Claude Code y Codex; de los demás se ve lo que hacen.
+¿Quiere saber cuánto llevan? Encienda la **página Agentes** en Configuración → Ayudantes de IA.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/agents-es.webp" width="100%" alt="La página Agentes: Claude Code escribe con un 74 %, Codex ejecuta con un 82 % y Antigravity lee"><br><b>Todos</b><br>Cada uno con su mascota, lo que hace y lo llena que está su conversación.</td>
+<td width="50%" valign="top"><img src=".github/readme/agent-es.webp" width="100%" alt="Claude Code de cerca: el contexto, los límites de cinco horas y de la semana y los tokens de hoy"><br><b>Uno de cerca</b><br>Un clic enseña su contexto, los límites de su plan y los tokens de hoy.</td>
+</tr>
+</table>
+
+Las cifras son de Claude Code y Codex; de los demás se ve lo que hacen. Los límites de Claude Code cuentan toda su cuenta, también la app de escritorio. Leerlos tiene su propio interruptor y no gasta tokens.
 
 Funciona con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** y **Factory Droid**. Se encienden en Configuración → Ayudantes de IA. Codex pide aprobar los hooks una vez, con `/hooks`; Cursor y Junie no dicen cuándo le necesitan.
 
@@ -177,7 +186,7 @@ Sin cuenta y sin telemetría. Sus ajustes y datos se quedan en `%APPDATA%\Brimsy
 - **Teclado.** Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - **Micrófono y cámara.** El punto solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira.
 - **Los paneles de la barra de tareas** enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. Con la fila encendida, o con los avisos de los programas en el notch, Brimsy también lleva la cuenta de las notificaciones de Windows con el notch cerrado. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.
-- **Ayudantes de IA.** Conectar uno añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio. La página Agentes está apagada hasta que la encienda. Mientras está abierta, Brimsy lee las cuentas de tokens, el modelo, la hora y el nombre de la carpeta en las conversaciones que Claude Code y Codex guardan en su PC; lo que se escribió no se usa, y nada se envía. *Leer sus límites* pone a Brimsy delante de la línea de estado de Claude Code y guarda solo los porcentajes y cuándo vuelven a cero.
+- **Ayudantes de IA.** Conectar uno añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio. La página Agentes está apagada hasta que la encienda. Mientras está abierta, Brimsy lee las cuentas de tokens, el modelo, la hora y el nombre de la carpeta en las conversaciones que Claude Code y Codex guardan en su PC; lo que se escribió no se usa, y nada se envía. *Leer sus límites* es otro interruptor, también apagado: con la página abierta, Brimsy lanza cada cinco minutos la orden `/usage` del propio Claude Code. Es él quien pregunta a Anthropic, con su propia sesión, y Brimsy solo lee los porcentajes y cuándo vuelven a cero.
 - **Permisos de administrador.** Nunca hacen falta, salvo para cambiar el límite de carga del 80 % de algunos portátiles Acer. Windows se lo pregunta cada vez.
 - **Arrancar con Windows.** Lo pregunta una vez, en el notch. No se pone nada hasta que diga que sí.
 </details>
