@@ -12,6 +12,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Many more wireless devices tell their battery: mice, keyboards, headsets and controllers with their own 2.4 GHz receiver, from Razer, ASUS, SteelSeries, Corsair, HyperX, Logitech, Ajazz, Inphic, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, and also a UPS on USB. Sony, Nothing and Galaxy earbuds tell the left one, the right one and some their case. As before, it is off until you turn on Settings → Devices → Read device battery.
 - The battery panel lists those devices too, the emptiest first. On a PC without a battery of its own, the icon of the emptiest device stands in the taskbar row and opens that panel.
 - The Devices page shows each device in a tile, with the battery drawn in the style you chose. Click one to see how it is connected, each earbud and the case, and to disconnect a Bluetooth audio device or hide it. Prefer a list? Settings → Devices.
+- The notices for the charger, headphones and a low battery draw the battery in your style too, instead of a ring.
 
 ### Better
 - Settings explains more: rows that said nothing have a line now, and a small arrow opens a longer explanation where one helps. The width of the open notch, the closed notch, the full-width bar and the Devices page are picked from small pictures.

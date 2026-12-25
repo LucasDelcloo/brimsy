@@ -5338,7 +5338,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(k) => {
             let told = matches!(k, PeekKind::Agent(n) if crate::agent_peek::draw(ui, st, body, n));
             if !told {
-                activities::draw_system_peek(ui, body, k);
+                activities::draw_system_peek(ui, st, body, k);
             }
         }
         Mode::Hud(k) => activities::draw_hud(ui, st, body, k),

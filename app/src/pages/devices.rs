@@ -255,7 +255,7 @@ fn row(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, now: f64) {
         Rect::from_center(Point::new(r.x + 16.0, cy), 15.0, 15.0),
         palette::TEXT.mul_alpha(a),
     );
-    let bw = battery::device_width(style);
+    let bw = battery::numbered_width(style);
     let was = ui.c.alpha();
     ui.c.set_alpha(was * a);
     battery::draw_device(ui, d, style, Point::new(r.right() - 8.0 - bw / 2.0, cy));
@@ -302,7 +302,7 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
         palette::TEXT.mul_alpha(a),
     );
     let style = st.battery_style();
-    let bw = battery::device_width(style);
+    let bw = battery::numbered_width(style);
     let was = ui.c.alpha();
     ui.c.set_alpha(was * a);
     battery::draw_device(ui, d, style, Point::new(area.right() - bw / 2.0, cy));

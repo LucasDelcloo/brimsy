@@ -6,7 +6,7 @@ use crate::battery;
 use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::state::{AppState, Did, HudKind, Mode, PeekKind};
+use crate::state::{AppState, Did, HudKind, Mode, PeekKind, PowerState};
 use crate::ui::{wid, PillStyle, Ui};
 use crate::winfmt;
 use notchi_core::equalizer;
@@ -135,18 +135,15 @@ fn update_text() -> String {
 
 /// Título y subtítulo de un aviso del sistema (spec de avisos y HUDs, 5.1).
 pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
-    let pct = |p: &Option<u8>| p.map(notchi_core::i18n::percent).unwrap_or_default();
+    // El porcentaje no se escribe: lo lleva la batería, a la derecha.
     let (title, sub) = match kind {
-        PeekKind::Charger { charging: true, percent } => (CHARGING.to_string(), pct(percent)),
-        PeekKind::Charger { charging: false, percent } => (ON_BATTERY.to_string(), pct(percent)),
+        PeekKind::Charger { charging: true, .. } => (CHARGING.to_string(), String::new()),
+        PeekKind::Charger { charging: false, .. } => (ON_BATTERY.to_string(), String::new()),
         PeekKind::Agent(n) => agent_text(n),
         PeekKind::Headphones { name, .. } => (name.clone(), CONNECTED.to_string()),
         PeekKind::Network { online: false, .. } => (NO_INTERNET.to_string(), CONNECTION_LOST.to_string()),
         PeekKind::Network { online: true, name } => (BACK_ONLINE.to_string(), name.clone().unwrap_or_else(|| ETHERNET.to_string())),
-        PeekKind::LowBattery { name, percent, .. } => (
-            name.clone(),
-            format!("{LOW_BATTERY_TEXT} · {}", notchi_core::i18n::percent(percent)),
-        ),
+        PeekKind::LowBattery { name, .. } => (name.clone(), LOW_BATTERY_TEXT.to_string()),
         PeekKind::Updated => (
             tf!("Brimsy es ahora la {}", "Brimsy is now {}", env!("CARGO_PKG_VERSION")),
             t!("Un clic y verá qué hay de nuevo", "Click to see what's new").to_string(),
@@ -200,9 +197,32 @@ fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
     }
 }
 
+/// La batería de la que habla un aviso, si habla de una y se sabe.
+fn peek_battery(kind: &PeekKind, pc: &PowerState) -> Option<PowerState> {
+    let of = |percent: u8| PowerState {
+        has_battery: true,
+        percent: Some(percent),
+        ..Default::default()
+    };
+    match kind {
+        // La del PC, con su hoja y su escudo.
+        PeekKind::Charger { charging, percent } => percent.map(|p| PowerState {
+            charging: *charging,
+            ac_online: *charging,
+            saver: pc.saver,
+            limited: pc.limited,
+            ..of(p)
+        }),
+        PeekKind::Headphones { battery, .. } => battery.map(of),
+        PeekKind::LowBattery { percent, .. } => Some(of(*percent)),
+        _ => None,
+    }
+}
+
 /// Un aviso del sistema (spec de avisos y HUDs, 5.1) sobre el cuerpo de
-/// 310×60: su icono, título y subtítulo, y la batería de los auriculares.
-pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
+/// 310×60: su icono, título y subtítulo, y a la derecha la batería de la que
+/// habla, como la quiera el usuario.
+pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
     let icon_c = Point::new(body.x + 32.0, body.y + 30.0);
     let mut title_w = 190.0;
@@ -217,29 +237,12 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             };
             ui.c.icon(icon, Rect::from_center(icon_c, 22.0, 22.0), color);
         }
-        PeekKind::Charger { charging, percent } => {
-            let pct = percent.unwrap_or(0) as f32 / 100.0;
-            let fill = if *charging {
-                palette::GREEN
-            } else if percent.is_some_and(|p| p < battery::LOW) {
-                palette::RED
-            } else {
-                Color::white(0.96)
-            };
-            ui.c.ring(icon_c, 11.0, 2.8, pct, fill.with_alpha(0.28), fill);
-            if *charging {
-                ui.c.icon(Icon::Bolt, Rect::from_center(icon_c, 12.0, 12.0), Color::white(0.95));
-            }
+        // El icono dice de qué es la batería: el PC, los auriculares, el ratón…
+        PeekKind::Charger { .. } => {
+            ui.c.icon(Icon::Monitor, Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
         }
-        PeekKind::Headphones { battery, .. } => {
+        PeekKind::Headphones { .. } => {
             ui.c.icon(Icon::Headphones, Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
-            if let Some(b) = battery {
-                title_w = 150.0;
-                let c = Point::new(body.x + 236.0, body.y + 30.0);
-                ui.c.ring(c, 8.0, 2.5, *b as f32 / 100.0, palette::GREEN.with_alpha(0.28), palette::GREEN);
-                let st = TextStyle::new(13.0).weight(Weight::Semibold).right().tabular();
-                ui.c.text(&notchi_core::i18n::percent(b), at(248.0, 21.0, 44.0, 18.0), &st);
-            }
         }
         PeekKind::Network { online, .. } => {
             let (icon, color) = if *online {
@@ -249,16 +252,8 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             };
             ui.c.icon(icon, Rect::from_center(icon_c, 22.0, 22.0), color);
         }
-        PeekKind::LowBattery { kind, percent, .. } => {
-            ui.c.ring(
-                icon_c,
-                11.0,
-                2.8,
-                *percent as f32 / 100.0,
-                palette::RED.with_alpha(0.28),
-                palette::RED,
-            );
-            ui.c.icon(device_icon(*kind), Rect::from_center(icon_c, 13.0, 13.0), Color::white(0.95));
+        PeekKind::LowBattery { kind, .. } => {
+            ui.c.icon(device_icon(*kind), Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
         }
         // Lo dibuja `draw_note_peek`, con el icono del programa.
         PeekKind::Note(_) => title_w = 238.0,
@@ -272,10 +267,19 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
         }
         PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => return,
     }
+    if let Some(p) = peek_battery(kind, &st.power) {
+        const RIGHT: f32 = 292.0;
+        let style = st.battery_style();
+        let w = battery::numbered_width(style);
+        battery::draw_numbered(ui, &p, style, Point::new(body.x + RIGHT - w / 2.0, body.y + 30.0));
+        title_w = RIGHT - w - 10.0 - 56.0;
+    }
     let (title, sub) = system_peek_text(kind);
+    // Un título solo va a media altura.
+    let title_y = if sub.is_empty() { 21.0 } else { 14.0 };
     ui.c.text(
         &title,
-        at(56.0, 14.0, title_w, 18.0),
+        at(56.0, title_y, title_w, 18.0),
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
@@ -307,7 +311,7 @@ pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKi
             _ => Command::OpenNews,
         });
     }
-    draw_system_peek(ui, body, kind);
+    draw_system_peek(ui, st, body, kind);
 }
 
 // Textos de los HUDs (en español, D111).
@@ -748,6 +752,29 @@ mod tests {
     }
 
     #[test]
+    fn a_notice_shows_the_battery_it_talks_about() {
+        let pc = PowerState {
+            has_battery: true,
+            percent: Some(90),
+            limited: true,
+            ..Default::default()
+        };
+        let of = |k: PeekKind| peek_battery(&k, &pc);
+        let charger = |percent| PeekKind::Charger { charging: true, percent };
+        let p = of(charger(Some(64))).unwrap();
+        assert_eq!((p.percent, p.charging, p.limited), (Some(64), true, true));
+        assert!(of(charger(None)).is_none(), "sin porcentaje no se dibuja");
+        let buds = |battery| PeekKind::Headphones {
+            name: "Test Buds".into(),
+            battery,
+        };
+        let p = of(buds(Some(80))).unwrap();
+        assert_eq!((p.percent, p.limited), (Some(80), false), "el límite es del PC");
+        assert!(of(buds(None)).is_none());
+        assert!(of(PeekKind::Updated).is_none());
+    }
+
+    #[test]
     fn system_texts_follow_the_spec() {
         let t = |k: PeekKind| system_peek_text(&k);
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
@@ -756,21 +783,14 @@ mod tests {
                 charging: true,
                 percent: Some(64)
             }),
-            pair("Cargando", "64 %")
+            pair("Cargando", "")
         );
         assert_eq!(
             t(PeekKind::Charger {
                 charging: false,
                 percent: Some(64)
             }),
-            pair("Con batería", "64 %")
-        );
-        assert_eq!(
-            t(PeekKind::Charger {
-                charging: true,
-                percent: None
-            }),
-            pair("Cargando", "")
+            pair("Con batería", "")
         );
         let buds = PeekKind::Headphones {
             name: "Test Buds".into(),
@@ -782,7 +802,7 @@ mod tests {
             kind: notchi_core::devices::DeviceKind::Mouse,
             percent: 12,
         };
-        assert_eq!(t(low), pair("Ratón", "Batería baja · 12 %"));
+        assert_eq!(t(low), pair("Ratón", "Batería baja"));
         assert_eq!(
             t(PeekKind::Network { online: false, name: None }),
             pair("Sin Internet", "Conexión perdida")

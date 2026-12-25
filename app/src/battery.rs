@@ -162,8 +162,8 @@ fn wants_number(style: BatteryStyle) -> bool {
 
 const NUMBER_W: f32 = 32.0;
 
-/// Lo que ocupa la de un dispositivo, con su número al lado si hace falta.
-pub fn device_width(style: BatteryStyle) -> f32 {
+/// Lo que ocupa con su número al lado, si el dibujo no lo lleva dentro.
+pub fn numbered_width(style: BatteryStyle) -> f32 {
     width(style) + if wants_number(style) { 5.0 + NUMBER_W } else { 0.0 }
 }
 
@@ -173,11 +173,17 @@ pub fn draw_device(ui: &mut Ui, d: &Device, style: BatteryStyle, c: Point) {
         let st = TextStyle::new(12.0).center().color(palette::TEXT_FAINT);
         return ui.c.text("—", Rect::from_center(c, 28.0, 16.0), &st);
     };
+    draw_numbered(ui, &p, style, c);
+}
+
+/// La batería y su número, centrados en `c`: el número al lado, si el dibujo no
+/// lo lleva ya.
+pub fn draw_numbered(ui: &mut Ui, p: &PowerState, style: BatteryStyle, c: Point) {
     if !wants_number(style) {
-        return draw(ui, &p, style, c);
+        return draw(ui, p, style, c);
     }
-    let x = c.x - device_width(style) / 2.0;
-    draw(ui, &p, style, Point::new(x + width(style) / 2.0, c.y));
+    let x = c.x - numbered_width(style) / 2.0;
+    draw(ui, p, style, Point::new(x + width(style) / 2.0, c.y));
     let st = TextStyle::new(12.0).weight(Weight::Semibold).tabular().color(palette::TEXT);
     let text = notchi_core::i18n::percent(p.percent.unwrap_or(0) as u32);
     ui.c.text(&text, Rect::new(x + width(style) + 5.0, c.y - 8.0, NUMBER_W + 4.0, 16.0), &st);
