@@ -32,12 +32,12 @@ Cerrado, Brimsy es un reloj pequeño. Lleve el puntero encima y se abre; con la 
 | :-- | :-- | :-- |
 | de un núcleo del procesador y unos 50 MB de memoria, cerrado y sin que pase nada | de descarga: un solo programa nativo, escrito en Rust y sin motor web dentro | a Internet de serie: las letras de las canciones, y solo cuando las abre |
 
-## Véalo en 38 segundos
+## Véalo en 47 segundos
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/es/#film"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/film-still.webp">
-<img src=".github/readme/film.webp" width="100%" alt="El vídeo en corto: música y letras, tres ayudantes de IA trabajando, tareas hechas, un temporizador que acaba en fiesta y la batería cargándose">
+<img src=".github/readme/film.webp" width="100%" alt="El vídeo en corto: música y letras, tres ayudantes de IA trabajando, tareas hechas, un temporizador que acaba en fiesta, la batería cargándose y un paseo por los ajustes">
 </picture></a><br>
 Púlselo para verlo con sonido.
 </p>
