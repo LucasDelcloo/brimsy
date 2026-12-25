@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.4.3
 
 ### Better
 - The battery in the notch is a block with the percentage in it, as in Rusty Files' dock. If you already have Brimsy, your style stays; the ring is still there in Settings → Size and content.
