@@ -123,7 +123,13 @@ Seeing things twice? The notch can show the notifications of your apps and hide 
 
 Everything changes at once, **Ctrl+F** searches the settings, and each section can be reset.
 
-**With Rusty Files.** One more style follows [Rusty Files](https://github.com/gelenmedya/rustyfiles): its colours, font and text size, as you change them there. Run as its add-on, Brimsy starts with that style, and with HyperGlass its Settings window is made of the same glass.
+## Works with Rusty Files
+
+[Rusty Files](https://github.com/gelenmedya/rustyfiles) is a file manager for Windows with a dock of its own. Brimsy does not need it. With both on your PC, they go together:
+
+- **Its look.** Pick the Rusty Files style and the notch takes over its light or dark side, its accent colour and its glass. Change them there and the notch follows.
+- **Its calendars.** The events of the calendars you added to Rusty Files show in the notch's calendar panel, once the taskbar row is on. Nothing to set up twice.
+- **Its battery.** The battery on the notch can be the symbol you chose for its dock.
 
 ## Install
 

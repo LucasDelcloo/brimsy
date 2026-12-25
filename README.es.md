@@ -123,7 +123,13 @@ Detrás de la flecha hay más: botones rápidos para el modo oscuro, la luz noct
 
 Todo se aplica al momento, **Ctrl+F** busca en los ajustes y cada sección se puede restablecer.
 
-**Con Rusty Files.** Hay un estilo más que sigue a [Rusty Files](https://github.com/gelenmedya/rustyfiles): sus colores, su letra y el tamaño del texto, al momento. Como complemento suyo, Brimsy empieza con ese estilo y, con HyperGlass, su ventana de Configuración es del mismo cristal.
+## Se entiende con Rusty Files
+
+[Rusty Files](https://github.com/gelenmedya/rustyfiles) es un gestor de archivos para Windows con su propio dock. Brimsy no lo necesita. Con los dos en su PC, van a juego:
+
+- **Su aspecto.** Elija el estilo Rusty Files y el notch toma su lado claro u oscuro, su color de énfasis y su cristal. Cámbielos allí y el notch le sigue.
+- **Sus calendarios.** Los eventos de los calendarios que añadió a Rusty Files salen en el panel del calendario del notch, con la fila de la barra de tareas encendida. No hay que ponerlos dos veces.
+- **Su batería.** La batería del notch puede ser el símbolo que eligió para su dock.
 
 ## Instalar
 
