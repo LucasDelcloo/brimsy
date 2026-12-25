@@ -58,6 +58,9 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(a) = v.get("aside") {
         return a.as_bool().map(AppEvent::AsideButton);
     }
+    if v.get("aside_lock").is_some() {
+        return Some(AppEvent::AsideLock);
+    }
     if let Some(b) = v.get("brightness") {
         return byte(b).map(AppEvent::Brightness);
     }
@@ -205,6 +208,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::Network { .. } => "network",
         AppEvent::RustyRow => "row",
         AppEvent::AsideButton(_) => "aside",
+        AppEvent::AsideLock => "aside_lock",
         AppEvent::Brightness(_) => "brightness",
         AppEvent::Resumed => "resume",
         AppEvent::SimMove => "move",

@@ -130,7 +130,7 @@ Detrás de la flecha hay más: botones rápidos para el modo oscuro, la luz noct
 - **Sitio.** Cualquier pantalla, sus páginas en su orden, y un notch cerrado que puede quedarse en una raya.
 - **Sonido.** Cinco juegos de sonidos de aviso, o ninguno.
 - **Teclas.** Atajos para cada página, el temporizador, un trago, una tarea nueva y No molestar.
-- **No estorba.** Mantenga **Mayús** cerca, o el botón adelante del ratón encima, y pulse lo de debajo. Se esconde con juegos, vídeos y presentaciones a pantalla completa, y nunca coge el teclado por su cuenta.
+- **No estorba.** Mantenga **Mayús** cerca, o el botón adelante del ratón encima, y pulse lo de debajo. O fíjelo apartado con el botón atrás del ratón o con un atajo: desde entonces se aparta solo cada vez que el puntero se acerca. Se esconde con juegos, vídeos y presentaciones a pantalla completa, y nunca coge el teclado por su cuenta.
 - **Idioma.** Español, inglés, neerlandés, alemán y francés. Sigue a Windows hasta que elija uno.
 
 Todo se aplica al momento, **Ctrl+F** busca en los ajustes, una flechita explica más donde hace falta y cada sección se puede restablecer.
@@ -196,7 +196,7 @@ Los estilos ligeros son Clásico, Ahumado y Claro. El Esmerilado y el Líquido c
 <details>
 <summary><b>Tapa algo que tengo que pulsar.</b></summary>
 
-Mantenga **Mayús** cerca para apartarlo, déjelo en una raya con un clic derecho, hágalo más pequeño o llévelo a otra pantalla. Solo el notch coge el ratón.
+Mantenga **Mayús** cerca para apartarlo, pulse encima el botón atrás del ratón para que siga apartado, déjelo en una raya con un clic derecho, hágalo más pequeño o llévelo a otra pantalla. Solo el notch coge el ratón.
 </details>
 
 <details>

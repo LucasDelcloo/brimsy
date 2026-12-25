@@ -2,6 +2,12 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- Lock the notch aside: press the mouse's back button on it, or a shortcut of your own, and it moves out of the way by itself whenever the pointer comes close, and returns when it leaves. Press again to unlock. You choose how close, in Settings → General.
+- A shortcut can turn Minimal on and off, in Settings → Shortcuts.
+
 ## 0.5.0
 
 ### New

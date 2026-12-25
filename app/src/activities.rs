@@ -322,6 +322,8 @@ const DND_ON: Text = Text::new("No molestar activado", "Do not disturb on");
 const DND_OFF: Text = Text::new("No molestar desactivado", "Do not disturb off");
 const TIMER_ON: Text = Text::new("Temporizador en marcha", "Timer running");
 const TIMER_OFF: Text = Text::new("Temporizador en pausa", "Timer paused");
+const ASIDE_ON: Text = Text::new("Se aparta solo", "Moves aside by itself");
+const ASIDE_OFF: Text = Text::new("Se queda en su sitio", "Stays in place");
 
 /// El texto principal de un HUD: el nivel, "Mute", Bloq Mayús o el nombre
 /// corto del idioma.
@@ -334,6 +336,7 @@ pub fn hud_value(k: &HudKind) -> String {
         HudKind::Language { short, .. } => short.clone(),
         HudKind::Did(Did::Dnd(on)) => (if *on { DND_ON } else { DND_OFF }).to_string(),
         HudKind::Did(Did::Timer(on)) => (if *on { TIMER_ON } else { TIMER_OFF }).to_string(),
+        HudKind::Did(Did::Aside(on)) => (if *on { ASIDE_ON } else { ASIDE_OFF }).to_string(),
         HudKind::Did(Did::Drank(ml, goal)) => notchi_core::tf!("{} de {}", "{} of {}", fmt_liters(*ml), fmt_liters(*goal)),
     }
 }
@@ -385,6 +388,7 @@ pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
             let (icon, lit) = match k {
                 HudKind::Did(Did::Dnd(on)) => (if *on { Icon::MoonFill } else { Icon::Moon }, on.then_some(palette::PURPLE)),
                 HudKind::Did(Did::Timer(on)) => (Icon::Timer, on.then_some(palette::FOCUS)),
+                HudKind::Did(Did::Aside(on)) => (Icon::Lock, on.then_some(palette::GREEN)),
                 HudKind::Did(Did::Drank(..)) => (Icon::Drop, Some(palette::WATER)),
                 k => (Icon::CapsLock, (*k == HudKind::CapsLock(true)).then_some(palette::GREEN)),
             };

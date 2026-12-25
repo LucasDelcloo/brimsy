@@ -66,6 +66,8 @@ pub enum MenuCmd {
     Mascot(bool),
     /// El notch cerrado como una raya de 150×6 (D102).
     Minimal(bool),
+    /// Fijar el notch apartado, o soltarlo.
+    Aside,
     Exit,
 }
 
@@ -85,8 +87,9 @@ fn item(label: &str, cmd: MenuCmd, checked: bool) -> MenuItem {
 
 /// El menú (en el idioma activo, D147): Ajustes…, No molestar, Arrancar con Windows (marcado según `autostart`, lo
 /// que dice la clave Run o, hasta leerla, los ajustes), Mascota, Minimalista
-/// y Salir (D102, D111).
-pub fn menu_items(s: &Settings, autostart: Option<bool>) -> Vec<MenuItem> {
+/// y Salir (D102, D111). `aside`: fijado apartado; así se ve, y se puede soltar
+/// aunque no se recuerde con qué.
+pub fn menu_items(s: &Settings, autostart: Option<bool>, aside: bool) -> Vec<MenuItem> {
     let on = autostart.unwrap_or(s.autostart);
     vec![
         item(
@@ -103,6 +106,7 @@ pub fn menu_items(s: &Settings, autostart: Option<bool>) -> Vec<MenuItem> {
         ),
         item(notchi_core::t!("Mascota", "Mascot"), MenuCmd::Mascot(!s.mascot), s.mascot),
         item(notchi_core::t!("Minimalista", "Minimal"), MenuCmd::Minimal(!s.minimal), s.minimal),
+        item(notchi_core::t!("Fijar apartado", "Lock aside"), MenuCmd::Aside, aside),
         MenuItem::Separator,
         item(notchi_core::t!("Salir", "Quit"), MenuCmd::Exit, false),
     ]
@@ -155,18 +159,18 @@ mod tests {
 
     #[test]
     fn menu_starts_with_settings() {
-        let items = menu_items(&Settings::default(), None);
+        let items = menu_items(&Settings::default(), None, false);
         assert_eq!(items[0], item("Configuración\u{2026}", MenuCmd::Settings, false));
         assert_eq!(items[1], item("No molestar", MenuCmd::Dnd(true), false));
         assert_eq!(items[2], MenuItem::Separator);
-        assert_eq!(items.len(), 8);
+        assert_eq!(items.len(), 9);
     }
 
     #[test]
     fn menu_has_autostart_mascot_minimal_then_exit() {
         let s = Settings::default();
-        let items = &menu_items(&s, None)[3..];
-        assert_eq!(items.len(), 5);
+        let items = &menu_items(&s, None, false)[3..];
+        assert_eq!(items.len(), 6);
         assert_eq!(
             items[0],
             item("Iniciar con Windows", MenuCmd::Autostart(false), true),
@@ -174,14 +178,15 @@ mod tests {
         );
         assert_eq!(items[1], item("Mascota", MenuCmd::Mascot(false), true));
         assert_eq!(items[2], item("Minimalista", MenuCmd::Minimal(true), false));
-        assert_eq!(items[3], MenuItem::Separator);
-        assert_eq!(items[4], item("Salir", MenuCmd::Exit, false));
+        assert_eq!(items[3], item("Fijar apartado", MenuCmd::Aside, false));
+        assert_eq!(items[4], MenuItem::Separator);
+        assert_eq!(items[5], item("Salir", MenuCmd::Exit, false));
     }
 
     #[test]
     fn the_menu_speaks_english_too() {
         let _en = notchi_core::i18n::scoped(notchi_core::i18n::Lang::En);
-        let labels: Vec<String> = menu_items(&Settings::default(), None)
+        let labels: Vec<String> = menu_items(&Settings::default(), None, false)
             .into_iter()
             .filter_map(|i| match i {
                 MenuItem::Item { label, .. } => Some(label),
@@ -196,6 +201,7 @@ mod tests {
                 "Start with Windows",
                 "Mascot",
                 "Minimal",
+                "Lock aside",
                 "Quit"
             ]
         );
@@ -204,7 +210,7 @@ mod tests {
     #[test]
     fn the_run_key_wins_over_the_settings() {
         let s = Settings::default();
-        let items = menu_items(&s, Some(false));
+        let items = menu_items(&s, Some(false), false);
         assert_eq!(items[3], item("Iniciar con Windows", MenuCmd::Autostart(true), false));
     }
 }

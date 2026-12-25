@@ -130,7 +130,7 @@ Seeing things twice? The notch can show the notifications of your apps and hide 
 - **Place.** Any display, your own pages in your own order, and a closed notch that can shrink to a thin line.
 - **Sound.** Five sets of alert sounds, or none.
 - **Keys.** Shortcuts for every page, the timer, a drink, a new task and Do not disturb.
-- **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
+- **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. Or lock it aside with the mouse's back button or a shortcut: it then moves away by itself whenever the pointer comes close. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
 - **Language.** English, Spanish, Dutch, German and French. It follows Windows until you pick one.
 
 Everything changes at once, **Ctrl+F** searches the settings, a small arrow explains more where it helps, and each section can be reset.
@@ -196,7 +196,7 @@ Classic, Smoked and Light are the light styles. Frosted and Liquid copy what is 
 <details>
 <summary><b>It covers something I need to click.</b></summary>
 
-Hold **Shift** near it to move it aside, right-click it to shrink it to a thin line, make it smaller, or move it to another display. Only the notch itself catches the mouse.
+Hold **Shift** near it to move it aside, press the mouse's back button on it to keep it aside, right-click it to shrink it to a thin line, make it smaller, or move it to another display. Only the notch itself catches the mouse.
 </details>
 
 <details>

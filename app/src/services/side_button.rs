@@ -1,4 +1,4 @@
-//! El botón lateral del ratón que aparta el notch.
+//! El botón lateral del ratón que aparta el notch, o que lo fija apartado.
 //!
 //! El navegador va atrás o adelante al soltar ese botón, así que al notch no le basta con
 //! enterarse: se lo tiene que quedar, y eso solo lo puede un gancho de ratón.
@@ -26,6 +26,8 @@ const WM_SYNC: u32 = WM_APP + 30;
 
 /// Los botones elegidos, solo con el puntero sobre el notch.
 static WANTED: AtomicU8 = AtomicU8::new(0);
+/// De ellos, el que lo fija: cuenta al pulsarlo, y soltarlo no dice nada.
+static LOCK: AtomicU8 = AtomicU8::new(0);
 /// El que se quedó el notch.
 static HELD: AtomicU8 = AtomicU8::new(0);
 
@@ -50,8 +52,10 @@ impl SideButton {
     }
 
     /// Los botones que quiere ahora el notch; 0, ninguno: el puntero no está
-    /// encima.
-    pub fn want(&self, buttons: u8) {
+    /// encima. `lock` es el que lo fija.
+    pub fn want(&self, buttons: u8, lock: u8) {
+        LOCK.store(lock, Ordering::Relaxed);
+        let buttons = buttons | lock;
         if WANTED.swap(buttons, Ordering::Relaxed) != buttons {
             sync(self.tid);
         }
@@ -128,10 +132,14 @@ unsafe extern "system" fn on_mouse(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if what != Press::Pass {
             let down = what == Press::Down;
             HELD.store(if down { button } else { 0 }, Ordering::Relaxed);
-            SINK.with_borrow(|s| {
-                if let Some(s) = s {
-                    s.send(AppEvent::AsideButton(down));
+            SINK.with_borrow(|s| match s {
+                Some(s) if button == LOCK.load(Ordering::Relaxed) => {
+                    if down {
+                        s.send(AppEvent::AsideLock);
+                    }
                 }
+                Some(s) => s.send(AppEvent::AsideButton(down)),
+                None => {}
             });
             if !down {
                 sync(unsafe { GetCurrentThreadId() });

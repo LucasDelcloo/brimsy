@@ -15,16 +15,20 @@ pub fn field_id(a: Action) -> crate::ui::WidgetId {
     wid_n("set.key", a.index() as u64)
 }
 
-pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    // Lo que se acaba de pulsar en la casilla que escucha.
+/// Lo que se acaba de pulsar en la casilla que escucha.
+pub(super) fn take_recorded(ctl: &mut Ctl, s: &mut Settings) {
     if let Some((a, keys)) = ctl.record.as_mut().and_then(|r| r.done.take().map(|k| (r.action, k))) {
         s.shortcuts.set(a, keys);
         ctl.record = None;
     }
+}
+
+pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    take_recorded(ctl, s);
     let list = |ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, rows: &[(Action, Icon, &str, Option<&str>)]| {
         let boxes = p.card(ui, ctl, &vec![RowKind::Plain; rows.len()]);
         for (r, (a, icon, title, hint)) in boxes.into_iter().zip(rows) {
-            key_row(ui, ctl, r, *a, *icon, title, *hint, s);
+            key_row(ui, ctl, r, *a, Some(*icon), title, *hint, s);
         }
     };
     p.header(ui, ctl, t!("Abrir y cerrar", "Open and close"));
@@ -67,6 +71,12 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 t!("Temporizador", "Timer"),
                 Some(t!("Lo inicia y lo pausa", "Starts and pauses it")),
             ),
+            (
+                Action::Minimal,
+                Icon::Minus,
+                t!("Minimalista", "Minimal"),
+                Some(t!("Lo activa y lo desactiva", "Turns it on and off")),
+            ),
             (Action::Drink, Icon::Drop, t!("Apuntar un vaso", "Log a drink"), None),
             (
                 Action::NewTask,
@@ -84,9 +94,7 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             "They work from any program. Click a box, then press the keys: two of Ctrl, Alt, Shift or Win with a letter or number, or just one with a function key."
         ),
     );
-    p.header(ui, ctl, t!("Mientras se mantiene pulsado", "While you hold"));
-    let r = p.card_told(ui, ctl, &[RowKind::TwoLine], &[general::aside_help()])[0];
-    general::aside(ui, ctl, r, &mut s.aside, "keys");
+    general::aside(ui, ctl, p, s, "keys");
 }
 
 /// Si lo que pide `a` está en una página encendida.
@@ -101,7 +109,16 @@ fn page_on(a: Action, s: &Settings) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn key_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, icon: Icon, title: &str, hint: Option<&str>, s: &mut Settings) {
+pub(super) fn key_row(
+    ui: &mut Ui,
+    ctl: &mut Ctl,
+    r: Rect,
+    a: Action,
+    icon: Option<Icon>,
+    title: &str,
+    hint: Option<&str>,
+    s: &mut Settings,
+) {
     let c = ctl.c();
     let on = page_on(a, s);
     let chord = s.shortcuts.get(a);
@@ -117,15 +134,26 @@ fn key_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, icon: Icon, title: &s
     };
     ctl.enable(ui, on);
     super::super::search::note(title, hint, r);
-    ui.c.icon(icon, Rect::new(r.x + 18.0, r.center().y - 9.0, 18.0, 18.0), c.text);
-    let slot = Rect::new(r.right() - 14.0 - FIELD.0, r.center().y - FIELD.1 / 2.0, FIELD.0, FIELD.1);
-    let x = r.x + 52.0;
+    if let Some(icon) = icon {
+        ui.c.icon(icon, Rect::new(r.x + 18.0, r.center().y - 9.0, 18.0, 18.0), c.text);
+    }
+    let slot = Rect::new(
+        r.right() - if icon.is_some() { 14.0 } else { 18.0 } - FIELD.0,
+        r.center().y - FIELD.1 / 2.0,
+        FIELD.0,
+        FIELD.1,
+    );
+    let x = r.x + if icon.is_some() { 52.0 } else { 18.0 };
     let w = (slot.x - 12.0 - x).max(40.0);
     let st = TextStyle::new(14.0).color(c.text);
     match said {
         Some(said) => {
-            ui.c.text(title, Rect::new(x, r.y + 7.0, w, 20.0), &st);
-            ui.c.text(said, Rect::new(x, r.y + 27.0, w, 18.0), &TextStyle::new(12.0).color(c.text2));
+            ui.c.text(title, Rect::new(x, r.center().y - 19.0, w, 20.0), &st);
+            ui.c.text(
+                said,
+                Rect::new(x, r.center().y + 1.0, w, 18.0),
+                &TextStyle::new(12.0).color(c.text2),
+            );
         }
         None => ui.c.text(title, Rect::new(x, r.y, w, r.h), &st),
     }

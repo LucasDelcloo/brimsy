@@ -155,6 +155,8 @@ pub enum AppEvent {
     AsideKey(bool),
     /// Y el botón lateral del ratón, pulsado sobre el notch.
     AsideButton(bool),
+    /// El que lo fija apartado, pulsado.
+    AsideLock,
     /// Bloq Mayús tras una pulsación.
     CapsLock(bool),
     /// La distribución de teclado: nombre corto ("SPA") y el suyo ("Spanish").

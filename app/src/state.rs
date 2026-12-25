@@ -95,6 +95,8 @@ pub enum Did {
     Dnd(bool),
     /// El temporizador, en marcha o en pausa.
     Timer(bool),
+    /// Fijado apartado, o suelto.
+    Aside(bool),
     /// Un trago: lo que va hoy y el objetivo (ml).
     Drank(u32, u32),
 }

@@ -29,10 +29,14 @@ pub enum Action {
     Timer,
     /// Apunta un trago.
     Drink,
+    /// Fija el notch apartado, o lo suelta.
+    Aside,
+    /// Enciende o apaga el modo minimalista.
+    Minimal,
 }
 
 impl Action {
-    pub const ALL: [Action; 8 + PAGE_KEYS.len()] = [
+    pub const ALL: [Action; 10 + PAGE_KEYS.len()] = [
         Action::Open,
         Action::Close,
         Action::Settings,
@@ -48,6 +52,8 @@ impl Action {
         Action::Dnd,
         Action::Timer,
         Action::Drink,
+        Action::Aside,
+        Action::Minimal,
     ];
 
     /// Su puesto en [`Action::ALL`]: el número con que lo conoce Windows.
@@ -67,6 +73,8 @@ impl Action {
             Action::Dnd => "dnd".into(),
             Action::Timer => "timer".into(),
             Action::Drink => "drink".into(),
+            Action::Aside => "aside".into(),
+            Action::Minimal => "minimal".into(),
         }
     }
 }

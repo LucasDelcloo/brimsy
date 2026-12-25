@@ -1,5 +1,6 @@
 //! Apartar el notch un momento: con una tecla o un botón del ratón pulsados se
-//! queda en una raya que no coge clics, y al soltar vuelve.
+//! queda en una raya que no coge clics, y al soltar vuelve. O fijado: una
+//! pulsación, y se aparta solo cada vez que el puntero se acerca, hasta otra.
 
 use crate::todo::lenient;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,42 @@ impl Trigger {
     }
 }
 
+/// Lo cerca que puede llegar el puntero antes de que se aparte, fijado.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reach {
+    /// Solo al tocarlo.
+    Touch,
+    Close,
+    #[default]
+    Normal,
+    Far,
+}
+
+impl Reach {
+    pub const ALL: [Reach; 4] = [Reach::Touch, Reach::Close, Reach::Normal, Reach::Far];
+
+    /// En dp, desde el borde del notch.
+    pub fn dp(self) -> f32 {
+        match self {
+            Reach::Touch => 0.0,
+            Reach::Close => 30.0,
+            Reach::Normal => 80.0,
+            Reach::Far => 160.0,
+        }
+    }
+}
+
+/// Lo que hay que alejarse de más para que vuelva: sin ese margen, un puntero
+/// quieto justo en el límite lo haría ir y venir.
+pub const BACK_MARGIN: f32 = 14.0;
+
+/// Cada cuánto mirar dónde está el puntero (ms), fijado y en su sitio, si le
+/// quedan `left` dp para llegar: lejos basta con mirar poco, porque ni una
+/// sacudida del ratón cubre antes esa distancia.
+pub fn look_again_ms(left: f32) -> u32 {
+    (left / 8.0).clamp(30.0, 150.0) as u32
+}
+
 /// Dos a la vez: vale cualquiera de ellos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -56,6 +93,11 @@ pub struct AsideSettings {
     pub first: Trigger,
     #[serde(deserialize_with = "lenient")]
     pub second: Trigger,
+    /// El botón lateral que lo fija apartado, y que lo suelta.
+    #[serde(deserialize_with = "lenient")]
+    pub lock: Trigger,
+    #[serde(deserialize_with = "lenient")]
+    pub reach: Reach,
 }
 
 impl Default for AsideSettings {
@@ -63,6 +105,8 @@ impl Default for AsideSettings {
         Self {
             first: Trigger::Shift,
             second: Trigger::Forward,
+            lock: Trigger::Back,
+            reach: Reach::Normal,
         }
     }
 }
@@ -78,6 +122,35 @@ impl AsideSettings {
             .into_iter()
             .filter_map(Trigger::button)
             .fold(0, |m, b| m | b)
+    }
+
+    /// El botón que lo fija. Si ya lo aparta mientras se mantiene, no: quien
+    /// lo eligió antes de que se pudiera fijar lo tiene ahí.
+    pub fn lock_trigger(&self) -> Trigger {
+        match self.lock.button() {
+            Some(b) if self.buttons() & b == 0 => self.lock,
+            _ => Trigger::Off,
+        }
+    }
+
+    pub fn lock_button(&self) -> u8 {
+        self.lock_trigger().button().unwrap_or(0)
+    }
+
+    /// Un botón hace una sola cosa: el último que se elige se lo queda.
+    pub fn set_lock(&mut self, t: Trigger) {
+        self.lock = t;
+        for hold in [&mut self.first, &mut self.second] {
+            if t != Trigger::Off && *hold == t {
+                *hold = Trigger::Off;
+            }
+        }
+    }
+
+    pub fn set_hold(&mut self, second: bool, t: Trigger) {
+        // Lo que se veía apagado, apagado se queda.
+        self.lock = if self.lock == t { Trigger::Off } else { self.lock_trigger() };
+        *(if second { &mut self.second } else { &mut self.first }) = t;
     }
 }
 
@@ -98,6 +171,10 @@ pub struct Around {
     pub over: bool,
     /// Se está escribiendo en él, o arrastrando algo.
     pub busy: bool,
+    /// Más cerca de lo que deja la distancia elegida para cuando está fijado.
+    pub close: bool,
+    /// Está abierto.
+    pub open: bool,
 }
 
 #[derive(Debug, Default)]
@@ -105,6 +182,8 @@ pub struct Aside {
     /// Lo que está pulsado.
     pub key: bool,
     pub button: bool,
+    /// Fijado: se aparta solo.
+    lock: bool,
     away: bool,
 }
 
@@ -113,9 +192,26 @@ impl Aside {
         self.away
     }
 
+    pub fn locked(&self) -> bool {
+        self.lock
+    }
+
     /// Hay que seguir mirando el puntero.
     pub fn watching(&self) -> bool {
-        self.key || self.button || self.away
+        self.key || self.button || self.away || self.lock
+    }
+
+    /// Lo fija o lo suelta. `Some` si además cambia ya, como en [`Aside::step`]:
+    /// se pidió a propósito, así que ni espera a que se vaya el puntero ni le
+    /// importa que esté abierto.
+    pub fn toggle_lock(&mut self, at: Around) -> Option<bool> {
+        self.lock = !self.lock;
+        let away = if self.lock {
+            self.away || at.close || at.over
+        } else {
+            self.key || self.button
+        };
+        (std::mem::replace(&mut self.away, away) != away).then_some(away)
     }
 
     /// `Some` si cambia: `true`, se aparta.
@@ -124,9 +220,10 @@ impl Aside {
         let away = if self.away {
             // Soltado con el puntero encima, espera a que se vaya: Mayús+clic
             // no es un clic en un navegador, y así se puede soltar antes.
-            held || at.over
+            held || at.over || self.lock && at.close
         } else {
-            !at.busy && (self.button || self.key && at.near)
+            // Abierto con un atajo, fijado no lo cierra: se acaba de pedir.
+            !at.busy && (self.button || self.key && at.near || self.lock && at.close && !at.open)
         };
         (std::mem::replace(&mut self.away, away) != away).then_some(away)
     }
@@ -162,7 +259,10 @@ mod tests {
         near: false,
         over: false,
         busy: false,
+        close: false,
+        open: false,
     };
+    const CLOSE: Around = Around { close: true, ..FAR };
     const NEAR: Around = Around { near: true, ..FAR };
     const OVER: Around = Around { over: true, ..NEAR };
 
@@ -207,6 +307,68 @@ mod tests {
         assert_eq!(a.step(FAR), None, "el botón sigue pulsado");
         a.button = false;
         assert_eq!(a.step(FAR), Some(false));
+    }
+
+    #[test]
+    fn locked_it_goes_and_comes_with_the_pointer() {
+        let mut a = Aside::default();
+        assert_eq!(a.toggle_lock(FAR), None, "lejos, se queda donde está");
+        assert!(a.locked() && a.watching() && !a.away());
+        assert_eq!(a.step(NEAR), None, "la distancia es la suya, no la de la tecla");
+        assert_eq!(a.step(CLOSE), Some(true));
+        assert_eq!(a.step(CLOSE), None);
+        assert_eq!(a.step(FAR), Some(false));
+        assert!(a.locked());
+        assert_eq!(a.step(Around { busy: true, ..CLOSE }), None);
+        assert_eq!(a.step(Around { open: true, ..CLOSE }), None, "abierto con un atajo");
+        assert_eq!(a.toggle_lock(FAR), None);
+        assert!(!a.watching());
+        assert_eq!(a.step(CLOSE), None);
+    }
+
+    #[test]
+    fn the_press_itself_is_answered_at_once() {
+        let mut a = Aside::default();
+        let on_it = Around {
+            close: true,
+            open: true,
+            ..OVER
+        };
+        assert_eq!(a.toggle_lock(on_it), Some(true), "aunque esté abierto");
+        assert_eq!(a.step(on_it), None);
+        assert_eq!(a.toggle_lock(on_it), Some(false), "sin esperar a que se vaya");
+        assert_eq!(a.step(on_it), None);
+        // Con la tecla pulsada sigue apartado hasta soltarla.
+        a.key = true;
+        a.step(OVER);
+        assert_eq!(a.toggle_lock(OVER), None);
+        assert_eq!(a.toggle_lock(OVER), None);
+        assert!(a.away() && !a.locked());
+    }
+
+    #[test]
+    fn a_button_does_one_thing() {
+        let mut s = AsideSettings::default();
+        assert_eq!((s.lock_button(), s.reach), (1, Reach::Normal));
+        // De antes de que se pudiera fijar, con "atrás" ya elegido.
+        s = serde_json::from_str(r#"{"first":"Shift","second":"Back"}"#).unwrap();
+        assert_eq!((s.lock_trigger(), s.buttons()), (Trigger::Off, 1));
+        s.set_hold(true, Trigger::Ctrl);
+        assert_eq!(s.lock_trigger(), Trigger::Off, "nadie lo ha pedido");
+        s.set_lock(Trigger::Forward);
+        s.set_hold(true, Trigger::Forward);
+        assert_eq!((s.lock_button(), s.buttons()), (0, 2));
+        s.set_lock(Trigger::Forward);
+        assert_eq!((s.lock_button(), s.buttons(), s.second), (2, 0, Trigger::Off));
+        s.set_lock(Trigger::Off);
+        assert_eq!(s.first, Trigger::Shift);
+    }
+
+    #[test]
+    fn far_away_it_looks_less_often() {
+        assert_eq!((look_again_ms(0.0), look_again_ms(-20.0)), (30, 30));
+        assert_eq!((look_again_ms(800.0), look_again_ms(9000.0)), (100, 150));
+        assert!(Reach::ALL.windows(2).all(|r| r[0].dp() < r[1].dp()));
     }
 
     #[test]

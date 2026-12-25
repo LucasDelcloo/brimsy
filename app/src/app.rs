@@ -393,7 +393,9 @@ fn run_deferred(d: Deferred) {
             with_app(|app| app.end_drag_out(&ids, &outcome));
         }
         Deferred::Menu(pt) => {
-            let Some((helper, items)) = with_app(|app| (app.helper, tray::menu_items(&app.st.settings, app.st.autostart))) else {
+            let Some((helper, items)) =
+                with_app(|app| (app.helper, tray::menu_items(&app.st.settings, app.st.autostart, app.aside.locked())))
+            else {
                 return;
             };
             let cmd = tray::show_menu(helper, pt, &items);
@@ -869,6 +871,7 @@ impl App {
             }
             tray::MenuCmd::Dnd(on) => self.set_dnd(on),
             tray::MenuCmd::Minimal(on) => self.set_minimal(on, "tray"),
+            tray::MenuCmd::Aside => self.toggle_aside_lock(),
             tray::MenuCmd::Settings => self.open_settings(),
             tray::MenuCmd::Exit => self.st.cmd(Command::Quit),
         }
@@ -1137,6 +1140,13 @@ impl App {
                         self.pointer_left();
                     }
                     return Some(LRESULT(0));
+                }
+                if self.aside.locked() && !self.expanded {
+                    // Llegó antes de que tocara mirar: se aparta sin llegar a abrirse.
+                    self.aside_step();
+                    if self.aside.away() {
+                        return Some(LRESULT(0));
+                    }
                 }
                 self.input.mouse = Some(p);
                 self.last_mouse = p;
@@ -1883,8 +1893,9 @@ impl App {
             }
             _ => {}
         }
-        // Guardar no cambia nada que se vea: sin frame (O32).
-        if !matches!(id, TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES) {
+        // Guardar no cambia nada que se vea: sin frame (O32). Mirar el puntero
+        // tampoco: si se aparta o vuelve, lo pide `set_aside`.
+        if !matches!(id, TIMER_SAVE | TIMER_SAVE_SETTINGS | TIMER_WAKE | TIMER_SERVICES | TIMER_ASIDE) {
             self.request_frame();
         }
     }
@@ -2072,6 +2083,7 @@ impl App {
                 self.aside.button = down;
                 self.aside_step();
             }
+            AppEvent::AsideLock => self.toggle_aside_lock(),
             AppEvent::Fullscreen(on) => {
                 if on != self.fullscreen {
                     self.set_fullscreen(on);
@@ -3915,6 +3927,8 @@ impl App {
                 let m = self.drink();
                 self.show_sip(m);
             }
+            Action::Aside => self.toggle_aside_lock(),
+            Action::Minimal => self.set_minimal(!self.st.settings.minimal, "hotkey"),
             Action::Settings => self.open_settings(),
             Action::Close => self.collapse(),
             Action::Open if !away => match self.expanded {
@@ -3958,28 +3972,73 @@ impl App {
         self.expand();
     }
 
-    /// Mira la tecla, el botón y el puntero, y aparta el notch o lo devuelve.
-    /// Con todo suelto y el notch en su sitio, no queda ningún temporizador.
-    fn aside_step(&mut self) {
-        use notchi_core::step_aside::Around;
+    /// Fija el notch apartado, o lo suelta. No se guarda: al volver a arrancar
+    /// está en su sitio.
+    fn toggle_aside_lock(&mut self) {
+        if self.fullscreen {
+            return;
+        }
+        let (at, _) = self.around();
+        let change = self.aside.toggle_lock(at);
+        let on = self.aside.locked();
+        pinfo!("aside: lock {}", if on { "on" } else { "off" });
+        if let Some(away) = change {
+            self.set_aside(away);
+        }
+        self.offer_hud(HudKind::Did(Did::Aside(on)));
+        self.aside_step();
+    }
+
+    /// Dónde está el puntero respecto al notch, y lo que lo separa de su borde
+    /// (dp); sin saber dónde está, muchísimo. El sitio se calcula una vez, y
+    /// apartado ninguna: esto se repite mientras esté fijado.
+    fn around(&self) -> (notchi_core::step_aside::Around, f32) {
+        use notchi_core::step_aside::{Around, BACK_MARGIN};
         let dragging = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
         // En el Shelf abierto, Ctrl y Mayús eligen varios archivos.
         let choosing = self.expanded && self.st.page == PageKind::Shelf;
+        let away = self.aside.away();
+        let r = if away { self.aside_spot } else { self.target_hover_rect() };
         let p = self.cursor_dip();
-        let over = |r: Rect| p.is_some_and(|p| r.contains(p));
-        let r = self.target_hover_rect();
+        let gap = p.map_or(f32::MAX, |p| {
+            let dx = (r.x - p.x).max(p.x - r.right()).max(0.0);
+            let dy = (r.y - p.y).max(p.y - r.bottom()).max(0.0);
+            dx.hypot(dy)
+        });
         let near = Rect::new(r.x - ASIDE_NEAR.0, r.y, r.w + 2.0 * ASIDE_NEAR.0, r.h + ASIDE_NEAR.1);
+        let back = if away { BACK_MARGIN } else { 0.0 };
         let at = Around {
-            near: over(near) && !choosing,
-            over: over(self.aside_spot),
+            near: p.is_some_and(|p| near.contains(p)) && !choosing,
+            over: away && p.is_some_and(|p| r.contains(p)),
             busy: self.text_focus || self.planner_open || self.fullscreen || dragging,
+            close: gap <= self.st.settings.aside.reach.dp() + back,
+            open: self.expanded,
         };
+        (at, gap)
+    }
+
+    /// Mira la tecla, el botón y el puntero, y aparta el notch o lo devuelve.
+    /// Con todo suelto y el notch en su sitio, no queda ningún temporizador.
+    fn aside_step(&mut self) {
+        let (at, gap) = self.around();
         if let Some(away) = self.aside.step(at) {
             self.set_aside(away);
         }
+        if self.aside.away() {
+            // Apartado no hay notch donde pulsar: lo suelta el mismo botón, en
+            // el mismo sitio.
+            self.want_side_button(self.aside.locked() && at.over);
+        }
+        let held = self.aside.key || self.aside.button || !self.aside.locked();
+        let ms = match (held, self.aside.away()) {
+            (true, _) => ASIDE_MS,
+            // Para volver no hay prisa.
+            (false, true) => 2 * ASIDE_MS,
+            (false, false) => notchi_core::step_aside::look_again_ms(gap - self.st.settings.aside.reach.dp()),
+        };
         unsafe {
             if self.aside.watching() {
-                SetTimer(self.hwnd, TIMER_ASIDE, ASIDE_MS, None);
+                SetTimer(self.hwnd, TIMER_ASIDE, ms, None);
             } else {
                 let _ = KillTimer(self.hwnd, TIMER_ASIDE);
             }
@@ -3999,6 +4058,8 @@ impl App {
             self.input.mouse = None;
             self.want_side_button(false);
         } else {
+            // El botón vuelve a ser de los demás hasta que el puntero entre.
+            self.want_side_button(false);
             if self.peek.is_some() {
                 self.peek_until = self.peek_until.max(clock::mono() + PEEK_LEAVE_S);
                 let left = self.peek_until - clock::mono();
@@ -4014,8 +4075,11 @@ impl App {
 
     /// Con el puntero encima (`over`), el botón lateral elegido es del notch.
     fn want_side_button(&mut self, over: bool) {
-        let buttons = self.st.settings.aside.buttons();
-        if buttons == 0 {
+        let aside = self.st.settings.aside;
+        let lock = aside.lock_button();
+        // Apartado, de los demás se encarga lo que hay debajo.
+        let hold = if self.aside.away() { 0 } else { aside.buttons() };
+        if lock == 0 && aside.buttons() == 0 {
             self.side_button = None;
             return;
         }
@@ -4026,7 +4090,10 @@ impl App {
             }
         }
         if let Some(b) = &self.side_button {
-            b.want(if over { buttons } else { 0 });
+            match over {
+                true => b.want(hold, lock),
+                false => b.want(0, 0),
+            }
         }
     }
 
@@ -4322,6 +4389,10 @@ impl App {
             self.rest_after = new.mascot_after_s as f64;
         }
         services::keys::set_aside_keys(new.aside.keys());
+        // Sin nada con que soltarlo, no se queda fijado.
+        if self.aside.locked() && new.aside.lock_button() == 0 && new.shortcuts.get(Action::Aside).is_none() {
+            self.toggle_aside_lock();
+        }
         self.sync_windows(Some(&old));
         if let Some(s) = self.services.as_mut() {
             s.reconcile(&needs(&new), &self.sink);
