@@ -23,7 +23,7 @@
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="fr" data-clips="../assets/clips/" data-play="Lire le clip" data-stop="Arrêter le clip" data-download="Télécharger pour Windows" data-loading="Chargement…" data-fail="Impossible de charger les notes." data-none="Aucune version pour l'instant.">
+<body data-scene="start" data-lang="fr" data-download="Télécharger pour Windows" data-loading="Chargement…" data-fail="Impossible de charger les notes." data-none="Aucune version pour l'instant.">
 <a class="skip" href="#main">Aller au contenu</a>
 <header class="top">
   <a class="brand" href="../fr/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
@@ -42,7 +42,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Caresser la mascotte dans l'encoche"></button>
-<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse","plug":"Brancher le chargeur","unplug":"Débrancher","found":"Trouvé ! Relâchez, et l'encoche revient.","rail":{"label":"Sur cette page","start":"Accueil","focus":"Minuteur","water":"Eau","shelf":"Étagère","music":"Musique","code":"L'IA au travail","team":"Plusieurs assistants","battery":"Batterie","aside":"S'écarter","yours":"Faites-la vôtre","light":"Légère et privée","faq":"Questions","end":"Télécharger"},"demo":{"label":"Démo","volume":"Volume","stop":"Arrêter la démo","again":"Revoir","mute":"Couper le son","sound":"Activer le son"}}</script>
+<script type="application/json" id="words">{"scroll":"Faites défiler pour que le temps passe","focus":"Concentration","done":"Terminé. C'est l'heure de la pause","play":"Lecture","pause":"Pause","think":"réfléchit","read":"lit des fichiers","write":"écrit du code","run":"lance les tests","web":"cherche sur le web","wait":"attend votre réponse","plug":"Brancher le chargeur","unplug":"Débrancher","found":"Trouvé ! Relâchez, et l'encoche revient.","rail":{"label":"Sur cette page","start":"Accueil","focus":"Minuteur","water":"Eau","shelf":"Étagère","music":"Musique","code":"L'IA au travail","team":"Plusieurs assistants","battery":"Batterie","aside":"S'écarter","yours":"Faites-la vôtre","film":"Film","light":"Légère et privée","faq":"Questions","end":"Télécharger"},"demo":{"label":"Démo","volume":"Volume","stop":"Arrêter la démo","again":"Revoir","mute":"Couper le son","sound":"Activer le son"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -195,6 +195,14 @@
   </section>
 
   <div class="scene info" data-scene="info">
+  <section class="band wide" aria-labelledby="film">
+    <h2 id="film">À voir en 38 secondes</h2>
+    <div class="band-body">
+      <p>De préférence avec le son. La chanson et les tâches sont inventées.</p>
+      <div class="film"><video src="../assets/film/film.mp4" poster="../assets/film/film.webp" data-tall="../assets/film/film-tall" width="1920" height="1080" preload="none" playsinline controls aria-label="Le film de Brimsy : l’encoche avec la musique, les assistants IA, les tâches, un minuteur et la batterie"></video><button type="button" aria-label="Lire le film" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg></button></div>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="light">
     <h2 id="light">Légère et privée</h2>
     <div class="band-body">
@@ -204,35 +212,6 @@
         <div><dt>1</dt><dd>connexion à Internet d'origine : les paroles de LRCLIB, et seulement quand vous les ouvrez</dd></div>
       </dl>
       <p>Environ 50 Mo de mémoire au repos. Une mascotte occupée demande plus : autour de 5 % d'un cœur sur notre portable. Ni compte, ni télémétrie, ni droits d'administrateur pour l'installer.</p>
-    </div>
-  </section>
-
-  <section hidden class="band wide" aria-labelledby="clips">
-    <h2 id="clips">En mouvement</h2>
-    <div class="band-body">
-      <p>Avec des tâches, des fichiers et des paroles inventés.</p>
-      <div class="clips">
-        <figure data-clip="tour">
-          <div class="screen"></div>
-          <figcaption>On l'ouvre, on tourne la molette, on la ferme</figcaption>
-        </figure>
-        <figure data-clip="notices">
-          <div class="screen"></div>
-          <figcaption>Elle prévient, puis s'en va</figcaption>
-        </figure>
-        <figure data-clip="ai-helpers">
-          <div class="screen"></div>
-          <figcaption>Vos assistants IA côte à côte</figcaption>
-        </figure>
-        <figure data-clip="step-aside">
-          <div class="screen"></div>
-          <figcaption>Elle s'écarte</figcaption>
-        </figure>
-        <figure data-clip="lyrics">
-          <div class="screen"></div>
-          <figcaption>Les paroles au rythme du morceau</figcaption>
-        </figure>
-      </div>
     </div>
   </section>
 

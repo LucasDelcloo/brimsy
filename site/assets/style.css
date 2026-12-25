@@ -368,12 +368,15 @@ pre { overflow-x: auto; margin: 0; padding: 0.9rem 1.1rem; border-radius: 0.8rem
 .release h3 { margin: 0; font-size: 1.2rem; }
 .release time { color: var(--soft); }
 .release p { margin: 0.4rem 0; white-space: pre-line; max-height: 22rem; overflow-y: auto; overscroll-behavior: auto; padding-right: 1rem; scrollbar-width: thin; }
-.clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2rem 1.5rem; }
-figure { margin: 0; }
-.screen { position: relative; aspect-ratio: 600 / 190; overflow: hidden; border-radius: 1rem; background: var(--panel); }
-.screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.screen button { position: absolute; right: 0.5rem; bottom: 0.5rem; border: 0; border-radius: 999px; padding: 0.3rem 0.8rem; background: #000; color: #fff; font: inherit; font-size: 0.9rem; cursor: pointer; }
-figcaption { margin-top: 0.6rem; color: var(--soft); }
+.film { position: relative; overflow: hidden; border-radius: 1.25rem; background: var(--panel); aspect-ratio: 16 / 9; }
+.film video { display: block; width: 100%; height: 100%; }
+.film button { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: none; cursor: pointer; }
+.film button[hidden] { display: none; }
+/* where the picture is empty, not over its words */
+.film svg { position: absolute; top: 76%; left: 50%; box-sizing: border-box; width: clamp(3.6rem, 9%, 5.5rem); aspect-ratio: 1; margin: 0; padding: clamp(1.05rem, 2.6%, 1.6rem); translate: -50% -50%; border-radius: 50%; background: #000; fill: #fff; transition: transform 200ms var(--out); }
+.film button:active svg { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) { .film button:hover svg { transform: scale(1.06); } .film button:active svg { transform: scale(0.97); } }
+@media (max-width: 760px) { .film { aspect-ratio: 9 / 16; max-width: 24rem; margin-inline: auto; } .film svg { top: 43%; width: 4rem; padding: 1.15rem; } }
 
 footer { width: min(74rem, 100% - 2 * clamp(1.25rem, 5vw, 4rem)); margin-inline: auto; padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--line); font-size: 1rem; }
 footer p { max-width: none; }

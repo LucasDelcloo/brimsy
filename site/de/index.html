@@ -23,7 +23,7 @@
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="de" data-clips="../assets/clips/" data-play="Clip abspielen" data-stop="Clip anhalten" data-download="Für Windows herunterladen" data-loading="Lädt…" data-fail="Die Hinweise konnten nicht geladen werden." data-none="Noch keine Releases.">
+<body data-scene="start" data-lang="de" data-download="Für Windows herunterladen" data-loading="Lädt…" data-fail="Die Hinweise konnten nicht geladen werden." data-none="Noch keine Releases.">
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="top">
   <a class="brand" href="../de/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
@@ -42,7 +42,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Das Maskottchen im Notch streicheln"></button>
-<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort","plug":"Ladegerät anschließen","unplug":"Ladegerät trennen","found":"Gefunden! Lässt du los, ist der Notch zurück.","rail":{"label":"Auf dieser Seite","start":"Start","focus":"Fokus-Timer","water":"Wasser","shelf":"Ablage","music":"Musik","code":"KI bei der Arbeit","team":"Mehrere Helfer","battery":"Akku","aside":"Zur Seite","yours":"Mach ihn zu deinem","light":"Leicht und privat","faq":"Fragen","end":"Herunterladen"},"demo":{"label":"Demo","volume":"Lautstärke","stop":"Demo stoppen","again":"Noch einmal","mute":"Ton aus","sound":"Ton an"}}</script>
+<script type="application/json" id="words">{"scroll":"Scrolle, damit die Zeit läuft","focus":"Konzentration","done":"Fertig. Zeit für eine Pause","play":"Abspielen","pause":"Pause","think":"denkt nach","read":"liest Dateien","write":"schreibt Code","run":"führt Tests aus","web":"sucht im Web","wait":"wartet auf deine Antwort","plug":"Ladegerät anschließen","unplug":"Ladegerät trennen","found":"Gefunden! Lässt du los, ist der Notch zurück.","rail":{"label":"Auf dieser Seite","start":"Start","focus":"Fokus-Timer","water":"Wasser","shelf":"Ablage","music":"Musik","code":"KI bei der Arbeit","team":"Mehrere Helfer","battery":"Akku","aside":"Zur Seite","yours":"Mach ihn zu deinem","film":"Film","light":"Leicht und privat","faq":"Fragen","end":"Herunterladen"},"demo":{"label":"Demo","volume":"Lautstärke","stop":"Demo stoppen","again":"Noch einmal","mute":"Ton aus","sound":"Ton an"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -195,6 +195,14 @@
   </section>
 
   <div class="scene info" data-scene="info">
+  <section class="band wide" aria-labelledby="film">
+    <h2 id="film">In 38 Sekunden gezeigt</h2>
+    <div class="band-body">
+      <p>Am besten mit Ton. Lied und Aufgaben sind erfunden.</p>
+      <div class="film"><video src="../assets/film/film.mp4" poster="../assets/film/film.webp" data-tall="../assets/film/film-tall" width="1920" height="1080" preload="none" playsinline controls aria-label="Der Film zu Brimsy: die Notch mit Musik, KI-Helfern, Aufgaben, Timer und Akku"></video><button type="button" aria-label="Film abspielen" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg></button></div>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="light">
     <h2 id="light">Leicht und privat</h2>
     <div class="band-body">
@@ -204,35 +212,6 @@
         <div><dt>1</dt><dd>Internetverbindung von Haus aus: Songtexte von LRCLIB, und nur wenn du sie öffnest</dd></div>
       </dl>
       <p>Etwa 50 MB Arbeitsspeicher in Ruhe. Ein beschäftigtes Maskottchen braucht mehr: rund 5 % eines Kerns auf unserem Laptop. Kein Konto, keine Telemetrie, keine Administratorrechte für die Installation.</p>
-    </div>
-  </section>
-
-  <section hidden class="band wide" aria-labelledby="clips">
-    <h2 id="clips">In Bewegung</h2>
-    <div class="band-body">
-      <p>Mit erfundenen Aufgaben, Dateien und Songtexten.</p>
-      <div class="clips">
-        <figure data-clip="tour">
-          <div class="screen"></div>
-          <figcaption>Öffnen, mit dem Rad blättern, schließen</figcaption>
-        </figure>
-        <figure data-clip="notices">
-          <div class="screen"></div>
-          <figcaption>Er meldet sich und verschwindet wieder</figcaption>
-        </figure>
-        <figure data-clip="ai-helpers">
-          <div class="screen"></div>
-          <figcaption>Deine KI-Helfer nebeneinander</figcaption>
-        </figure>
-        <figure data-clip="step-aside">
-          <div class="screen"></div>
-          <figcaption>Er geht aus dem Weg</figcaption>
-        </figure>
-        <figure data-clip="lyrics">
-          <div class="screen"></div>
-          <figcaption>Songtext im Takt</figcaption>
-        </figure>
-      </div>
     </div>
   </section>
 
