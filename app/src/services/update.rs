@@ -5,6 +5,7 @@
 //! app con un solo temporizador (`notchi_core::update`); la petición no lleva
 //! nada del usuario, solo `User-Agent: Brimsy/<versión> (Windows)`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use notchi_core::update::{self, State, Version};
@@ -84,6 +85,36 @@ pub fn plan() {
         if let Some(sink) = SINK.get() {
             sink.send(AppEvent::UpdateDue(update::next_check_s(crate::clock::unix_now(), last)));
         }
+    });
+}
+
+/// Se crearon los ajustes en este arranque: nada es nuevo para quien acaba de
+/// instalarlo.
+pub static FIRST_RUN: AtomicBool = AtomicBool::new(false);
+/// Un poco después de arrancar, que se vea.
+const UPDATED_AFTER: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// Si la versión que corre no es la de la última vez, avisa con `Updated`.
+pub fn tell_if_updated() {
+    spawn("update-note", || {
+        let ran = state(|_| {}).ran;
+        if ran == env!("CARGO_PKG_VERSION") {
+            return;
+        }
+        if FIRST_RUN.load(Ordering::Relaxed) {
+            return remember_ran();
+        }
+        std::thread::sleep(UPDATED_AFTER);
+        if let Some(sink) = SINK.get() {
+            sink.send(AppEvent::Updated);
+        }
+    });
+}
+
+/// Ya se dijo que esta versión es nueva.
+pub fn remember_ran() {
+    spawn("update-ran", || {
+        state(|s| s.ran = env!("CARGO_PKG_VERSION").into());
     });
 }
 

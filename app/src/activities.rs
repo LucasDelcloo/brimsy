@@ -14,6 +14,7 @@ use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
 use notchi_core::todo::{fmt_time, Task};
 use notchi_core::water::{fmt_liters, today_ml};
+use notchi_core::{t, tf};
 
 // Textos del aviso "Es la hora" (en español, D111).
 const TIMES_UP: Text = Text::new("Es la hora", "It's time");
@@ -130,6 +131,27 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             name.clone(),
             format!("{LOW_BATTERY_TEXT} · {}", notchi_core::i18n::percent(percent)),
         ),
+        PeekKind::Updated => (
+            tf!("Brimsy es ahora la {}", "Brimsy is now {}", env!("CARGO_PKG_VERSION")),
+            t!("Un clic y verá qué hay de nuevo", "Click to see what's new").to_string(),
+        ),
+        PeekKind::Note(n) => {
+            let title = if n.title.is_empty() { &n.app } else { &n.title };
+            let body = n
+                .body
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let sub = match (body.is_empty(), n.title.is_empty()) {
+                (true, true) => String::new(),
+                (true, false) => n.app.clone(),
+                (false, true) => body,
+                (false, false) => format!("{} · {body}", n.app),
+            };
+            (title.clone(), sub)
+        }
         PeekKind::Update(v) => (
             notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v),
             notchi_core::t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
@@ -225,6 +247,12 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
             );
             ui.c.icon(device_icon(*kind), Rect::from_center(icon_c, 13.0, 13.0), Color::white(0.95));
         }
+        // Lo dibuja `draw_note_peek`, con el icono del programa.
+        PeekKind::Note(_) => title_w = 238.0,
+        PeekKind::Updated => {
+            title_w = 238.0;
+            ui.c.icon(Icon::Sparkle, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
+        }
         PeekKind::Update(_) => {
             title_w = 238.0;
             ui.c.icon(Icon::Info, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
@@ -238,6 +266,29 @@ pub fn draw_system_peek(ui: &mut Ui, body: Rect, kind: &PeekKind) {
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     ui.c.text(&sub, at(56.0, 32.0, title_w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+}
+
+/// Los avisos que se pulsan enteros: el de un programa y el de la versión nueva.
+pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKind) {
+    let resp = ui.button(wid("peek.open"), body);
+    let glow = ui.ease(wid("peek.open.glow"), 0.0, if resp.hovered { 1.0 } else { 0.0 }, 0.12);
+    ui.c.fill_rrect(body.inset(6.0, 6.0), 13.0, Color::white(0.06 * glow));
+    if let PeekKind::Note(n) = kind {
+        let c = Point::new(body.x + 32.0, body.y + 30.0);
+        match st.app_icon(&n.app_id) {
+            Some(i) => ui.c.image(&i, Rect::from_center(c, 26.0, 26.0), 5.0),
+            None => ui.c.icon(Icon::Bell, Rect::from_center(c, 22.0, 22.0), palette::TEXT),
+        }
+        if resp.clicked {
+            st.cmd(Command::OpenNote {
+                id: n.id,
+                app: n.app_id.clone(),
+            });
+        }
+    } else if resp.clicked {
+        st.cmd(Command::OpenNews);
+    }
+    draw_system_peek(ui, body, kind);
 }
 
 // Textos de los HUDs (en español, D111).

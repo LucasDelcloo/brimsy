@@ -148,6 +148,8 @@ pub struct HeaderUi {
     arrows: [Wave; 2],
     /// Y en la fila de la barra de tareas.
     row: Wave,
+    /// El último número que llevó la campana.
+    pub badge: Option<String>,
     /// Cuánto se aparta la barra de estado para la miniatura de un vídeo.
     shift: Spring,
     /// El notch se acaba de abrir: la barra de estado ya está en su sitio.
@@ -164,6 +166,7 @@ impl Default for HeaderUi {
             wave: Wave::default(),
             arrows: [Wave::default(); 2],
             row: Wave::default(),
+            badge: None,
             shift: Spring::smooth(0.0),
             just_opened: true,
             last_t: 0.0,
@@ -204,11 +207,11 @@ pub fn dots_x(body_w: f32) -> f32 {
 /// Cuánto se desplaza la barra de estado: nada en la página de 420; en el
 /// modo Letras, a la columna de texto de la izquierda, alineada con el título
 /// (centrada sobre la columna caía encima de la carátula; D118).
-pub fn status_shift(body_w: f32, pc: Option<f32>) -> f32 {
-    if body_w > BASE_W {
+pub fn status_shift(body_w: f32, pc: Option<f32>, lyrics: bool) -> f32 {
+    if lyrics {
         LYRICS_LEFT_X + pc.unwrap_or(RING_HALF) - BATTERY_X
     } else {
-        0.0
+        center_shift(body_w)
     }
 }
 
@@ -294,14 +297,13 @@ pub fn page_icon(p: PageKind) -> Icon {
 
 /// Dibuja la cabecera, los puntos (o la barra de iconos) y las flechas, y
 /// pide el cambio de página que el usuario haya pulsado.
-pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
+pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     let page = st.page;
     // Solo las páginas encendidas en los ajustes (D105).
     let pages = crate::pages::enabled_pages(&st.settings.pages);
     let toggles = st.settings.pages;
     // --- barra de estado
     let cy = body.y + TOP_Y;
-    let lyrics = body.w > BASE_W;
     // En el modo Letras no hay sitio a la izquierda (la carátula).
     let row = st.settings.taskbar_row && !lyrics;
     let bar = if lyrics || row { None } else { device_bar(st) };
@@ -317,7 +319,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     h.last_t = now;
     let shift = if lyrics {
         h.step_shift(None, dt);
-        status_shift(body.w, pc)
+        status_shift(body.w, pc, true)
     } else {
         let to = if video && !row {
             video_shift(status_left(pc, bar.as_ref()))
@@ -326,14 +328,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         };
         let h = &mut st.ui.header;
         h.step_shift(Some(to), dt);
-        h.shift.value
+        h.shift.value + status_shift(body.w, pc, false)
     };
     if row {
         if !st.row_apart {
             taskbar_row(ui, st, body, cy);
         }
     } else {
-        status_bar(ui, st, body, cy, shift, pc, bar);
+        let end = if lyrics {
+            notchi_core::music_layout::LYRICS_SPLIT_X
+        } else {
+            body.w
+        };
+        status_bar(ui, st, Rect::new(body.x, body.y, end, body.h), cy, shift, pc, bar);
     }
 
     // --- flechas laterales
@@ -445,7 +452,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 }
 
-/// La barra de estado de siempre: batería, dispositivos, fecha, hora y la luna.
+/// La barra de estado de siempre: batería, dispositivos, fecha, hora y la
+/// luna, sin pasar del ancho de `body`.
 fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, pc: Option<f32>, bar: Option<DeviceBar>) {
     crate::battery::draw(ui, &st.power, st.battery_style(), Point::new(body.x + shift + BATTERY_X, cy));
     if let Some(bar) = bar {
@@ -461,7 +469,7 @@ fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, p
     ui.c.text(&time, Rect::new(x0 + dw + 6.0, cy - 10.0, 80.0, 20.0), &time_st);
     // "No molestar": la luna tras la hora, y un clic lo quita.
     let moon_x = x0 + dw + 6.0 + ui.c.measure(&time, &time_st, 80.0).0 + 5.0;
-    if st.settings.dnd && (body.w <= BASE_W || moon_x + MOON < body.x + notchi_core::music_layout::LYRICS_SPLIT_X) {
+    if st.settings.dnd && moon_x + MOON < body.right() {
         let r = Rect::new(moon_x, cy - MOON / 2.0, MOON, MOON);
         if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
             st.cmd(Command::SetDnd(false));
@@ -477,6 +485,9 @@ pub fn draw_row(ui: &mut Ui, st: &mut AppState, body: Rect) {
 /// La fila de la barra de tareas en su lugar; los anillos de los dispositivos
 /// y la luna, junto al chevrón si caben.
 fn taskbar_row(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
+    if st.row_in_bar {
+        return;
+    }
     let mut wave = st.ui.header.row;
     let l = crate::pages::taskbar::draw(ui, st, body, cy, &mut wave);
     st.ui.header.row = wave;
@@ -674,11 +685,12 @@ mod tests {
     fn status_bar_moves_over_the_left_column_in_lyrics_mode() {
         use notchi_core::geom::Rect;
         use notchi_core::music_layout::{layout, LYRICS_SPLIT_X};
-        assert_eq!(status_shift(420.0, None), 0.0);
+        assert_eq!(status_shift(420.0, None, false), 0.0);
+        assert_eq!(status_shift(500.0, None, false), 40.0, "centrada en un notch más ancho");
         // A 520 la barra de estado (batería, fecha, hora) va a la columna de
         // texto: ni encima de la carátula ni pasado el separador.
         for half in [RING_HALF, WIDEST] {
-            let s = status_shift(520.0, Some(half));
+            let s = status_shift(520.0, Some(half), true);
             let l = layout(Rect::new(0.0, 0.0, 520.0, 140.0), true);
             let battery_left = BATTERY_X + s - half;
             assert!(

@@ -27,6 +27,11 @@ impl RowScroll {
         self.wheel_t = now;
     }
 
+    /// Lo justo para quedar entre `least` y `most`.
+    pub fn reveal(&mut self, least: f32, most: f32) {
+        self.to = self.to.clamp(least, most);
+    }
+
     pub fn back_up(&mut self) {
         self.to = 0.0;
     }

@@ -85,6 +85,15 @@ impl SoftRows {
         self.shuffle = Shuffle::default();
     }
 
+    /// Se desliza lo justo para que la fila `i` se vea entera en una lista de
+    /// alto `h`.
+    pub fn reveal(&mut self, edges: &[f32], i: usize, h: f32) {
+        let (top, bottom) = (edges[i], edges[i + 1]);
+        // Hasta un borde de fila: ahí es donde se queda la lista.
+        let least = edges.iter().copied().find(|e| bottom - e <= h + 0.5).unwrap_or(top);
+        self.scroll.reveal(least.min(top), top);
+    }
+
     pub fn back_up(&mut self) {
         self.scroll.back_up();
     }
@@ -182,6 +191,18 @@ impl RowsView<'_> {
 }
 
 impl RowLook {
+    /// Una fila que se está yendo: se dibuja, pero ya no se pulsa.
+    pub fn going(r: Rect, shown: f32) -> Self {
+        Self {
+            r,
+            shown,
+            alpha: shown,
+            seen: Rect::new(r.x, r.y, 0.0, 0.0),
+            grow: 1.0,
+            still: false,
+        }
+    }
+
     /// La parte de `r` que se ve, para pulsarla.
     pub fn seen(&self, r: Rect) -> Rect {
         let top = r.y.max(self.seen.y);

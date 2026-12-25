@@ -4252,7 +4252,8 @@ https://github.com/gelenmedya/rustyfiles
 The states, colours and pictures of the battery; reading calendars, Bluetooth
 devices and their sound, joining a Wi-Fi network with a password, Windows' Do not
 disturb, the power buttons of the Start menu, dark mode, keep awake, the
-brightness of monitors, the charge limit, and who uses the microphone.
+brightness of monitors, the charge limit, who uses the microphone, the list of
+apps, the Windows key and the icons of background programs.
 ==============================================================================
 
 MIT License

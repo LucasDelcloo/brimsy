@@ -60,7 +60,9 @@ Lleve el puntero encima y se abre; con la rueda, o dos dedos a los lados, cambia
 
 <p align="center"><img src=".github/readme/notices-es.webp" width="830" alt="Seis avisos: auriculares conectados, cargando, batería baja del ratón, una tarea a su hora, hora de beber agua y el volumen"></p>
 
-**Su barra de tareas, si quiere.** Un experimento, apagado hasta que lo encienda en Configuración → Tamaño y contenido: la fila de arriba del notch abierto lleva Inicio, la búsqueda, los iconos del sistema, un reloj y las notificaciones. Red, sonido, batería y brillo, calendario y notificaciones se abren en el propio notch, con botones rápidos para el modo oscuro, la luz nocturna, el modo avión y más.
+**Su barra de tareas, si quiere.** Un experimento, apagado hasta que lo encienda en Configuración → Barra de tareas: la fila de arriba del notch abierto lleva Inicio, la búsqueda, los iconos del sistema, un reloj y las notificaciones. Inicio, red, sonido, batería y brillo, calendario, notificaciones y los iconos ocultos se abren en el propio notch, con botones rápidos para el modo oscuro, la luz nocturna, el modo avión y más. Deslice dos dedos para pasar de uno a otro. La misma fila puede ser una barra a lo ancho de la pantalla, siempre a la vista o como una raya fina que baja.
+
+**En lugar de los de Windows.** El notch puede enseñar los avisos de sus programas y quitar la barra de volumen y brillo de Windows, para no verlo todo dos veces. Ambas cosas están apagadas hasta que las encienda en Configuración → Avisos y HUD.
 
 ### Ayudantes de IA
 
@@ -95,7 +97,7 @@ Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files
 - **Avisarme de versiones nuevas** está apagado hasta que lo encienda. Entonces pregunta a GitHub una vez al día por el número de la última versión. No envía nada suyo, y Brimsy nunca instala nada por su cuenta.
 - La interfaz está en español, inglés, neerlandés, alemán y francés, y sigue a Windows hasta que elija una.
 - Funciona sin permisos de administrador. Solo cambiar el límite de carga del 80 % de algunos portátiles Acer los necesita, y Windows se lo pregunta cada vez.
-- Los paneles de la fila de la barra de tareas enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.
+- Los paneles de la fila de la barra de tareas enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. Con la fila encendida, o con los avisos de los programas en el notch, Brimsy también lleva la cuenta de las notificaciones de Windows con el notch cerrado. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.
 - El punto del micrófono y la cámara solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira.
 - Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - Conectar un ayudante de IA añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio.

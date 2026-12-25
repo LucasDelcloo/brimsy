@@ -4,6 +4,8 @@
 pub mod app_icons;
 pub mod audio;
 pub mod backdrop;
+pub mod bell;
+mod bell_signal;
 pub mod bluetooth;
 pub mod brightness;
 pub mod charge;
@@ -28,6 +30,7 @@ pub mod shelf_worker;
 pub mod side_button;
 pub mod sound;
 pub mod update;
+pub mod windows_hud;
 
 use crate::commands::MediaCmd;
 use crate::events::EventSink;
@@ -48,6 +51,7 @@ pub struct Services {
     lyrics: Option<lyrics::LyricsService>,
     /// Se guarda para que, al soltarlo, quite el gancho de teclado y pare su hilo.
     keys: Option<keys::KeysService>,
+    bell: Option<bell::BellService>,
     /// Se guarda para que, al soltarlo, pare sus vigilantes y su hilo.
     bluetooth: Option<bluetooth::BluetoothService>,
     /// Se guarda para que, al soltarlo, quite su manejador de WinRT.
@@ -173,6 +177,9 @@ impl Services {
                 "no device batteries",
                 hid_battery::HidBatteryService::start(sink.clone()),
             )
+        });
+        toggle(&mut self.bell, needs.bell, "bell", || {
+            try_start("bell", "the bell's number is the dock's", bell::BellService::start(sink.clone()))
         });
         toggle(&mut self.keys, needs.keys, "keys", || {
             try_start(

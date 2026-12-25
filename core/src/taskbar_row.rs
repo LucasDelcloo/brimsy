@@ -44,6 +44,10 @@ pub struct RustyRow {
     pub pid: Option<u32>,
     pub buttons: Vec<Button>,
     pub notifications: u32,
+    /// Deja que otro abra su Inicio con la tecla de Windows.
+    pub lends_start: bool,
+    /// Cuenta los iconos de la bandeja y pasa los clics.
+    pub tells_tray: bool,
 }
 
 /// Solo se le habla a la tubería de su dock, no a la que diga un archivo.
@@ -61,13 +65,83 @@ pub fn parse(json: &str) -> Option<RustyRow> {
             buttons.push(b);
         }
     }
+    let knows = |what: &str| {
+        v.get("knows")
+            .and_then(|k| k.as_array())
+            .is_some_and(|k| k.iter().any(|w| w.as_str() == Some(what)))
+    };
     let count = v.get("notifications").and_then(|n| n.as_u64()).unwrap_or(0);
     Some(RustyRow {
         pipe: pipe.to_string(),
         pid: v.get("pid").and_then(|p| p.as_u64()).and_then(|p| u32::try_from(p).ok()),
         buttons,
         notifications: count.min(u32::MAX as u64) as u32,
+        lends_start: knows("start"),
+        tells_tray: knows("tray"),
     })
+}
+
+/// Un icono de la bandeja como lo cuenta el dock (`dock-tray.json`): su
+/// dibujo, si lo tiene, en píxeles BGRA premultiplicados.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrayIcon {
+    pub key: u64,
+    pub tip: String,
+    pub picture: Option<(u32, u32, Vec<u8>)>,
+}
+
+/// Los de este dock (`pid`); el archivo de otro que ya no está no vale.
+pub fn tray(json: &str, pid: u32) -> Option<Vec<TrayIcon>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    if v.get("pid")?.as_u64()? != pid as u64 {
+        return None;
+    }
+    let icon = |i: &serde_json::Value| {
+        let side = |k: &str| {
+            i.get(k)
+                .and_then(|n| n.as_u64())
+                .filter(|n| (1..=256).contains(n))
+                .map(|n| n as u32)
+        };
+        let picture = || {
+            let (w, h) = (side("width")?, side("height")?);
+            let hex = i.get("rgba")?.as_str()?.as_bytes();
+            let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+            let rgba: Vec<u8> = hex
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map_while(|p| Some(digit(p[0])? << 4 | digit(p[1])?))
+                .collect();
+            if rgba.len() != (w * h * 4) as usize {
+                return None;
+            }
+            let pre = |c: u8, a: u8| ((c as u32 * a as u32 + 127) / 255) as u8;
+            let bgra = rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [pre(p[2], p[3]), pre(p[1], p[3]), pre(p[0], p[3]), p[3]]);
+            Some((w, h, bgra.collect()))
+        };
+        Some(TrayIcon {
+            key: i.get("key")?.as_u64()?,
+            tip: i.get("tip").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
+            picture: picture(),
+        })
+    };
+    Some(v.get("icons")?.as_array()?.iter().filter_map(icon).collect())
+}
+
+pub const TRAY_TELL: &str = "tray tell\n";
+
+pub fn tray_click(key: u64, right: bool) -> String {
+    format!("tray click {} {key}\n", if right { "right" } else { "left" })
+}
+
+/// Que la tecla de Windows abra aquí el Inicio, y no el del dock, o que vuelva.
+pub fn start_away(pid: Option<u32>) -> String {
+    pid.map_or("start back\n".into(), |p| format!("start away {p}\n"))
 }
 
 /// Lo que se le dice al dock para que quite sus islas de los lados: quién las
@@ -205,6 +279,32 @@ mod tests {
         assert_eq!(parse(&json("")).unwrap().pid, None);
         assert_eq!(parse(&json(r#","pid":"x""#)).unwrap().pid, None);
         assert_eq!(sides_away(7, (-150, 0, 150, 30)), "sides away 7 -150 0 150 30\n");
+    }
+
+    #[test]
+    fn a_dock_says_what_else_it_can_do() {
+        let of = |more: &str| parse(&format!(r#"{{"pipe":"\\\\.\\pipe\\rustyfiles-dock-me","buttons":[]{more}}}"#)).unwrap();
+        let old = of("");
+        assert!(!old.lends_start && !old.tells_tray);
+        let new = of(r#","knows":["tray","start","more"]"#);
+        assert!(new.lends_start && new.tells_tray);
+        assert_eq!(
+            (start_away(Some(7)), start_away(None)),
+            ("start away 7\n".into(), "start back\n".into())
+        );
+        assert_eq!(tray_click(9, true), "tray click right 9\n");
+    }
+
+    #[test]
+    fn the_tray_comes_with_its_pictures() {
+        let json = r#"{"pid":7,"icons":[
+            {"key":1,"tip":"Mail","width":1,"height":1,"rgba":"ff800080"},
+            {"key":2,"tip":"Cloud","width":2,"height":1,"rgba":"ff"},
+            {"tip":"no key"}]}"#;
+        let t = tray(json, 7).unwrap();
+        assert_eq!(t[0].picture, Some((1, 1, vec![0, 64, 128, 128])));
+        assert_eq!((t.len(), t[1].tip.as_str(), &t[1].picture), (2, "Cloud", &None));
+        assert_eq!(tray(json, 8), None, "de otro dock");
     }
 
     #[test]

@@ -75,6 +75,8 @@ pub enum Section {
     Appearance,
     /// El tamaño y lo que enseña el notch cerrado.
     Shape,
+    /// La fila de arriba como barra de tareas.
+    Taskbar,
     Clock,
     Hiding,
     Pages,
@@ -88,17 +90,20 @@ pub enum Section {
     Water,
     Todo,
     About,
+    /// Lo nuevo de esta versión.
+    News,
     Shortcuts,
 }
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 17] = [
+    pub const ALL: [Section; 19] = [
         Section::General,
         Section::Shortcuts,
         Section::Display,
         Section::Appearance,
         Section::Shape,
+        Section::Taskbar,
         Section::Clock,
         Section::Hiding,
         Section::Pages,
@@ -111,6 +116,7 @@ impl Section {
         Section::Water,
         Section::Todo,
         Section::About,
+        Section::News,
     ];
 
     pub fn title(self) -> &'static str {
@@ -120,6 +126,7 @@ impl Section {
             Section::Display => t!("Pantalla", "Display"),
             Section::Appearance => t!("Apariencia", "Appearance"),
             Section::Shape => t!("Tamaño y contenido", "Size and content"),
+            Section::Taskbar => t!("Barra de tareas", "Taskbar"),
             Section::Clock => t!("Fecha y hora", "Date and time"),
             Section::Hiding => t!("Ocultar el notch", "Hide the notch"),
             Section::Pages => t!("Páginas", "Pages"),
@@ -132,6 +139,7 @@ impl Section {
             Section::Water => t!("Agua", "Water"),
             Section::Todo => t!("Tareas", "Tasks"),
             Section::About => t!("Acerca de", "About"),
+            Section::News => t!("Novedades", "What's new"),
         }
     }
 
@@ -142,6 +150,7 @@ impl Section {
             Section::Display => Icon::Monitor,
             Section::Appearance => Icon::Palette,
             Section::Shape => Icon::Expand,
+            Section::Taskbar => Icon::Windows,
             Section::Clock => Icon::Clock,
             Section::Hiding => Icon::Collapse,
             Section::Pages => Icon::Copy,
@@ -154,6 +163,7 @@ impl Section {
             Section::Water => Icon::Drop,
             Section::Todo => Icon::ListChecks,
             Section::About => Icon::Info,
+            Section::News => Icon::File,
         }
     }
 }
@@ -831,6 +841,12 @@ impl SettingsWindow {
         self.going = Some((to, below, glide));
     }
 
+    /// Lleva a las novedades de la versión.
+    pub fn show_news(&mut self) {
+        self.go_to(Section::News, 0.0);
+        self.invalidate();
+    }
+
     /// Los ajustes provisionales del último pintado: un deslizador del
     /// cristal arrastrándose (D133). None al soltarlo.
     pub fn take_preview(&mut self) -> Option<Settings> {
@@ -1099,6 +1115,7 @@ mod tests {
                 "Display",
                 "Appearance",
                 "Size and content",
+                "Taskbar",
                 "Date and time",
                 "Hide the notch",
                 "Pages",
@@ -1110,7 +1127,8 @@ mod tests {
                 "Pomodoro",
                 "Water",
                 "Tasks",
-                "About"
+                "About",
+                "What's new"
             ]
         );
     }

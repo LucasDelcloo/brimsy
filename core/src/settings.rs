@@ -694,12 +694,73 @@ impl Default for DeviceSettings {
 /// Cómo suenan los avisos (Pomodoro, tareas, agua).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AlertSound {
-    /// Los de Notchi, uno para cada cosa.
+    /// Los de Notchi, uno para cada cosa. Campanas; los demás son las mismas
+    /// melodías con otro instrumento.
     #[default]
     Notchi,
+    Marimba,
+    Glass,
+    Soft,
+    Arcade,
     /// El recordatorio de Windows.
     Windows,
     Off,
+}
+
+impl AlertSound {
+    pub const ALL: [AlertSound; 7] = [
+        AlertSound::Notchi,
+        AlertSound::Marimba,
+        AlertSound::Glass,
+        AlertSound::Soft,
+        AlertSound::Arcade,
+        AlertSound::Windows,
+        AlertSound::Off,
+    ];
+
+    /// Con qué instrumento suena; None con el de Windows o ninguno.
+    pub fn voice(self) -> Option<crate::chime::Voice> {
+        use crate::chime::Voice;
+        match self {
+            AlertSound::Notchi => Some(Voice::Bells),
+            AlertSound::Marimba => Some(Voice::Marimba),
+            AlertSound::Glass => Some(Voice::Glass),
+            AlertSound::Soft => Some(Voice::Soft),
+            AlertSound::Arcade => Some(Voice::Arcade),
+            AlertSound::Windows | AlertSound::Off => None,
+        }
+    }
+}
+
+/// Lo ancho que se abre el notch. El alto no cambia: es sitio para la fila de
+/// arriba.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NotchWidth {
+    #[default]
+    Normal,
+    Wide,
+    ExtraWide,
+}
+
+impl NotchWidth {
+    pub fn dp(self) -> f32 {
+        match self {
+            NotchWidth::Normal => 420.0,
+            NotchWidth::Wide => 500.0,
+            NotchWidth::ExtraWide => 580.0,
+        }
+    }
+}
+
+/// En prueba: la fila de arriba, a lo ancho de la pantalla.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TopBar {
+    #[default]
+    Off,
+    /// Siempre a la vista; las ventanas maximizadas le dejan sitio.
+    Always,
+    /// Una raya en el borde que baja al acercar el puntero.
+    AutoHide,
 }
 
 /// Los avisos del sistema encendidos.
@@ -991,6 +1052,19 @@ pub struct Settings {
     /// Con la fila puesta, el dock de Rusty Files quita sus islas de los lados.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar_hides_dock: bool,
+    /// Con la fila, la tecla de Windows abre el Inicio del notch.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub taskbar_win_key: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub top_bar: TopBar,
+    #[serde(deserialize_with = "lenient")]
+    pub notch_width: NotchWidth,
+    /// Los avisos de Windows salen en el notch, y Windows se calla mientras.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub windows_notes: bool,
+    /// Quita la barra de volumen y brillo de Windows: ya está el HUD.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub hide_windows_hud: bool,
     /// Un punto en el notch mientras un programa usa el micrófono o la cámara.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub in_use_dot: bool,
@@ -1083,6 +1157,11 @@ impl Default for Settings {
             taskbar_row: false,
             taskbar_search: true,
             taskbar_hides_dock: true,
+            taskbar_win_key: true,
+            top_bar: TopBar::Off,
+            notch_width: NotchWidth::Normal,
+            windows_notes: false,
+            hide_windows_hud: false,
             in_use_dot: true,
             dnd: false,
             shortcuts: Default::default(),
@@ -1123,6 +1202,8 @@ pub struct ServiceNeeds {
     pub network: bool,
     /// Quién usa el micrófono y la cámara.
     pub in_use: bool,
+    /// Los avisos que guarda Windows: el número de la campana.
+    pub bell: bool,
     /// El hilo WMI del HUD de brillo.
     pub brightness: bool,
     /// El gancho de teclado de Bloq Mayús, idioma y la tecla que aparta el notch.
@@ -1141,8 +1222,9 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         bluetooth: s.notices.headphones || s.devices.enabled,
         network: s.notices.network || s.taskbar_row,
         in_use: s.in_use_dot || s.taskbar_row,
+        bell: s.taskbar_row || s.windows_notes,
         brightness: s.huds.brightness,
-        keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some(),
+        keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some() || (s.taskbar_row && s.taskbar_win_key),
         devices: s.devices.enabled,
         clipboard: s.pages.clipboard,
     }
@@ -1510,6 +1592,7 @@ b	c"
         for (text, want) in [
             (r#"{}"#, AlertSound::Notchi),
             (r#"{"alert_sound":"Trumpet"}"#, AlertSound::Notchi),
+            (r#"{"alert_sound":"Glass"}"#, AlertSound::Glass),
             (r#"{"alert_sound":"Windows"}"#, AlertSound::Windows),
             (r#"{"alert_sound":"Off"}"#, AlertSound::Off),
         ] {
@@ -1606,6 +1689,7 @@ b	c"
             bluetooth: true,
             network: true,
             in_use: true,
+            bell: false,
             brightness: true,
             keys: true,
             devices: false,

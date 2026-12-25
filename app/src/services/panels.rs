@@ -11,11 +11,13 @@
 mod agenda;
 mod bt;
 mod net;
-mod notes;
+pub mod notes;
 mod power;
-mod quiet;
+pub mod quiet;
 mod screens;
 mod sound;
+mod start;
+mod tray;
 
 pub use sound::described;
 
@@ -42,19 +44,19 @@ impl PanelService {
     /// `None` para un menú, que no lee nada, o si Windows no da ni un hilo.
     pub fn start(kind: Kind, sink: EventSink) -> Option<Self> {
         let every = match kind {
-            Kind::Network => Duration::from_millis(2500),
+            Kind::Network | Kind::More => Duration::from_millis(2500),
             Kind::Volume => Duration::from_millis(1200),
             Kind::Battery => Duration::from_secs(4),
             Kind::Notifications => Duration::from_secs(2),
             // Nadie cambia la agenda mientras se mira.
-            Kind::Calendar => Duration::from_secs(600),
+            Kind::Calendar | Kind::Start => Duration::from_secs(600),
             Kind::Menu(_) => return None,
         };
         let (tx, rx) = mpsc::channel();
         let work = move || {
             let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
             {
-                let mut source = Source::open(kind);
+                let mut source = Source::open(kind, &sink);
                 let mut last: Option<News> = None;
                 let mut done = 0u32;
                 let mut fresh = true;
@@ -70,7 +72,7 @@ impl PanelService {
                     fresh = false;
                     // Lo que tarda (los dispositivos, los monitores) llega justo después de lo
                     // primero que se enseña.
-                    let wait = match std::mem::take(&mut first_read) && matches!(kind, Kind::Network | Kind::Battery) {
+                    let wait = match std::mem::take(&mut first_read) && kind.arrives_twice() {
                         true => Duration::from_millis(1),
                         false => every,
                     };
@@ -128,6 +130,8 @@ impl Drop for PanelService {
 }
 
 enum Source {
+    More(screens::Screens, tray::Programs),
+    Start(start::Programs),
     Network(net::Net),
     Sound(sound::Mixer),
     Power(screens::Screens),
@@ -136,8 +140,10 @@ enum Source {
 }
 
 impl Source {
-    fn open(kind: Kind) -> Self {
+    fn open(kind: Kind, sink: &EventSink) -> Self {
         match kind {
+            Kind::More => Source::More(Default::default(), tray::Programs::new(sink.clone())),
+            Kind::Start => Source::Start(Default::default()),
             Kind::Network => Source::Network(net::Net::open()),
             Kind::Volume => Source::Sound(sound::Mixer::default()),
             Kind::Notifications => Source::Notes(notes::Reader::open()),
@@ -148,12 +154,26 @@ impl Source {
 
     fn read(&mut self) -> Option<News> {
         match self {
-            Source::Network(n) => Some(News::Network(notchi_core::panels::Network {
-                dark: super::quick::is_dark(),
-                night: super::quick::night(),
-                show: screens::shown(),
-                ..n.read()
-            })),
+            Source::More(s, t) => {
+                let (wifi, bluetooth) = net::radios();
+                Some(News::More {
+                    quick: notchi_core::panels::Quick {
+                        wifi,
+                        bluetooth,
+                        dark: super::quick::is_dark(),
+                        night: super::quick::night(),
+                        show: screens::shown(),
+                        quiet: quiet::read(),
+                    },
+                    power: notchi_core::panels::Power {
+                        screens: s.read(),
+                        ..power::read()
+                    },
+                    tray: t.read(),
+                })
+            }
+            Source::Start(s) => s.read().map(News::Start),
+            Source::Network(n) => Some(News::Network(n.read())),
             Source::Sound(m) => m.read().map(News::Sound),
             Source::Power(s) => Some(News::Power(notchi_core::panels::Power {
                 screens: s.read(),
@@ -193,13 +213,15 @@ impl Source {
                 m.set(name, *level);
                 Ok(())
             }
-            (Source::Network(_), Do::Dark(on)) => super::quick::set_dark(*on).map_err(|e| e.to_string()),
-            (Source::Network(_), Do::Night(on)) => super::quick::set_night(*on),
-            (Source::Network(_), Do::Airplane(on)) => net::airplane(*on),
-            (Source::Network(_), Do::Show(s)) => screens::show(*s, true),
-            (Source::Power(s), Do::Screen(i, level)) => s.set(*i, *level),
-            (Source::Power(_), Do::Mode(m)) => power::set_mode(*m),
-            (Source::Power(_), Do::Brightness(b)) => power::set_brightness(*b),
+            (Source::More(..), Do::Dark(on)) => super::quick::set_dark(*on).map_err(|e| e.to_string()),
+            (Source::More(..), Do::Night(on)) => super::quick::set_night(*on),
+            (Source::More(..), Do::Airplane(on)) => net::airplane(*on),
+            (Source::More(..), Do::Show(s)) => screens::show(*s, true),
+            (Source::More(..), Do::Tray(key, right)) => tray::click(*key, *right),
+            (Source::More(..), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
+            (Source::Power(s) | Source::More(s, _), Do::Screen(i, level)) => s.set(*i, *level),
+            (Source::Power(_) | Source::More(..), Do::Mode(m)) => power::set_mode(*m),
+            (Source::Power(_) | Source::More(..), Do::Brightness(b)) => power::set_brightness(*b),
             (Source::Notes(n), Do::Dismiss(ids)) => n.dismiss(ids),
             (Source::Notes(_), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
             (Source::Agenda(a), Do::Days(from, to, day)) => {
@@ -235,10 +257,19 @@ mod tests {
         let d = |month, day| notchi_core::datetime::Date { year: 2026, month, day };
         a.look(d(12, 1), d(12, 31), d(12, 1));
         println!("agenda {} ms: {} in a month", t.elapsed().as_millis(), a.read().unwrap().len());
-        for kind in [Kind::Network, Kind::Volume, Kind::Battery, Kind::Notifications] {
+        let (tx, _rx) = mpsc::channel();
+        let sink = EventSink::new(tx, crate::events::SendHwnd(0));
+        for kind in [
+            Kind::Start,
+            Kind::More,
+            Kind::Network,
+            Kind::Volume,
+            Kind::Battery,
+            Kind::Notifications,
+        ] {
             let t = std::time::Instant::now();
-            let mut s = Source::open(kind);
-            let news = s.read().expect("something to show");
+            let mut s = Source::open(kind, &sink);
+            let news = s.read().or_else(|| s.read()).expect("something to show");
             let ms = t.elapsed().as_millis();
             match news {
                 News::Network(n) => {
@@ -264,13 +295,18 @@ mod tests {
                     );
                     if n.wifi == Some(notchi_core::panels::Radio::On) {
                         println!("  wifi on again: {:?}", net::switch(true, true));
-                        println!("  night light {:?}, two screens {:?}, airplane {:?}", n.night, n.show, n.airplane());
-                        use notchi_core::panels::Show;
-                        for s in [Show::Pc, Show::Same, Show::Wide, Show::Other] {
-                            println!("  would show {s:?}: {:?}", screens::show(s, false));
-                        }
-                        println!("  dark {}, same again: {:?}", n.dark, super::super::quick::set_dark(n.dark));
                     }
+                }
+                News::Start(a) => println!("start {ms} ms: {} apps, {} pinned", a.all.len(), a.pinned.len()),
+                News::More { quick: n, tray, .. } => {
+                    let count = tray.map(|t| (t.len(), t.iter().filter(|i| !i.icon.is_empty()).count()));
+                    println!("more {ms} ms: background programs and their pictures {count:?}");
+                    println!("  night light {:?}, two screens {:?}, airplane {:?}", n.night, n.show, n.airplane());
+                    use notchi_core::panels::Show;
+                    for s in [Show::Pc, Show::Same, Show::Wide, Show::Other] {
+                        println!("  would show {s:?}: {:?}", screens::show(s, false));
+                    }
+                    println!("  dark {}, same again: {:?}", n.dark, super::super::quick::set_dark(n.dark));
                 }
                 News::Sound(n) => {
                     println!(

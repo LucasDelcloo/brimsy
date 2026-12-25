@@ -2,7 +2,7 @@
 //! (`notchi_core::chime`) o, si se prefiere, el de Windows (D48). Los dos
 //! siguen el volumen de Windows y callan con su esquema "Sin sonidos".
 
-use notchi_core::chime::{wav, Chime};
+use notchi_core::chime::{wav, Chime, Voice};
 use notchi_core::settings::AlertSound;
 use std::sync::OnceLock;
 use windows::core::{w, PCWSTR};
@@ -10,15 +10,16 @@ use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_MEMORY,
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
 
 pub fn play(which: Chime, sound: AlertSound) {
-    match sound {
-        AlertSound::Off => {}
-        AlertSound::Windows => windows_reminder(),
-        AlertSound::Notchi if no_sounds() => {}
-        AlertSound::Notchi => {
-            // Calculadas una vez y guardadas: con `SND_ASYNC` la memoria tiene
-            // que seguir ahí mientras suena.
-            static WAVS: OnceLock<[Vec<u8>; 4]> = OnceLock::new();
-            let wavs = WAVS.get_or_init(|| Chime::ALL.map(wav));
+    match sound.voice() {
+        None if sound == AlertSound::Windows => windows_reminder(),
+        None => {}
+        Some(_) if no_sounds() => {}
+        Some(voice) => {
+            // Calculadas una vez y guardadas, solo las del que suena: con
+            // `SND_ASYNC` la memoria tiene que seguir ahí mientras suena.
+            static WAVS: [OnceLock<[Vec<u8>; Chime::ALL.len()]>; Voice::ALL.len()] = [const { OnceLock::new() }; Voice::ALL.len()];
+            let at = Voice::ALL.iter().position(|v| *v == voice).unwrap_or(0);
+            let wavs = WAVS[at].get_or_init(|| Chime::ALL.map(|c| wav(c, voice)));
             let i = Chime::ALL.iter().position(|c| *c == which).unwrap_or(0);
             unsafe {
                 let _ = PlaySoundW(PCWSTR(wavs[i].as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);

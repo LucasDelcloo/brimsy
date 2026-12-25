@@ -41,6 +41,7 @@ mod shell;
 mod sim;
 mod state;
 mod tips;
+mod top_bar;
 mod tray;
 mod ui;
 mod window;

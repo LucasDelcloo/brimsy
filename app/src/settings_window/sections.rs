@@ -14,8 +14,10 @@ mod about;
 mod agents;
 mod general;
 mod glass_controls;
+mod news;
 pub mod reset;
 pub mod shortcuts;
+mod taskbar;
 mod updates;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
@@ -164,6 +166,8 @@ pub fn draw(
         Section::Display => display(ui, ctl, &mut p, &mut s, displays),
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
         Section::Shape => shape(ui, ctl, &mut p, &mut s),
+        Section::Taskbar => taskbar::taskbar(ui, ctl, &mut p, &mut s),
+        Section::News => news::news(ui, ctl, &mut p),
         Section::Clock => clock(ui, ctl, &mut p, &mut s),
         Section::Hiding => hiding(ui, ctl, &mut p, &mut s),
         Section::Pages => pages(ui, ctl, &mut p, &mut s),
@@ -395,7 +399,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 
 /// El tamaño del notch y lo que enseña cerrado.
 fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let pct = notchi_core::i18n::percent((s.scale * 100.0).round() as u32);
     let slot = row(
         ui,
@@ -408,6 +412,25 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     );
     if let Some(v) = slider(ui, ctl, wid("set.scale"), slot, s.scale, (0.8, 1.6, 0.05)) {
         s.scale = (v * 100.0).round() / 100.0;
+    }
+    use notchi_core::settings::NotchWidth;
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("Ancho al abrirse", "Width when open"),
+        Some(t!(
+            "Más sitio en la fila de arriba, el mismo alto",
+            "More room in the top row, the same height"
+        )),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    const WIDTHS: [NotchWidth; 3] = [NotchWidth::Normal, NotchWidth::Wide, NotchWidth::ExtraWide];
+    let at = WIDTHS.iter().position(|w| *w == s.notch_width).unwrap_or(0);
+    let names = ["Normal", t!("Ancho", "Wide"), t!("Muy ancho", "Extra wide")];
+    if let Some(i) = segmented(ui, ctl, wid("set.notch_width"), slot, &names, at) {
+        s.notch_width = WIDTHS[i];
     }
     battery(ui, ctl, p, s);
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
@@ -442,44 +465,6 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         at,
     ) {
         s.closed_battery = BATTERY[i];
-    }
-    p.header(ui, ctl, t!("Fila de arriba", "Top row"));
-    let rusty = crate::addon::rusty_files_here();
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..if rusty { 3 } else { 2 }]);
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.taskbar_row",
-        None,
-        t!("Barra de tareas en el notch (en prueba)", "Taskbar in the notch (experimental)"),
-        Some(t!(
-            "Inicio, iconos del sistema, reloj y avisos",
-            "Start, system icons, clock and notifications"
-        )),
-        &mut s.taskbar_row,
-    );
-    switch_row(
-        ui,
-        ctl,
-        rows[1],
-        "set.taskbar_search",
-        None,
-        t!("Buscador en la fila", "Search field in the row"),
-        Some(t!("Junto al botón de Inicio", "Beside the Start button")),
-        &mut s.taskbar_search,
-    );
-    if rusty {
-        switch_row(
-            ui,
-            ctl,
-            rows[2],
-            "set.taskbar_hides_dock",
-            None,
-            t!("Quitar las islas laterales de Rusty Files", "Put Rusty Files' side islands away"),
-            Some(t!("Mientras la fila hace su trabajo", "While the row does their work")),
-            &mut s.taskbar_hides_dock,
-        );
     }
 }
 
@@ -925,6 +910,37 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         )),
         &mut s.dnd,
     );
+    p.header(ui, ctl, t!("En lugar de los de Windows", "Instead of Windows' own"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.windows_notes",
+        Some((Icon::Bell, Color::hex(0x0A84FF))),
+        t!("Avisos de los programas en el notch", "App notifications in the notch"),
+        Some(t!(
+            "Pone el No molestar de Windows mientras está encendido",
+            "Keeps Windows' Do not disturb on while this is on"
+        )),
+        &mut s.windows_notes,
+    );
+    let covered = s.huds.volume || s.huds.brightness;
+    ctl.enable(ui, covered);
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.hide_windows_hud",
+        Some((Icon::Volume, Color::hex(0x0A84FF))),
+        t!("Quitar la barra de volumen de Windows", "Hide Windows' volume bar"),
+        Some(t!(
+            "También la del brillo; las enseña el notch",
+            "The brightness one too, the notch shows them"
+        )),
+        &mut s.hide_windows_hud,
+    );
+    ctl.enable(ui, true);
     p.header(ui, ctl, t!("Avisos", "Notifications"));
     let rows = p.card(ui, ctl, &[RowKind::Plain; 3]);
     let n = &mut s.notices;
@@ -1056,21 +1072,22 @@ fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         Some((Icon::Bell, Color::hex(0xFF9F0A))),
         t!("Sonido de los avisos", "Alert sound"),
-        Some(t!("Pomodoro, tareas y agua", "Pomodoro, tasks and water")),
+        Some(t!("Al elegir uno, se oye", "You hear it when you pick one")),
         SEGMENTED_W,
         ctl.c(),
     );
-    const SOUNDS: [AlertSound; 3] = [AlertSound::Notchi, AlertSound::Windows, AlertSound::Off];
-    let at = SOUNDS.iter().position(|v| *v == s.alert_sound).unwrap_or(0);
-    if let Some(i) = segmented(
-        ui,
-        ctl,
-        wid("set.alert_sound"),
-        slot,
-        &["Brimsy", "Windows", t!("Ninguno", "None")],
-        at,
-    ) {
-        s.alert_sound = SOUNDS[i];
+    let names = AlertSound::ALL.map(|v| match v {
+        AlertSound::Notchi => t!("Campanas", "Bells"),
+        AlertSound::Marimba => "Marimba",
+        AlertSound::Glass => t!("Cristal", "Glass"),
+        AlertSound::Soft => t!("Suave", "Soft"),
+        AlertSound::Arcade => t!("Consola", "Arcade"),
+        AlertSound::Windows => "Windows",
+        AlertSound::Off => t!("Ninguno", "None"),
+    });
+    let at = AlertSound::ALL.iter().position(|v| *v == s.alert_sound).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.alert_sound"), slot, &names, at) {
+        s.alert_sound = AlertSound::ALL[i];
     }
 }
 

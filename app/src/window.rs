@@ -23,6 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const ISLAND_CLASS: PCWSTR = w!("Brimsy.Island");
 pub const HELPER_CLASS: PCWSTR = w!("Brimsy.Helper");
+pub const BAR_CLASS: PCWSTR = w!("Brimsy.Bar");
 pub const VISUAL_CLASS: PCWSTR = w!("Brimsy.Visual");
 /// La ventana de ajustes (D106).
 pub const SETTINGS_CLASS: PCWSTR = w!("Brimsy.Settings");
@@ -61,7 +62,7 @@ unsafe extern "system" fn visual_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: L
     }
 }
 
-pub fn register_classes(island_proc: WndProc, helper_proc: WndProc, settings_proc: WndProc) -> Result<()> {
+pub fn register_classes(island_proc: WndProc, helper_proc: WndProc, settings_proc: WndProc, bar_proc: WndProc) -> Result<()> {
     unsafe {
         let hinst = GetModuleHandleW(None)?;
         let icon = LoadIconW(hinst, PCWSTR(1 as _)).unwrap_or_default();
@@ -101,6 +102,17 @@ pub fn register_classes(island_proc: WndProc, helper_proc: WndProc, settings_pro
             ..Default::default()
         };
         if RegisterClassExW(&wc4) == 0 {
+            return Err(windows::core::Error::from_win32());
+        }
+        let wc5 = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(bar_proc),
+            hInstance: hinst.into(),
+            hCursor: cursor,
+            lpszClassName: BAR_CLASS,
+            ..Default::default()
+        };
+        if RegisterClassExW(&wc5) == 0 {
             return Err(windows::core::Error::from_win32());
         }
         let wc3 = WNDCLASSEXW {
@@ -144,6 +156,26 @@ pub fn create_island_window() -> Result<HWND> {
             None,
             None,
             hinst,
+            None,
+        )
+    }
+}
+
+/// La barra a lo ancho de la pantalla (`top_bar`): como el notch, y sin él.
+pub fn create_bar_window() -> Result<HWND> {
+    unsafe {
+        CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            BAR_CLASS,
+            w!("Brimsy"),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            None,
+            None,
+            GetModuleHandleW(None)?,
             None,
         )
     }
@@ -309,6 +341,14 @@ pub struct MonitorInfo {
     pub dpi: u32,
 }
 
+/// Lo que reserva arriba nuestra propia barra (px): el notch cuelga de ella, no
+/// debajo.
+static RESERVED_TOP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+pub fn set_reserved_top(px: i32) {
+    RESERVED_TOP.store(px, std::sync::atomic::Ordering::Relaxed);
+}
+
 impl MonitorInfo {
     pub fn scale(&self) -> f32 {
         self.dpi as f32 / 96.0
@@ -316,7 +356,8 @@ impl MonitorInfo {
     /// Y de la que cuelga el notch: bajo una barra de tareas arriba, si no el borde del monitor.
     pub fn top(&self) -> i32 {
         if self.work.top > self.rect.top && self.work.left <= self.rect.left && self.work.right >= self.rect.right {
-            self.work.top
+            let ours = RESERVED_TOP.load(std::sync::atomic::Ordering::Relaxed);
+            (self.work.top - ours).max(self.rect.top)
         } else {
             self.rect.top
         }

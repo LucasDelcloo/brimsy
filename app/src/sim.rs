@@ -65,6 +65,13 @@ pub fn parse(json: &str) -> Option<AppEvent> {
         let news = serde_json::from_value(p.clone()).ok()?;
         return Some(AppEvent::Panel { news, done: 0 });
     }
+    if let Some(l) = v.get("notes") {
+        let list = serde_json::from_value(l.clone()).ok()?;
+        return Some(AppEvent::Notes(notchi_core::panels::Notes::List(list)));
+    }
+    if v.get("updated").is_some() {
+        return Some(AppEvent::Updated);
+    }
     if let Some(p) = v.get("in_use") {
         return serde_json::from_value(p.clone()).ok().map(AppEvent::InUse);
     }

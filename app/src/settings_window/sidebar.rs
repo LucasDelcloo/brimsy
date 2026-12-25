@@ -19,6 +19,7 @@ const GROUPS: [&[Section]; 6] = [
     &[
         Section::Appearance,
         Section::Shape,
+        Section::Taskbar,
         Section::Clock,
         Section::Hiding,
         Section::Mascot,
@@ -33,7 +34,7 @@ const GROUPS: [&[Section]; 6] = [
     ],
     &[Section::Notices],
     &[Section::Agents],
-    &[Section::About],
+    &[Section::About, Section::News],
 ];
 
 /// Los grupos desplegados (un bit cada uno), mientras Notchi siga en marcha:
@@ -60,6 +61,7 @@ pub fn label(s: Section) -> &'static str {
         Section::General => t!("Comportamiento", "Behavior"),
         Section::Appearance => t!("Aspecto", "Look"),
         Section::Pages => t!("Orden y visibilidad", "Order and visibility"),
+        Section::About => t!("Versión", "Version"),
         s => s.title(),
     }
 }
@@ -311,6 +313,6 @@ mod tests {
         assert_eq!(parent(Section::Pages), Some("Pages"));
         assert_eq!(parent(Section::Water), None, "ya lo dice la primera");
         assert!(page_of(Section::Water).contains(&Section::Pages));
-        assert_eq!(parent(Section::About), None);
+        assert_eq!(parent(Section::About), Some("About"));
     }
 }

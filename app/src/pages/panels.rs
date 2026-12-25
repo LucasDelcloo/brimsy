@@ -1,5 +1,6 @@
-//! Los paneles que abren los botones de la fila, dentro del propio notch: la
-//! red, el sonido, la batería, el calendario y los avisos. El notch crece hasta
+//! Los paneles que abren los botones de la fila, dentro del propio notch: Inicio,
+//! el resto (la flecha), la red, el sonido, la batería, el calendario y los
+//! avisos. El notch crece hasta
 //! lo que ocupe cada uno; volver a pulsar el botón regresa a la página.
 
 use crate::commands::Command;
@@ -12,11 +13,15 @@ use crate::ui::{wid, wid_in, wid_n, PillStyle, Ui};
 use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
-    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Secret, Show, Sound, Way,
+    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Screen, Secret, Show,
+    Sound, Way,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
 use std::collections::HashMap;
+
+pub mod more;
+pub mod start;
 
 /// Del borde del notch al panel, por los lados y por arriba (bajo la fila), y
 /// lo que queda debajo.
@@ -30,11 +35,12 @@ const MAX_NETWORKS: usize = 5;
 const MAX_OUTPUTS: usize = 3;
 const MAX_APPS: usize = 4;
 const TILE: f32 = 50.0;
-/// La tira de botones rápidos.
-const QUICK: f32 = 32.0;
+/// Entre dos botones seguidos.
 const BETWEEN: f32 = 6.0;
 const MAX_SCREENS: usize = 3;
 const PILL: f32 = 28.0;
+/// Los tres modos de energía.
+const MODES: f32 = PILL + 4.0;
 /// La contraseña de una red: su nombre, el campo y lo que se dice debajo.
 const FORM: f32 = 82.0;
 /// Un aviso sin texto, el nombre de su programa y lo más que mide la lista.
@@ -76,9 +82,42 @@ pub struct PanelsUi {
     /// Los textos de los avisos ya partidos en líneas, y lo que mide su lista.
     bodies: HashMap<u32, (String, f32)>,
     notes_h: f32,
+    /// Las filas de avisos que se ven, y las que se están yendo.
+    seen: Vec<SeenRow>,
+    going: Vec<Going>,
+    /// En Inicio: lo que se busca, y el programa al que llevaron las flechas.
+    find: String,
+    at: Option<usize>,
     /// El botón de apagado que espera su segundo clic, y hasta cuándo.
     pub armed: Option<(crate::pc::Act, f64)>,
 }
+
+/// Una fila de la lista de avisos tal como se vio.
+#[derive(Clone, Debug)]
+struct SeenRow {
+    id: u64,
+    /// Su sitio, desde lo alto de la lista.
+    y: f32,
+    h: f32,
+    what: SeenWhat,
+}
+
+#[derive(Clone, Debug)]
+enum SeenWhat {
+    App(Vec<Note>, Color),
+    Note(Note, (String, f32)),
+}
+
+/// Una que se va: la número `nth` de las que se quitaron en `t0`.
+#[derive(Clone, Debug)]
+struct Going {
+    row: SeenRow,
+    nth: usize,
+    t0: f64,
+}
+
+/// Lo que se aparta una fila al irse (dp).
+const SWEEP: f32 = 90.0;
 
 impl PanelsUi {
     pub fn open_at(today: Date) -> Self {
@@ -109,9 +148,11 @@ impl PanelsUi {
 /// Lo alto que es el notch con el panel `kind`.
 pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     let inside = match kind {
+        Kind::More => more::height(d),
+        Kind::Start => start::HEIGHT,
         Kind::Network => {
             let middle = d.network.as_ref().map_or(0.0, |n| middle(n, p));
-            TILE + GAP + QUICK + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
+            TILE + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
         }
         Kind::Volume => {
             let (outs, list) = d.sound.as_ref().map_or((0, 0), |s| sound_rows(s, p));
@@ -121,6 +162,8 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
         }
         Kind::Battery => d.power.as_ref().map_or(48.0 + GAP + PILL, |p| Rows::of(p).height()),
         Kind::Calendar => MONTH_H + WEEK_H + 6.0 * CELL.1,
+        // La lista no se cierra hasta que se van las filas.
+        Kind::Notifications if !p.going.is_empty() => PILL + 6.0 + p.notes_h,
         Kind::Notifications => match &d.notes {
             Some(Notes::List(l)) if !l.is_empty() => PILL + 6.0 + if p.notes_h > 0.0 { p.notes_h } else { first_guess(l) },
             Some(Notes::NoAccess) => PILL + 6.0 + 2.0 * PILL + 6.0,
@@ -131,18 +174,12 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     TOP + inside + BOTTOM
 }
 
-fn choices(n: usize) -> usize {
-    if n > 1 {
-        n
-    } else {
-        0
-    }
-}
-
 /// Dibuja el panel `kind` (la fila de arriba, aparte) y atiende su entrada.
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, kind: Kind) {
     let area = Rect::new(body.x + SIDE, body.y + TOP, body.w - 2.0 * SIDE, body.h - TOP - BOTTOM);
     match kind {
+        Kind::More => more::draw(ui, st, area),
+        Kind::Start => start::draw(ui, st, area),
         Kind::Network => network(ui, st, area),
         Kind::Volume => sound(ui, st, area),
         Kind::Battery => battery(ui, st, area),
@@ -226,86 +263,7 @@ fn middle(n: &Network, p: &PanelsUi) -> f32 {
     }
 }
 
-/// Los botones rápidos, en una tira bajo las dos radios. Todo pasa aquí mismo;
-/// solo el recorte es la herramienta de Windows, y se pone encima.
-fn quick(ui: &mut Ui, st: &mut AppState, r: Rect, n: &Network) {
-    if st.ui.panels.projecting {
-        return project(ui, st, r, n);
-    }
-    let awake = st.awake;
-    let mut all = vec![
-        (
-            Icon::Contrast,
-            t!("Modo oscuro", "Dark mode"),
-            n.dark.then_some(palette::TASK_VIOLET),
-            Some(Command::Panel(Do::Dark(!n.dark))),
-        ),
-        (
-            Icon::Coffee,
-            match awake {
-                true => t!(
-                    "El PC sigue despierto hasta que lo quites",
-                    "The PC stays awake until you turn this off"
-                ),
-                false => t!("Mantener el PC despierto", "Keep the PC awake"),
-            },
-            awake.then_some(palette::TASK_SUN),
-            Some(Command::KeepAwake(!awake)),
-        ),
-    ];
-    if let Some(on) = n.night {
-        all.push((
-            Icon::Sunset,
-            t!("Luz nocturna", "Night light"),
-            on.then_some(palette::TASK_CORAL),
-            Some(Command::Panel(Do::Night(!on))),
-        ));
-    }
-    if let Some(on) = n.airplane() {
-        all.push((
-            Icon::Plane,
-            t!("Modo avión", "Airplane mode"),
-            on.then_some(palette::CYAN),
-            Some(Command::Panel(Do::Airplane(!on))),
-        ));
-    }
-    all.push((Icon::Project, t!("Proyectar", "Project"), None, None));
-    all.push((
-        Icon::Scissors,
-        t!("Recortar la pantalla", "Snip the screen"),
-        None,
-        Some(Command::OpenUri(Uri::Snip)),
-    ));
-    if !st.power.has_battery {
-        // Sin batería no hay icono que lleve a los monitores.
-        let screen = crate::services::rusty_dock::Panel::Button(notchi_core::taskbar_row::Button::Battery);
-        all.push((
-            Icon::Sun,
-            t!("Brillo y energía", "Brightness and power"),
-            None,
-            Some(Command::OpenPanel(screen)),
-        ));
-    }
-    let w = (r.w - BETWEEN * (all.len() - 1) as f32) / all.len() as f32;
-    for (i, (icon, label, lit, what)) in all.into_iter().enumerate() {
-        let b = Rect::new(r.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
-        let id = wid_n("panel.quick", i as u64);
-        let (clicked, ink) = key(ui, id, b, lit);
-        ui.c.icon(icon, Rect::from_center(b.center(), 17.0, 17.0), ink);
-        crate::tips::tip(ui, id, b, || label.into());
-        if clicked {
-            match what {
-                Some(what) => st.cmd(what),
-                None => {
-                    st.ui.panels.projecting = true;
-                    ui.request_repaint();
-                }
-            }
-        }
-    }
-}
-
-/// El fondo de un botón de la tira; devuelve si se pulsó y el color de lo que
+/// El fondo de un botón que se enciende; devuelve si se pulsó y el color de lo que
 /// lleva dentro.
 fn key(ui: &mut Ui, id: u64, r: Rect, lit: Option<Color>) -> (bool, Color) {
     let resp = ui.button(id, r);
@@ -318,49 +276,6 @@ fn key(ui: &mut Ui, id: u64, r: Rect, lit: Option<Color>) -> (bool, Color) {
     ui.c.fill_rrect(r, 10.0, fill);
     let ink = lit.unwrap_or(if resp.hovered { palette::TEXT } else { palette::TEXT_DIM });
     (resp.clicked, ink)
-}
-
-/// En qué pantallas se ve, en el sitio de la tira. Sin una segunda, lo dice y
-/// ofrece buscarla sin cable: eso solo lo sabe hacer la ventana de Windows.
-fn project(ui: &mut Ui, st: &mut AppState, r: Rect, n: &Network) {
-    let back = Rect::new(r.x, r.y, 30.0, r.h);
-    if ui
-        .icon_button(wid("panel.project.back"), back, Icon::ChevronLeft, palette::TEXT_DIM, 14.0)
-        .clicked
-    {
-        st.ui.panels.projecting = false;
-        ui.request_repaint();
-    }
-    let rest = Rect::new(back.right() + BETWEEN, r.y, r.w - back.w - BETWEEN, r.h);
-    let Some(now) = n.show else {
-        let label = t!("Buscar sin cable", "Look for wireless");
-        let w = ui.pill_width(label, false, true);
-        let pill = Rect::new(rest.right() - w, r.center().y - PILL / 2.0, w, PILL);
-        let id = wid("panel.project.cast");
-        if ui.pill_button(id, pill, label, None, palette::SURFACE, palette::TEXT_DIM).clicked {
-            st.cmd(Command::OpenUri(Uri::Cast));
-        }
-        let text = Rect::new(rest.x, r.y, rest.w - w - 10.0, r.h);
-        let none = t!("No hay una segunda pantalla", "No second screen connected");
-        ui.c.text(none, text, &line(12.0).color(palette::TEXT_DIM));
-        return;
-    };
-    let all = [
-        (Show::Pc, t!("Solo el PC", "PC only")),
-        (Show::Same, t!("Duplicar", "Duplicate")),
-        (Show::Wide, t!("Ampliar", "Extend")),
-        (Show::Other, t!("Solo la segunda", "Second only")),
-    ];
-    let w = (rest.w - BETWEEN * 3.0) / 4.0;
-    for (i, (show, label)) in all.into_iter().enumerate() {
-        let b = Rect::new(rest.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
-        let lit = (show == now).then_some(palette::BLUE);
-        let (clicked, ink) = key(ui, wid_n("panel.project", i as u64), b, lit);
-        ui.c.text(label, b.inset(4.0, 0.0), &strong(11.0).color(ink).center());
-        if clicked && show != now {
-            st.cmd(Command::Panel(Do::Show(show)));
-        }
-    }
 }
 
 fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
@@ -430,8 +345,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(text, r, &strong(13.0).center());
     }
 
-    quick(ui, st, Rect::new(area.x, area.y + TILE + GAP, area.w, QUICK), &n);
-    let top = TILE + GAP + QUICK + GAP;
+    let top = TILE + GAP;
     let list = Rect::new(area.x, area.y + top, area.w, area.h - top - GAP - PILL);
     let dim = line(12.0).color(palette::TEXT_DIM);
     if devices {
@@ -743,8 +657,8 @@ const COLORS: [Color; 5] = [
 /// Lo que se ve bajo los dos deslizadores: cuántas salidas y cuántas filas de
 /// programas (o, abiertos, de micrófonos). Entre las dos listas caben cinco.
 fn sound_rows(s: &Sound, p: &PanelsUi) -> (usize, usize) {
-    // Con una sola salida no hay nada que elegir.
-    let outs = choices(s.outputs.len()).min(MAX_OUTPUTS);
+    // Una sola salida también se dice: es por donde se oye.
+    let outs = s.outputs.len().min(MAX_OUTPUTS);
     let list = if inputs_shown(s, p) { s.inputs.len() } else { s.apps.len() };
     (outs, list.min(MAX_APPS).min(5 - outs))
 }
@@ -967,7 +881,7 @@ impl Rows {
             own: there(p.brightness.is_some(), ROW),
             screens: p.screens.len().min(MAX_SCREENS),
             limit: there(p.limit.is_some(), ROW),
-            mode: there(p.mode.is_some(), PILL + 4.0),
+            mode: there(p.mode.is_some(), MODES),
         }
     }
 
@@ -991,32 +905,12 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     let mut y = area.y + rows.charge;
     if let Some(b) = p.brightness {
-        let r = Rect::new(area.x, y + GAP, area.w, ROW);
-        let c = Point::new(r.x + 10.0, r.center().y);
-        ui.c.icon(Icon::Sun, Rect::from_center(c, 17.0, 17.0), palette::TEXT);
-        let bar = Rect::new(r.x + 34.0, r.y, r.w - 34.0, r.h);
-        if let Some(l) = slider(ui, wid("panel.brightness"), bar, b as f32 / 100.0, palette::YELLOW) {
-            // A oscuras del todo no se podría volver a encontrar el deslizador.
-            st.cmd(Command::Panel(Do::Brightness((l * 100.0).round().clamp(1.0, 100.0) as u8)));
-        }
+        own_screen(ui, st, Rect::new(area.x, y + GAP, area.w, ROW), b);
     }
     y += rows.own;
     let first = y + rows.all_screens() - rows.screens as f32 * ROW;
     for (i, s) in p.screens.iter().take(MAX_SCREENS).enumerate() {
-        let r = Rect::new(area.x, first + i as f32 * ROW, area.w, ROW);
-        let c = Point::new(r.x + 10.0, r.center().y);
-        ui.c.icon(Icon::Monitor, Rect::from_center(c, 16.0, 16.0), palette::TEXT);
-        let name = if s.name.is_empty() {
-            t!("Pantalla externa", "External screen")
-        } else {
-            &s.name
-        };
-        let nr = Rect::new(r.x + 34.0, r.y, 112.0, r.h);
-        ui.c.text(name, nr, &line(12.5));
-        let bar = Rect::new(nr.right() + 10.0, r.y, r.right() - nr.right() - 10.0, r.h);
-        if let Some(l) = slider(ui, wid_n("panel.screen", i as u64), bar, s.level as f32 / 100.0, palette::YELLOW) {
-            st.cmd(Command::Panel(Do::Screen(i, (l * 100.0).round().clamp(0.0, 100.0) as u8)));
-        }
+        other_screen(ui, st, Rect::new(area.x, first + i as f32 * ROW, area.w, ROW), i, s);
     }
     y += rows.all_screens();
     if let Some(on) = p.limit {
@@ -1024,25 +918,58 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     y += rows.limit;
     if let Some(mode) = p.mode {
-        let all = [
-            (PowerMode::Saver, t!("Eficiente", "Efficient"), Icon::Leaf),
-            (PowerMode::Balanced, t!("Equilibrado", "Balanced"), Icon::Battery),
-            (PowerMode::Fast, t!("Rendimiento", "Performance"), Icon::Bolt),
-        ];
-        let w = (area.w - 12.0) / 3.0;
-        for (i, (m, label, icon)) in all.into_iter().enumerate() {
-            let r = Rect::new(area.x + i as f32 * (w + 6.0), y + GAP, w, PILL + 4.0);
-            let style = if m == mode {
-                PillStyle::Primary(palette::GREEN)
-            } else {
-                PillStyle::Utility
-            };
-            if ui.pill(wid_n("panel.mode", i as u64), r, label, Some(icon), style).clicked && m != mode {
-                st.cmd(Command::Panel(Do::Mode(m)));
-            }
-        }
+        modes(ui, st, Rect::new(area.x, y + GAP, area.w, MODES), mode);
     }
     windows_page(ui, st, area, t!("Ajustes de energía", "Power settings"), Uri::Power);
+}
+
+/// El brillo de la pantalla del portátil.
+fn own_screen(ui: &mut Ui, st: &mut AppState, r: Rect, level: u8) {
+    let c = Point::new(r.x + 10.0, r.center().y);
+    ui.c.icon(Icon::Sun, Rect::from_center(c, 17.0, 17.0), palette::TEXT);
+    let bar = Rect::new(r.x + 34.0, r.y, r.w - 34.0, r.h);
+    if let Some(l) = slider(ui, wid("panel.brightness"), bar, level as f32 / 100.0, palette::YELLOW) {
+        // A oscuras del todo no se podría volver a encontrar el deslizador.
+        st.cmd(Command::Panel(Do::Brightness((l * 100.0).round().clamp(1.0, 100.0) as u8)));
+    }
+}
+
+/// El brillo del monitor externo número `i`.
+fn other_screen(ui: &mut Ui, st: &mut AppState, r: Rect, i: usize, s: &Screen) {
+    let c = Point::new(r.x + 10.0, r.center().y);
+    ui.c.icon(Icon::Monitor, Rect::from_center(c, 16.0, 16.0), palette::TEXT);
+    let name = if s.name.is_empty() {
+        t!("Pantalla externa", "External screen")
+    } else {
+        &s.name
+    };
+    let nr = Rect::new(r.x + 34.0, r.y, 112.0, r.h);
+    ui.c.text(name, nr, &line(12.5));
+    let bar = Rect::new(nr.right() + 10.0, r.y, r.right() - nr.right() - 10.0, r.h);
+    if let Some(l) = slider(ui, wid_n("panel.screen", i as u64), bar, s.level as f32 / 100.0, palette::YELLOW) {
+        st.cmd(Command::Panel(Do::Screen(i, (l * 100.0).round().clamp(0.0, 100.0) as u8)));
+    }
+}
+
+/// Los tres modos de energía de Windows, con el de ahora encendido.
+fn modes(ui: &mut Ui, st: &mut AppState, r: Rect, now: PowerMode) {
+    let all = [
+        (PowerMode::Saver, t!("Eficiente", "Efficient"), Icon::Leaf),
+        (PowerMode::Balanced, t!("Equilibrado", "Balanced"), Icon::Battery),
+        (PowerMode::Fast, t!("Rendimiento", "Performance"), Icon::Bolt),
+    ];
+    let w = (r.w - 2.0 * BETWEEN) / 3.0;
+    for (i, (m, label, icon)) in all.into_iter().enumerate() {
+        let b = Rect::new(r.x + i as f32 * (w + BETWEEN), r.y, w, r.h);
+        let style = if m == now {
+            PillStyle::Primary(palette::GREEN)
+        } else {
+            PillStyle::Utility
+        };
+        if ui.pill(wid_n("panel.mode", i as u64), b, label, Some(icon), style).clicked && m != now {
+            st.cmd(Command::Panel(Do::Mode(m)));
+        }
+    }
 }
 
 /// Parar la carga en el 80 %. Al pulsarlo, Windows pide permiso.
@@ -1085,10 +1012,11 @@ fn charge(ui: &mut Ui, st: &AppState, area: Rect, left_s: Option<u32>) {
     let big = strong(26.0).tabular();
     let w = ui.c.measure(&text, &big, 140.0).0;
     ui.c.text(&text, Rect::new(area.x, area.y - 4.0, w + 4.0, 34.0), &big);
-    let state = if pc.charging {
-        t!("Cargando", "Charging").to_string()
-    } else if pc.ac_online && pc.limited {
+    let held = crate::battery::held(&pc, pct);
+    let state = if held {
         t!("Enchufado, con el límite de carga", "Plugged in, held by the charge limit").to_string()
+    } else if pc.charging {
+        t!("Cargando", "Charging").to_string()
     } else if pc.ac_online {
         t!("Enchufado", "Plugged in").to_string()
     } else {
@@ -1101,6 +1029,8 @@ fn charge(ui: &mut Ui, st: &AppState, area: Rect, left_s: Option<u32>) {
     let sr = Rect::new(area.x + w + 14.0, area.y + 2.0, area.w - w - 14.0, 26.0);
     ui.c.text(&state, sr, &line(12.5).color(palette::TEXT_DIM).right());
     let color = match pct {
+        // Parada en el límite: ni carga ni se gasta, y no es verde.
+        _ if held => palette::BLUE,
         _ if pc.charging || pc.ac_online => palette::GREEN,
         0..=10 => palette::RED,
         11..=20 => palette::ORANGE,
@@ -1370,7 +1300,7 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
         }
         right = r.x - 6.0;
     }
-    if let Some(on) = st.panels.quiet {
+    if let Some(on) = st.quiet() {
         let label = t!("No molestar", "Do not disturb");
         let icon = if on { Icon::MoonFill } else { Icon::Moon };
         let w = ui.pill_width(label, true, true);
@@ -1414,14 +1344,17 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     let all = list.unwrap_or_default();
     if all.is_empty() {
-        let c = below.center();
-        ui.c.icon(
-            Icon::Bell,
-            Rect::from_center(Point::new(c.x, c.y - 11.0), 18.0, 18.0),
-            palette::TEXT_FAINT,
-        );
-        let r = Rect::new(below.x, c.y + 2.0, below.w, 18.0);
-        ui.c.text(t!("Nada nuevo", "Nothing new"), r, &line(12.0).color(palette::TEXT_DIM).center());
+        st.ui.panels.rows.reset();
+        sweep_out(ui, st, below, &[]);
+        if st.ui.panels.going.is_empty() {
+            let a = ui.fade_in(wid("panel.notes.none"), true);
+            let c = below.center();
+            let bell = Rect::from_center(Point::new(c.x, c.y - 11.0), 18.0, 18.0);
+            ui.c.icon(Icon::Bell, bell, palette::TEXT_FAINT.mul_alpha(a));
+            let r = Rect::new(below.x, c.y + 2.0, below.w, 18.0);
+            let s = line(12.0).color(palette::TEXT_DIM.mul_alpha(a)).center();
+            ui.c.text(t!("Nada nuevo", "Nothing new"), r, &s);
+        }
         return;
     }
 
@@ -1448,7 +1381,9 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
             edges.push(edges[edges.len() - 1] + note_height(bodies[&all[*i].id].1));
         }
     }
-    let tall = edges[edges.len() - 1].min(MAX_NOTES);
+    sweep_out(ui, st, below, &ids);
+    let going = st.ui.panels.going.iter().map(|g| g.row.y + g.row.h).fold(0.0, f32::max);
+    let tall = edges[edges.len() - 1].min(MAX_NOTES).max(going.min(st.ui.panels.notes_h));
     if (tall - st.ui.panels.notes_h).abs() > 0.5 {
         st.ui.panels.notes_h = tall;
         ui.request_repaint();
@@ -1458,19 +1393,63 @@ fn notes(ui: &mut Ui, st: &mut AppState, area: Rect) {
     rows.arrange(&ids, &edges, ui.now);
     let now = st.wall as i64;
     let view = rows.begin(ui, below, NOTE, &edges, |i| matches!(lines[i], NoteLine::Note(_)));
+    let mut seen = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        match l {
+        let what = match l {
             NoteLine::App(g) => {
-                let of: Vec<&Note> = by_app[*g].iter().map(|i| &all[*i]).collect();
-                app_row(ui, st, &of, COLORS[g % COLORS.len()], &look);
+                let of: Vec<Note> = by_app[*g].iter().map(|i| all[*i].clone()).collect();
+                let color = COLORS[g % COLORS.len()];
+                app_row(ui, st, &of, color, &look);
+                SeenWhat::App(of, color)
             }
-            NoteLine::Note(n) => note_row(ui, st, &all[*n], &bodies[&all[*n].id], &look, now),
-        }
+            NoteLine::Note(n) => {
+                let (note, body) = (&all[*n], &bodies[&all[*n].id]);
+                note_row(ui, st, note, body, &look, now);
+                SeenWhat::Note(note.clone(), body.clone())
+            }
+        };
+        seen.push(SeenRow {
+            id: ids[i],
+            y: look.r.y - below.y,
+            h: look.r.h,
+            what,
+        });
     }
     view.end(ui);
+    st.ui.panels.seen = seen;
     st.ui.panels.rows = rows;
     st.ui.panels.bodies = bodies;
+}
+
+/// Las filas que ya no están entre `ids` se van hacia la derecha mientras se
+/// apagan, de arriba abajo, también si las quitó otro programa.
+fn sweep_out(ui: &mut Ui, st: &mut AppState, list: Rect, ids: &[u64]) {
+    let p = &mut st.ui.panels;
+    let gone = std::mem::take(&mut p.seen).into_iter().filter(|s| !ids.contains(&s.id));
+    if ui.input.calm {
+        p.going.clear();
+    } else {
+        let t0 = ui.now;
+        p.going.extend(gone.enumerate().map(|(nth, row)| Going { row, nth, t0 }));
+    }
+    if p.going.is_empty() {
+        return;
+    }
+    let left = |g: &Going| notchi_core::sweep::swept(g.nth, ui.now - g.t0);
+    p.going.retain(|g| left(g).is_some());
+    let all: Vec<_> = p.going.iter().filter_map(|g| Some((g.row.clone(), left(g)?))).collect();
+    ui.request_anim();
+    let now = st.wall as i64;
+    ui.c.clip(list);
+    for (row, (at, shown)) in all {
+        let look = RowLook::going(Rect::new(list.x + at * SWEEP, list.y + row.y, list.w, row.h), shown);
+        match row.what {
+            SeenWhat::App(of, color) => app_row(ui, st, &of, color, &look),
+            SeenWhat::Note(n, body) => note_row(ui, st, &n, &body, &look, now),
+        }
+    }
+    ui.c.unclip();
 }
 
 enum NoteLine {
@@ -1479,8 +1458,8 @@ enum NoteLine {
 }
 
 /// El programa de los avisos que siguen: su icono, cuántos son y quitarlos.
-fn app_row(ui: &mut Ui, st: &mut AppState, of: &[&Note], color: Color, look: &RowLook) {
-    let (r, n) = (look.r, of[0]);
+fn app_row(ui: &mut Ui, st: &mut AppState, of: &[Note], color: Color, look: &RowLook) {
+    let (r, n) = (look.r, &of[0]);
     let c = Point::new(r.x + 14.0, r.center().y);
     let key = match n.app_id.is_empty() {
         true => String::new(),
@@ -1549,7 +1528,7 @@ fn ago_text(a: Ago) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notchi_core::panels::{News, Place, Playing, Power, Wifi};
+    use notchi_core::panels::{News, Place, Playing, Quick, Wifi};
 
     fn wifi(i: usize) -> Wifi {
         Wifi {
@@ -1573,14 +1552,23 @@ mod tests {
             inputs: (0..outputs).map(|_| Output::default()).collect(),
             mic: Some(Mic::default()),
         }));
-        d.take(News::Power(Power {
-            mode: Some(PowerMode::Balanced),
-            left_s: None,
-            brightness: Some(50),
-            screens: vec![Default::default(); outputs],
-            limit: Some(true),
-            alone: false,
-        }));
+        d.take(News::More {
+            quick: Quick {
+                wifi: Some(Radio::On),
+                night: Some(true),
+                quiet: Some(false),
+                ..Default::default()
+            },
+            power: Power {
+                mode: Some(PowerMode::Balanced),
+                left_s: None,
+                brightness: Some(50),
+                screens: vec![Default::default(); outputs],
+                limit: Some(true),
+                alone: false,
+            },
+            tray: Some(vec![Default::default(); apps]),
+        });
         d.take(News::Notes {
             notes: Notes::List((0..notes).map(|_| Note::default()).collect()),
             quiet: Some(false),
@@ -1588,7 +1576,9 @@ mod tests {
         d
     }
 
-    const ALL: [Kind; 9] = [
+    const ALL: [Kind; 11] = [
+        Kind::More,
+        Kind::Start,
         Kind::Network,
         Kind::Volume,
         Kind::Battery,
@@ -1615,7 +1605,7 @@ mod tests {
             for d in [Data::default(), data(0, 0, 0, 0), data(40, 9, 30, 200), data(9, 3, 9, 1)] {
                 for k in ALL {
                     let h = height(k, &d, &p);
-                    assert!((110.0..=360.0).contains(&h), "{k:?}: {h}");
+                    assert!((110.0..=400.0).contains(&h), "{k:?}: {h}");
                 }
             }
         }
@@ -1660,8 +1650,10 @@ mod tests {
         let h = |n| height(Kind::Network, &data(n, 0, 0, 0));
         assert_eq!(h(3) - h(2), ROW);
         assert_eq!(h(MAX_NETWORKS), h(MAX_NETWORKS + 10));
-        // Una sola salida no es una elección.
-        assert_eq!(height(Kind::Volume, &data(0, 1, 2, 0)), height(Kind::Volume, &data(0, 0, 2, 0)));
+        assert!(
+            height(Kind::Volume, &data(0, 1, 2, 0)) > height(Kind::Volume, &data(0, 0, 2, 0)),
+            "una sola salida también dice su nombre"
+        );
         assert!(height(Kind::Volume, &data(0, 2, 2, 0)) > height(Kind::Volume, &data(0, 1, 2, 0)));
         assert_eq!(
             height(Kind::Notifications, &data(0, 0, 0, 40)),

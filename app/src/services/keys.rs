@@ -14,8 +14,9 @@
 
 use crate::events::{AppEvent, EventSink};
 use notchi_core::sysnews::{klid_from_hkl, short_lang, KeyEdge, Klid, LayoutWatch};
+use notchi_core::win_tap::WinTap;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use windows::core::{HSTRING, PCWSTR};
@@ -27,14 +28,15 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, VK_CAPITAL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN,
-    VK_SPACE,
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
+    VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::Shell::SHLoadIndirectString;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer, PostThreadMessageW, SetTimer,
-    SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
-    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_KEYUP,
+    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
 /// Del gancho a su hilo: se pulsó Bloq Mayús / se soltó un modificador.
@@ -46,6 +48,10 @@ const WM_LANG: u32 = WM_APP + 21;
 const WM_LANG_BEFORE: u32 = WM_APP + 22;
 /// Del gancho a su hilo: la tecla que aparta el notch, pulsada (1) o no.
 const WM_ASIDE: u32 = WM_APP + 23;
+/// Del gancho a su hilo: un toque de la tecla de Windows.
+const WM_WIN: u32 = WM_APP + 24;
+/// Si la tecla de Windows abre el Inicio del notch.
+static TAKE_WIN: AtomicBool = AtomicBool::new(false);
 /// Las teclas que apartan el notch (`VK_SHIFT`…), 0 si no hay.
 static ASIDE: [AtomicI32; 2] = [AtomicI32::new(0), AtomicI32::new(0)];
 /// El tiempo que se deja a Windows para procesar la pulsación.
@@ -66,12 +72,55 @@ struct Keys {
     lang_timer: usize,
     layout: LayoutWatch,
     aside: bool,
+    win: WinTap,
 }
 
 /// Las teclas que apartan el notch, según los ajustes.
 pub fn set_aside_keys(mut keys: impl Iterator<Item = i32>) {
     for slot in &ASIDE {
         slot.store(keys.next().unwrap_or(0), Ordering::Relaxed);
+    }
+}
+
+pub fn take_win_key(on: bool) {
+    TAKE_WIN.store(on, Ordering::Relaxed);
+}
+
+/// Mira si termina un toque de la tecla de Windows y, si es del notch, lo dice
+/// y deja cerrado el Inicio de Windows. La tecla pasa siempre: para Windows no
+/// fue un toque porque entre pulsarla y soltarla hubo otra, una que ningún
+/// teclado tiene. Portado de Rusty Files (MIT, de gelenmedya).
+fn win_key(key: &KBDLLHOOKSTRUCT, down: bool) {
+    const NO_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+    // Lo que manda un programa no es un dedo (tampoco la tecla de arriba).
+    if key.flags.0 & LLKHF_INJECTED.0 != 0 {
+        return;
+    }
+    let held = |vk: VIRTUAL_KEY| unsafe { GetAsyncKeyState(vk.0 as i32) } < 0;
+    let modifier = down && [VK_CONTROL, VK_MENU, VK_SHIFT].into_iter().any(held);
+    let (tap, tid) = KEYS.with(|k| {
+        let mut k = k.borrow_mut();
+        (k.win.key(key.vkCode, down, modifier, key.time), k.tid)
+    });
+    if !tap || !TAKE_WIN.load(Ordering::Relaxed) {
+        return;
+    }
+    let press = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: NO_KEY,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    unsafe {
+        SendInput(
+            &[press(KEYBD_EVENT_FLAGS(0)), press(KEYEVENTF_KEYUP)],
+            std::mem::size_of::<INPUT>() as i32,
+        );
+        let _ = PostThreadMessageW(tid, WM_WIN, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -157,6 +206,7 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
                 k.lang_timer = unsafe { SetTimer(HWND::default(), t, SETTLE_MS * 4, None) };
             }),
             WM_LANG_BEFORE => lang_check(&sink),
+            WM_WIN => sink.send(AppEvent::WinKey),
             WM_ASIDE => sink.send(AppEvent::AsideKey(msg.wParam.0 != 0)),
             WM_TIMER => {
                 let id = msg.wParam.0;
@@ -189,10 +239,14 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
 unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         // SAFETY: con HC_ACTION, lParam apunta a un KBDLLHOOKSTRUCT válido
-        // mientras dura la llamada; solo se lee el código de tecla.
-        let vk = unsafe { (*(lp.0 as *const KBDLLHOOKSTRUCT)).vkCode };
+        // mientras dura la llamada.
+        let key = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
+        let vk = key.vkCode;
         let down = matches!(wp.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
         let up = matches!(wp.0 as u32, WM_KEYUP | WM_SYSKEYUP);
+        if down || up {
+            win_key(key, down);
+        }
         if (down || up) && is_aside_key(vk) {
             // Solo los cambios: pulsada, Windows la repite.
             KEYS.with(|k| {

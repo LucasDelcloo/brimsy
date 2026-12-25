@@ -19,19 +19,21 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Shortcuts => &["shortcuts"],
         Section::Display => &["monitor"],
         Section::Appearance => &["style", "frost_glass", "liquid_glass", "follow_rusty_skin", "follow_rusty_alone"],
-        Section::Shape => &[
-            "scale",
-            "minimal",
-            "closed_battery",
-            "battery_style",
-            "taskbar_row",
-            "taskbar_search",
-            "taskbar_hides_dock",
-        ],
+        Section::Shape => &["scale", "notch_width", "minimal", "closed_battery", "battery_style"],
+        Section::Taskbar => &["taskbar_row", "taskbar_search", "taskbar_win_key", "taskbar_hides_dock", "top_bar"],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages", "keep_clipboard"],
-        Section::Notices => &["dnd", "in_use_dot", "notices", "alert_sound", "huds", "moves"],
+        Section::Notices => &[
+            "dnd",
+            "in_use_dot",
+            "windows_notes",
+            "hide_windows_hud",
+            "notices",
+            "alert_sound",
+            "huds",
+            "moves",
+        ],
         Section::Agents => &["agents"],
         Section::Devices => &["devices"],
         Section::Mascot => &[
@@ -47,7 +49,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Pomodoro => &["pomodoro"],
         Section::Water => &["water"],
         Section::Todo => &["todo"],
-        Section::About => &[],
+        Section::About | Section::News => &[],
     }
 }
 

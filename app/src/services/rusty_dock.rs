@@ -4,6 +4,7 @@
 
 use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
+use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 
 use notchi_core::panels::{Kind, Place};
@@ -36,6 +37,8 @@ impl Panel {
             Panel::Button(Button::Battery) => Some(Kind::Battery),
             Panel::Calendar => Some(Kind::Calendar),
             Panel::Notifications => Some(Kind::Notifications),
+            Panel::Start => Some(Kind::Start),
+            Panel::Tray => Some(Kind::More),
             _ => None,
         }
     }
@@ -78,10 +81,7 @@ pub fn read() -> Option<RustyRow> {
 pub fn open(panel: Panel, row: Option<&RustyRow>) {
     let pipe = row.map(|r| r.pipe.clone());
     let spawned = std::thread::Builder::new().name("dock-panel".into()).spawn(move || {
-        // El clic fue aquí: su panel solo puede ponerse delante si se le deja.
-        unsafe {
-            let _ = AllowSetForegroundWindow(ASFW_ANY);
-        }
+        let_in_front();
         let told = pipe.is_some_and(|p| tell(&p, &format!("open {}\n", panel.word())));
         crate::pinfo!("taskbar row: {} ({})", panel.word(), if told { "Rusty Files" } else { "Windows" });
         if !told {
@@ -93,26 +93,50 @@ pub fn open(panel: Panel, row: Option<&RustyRow>) {
     }
 }
 
-/// Le dice al dock que quite sus islas de los lados mientras este programa siga
-/// en marcha (`line`), o que las devuelva.
-pub fn tell_sides(pipe: String, line: String) {
-    let spawned = std::thread::Builder::new().name("dock-sides".into()).spawn(move || {
-        let word = line.split(' ').nth(1).unwrap_or_default().trim();
-        // Un dock que arranca escribe su archivo antes de escuchar.
-        let told = (0..10).any(|i| {
-            if i > 0 {
-                std::thread::sleep(Duration::from_millis(500));
-            }
-            tell(&pipe, &line)
-        });
-        crate::pinfo!("taskbar row: side islands {word} ({})", if told { "told" } else { "no answer" });
-    });
-    if let Err(e) = spawned {
-        crate::pwarn!("taskbar row: no thread: {e}");
+/// El clic fue aquí: lo que abra otro programa solo puede ponerse delante si se
+/// le deja.
+pub fn let_in_front() {
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
     }
 }
 
-fn tell(pipe: &str, line: &str) -> bool {
+/// Le dice al dock que quite sus islas de los lados mientras este programa siga
+/// en marcha (`line`), o que las devuelva.
+///
+/// Todo lo que se queda puesto va por un solo hilo: dicho a la vez, "fuera" y
+/// "de vuelta" podrían llegar cambiados.
+pub fn tell_in_turn(pipe: String, line: String) {
+    static TURN: OnceLock<Option<mpsc::Sender<(String, String)>>> = OnceLock::new();
+    let turn = TURN.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<(String, String)>();
+        let run = move || {
+            for (pipe, line) in rx {
+                // Un dock que arranca escribe su archivo antes de escuchar.
+                let told = (0..10).any(|i| {
+                    if i > 0 {
+                        std::thread::sleep(Duration::from_millis(500));
+                    }
+                    tell(&pipe, &line)
+                });
+                let what = line.split(' ').take(2).collect::<Vec<_>>().join(" ");
+                crate::pinfo!("taskbar row: {} ({})", what.trim(), if told { "told" } else { "no answer" });
+            }
+        };
+        match std::thread::Builder::new().name("dock-tell".into()).spawn(run) {
+            Ok(_) => Some(tx),
+            Err(e) => {
+                crate::pwarn!("taskbar row: no thread: {e}");
+                None
+            }
+        }
+    });
+    if let Some(tx) = turn {
+        let _ = tx.send((pipe, line));
+    }
+}
+
+pub fn tell(pipe: &str, line: &str) -> bool {
     // Quien escuche no puede hacerse pasar por este usuario.
     const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
     for _ in 0..10 {

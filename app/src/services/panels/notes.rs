@@ -43,6 +43,19 @@ impl Reader {
     }
 }
 
+/// Quita un aviso sin el panel abierto, en su hilo: contesta otro proceso.
+pub fn dismiss_soon(id: u32) {
+    let spawned = std::thread::Builder::new().name("notchi-note".into()).spawn(move || {
+        let _com = crate::services::http::MtaGuard::new();
+        if let Err(e) = Reader::open().dismiss(&[id]) {
+            crate::pwarn!("notes: {e}");
+        }
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("notes: no thread to clear one ({e})");
+    }
+}
+
 /// Cada dato por su cuenta: de una app que Windows no sabe describir se enseña
 /// lo que haya.
 fn note(n: &UserNotification) -> Option<Note> {

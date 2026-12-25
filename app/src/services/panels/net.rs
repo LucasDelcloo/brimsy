@@ -327,7 +327,7 @@ fn all_radios() -> windows::core::Result<Vec<Radio>> {
 }
 
 /// La Wi-Fi y el Bluetooth de este PC; `None` el que no tenga.
-fn radios() -> (Option<Switch>, Option<Switch>) {
+pub(super) fn radios() -> (Option<Switch>, Option<Switch>) {
     let all = all_radios().unwrap_or_default();
     let of = |kind: RadioKind| {
         let r = all.iter().find(|r| r.Kind() == Ok(kind))?;

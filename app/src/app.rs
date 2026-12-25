@@ -136,7 +136,7 @@ const HUD_S: f64 = 1.5;
 const PEEK_S: f64 = 20.0;
 /// Lo que dura un aviso del sistema (spec de avisos y HUDs, 5.1; D91).
 const SYSTEM_PEEK_S: f64 = 2.5;
-/// Y el de un ayudante de IA: dos líneas que quizá haya que buscar con la vista.
+/// Y el de un ayudante de IA o de otro programa: dos líneas que quizá haya que buscar con la vista.
 const AGENT_PEEK_S: f64 = 6.0;
 /// Lo que queda como mínimo al quitar el puntero de encima del aviso.
 const PEEK_LEAVE_S: f64 = 3.0;
@@ -197,7 +197,7 @@ pub fn main_entry() -> i32 {
 }
 
 fn run() -> Result<i32> {
-    window::register_classes(island_wndproc, helper_wndproc, settings_wndproc)?;
+    window::register_classes(island_wndproc, helper_wndproc, settings_wndproc, bar_wndproc)?;
     let hwnd = window::create_island_window()?;
     let helper = window::create_helper_window()?;
     // Bloquear y desbloquear la sesión llega a la auxiliar (el cristal, D116).
@@ -227,6 +227,7 @@ fn run() -> Result<i32> {
     }
     // Escribir el archivo nuevo, y los valores saneados, para que la
     // migración ocurra una vez y se quede.
+    services::update::FIRST_RUN.store(s_out == LoadOutcome::Missing, std::sync::atomic::Ordering::Relaxed);
     if s_out == LoadOutcome::Missing || (settings != raw_settings && settings_writable) {
         if let Err(e) = save_json_atomic(&paths::settings_path(), &settings) {
             pwarn!("saving settings failed: {e}");
@@ -357,6 +358,14 @@ unsafe extern "system" fn helper_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: L
 /// La ventana de ajustes: sus mensajes van a `App::handle_settings` (D106).
 unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match with_app(|app| app.handle_settings(msg, wp, lp)) {
+        Some(Some(r)) => r,
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+/// La barra a lo ancho de la pantalla.
+unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match with_app(|app| app.handle_bar(msg, wp, lp)) {
         Some(Some(r)) => r,
         _ => DefWindowProcW(hwnd, msg, wp, lp),
     }
@@ -515,6 +524,10 @@ pub struct App {
     hud: Option<HudKind>,
     /// La ventana de ajustes, mientras está abierta (D106).
     settings_win: Option<crate::settings_window::SettingsWindow>,
+    /// En prueba: la fila a lo ancho de la pantalla.
+    bar: Option<crate::top_bar::TopBar>,
+    /// Los avisos de Windows que ya estaban; None hasta la primera lectura.
+    note_ids: Option<std::collections::HashSet<u32>>,
     /// Los ajustes del cristal que se arrastran en Ajustes, sin guardar
     /// todavía: el notch se dibuja con ellos (D133).
     glass_preview: Option<GlassPrefs>,
@@ -553,6 +566,10 @@ pub struct App {
     app_icons: Option<services::app_icons::AppIcons>,
     /// Lo último que se le dijo al dock de sus islas, y a cuál.
     sides_told: Option<(u32, String)>,
+    /// El dock al que se le dijo que la tecla de Windows es de aquí.
+    start_told: Option<u32>,
+    /// Hasta cuándo no se pone delante: un programa de fondo abre su menú.
+    menu_until: f64,
     /// Entre los dos contenidos que se funden, la fila se queda quieta.
     row_stays: bool,
     /// El último brillo conocido (el primero se guarda sin HUD, D97).
@@ -678,6 +695,8 @@ impl App {
             locked: false,
             hud: None,
             settings_win: None,
+            bar: None,
+            note_ids: None,
             glass_preview: None,
             glass_dark_ink: false,
             skin: None,
@@ -695,6 +714,8 @@ impl App {
             panel_service: None,
             app_icons: None,
             sides_told: None,
+            start_told: None,
+            menu_until: 0.0,
             row_stays: false,
             brightness: None,
             caps: None,
@@ -761,6 +782,9 @@ impl App {
         // el usuario no ha contestado, se le pregunta en el notch.
         autostart::report(self.sink.clone(), None);
         services::update::init(self.sink.clone());
+        if !self.simulate {
+            services::update::tell_if_updated();
+        }
         self.schedule_update();
         crate::agent_link::report(self.sink.clone(), None);
         self.schedule_minute_timer();
@@ -859,8 +883,33 @@ impl App {
         }
     }
 
+    /// Al irse, Windows vuelve a enseñar sus avisos.
+    fn leave_windows_alone(&mut self) {
+        if self.st.settings.windows_notes && !self.simulate {
+            if let Err(e) = services::panels::quiet::set(false) {
+                pwarn!("notes: Windows' do not disturb stays on ({e})");
+            }
+        }
+    }
+
+    /// Lo que Windows deja de enseñar por su cuenta: sus avisos y su barra de
+    /// volumen.
+    fn sync_windows(&mut self, before: Option<&Settings>) {
+        if self.simulate {
+            return;
+        }
+        let s = &self.st.settings;
+        services::windows_hud::set(s.hide_windows_hud && (s.huds.volume || s.huds.brightness));
+        if before.map_or(s.windows_notes, |b| b.windows_notes != s.windows_notes) {
+            services::panels::quiet::hold(s.windows_notes);
+        }
+    }
+
     fn shutdown(&mut self) -> i32 {
+        self.leave_windows_alone();
         dragdrop::revoke(self.hwnd);
+        // Devuelve el sitio que reservaba.
+        self.bar = None;
         self.glass.stop(self.hwnd, &mut self.gfx);
         // Antes de destruir la auxiliar: quita su registro AppBar y los ganchos.
         if let Some(w) = self.fullscreen_watch.take() {
@@ -917,11 +966,12 @@ impl App {
         let mon_w = self.monitor.rect.right - self.monitor.rect.left;
         let avail_h = (self.monitor.work.bottom - self.monitor.top()) as f32 / s;
         self.st.planner_size = planner_size(mon_w as f32 / s, avail_h);
+        let widest = pages::LYRICS_W.max(self.st.settings.notch_width.dp());
         let (bw, bh) = if self.big_surface {
             let (pw, ph) = self.st.planner_size;
-            (pages::LYRICS_W.max(pw), pages::PAGE_H.max(ph))
+            (widest.max(pw), pages::PAGE_H.max(ph))
         } else {
-            (pages::LYRICS_W, pages::PAGE_H)
+            (widest, pages::PAGE_H)
         };
         let (w, h) = surface_size(&self.island, bw, bh, s, mon_w);
         let surface = Surface {
@@ -940,6 +990,7 @@ impl App {
             }
             // Otra pantalla u otra escala: sus paneles van bajo el nuevo sitio.
             self.tell_sides();
+            self.sync_win_key();
         }
     }
 
@@ -1213,7 +1264,8 @@ impl App {
                 // salvo escribiendo o con el planificador abierto.
                 // En un icono de la fila con menú, abre el suyo.
                 let id = self.hit_at(self.mouse_dip(lp)).map(|h| h.id);
-                if let Some(id) = id.filter(|id| self.expanded && pages::taskbar::has_menu(*id)) {
+                let menu = |id: &u64| pages::taskbar::has_menu(*id) || pages::panels::more::is_tray(*id, &self.st.panels);
+                if let Some(id) = id.filter(|id| self.expanded && menu(id)) {
                     self.input.clicked = Some((id, MouseButton::Right));
                     self.request_frame();
                 } else if right_click_acts(self.text_focus, self.planner_open) {
@@ -1234,7 +1286,16 @@ impl App {
             WM_MOUSEHWHEEL => {
                 let delta = ((wp.0 >> 16) & 0xffff) as u16 as i16 as f32 / WHEEL_DELTA as f32;
                 let now = clock::mono();
-                if let (Some(p), Some(forward)) = (wheel_page(&self.mode), self.swipe.step(delta, now)) {
+                if let Mode::Panel(kind) = self.mode {
+                    let next = self
+                        .swipe
+                        .step(delta, now)
+                        .and_then(|forward| kind.beside(forward, |k| pages::taskbar::shows(&self.st, k)));
+                    if let Some(next) = next {
+                        self.page_switch_t = now;
+                        self.toggle_panel(next);
+                    }
+                } else if let (Some(p), Some(forward)) = (wheel_page(&self.mode), self.swipe.step(delta, now)) {
                     let toggles = self.st.settings.pages;
                     self.set_page(if forward { p.next_on(&toggles) } else { p.prev_on(&toggles) });
                     // Lo que el gesto se tuerza hacia arriba o abajo no pasa otra.
@@ -1333,6 +1394,10 @@ impl App {
                     self.input.focused = None;
                     self.input.edit = None;
                     self.set_noactivate(true);
+                    // Inicio se abrió para escribir: otra ventana delante lo cierra.
+                    if self.st.panel == Some(notchi_core::panels::Kind::Start) {
+                        self.collapse();
+                    }
                     self.request_frame();
                 }
                 // Un clic fuera del notch (otra ventana se activa) cierra el
@@ -1380,6 +1445,7 @@ impl App {
         if msg == self.taskbar_created_msg && msg != 0 {
             // Explorer reiniciado: el icono hay que volver a ponerlo, y el
             // registro AppBar de la pantalla completa también.
+            self.sync_windows(None);
             if let Some(w) = &self.fullscreen_watch {
                 w.on_taskbar_created();
             }
@@ -1524,6 +1590,7 @@ impl App {
             }
             WM_QUERYENDSESSION => Some(LRESULT(1)),
             WM_ENDSESSION => {
+                self.leave_windows_alone();
                 self.save_now();
                 self.save_settings_now();
                 self.save_clips();
@@ -1609,6 +1676,7 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
                 }
                 services::keys::set_aside_keys(self.st.settings.aside.keys());
+                self.sync_windows(None);
                 if self.services.is_none() {
                     self.services = Some(services::Services::start(&self.sink, &needs(&self.st.settings)));
                 }
@@ -1792,10 +1860,14 @@ impl App {
             AppEvent::RustyRow => {
                 self.st.dock_row = services::rusty_dock::read();
                 self.tell_sides();
+                self.sync_win_key();
                 self.request_frame();
             }
             AppEvent::Panel { news, done } => {
                 if self.simulate || self.panel_service.as_ref().is_some_and(|s| s.is_current(done)) {
+                    if let notchi_core::panels::News::Notes { notes, .. } = &news {
+                        self.st.count_notes(notes);
+                    }
                     self.st.panels.take(news);
                     self.request_frame();
                 }
@@ -1921,6 +1993,12 @@ impl App {
                     self.offer_hud(HudKind::Brightness(n));
                 }
             }
+            AppEvent::Notes(notes) => {
+                self.st.count_notes(&notes);
+                self.new_notes(&notes);
+                self.request_frame();
+            }
+            AppEvent::WinKey => self.toggle_start(),
             AppEvent::AsideKey(down) => {
                 self.aside.key = down;
                 self.aside_step();
@@ -1935,6 +2013,11 @@ impl App {
                 }
             }
             AppEvent::Foreground => {
+                // Lo abrió la barra y el puntero no llegó a entrar: se va al
+                // pasar a otra ventana.
+                if self.bar.is_some() && self.st.panel.is_some() && !self.hovering && clock::mono() >= self.menu_until {
+                    self.collapse();
+                }
                 if !self.fullscreen {
                     self.raise();
                 }
@@ -1974,6 +2057,13 @@ impl App {
                     }
                 }
                 self.refresh_settings_window();
+            }
+            AppEvent::Updated => {
+                self.offer_system(PeekKind::Updated);
+                // Con el notch ocupado, en el próximo arranque.
+                if self.peek == Some(PeekKind::Updated) {
+                    services::update::remember_ran();
+                }
             }
             AppEvent::Resumed => {
                 // El temporizador no cuenta lo dormido.
@@ -2094,9 +2184,100 @@ impl App {
         }
         if let Some(r) = row {
             let line = want.as_ref().map_or(notchi_core::taskbar_row::SIDES_BACK, |w| &w.1);
-            services::rusty_dock::tell_sides(r.pipe.clone(), line.to_string());
+            services::rusty_dock::tell_in_turn(r.pipe.clone(), line.to_string());
         }
         self.sides_told = want;
+    }
+
+    /// Con la fila puesta, la tecla de Windows abre el Inicio de aquí, y el dock
+    /// deja de abrir el suyo; en pantalla completa el notch no se abre, y la
+    /// tecla vuelve a quien la tenía.
+    fn sync_win_key(&mut self) {
+        let s = &self.st.settings;
+        let on = s.taskbar_row && s.taskbar_win_key && !self.fullscreen;
+        services::keys::take_win_key(on);
+        let row = self.st.dock_row.as_ref().filter(|r| r.lends_start);
+        let want = row.and_then(|r| r.pid).filter(|_| on);
+        if want == self.start_told {
+            return;
+        }
+        if let Some(r) = row {
+            let line = notchi_core::taskbar_row::start_away(want.map(|_| std::process::id()));
+            services::rusty_dock::tell_in_turn(r.pipe.clone(), line);
+        }
+        self.start_told = want;
+    }
+
+    /// Pone, quita o pone al día la barra a lo ancho de la pantalla.
+    fn sync_bar(&mut self) {
+        use notchi_core::settings::TopBar as Bar;
+        let s = &self.st.settings;
+        let mode = if s.taskbar_row { s.top_bar } else { Bar::Off };
+        if mode == Bar::Off {
+            self.bar = None;
+            self.st.row_in_bar = false;
+            return;
+        }
+        let dpi = self.gfx.scale() * 96.0;
+        if self.bar.is_none() {
+            match crate::top_bar::TopBar::open(mode, self.monitor, dpi, self.simulate) {
+                Ok(b) => {
+                    b.stay_under(self.hwnd);
+                    self.bar = Some(b);
+                }
+                Err(e) => return pwarn!("top bar: no window ({e})"),
+            }
+        }
+        let look = match &self.skin {
+            Some(skin) => skin.look(false),
+            None => *notchi_core::look::look_for(self.style()),
+        };
+        let accent = self.skin.as_ref().map(|s| Color::hex(s.notch_accent));
+        let font = self.skin.as_ref().and_then(|s| s.font.as_deref());
+        if let Some(b) = &mut self.bar {
+            b.sync(&self.st, mode, self.monitor, dpi, look, accent, font, self.fullscreen);
+            let mut r = RECT::default();
+            let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
+            let half = self.st.settings.notch_width.dp() / 2.0;
+            self.st.row_in_bar = b.clear_of((r.left + r.right) / 2, half);
+        }
+    }
+
+    fn handle_bar(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        let r = self.bar.as_mut()?.handle(&mut self.st, self.input.calm, msg, wp, lp);
+        if self.st.cmds.is_empty() {
+            return r;
+        }
+        // Lo que se abre se abre en el notch; pulsar otra vez lo cierra.
+        let opens = |c: &Command| match c {
+            Command::OpenPanel(p) => p.own(),
+            Command::OpenMenu(p) => Some(notchi_core::panels::Kind::Menu(*p)),
+            _ => None,
+        };
+        if let Some(kind) = self.st.cmds.iter().find_map(opens) {
+            self.st.cmds.retain(|c| opens(c).is_none());
+            self.toggle_from_afar(kind);
+        }
+        self.run_commands();
+        self.request_frame();
+        r
+    }
+
+    /// El Inicio del notch, con el cursor ya en su buscador.
+    fn toggle_start(&mut self) {
+        self.toggle_from_afar(notchi_core::panels::Kind::Start);
+    }
+
+    /// Abre el notch en `kind`, o lo cierra si ya lo enseña: lo pidió una tecla
+    /// o la barra, no el puntero sobre él.
+    fn toggle_from_afar(&mut self, kind: notchi_core::panels::Kind) {
+        if self.expanded && self.st.panel == Some(kind) {
+            return self.collapse();
+        }
+        self.expand();
+        if self.expanded && self.st.panel != Some(kind) {
+            self.toggle_panel(kind);
+        }
     }
 
     /// Abre el panel `kind` en lugar de la página, o vuelve a ella si ya estaba.
@@ -2118,6 +2299,13 @@ impl App {
         self.big_surface = true;
         if !self.simulate {
             self.panel_service = services::panels::PanelService::start(kind, self.sink.clone());
+        }
+        if kind == notchi_core::panels::Kind::Start {
+            self.input
+                .focus_field(pages::panels::start::field(), "", pages::panels::start::MAX_CHARS);
+            if !self.simulate {
+                self.focus_text();
+            }
         }
         self.request_frame();
     }
@@ -2815,6 +3003,7 @@ impl App {
                         let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
                         match (&old, &mode) {
                             (Mode::Open(p), Mode::Open(_)) => pages::draw(*p, &mut ghost, st, old_body),
+                            (Mode::Panel(k), Mode::Panel(_)) => pages::panels::draw(&mut ghost, st, old_body, *k),
                             _ => draw_mode(&mut ghost, st, &old, old_body),
                         }
                     });
@@ -2825,8 +3014,14 @@ impl App {
                         let page = canvas.layered(lay, 1.0, to, |c| {
                             draw_with(c, input, &mut hits, now, |ui| pages::draw(*p, ui, st, lay))
                         });
-                        let header = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay));
+                        let header = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay, false));
                         both(page, header)
+                    } else if let (Mode::Panel(_), Mode::Panel(k)) = (&old, &mode) {
+                        let panel = canvas.layered(lay, 1.0, to, |c| {
+                            draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
+                        });
+                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
+                        both(panel, row)
                     } else {
                         // Con la letra desplegada la cabecera va en otro sitio.
                         canvas.layered(lay, 1.0, to, |c| draw_content(c, input, &mut hits, st, &mode, lay, now))
@@ -2953,6 +3148,7 @@ impl App {
             }
         }
         self.schedule_pomodoro();
+        self.sync_bar();
 
         // Decidir si el reloj de frames sigue. El movimiento real va a la
         // frecuencia completa; el ambiental (ecualizador) cada n refrescos.
@@ -3658,6 +3854,8 @@ impl App {
     /// ponen encima, y salen el Pomodoro aplazado y lo que esperaba.
     fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = on;
+        services::windows_hud::set_active(!on);
+        self.sync_win_key();
         if on {
             if self.planner_open {
                 self.close_planner(false);
@@ -3934,6 +4132,7 @@ impl App {
         self.set_pace();
         self.watch_row();
         self.tell_sides();
+        self.sync_win_key();
         if !new.taskbar_row {
             self.close_panel();
         }
@@ -3941,6 +4140,7 @@ impl App {
             self.rest_after = new.mascot_after_s as f64;
         }
         services::keys::set_aside_keys(new.aside.keys());
+        self.sync_windows(Some(&old));
         if let Some(s) = self.services.as_mut() {
             s.reconcile(&needs(&new), &self.sink);
         }
@@ -4249,6 +4449,9 @@ impl App {
     /// Vuelve a poner el notch (y su ventana visual) encima de las demás
     /// "siempre encima", sin activarlo (spec 6.3, D94).
     fn raise(&self) {
+        if clock::mono() < self.menu_until {
+            return;
+        }
         // O20: solo si algo tapa el notch; SetWindowPos con nada encima hace
         // que DWM recomponga sin motivo en cada cambio de primer plano.
         let Some(class) = services::fullscreen::window_above(self.hwnd) else {
@@ -4259,6 +4462,9 @@ impl App {
         unsafe {
             if let Some(v) = self.gfx.visual_hwnd() {
                 let _ = SetWindowPos(v, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            }
+            if let Some(b) = &self.bar {
+                b.stay_under(self.hwnd);
             }
             let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
         }
@@ -4408,6 +4614,24 @@ impl App {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
             self.show_peek(kind, false);
+        }
+    }
+
+    /// El más nuevo de los avisos que no estaban la última vez sale en el notch.
+    fn new_notes(&mut self, notes: &notchi_core::panels::Notes) {
+        let notchi_core::panels::Notes::List(all) = notes else { return };
+        let seen = self.note_ids.replace(all.iter().map(|n| n.id).collect());
+        // Los que ya estaban al arrancar no son noticia.
+        let Some(seen) = seen else { return };
+        let Some(n) = all.iter().find(|n| !seen.contains(&n.id)) else {
+            return;
+        };
+        let kind = PeekKind::Note(n.clone());
+        let free = arrive(self.blocked(), self.showing(), Incoming::System) == Verdict::Show;
+        if self.st.settings.windows_notes && free {
+            pinfo!("peek: {}", system_log_name(&kind));
+            self.dismiss_peek();
+            self.show_peek(kind, true);
         }
     }
 
@@ -4677,6 +4901,24 @@ impl App {
                         services::rusty_dock::open(panel, self.st.dock_row.as_ref());
                     }
                 },
+                Command::HiddenIcons => {
+                    self.collapse();
+                    services::rusty_dock::open(services::rusty_dock::Panel::Tray, self.st.dock_row.as_ref());
+                }
+                Command::Launch(key) => {
+                    // Antes de soltar el teclado: lo que se abre va delante.
+                    services::rusty_dock::let_in_front();
+                    crate::shell::open(&key);
+                    self.collapse();
+                }
+                Command::ShutNotch => self.collapse(),
+                Command::OpenNews => {
+                    self.end_peek();
+                    self.open_settings();
+                    if let Some(w) = &mut self.settings_win {
+                        w.show_news();
+                    }
+                }
                 Command::OpenMenu(place) => self.toggle_panel(notchi_core::panels::Kind::Menu(place)),
                 Command::KeepAwake(on) => {
                     self.st.awake = services::quick::keep_awake(on);
@@ -4711,7 +4953,19 @@ impl App {
                     }
                 }
                 Command::Panel(what) => {
+                    if matches!(what, notchi_core::panels::Do::Tray(..)) {
+                        self.menu_until = clock::mono() + 1.0;
+                    }
+                    if let (notchi_core::panels::Do::Quiet(on), true) = (&what, self.st.settings.windows_notes) {
+                        // Los avisos los enseña el notch: es él quien calla.
+                        self.set_dnd(*on);
+                        continue;
+                    }
                     self.st.panels.expect(&what, clock::mono());
+                    if let Some(notes) = self.st.panels.notes.take() {
+                        self.st.count_notes(&notes);
+                        self.st.panels.notes = Some(notes);
+                    }
                     if let Some(s) = &mut self.panel_service {
                         s.ask(what);
                     }
@@ -4721,8 +4975,12 @@ impl App {
                     crate::shell::open_uri(page);
                 }
                 Command::OpenNote { id, app } => {
-                    if let Some(s) = &mut self.panel_service {
-                        s.ask(notchi_core::panels::Do::Dismiss(vec![id]));
+                    match &mut self.panel_service {
+                        Some(s) => s.ask(notchi_core::panels::Do::Dismiss(vec![id])),
+                        None => services::panels::notes::dismiss_soon(id),
+                    }
+                    if self.peek.is_some() {
+                        self.end_peek();
                     }
                     self.collapse();
                     if !app.is_empty() {
@@ -4838,13 +5096,13 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
                 Geom::new(w, 30.0, 14.0)
             }
         }
-        Mode::Open(_) => Geom::new(pages::PAGE_W, pages::PAGE_H, 32.0),
+        Mode::Open(_) => Geom::new(st.settings.notch_width.dp(), pages::PAGE_H, 32.0),
         Mode::Lyrics => Geom::new(pages::LYRICS_W, pages::PAGE_H, 32.0),
         Mode::Peek(_) => Geom::new(310.0, 60.0, 19.0),
         Mode::Hud(_) => Geom::new(220.0, 36.0, 16.0),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
         Mode::Panel(k) => Geom::new(
-            pages::PAGE_W,
+            st.settings.notch_width.dp(),
             pages::panels::height(*k, &st.panels, &st.ui.panels).min(st.planner_size.1),
             32.0,
         ),
@@ -4868,6 +5126,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Move) => crate::move_peek::draw(ui, st, body),
         Mode::Peek(PeekKind::AskLinks) => activities::draw_links_peek(ui, st, body),
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
+        Mode::Peek(k @ (PeekKind::Note(_) | PeekKind::Updated)) => activities::draw_click_peek(ui, st, body, k),
         Mode::Peek(k) => {
             let told = matches!(k, PeekKind::Agent(n) if crate::agent_peek::draw(ui, st, body, n));
             if !told {
@@ -5211,7 +5470,7 @@ fn pomodoro_on_phase_end(quiet: bool) -> PomodoroAction {
 
 /// Cuánto dura un aviso: 20 s un recordatorio (D52), 2,5 s uno del sistema.
 fn peek_secs(kind: &PeekKind) -> f64 {
-    if matches!(kind, PeekKind::Agent(_)) {
+    if matches!(kind, PeekKind::Agent(_) | PeekKind::Note(_) | PeekKind::Updated) {
         AGENT_PEEK_S
     } else if is_reminder(kind) {
         PEEK_S
@@ -5237,6 +5496,8 @@ fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::AskAutostart => "autostart question",
         PeekKind::AskLinks => "AI helpers question",
         PeekKind::Update(_) => "new version",
+        PeekKind::Updated => "what's new",
+        PeekKind::Note(_) => "notification",
     }
 }
 
@@ -5253,6 +5514,7 @@ fn peek_chime(kind: &PeekKind) -> Option<Chime> {
     match kind {
         PeekKind::Water => Some(Chime::Water),
         PeekKind::Task(_) => Some(Chime::Task),
+        PeekKind::Note(_) => Some(Chime::Note),
         _ => None,
     }
 }
@@ -5420,6 +5682,8 @@ fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Move => s.moves.on,
         PeekKind::AskAutostart | PeekKind::AskLinks => true,
         PeekKind::Update(_) => s.update_check,
+        PeekKind::Updated => true,
+        PeekKind::Note(_) => s.windows_notes,
     }
 }
 
@@ -5527,6 +5791,9 @@ fn wheel_page(m: &Mode) -> Option<PageKind> {
 /// Si de `from` a `to` se pasa de una página a otra, y si es avanzando en el
 /// orden del usuario. Abrir la letra es seguir en Música: no se desliza.
 fn slide_forward(from: &Mode, to: &Mode, toggles: &notchi_core::settings::PageToggles) -> Option<bool> {
+    if let (Mode::Panel(a), Mode::Panel(b)) = (from, to) {
+        return b.is_after(*a);
+    }
     let (a, b) = (wheel_page(from)?, wheel_page(to)?);
     if a == b {
         return None;

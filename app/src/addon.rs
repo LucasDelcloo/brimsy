@@ -68,7 +68,7 @@ pub fn rusty_look() -> Option<notchi_core::rusty_look::RustyLook> {
 
 /// La carpeta de ajustes de Rusty Files: la de `RUSTYFILES_CONFIG_DIR` (sus
 /// copias de prueba) o `%APPDATA%\rustyfiles`.
-fn rusty_files_dir() -> Option<PathBuf> {
+pub fn rusty_files_dir() -> Option<PathBuf> {
     std::env::var_os("RUSTYFILES_CONFIG_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)

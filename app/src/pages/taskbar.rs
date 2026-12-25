@@ -41,6 +41,18 @@ const CHEVRON: u64 = 1;
 const CLOCK: u64 = 2;
 const BELL: u64 = 3;
 const BUTTONS: u64 = 10;
+/// Lo que tarda el número de la campana en salir o irse (s).
+const BADGE_S: f64 = 0.18;
+
+/// Si la fila tiene ahora el icono que abre `kind`.
+pub fn shows(st: &AppState, kind: notchi_core::panels::Kind) -> bool {
+    let all = st.dock_row.as_ref().map_or(&USUAL[..], |r| &r.buttons);
+    match kind {
+        Kind::Battery if !st.power.has_battery || st.power.percent.is_none() => false,
+        Kind::Network | Kind::Volume | Kind::Battery => all.iter().any(|b| Panel::Button(*b).own() == Some(kind)),
+        _ => true,
+    }
+}
 
 /// Si `id` es un icono de la fila con su propio menú.
 pub fn has_menu(id: crate::ui::WidgetId) -> bool {
@@ -63,9 +75,9 @@ fn tip_for(st: &AppState, panel: Panel) -> String {
 fn name_for(st: &AppState, panel: Panel) -> String {
     use notchi_core::i18n::percent;
     use notchi_core::tf;
-    let count = st.dock_row.as_ref().map_or(0, |r| r.notifications);
+    let count = st.notes_waiting();
     match panel {
-        Panel::Tray => t!("Iconos ocultos", "Hidden icons").into(),
+        Panel::Tray => t!("Más", "More").into(),
         Panel::Button(Button::Volume) if st.volume.known && st.volume.muted => t!("Volumen: en silencio", "Volume: muted").into(),
         Panel::Button(Button::Volume) if st.volume.known => {
             tf!("Volumen: {}", "Volume: {}", percent((st.volume.level * 100.0).round() as u8))
@@ -121,6 +133,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
     if wave.step(to, ui.now, calm) {
         ui.request_anim();
     }
+    let count = badge(st.notes_waiting());
+    // Sin avisos se encoge hasta irse, aún con su último número.
+    let on = ui.ease(wid("bar.badge"), 0.0, if count.is_some() { 1.0 } else { 0.0 }, BADGE_S);
+    if count.is_some() {
+        st.ui.header.badge = count;
+    }
+    let count = st.ui.header.badge.clone().filter(|_| on > 0.0);
     let mut open = None;
     let mut menu = None;
     let shown = st.panel;
@@ -189,7 +208,6 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
         ui.c.text(&time, r(-12.5, 13.0), &time_style());
         ui.c.text(&date, r(0.0, 12.5), &date_style());
     });
-    let count = row.as_ref().and_then(|r| badge(r.notifications));
     press(ui, BELL, l.bell, Panel::Notifications, &mut |ui, c, color| {
         ui.c.icon(Icon::Bell, Rect::from_center(c, ICON, ICON), color);
         if let Some(n) = &count {
@@ -201,8 +219,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             let w = (ui.c.measure(n, &s, 40.0).0 + 4.0).max(BADGE_H);
             // En la esquina, y crece hacia fuera: la campana se sigue viendo.
             let r = Rect::new(c.x + 0.5, c.y - 12.0, w, BADGE_H);
-            ui.c.fill_rrect(r, BADGE_H / 2.0, palette::FOCUS);
-            ui.c.text(n, r, &s);
+            let outer = ui.c.save_transform();
+            ui.c.scale_about(r.center(), 0.4 + 0.6 * on);
+            ui.c.fill_rrect(r, BADGE_H / 2.0, palette::FOCUS.mul_alpha(on));
+            ui.c.text(n, r, &s.color(palette::ON_ACCENT.mul_alpha(on)));
+            ui.c.restore_transform(outer);
         }
     });
     if let Some(r) = l.search {

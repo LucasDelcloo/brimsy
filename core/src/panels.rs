@@ -1,13 +1,19 @@
-//! Los paneles que los botones de la fila abren dentro del notch: red, sonido,
-//! batería, calendario y avisos. Aquí, lo que se sabe de cada uno y cómo se
+//! Los paneles que los botones de la fila abren dentro del notch: Inicio, el
+//! resto (la flecha), red, sonido, batería, calendario y avisos. Aquí, lo que se sabe de cada uno y cómo se
 //! ordena; leerlo de Windows y dibujarlo es de la app.
 
 use crate::datetime::Date;
 use crate::ical::Occurrence;
+use crate::start::Apps;
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Kind {
+    /// Lo que abre la flecha: los botones rápidos, el brillo, el modo de
+    /// energía y los iconos de los programas de fondo.
+    More,
+    /// Los programas, y buscarlos.
+    Start,
     Network,
     Volume,
     Battery,
@@ -19,7 +25,48 @@ pub enum Kind {
 
 impl Kind {
     /// Los que abre un clic; los menús, aparte.
-    pub const ALL: [Kind; 5] = [Kind::Network, Kind::Volume, Kind::Battery, Kind::Calendar, Kind::Notifications];
+    pub const ALL: [Kind; 7] = [
+        Kind::Start,
+        Kind::More,
+        Kind::Network,
+        Kind::Volume,
+        Kind::Battery,
+        Kind::Calendar,
+        Kind::Notifications,
+    ];
+
+    /// Por los que se pasa deslizando dos dedos, en el orden de la fila. La
+    /// Seguridad de Windows no está: se abre fuera del notch.
+    const SWIPED: [Kind; 6] = [
+        Kind::More,
+        Kind::Network,
+        Kind::Volume,
+        Kind::Battery,
+        Kind::Calendar,
+        Kind::Notifications,
+    ];
+
+    /// El de al lado entre los que hay (`there`); del último no se pasa.
+    pub fn beside(self, forward: bool, there: impl Fn(Kind) -> bool) -> Option<Kind> {
+        let at = Self::SWIPED.iter().position(|k| *k == self)?;
+        if forward {
+            Self::SWIPED[at + 1..].iter().copied().find(|k| there(*k))
+        } else {
+            Self::SWIPED[..at].iter().rev().copied().find(|k| there(*k))
+        }
+    }
+
+    /// Si parte de lo suyo tarda (los monitores, los dispositivos, la lista de
+    /// programas) y se enseña justo después de lo primero.
+    pub fn arrives_twice(self) -> bool {
+        matches!(self, Kind::More | Kind::Start | Kind::Network | Kind::Battery)
+    }
+
+    /// Hacia dónde se va de uno a otro; `None` si no están en la misma fila.
+    pub fn is_after(self, other: Kind) -> Option<bool> {
+        let at = |k| Self::SWIPED.iter().position(|o| *o == k);
+        Some(at(self)? > at(other)?)
+    }
 }
 
 /// El icono de la fila al que se le pidió su menú.
@@ -348,15 +395,37 @@ pub struct Network {
     pub failed: Option<String>,
     /// `None` hasta que se leen: tardan un poco más.
     pub devices: Option<Vec<Device>>,
+}
+
+/// Los botones rápidos del panel de la flecha.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Quick {
+    pub wifi: Option<Radio>,
+    pub bluetooth: Option<Radio>,
     /// Windows está en modo oscuro.
     pub dark: bool,
     /// La luz nocturna; `None` si Windows no la tiene o no se entiende.
     pub night: Option<bool>,
     /// En qué pantallas se ve; `None` si solo hay una.
     pub show: Option<Show>,
+    /// El "No molestar" de Windows; `None` si no se puede saber.
+    pub quiet: Option<bool>,
 }
 
-impl Network {
+/// Un programa de fondo con icono en la bandeja del sistema.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Tray {
+    /// Como lo conoce el dock, para decirle cuál se pulsó.
+    pub key: u64,
+    /// Lo que dice al pasar el ratón.
+    pub tip: String,
+    /// Su dibujo, entre los iconos ya cargados.
+    pub icon: String,
+}
+
+impl Quick {
     /// Si todo lo que emite está apagado; `None` si no hay nada que apagar.
     pub fn airplane(&self) -> Option<bool> {
         let all = [self.wifi, self.bluetooth];
@@ -484,6 +553,16 @@ pub enum Notes {
 /// Lo que cuenta el hilo del panel abierto.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub enum News {
+    More {
+        #[serde(default)]
+        quick: Quick,
+        #[serde(default)]
+        power: Power,
+        /// Los programas de fondo; `None` si nadie los cuenta.
+        #[serde(default)]
+        tray: Option<Vec<Tray>>,
+    },
+    Start(Apps),
     Network(Network),
     Sound(Sound),
     Power(Power),
@@ -531,6 +610,8 @@ pub enum Do {
     /// Apagar todo lo que emite, o encender lo que estaba.
     Airplane(bool),
     Show(Show),
+    /// Pulsar el icono de un programa de fondo; con el botón derecho, su menú.
+    Tray(u64, bool),
     /// Quitar estos avisos.
     Dismiss(Vec<u32>),
     /// El "No molestar" de Windows.
@@ -550,6 +631,9 @@ const SCAN_S: f64 = 4.0;
 /// Lo que se sabe para dibujar los paneles.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Data {
+    pub quick: Option<Quick>,
+    pub tray: Option<Vec<Tray>>,
+    pub apps: Option<Apps>,
     pub network: Option<Network>,
     pub sound: Option<Sound>,
     pub power: Option<Power>,
@@ -567,6 +651,13 @@ pub struct Data {
 impl Data {
     pub fn take(&mut self, news: News) {
         match news {
+            News::More { quick, power, tray } => {
+                self.quiet = quick.quiet;
+                self.quick = Some(quick);
+                self.power = Some(power);
+                self.tray = tray;
+            }
+            News::Start(a) => self.apps = Some(a),
             News::Network(n) => {
                 let done = |j: &str| n.failed.as_deref() == Some(j) || n.list.iter().any(|w| w.connected && w.name == *j);
                 if self.joining.as_ref().is_some_and(|(j, _)| done(j)) {
@@ -639,8 +730,13 @@ impl Data {
                     a.muted = *on;
                 }
             }
-            Do::Quiet(on) => self.quiet = Some(*on),
-            Do::Days(..) => {}
+            Do::Quiet(on) => {
+                self.quiet = Some(*on);
+                if let Some(q) = &mut self.quick {
+                    q.quiet = Some(*on);
+                }
+            }
+            Do::Days(..) | Do::Tray(..) => {}
             Do::Output(id) => {
                 for o in self.sound.iter_mut().flat_map(|s| &mut s.outputs) {
                     o.current = o.id == *id;
@@ -668,22 +764,22 @@ impl Data {
                 }
             }
             Do::Dark(on) => {
-                if let Some(n) = &mut self.network {
+                if let Some(n) = &mut self.quick {
                     n.dark = *on;
                 }
             }
             Do::Night(on) => {
-                if let Some(n) = &mut self.network {
+                if let Some(n) = &mut self.quick {
                     n.night = Some(*on);
                 }
             }
             Do::Show(show) => {
-                if let Some(n) = &mut self.network {
+                if let Some(n) = &mut self.quick {
                     n.show = Some(*show);
                 }
             }
             Do::Airplane(fly) => {
-                if let Some(n) = &mut self.network {
+                if let Some(n) = &mut self.quick {
                     let free = |r: &&mut Radio| **r != Radio::Locked;
                     if let Some(r) = n.wifi.as_mut().filter(free) {
                         *r = on(!fly);
@@ -691,9 +787,6 @@ impl Data {
                     // El Bluetooth vuelve solo si estaba: lo dirá la lectura.
                     if let Some(r) = n.bluetooth.as_mut().filter(free).filter(|_| *fly) {
                         *r = Radio::Off;
-                    }
-                    if *fly {
-                        n.list.clear();
                     }
                 }
             }
@@ -726,6 +819,7 @@ impl Data {
     pub fn forget_texts(&mut self) {
         self.notes = None;
         self.agenda.clear();
+        self.tray = None;
     }
 }
 
@@ -790,7 +884,7 @@ mod tests {
 
     #[test]
     fn airplane_mode_is_every_radio_off() {
-        let of = |wifi, bluetooth| Network {
+        let of = |wifi, bluetooth| Quick {
             wifi,
             bluetooth,
             ..Default::default()
@@ -800,12 +894,30 @@ mod tests {
         assert_eq!(of(Some(Radio::Off), Some(Radio::On)).airplane(), Some(false));
         assert_eq!(of(Some(Radio::Off), None).airplane(), Some(true));
         let mut d = Data::default();
-        d.take(News::Network(of(Some(Radio::On), Some(Radio::On))));
+        d.take(News::More {
+            quick: of(Some(Radio::On), Some(Radio::On)),
+            power: Power::default(),
+            tray: None,
+        });
         d.expect(&Do::Airplane(true), 0.0);
-        assert_eq!(d.network.as_ref().unwrap().airplane(), Some(true));
+        assert_eq!(d.quick.as_ref().unwrap().airplane(), Some(true));
         d.expect(&Do::Airplane(false), 0.0);
-        let n = d.network.unwrap();
+        let n = d.quick.unwrap();
         assert_eq!((n.wifi, n.bluetooth), (Some(Radio::On), Some(Radio::Off)));
+    }
+
+    #[test]
+    fn a_swipe_goes_along_the_row_and_stops_at_its_ends() {
+        let all = |_| true;
+        assert_eq!(Kind::More.beside(true, all), Some(Kind::Network));
+        assert_eq!(Kind::Volume.beside(false, all), Some(Kind::Network));
+        assert_eq!((Kind::More.beside(false, all), Kind::Notifications.beside(true, all)), (None, None));
+        let desktop = |k| k != Kind::Battery;
+        assert_eq!(Kind::Volume.beside(true, desktop), Some(Kind::Calendar), "sin batería, se la salta");
+        assert_eq!(Kind::Start.beside(true, all), None, "Inicio está al otro lado");
+        assert_eq!(Kind::Volume.is_after(Kind::Network), Some(true));
+        assert_eq!(Kind::Network.is_after(Kind::Battery), Some(false));
+        assert_eq!(Kind::Network.is_after(Kind::Start), None);
     }
 
     #[test]

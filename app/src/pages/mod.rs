@@ -121,7 +121,8 @@ pub const HEADER_H: f32 = 36.0;
 pub const DOTS_H: f32 = 14.0;
 /// Alto total de una página abierta en dp (sección 5.5).
 pub const PAGE_H: f32 = 140.0;
-/// Ancho de una página abierta en dp.
+/// Ancho de una página abierta en dp; el notch puede ser más ancho
+/// (`NotchWidth`).
 pub const PAGE_W: f32 = 420.0;
 /// Ancho del modo Letras en dp.
 pub const LYRICS_W: f32 = 520.0;
@@ -137,8 +138,9 @@ pub fn height(_kind: PageKind, _st: &AppState) -> f32 {
 }
 
 /// Dibuja la página y atiende su entrada. Cada una dibuja sobre el cuerpo
-/// entero con su disposición en constantes.
+/// entero con su disposición en constantes: en un notch más ancho, centrada.
 pub fn draw(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
+    let body = Rect::new(body.center().x - PAGE_W / 2.0, body.y, PAGE_W, body.h);
     match kind {
         PageKind::Music => music::draw(ui, st, body, false),
         PageKind::Pomodoro => pomodoro::draw(ui, st, body),
@@ -154,7 +156,7 @@ pub fn draw(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
 /// se dibuja después para que sus botones queden encima.
 pub fn draw_open(ui: &mut Ui, st: &mut AppState, body: Rect, page: PageKind) {
     draw(page, ui, st, body);
-    header::draw(ui, st, body);
+    header::draw(ui, st, body, false);
 }
 
 /// El modo Letras (520 dp): la página Música estrechada a la izquierda, un
@@ -170,7 +172,7 @@ pub fn draw_lyrics_mode(ui: &mut Ui, st: &mut AppState, body: Rect) {
     );
     let c = music_layout::LYRICS_COLUMN;
     lyrics::draw(ui, st, Rect::new(body.x + c.x, body.y + c.y, c.w, c.h));
-    header::draw(ui, st, body);
+    header::draw(ui, st, body, true);
 }
 
 /// Todas las páginas en el orden que eligió el usuario (D128).

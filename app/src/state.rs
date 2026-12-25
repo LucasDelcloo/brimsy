@@ -51,6 +51,10 @@ pub enum PeekKind {
     AskLinks,
     /// Ha salido una versión nueva (su número).
     Update(notchi_core::update::Version),
+    /// Brimsy se actualizó: un clic enseña lo nuevo.
+    Updated,
+    /// Un aviso que Windows acaba de recibir: un clic abre su programa.
+    Note(notchi_core::panels::Note),
     /// Un ayudante de IA acabó, falló o espera una respuesta.
     Agent(notchi_core::agent::Notice),
     /// El cargador entró (`charging`) o salió, con el porcentaje si se sabe.
@@ -312,12 +316,16 @@ pub struct AppState {
     pub volume: VolumeState,
     /// Lo que cuenta el dock de Rusty Files para la fila de arriba.
     pub dock_row: Option<notchi_core::taskbar_row::RustyRow>,
+    /// Cuántos avisos guarda Windows, si deja leerlos.
+    pub waiting: Option<u32>,
     /// El panel abierto en lugar de la página, y lo que enseñan los paneles.
     pub panel: Option<notchi_core::panels::Kind>,
     pub panels: notchi_core::panels::Data,
     /// En este frame la fila se dibuja aparte: de una página a un panel no se
     /// funde con ellos.
     pub row_apart: bool,
+    /// La barra a lo ancho ya la enseña: en el notch no se repite.
+    pub row_in_bar: bool,
     /// Si hay Internet, y si es por Wi-Fi. `None` hasta que se sabe.
     pub online: Option<(bool, bool)>,
     /// Quién usa ahora el micrófono y la cámara.
@@ -399,9 +407,11 @@ impl AppState {
             lyrics: LyricsState::default(),
             volume: VolumeState::default(),
             dock_row: None,
+            waiting: None,
             panel: None,
             panels: Default::default(),
             row_apart: false,
+            row_in_bar: false,
             online: None,
             wifi_name: None,
             in_use: Default::default(),
@@ -431,10 +441,31 @@ impl AppState {
         self.settings.battery_style.drawn(self.rusty_battery)
     }
 
+    /// El número de la campana. El del dock de Rusty Files solo vale si Windows no
+    /// deja contarlos: se queda atrás cuando los avisos se quitan aquí.
+    pub fn notes_waiting(&self) -> u32 {
+        self.waiting.or(self.dock_row.as_ref().map(|r| r.notifications)).unwrap_or(0)
+    }
+
+    /// Si Windows, o el notch cuando es él quien los enseña, calla los avisos.
+    pub fn quiet(&self) -> Option<bool> {
+        match self.settings.windows_notes {
+            true => Some(self.settings.dnd),
+            false => self.panels.quiet,
+        }
+    }
+
+    pub fn count_notes(&mut self, notes: &notchi_core::panels::Notes) {
+        self.waiting = match notes {
+            notchi_core::panels::Notes::List(l) => Some(l.len() as u32),
+            notchi_core::panels::Notes::NoAccess => None,
+        };
+    }
+
     /// El icono de un programa; la primera vez se pide y llega después.
     pub fn app_icon(&mut self, key: &str) -> Option<crate::gfx::Image> {
-        /// Más programas que estos no se ven en un día.
-        const MAX: usize = 96;
+        /// Más que estos no se ven en un día, ni recorriendo todo Inicio.
+        const MAX: usize = 400;
         if key.is_empty() {
             return None;
         }

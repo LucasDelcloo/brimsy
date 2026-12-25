@@ -73,6 +73,9 @@ pub fn release_url(v: Option<Version>) -> String {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
+    /// La última versión que se puso en marcha aquí, para contar lo nuevo.
+    #[serde(default)]
+    pub ran: String,
     /// Cuándo se preguntó por última vez (segundos unix), haya ido bien o no.
     pub checked_at: i64,
     /// La última versión de la que ya se avisó en el notch.

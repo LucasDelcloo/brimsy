@@ -2,6 +2,28 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- The arrow in the top row opens a panel in the notch with the rest: quick buttons, brightness, the power mode, the charge limit and the icons of your background programs.
+- Start opens in the notch too: your pinned apps, all apps, a search field and the power buttons. The Windows key can open it as well; Windows' own shortcuts with that key keep working.
+- Swipe with two fingers from one panel to the next: more, network, sound, battery, calendar and notifications.
+- App notifications can appear in the notch instead of at the bottom right. Click one to open its app. Off until you turn it on, because it keeps Windows' Do not disturb on meanwhile.
+- Windows' own volume and brightness bar can be hidden, as the notch already shows them.
+- Choose how wide the open notch is. Its height stays the same.
+- An experiment: the top row as a bar across the whole screen, always there or as a thin line that comes down when you move the pointer to it.
+- Five alert sounds to choose from: bells, marimba, glass, soft and arcade.
+- What's new, in Settings → About, and a short message after an update.
+
+### Better
+- The sound panel always names the device that plays, and shows the volume of every program that can make sound.
+- Clearing notifications wipes them away one after the other, and the number on the bell shrinks away with them.
+- The taskbar has its own section in Settings.
+
+### Fixed
+- The number on the bell stayed after all notifications were cleared.
+- The battery's bar is blue while the charge limit holds it, also on laptops that keep saying they charge.
+
 ## 0.3.0
 
 The first version under its own name, built on [Notchi 0.2.0](https://github.com/NiAlCa/notchi/releases/tag/v0.2.0).

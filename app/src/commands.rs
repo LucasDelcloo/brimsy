@@ -111,6 +111,13 @@ pub enum Command {
     SetDnd(bool),
     /// Un panel del dock de Rusty Files (o el de Windows).
     OpenPanel(crate::services::rusty_dock::Panel),
+    /// Los iconos ocultos donde los tenga la barra de tareas, si nadie los cuenta.
+    HiddenIcons,
+    /// Un programa del panel de Inicio.
+    Launch(String),
+    ShutNotch,
+    /// Los ajustes, en las novedades.
+    OpenNews,
     /// Lo que se pide en el panel abierto.
     Panel(notchi_core::panels::Do),
     /// Una página de la configuración de Windows.

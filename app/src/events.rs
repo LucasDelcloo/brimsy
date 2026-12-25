@@ -146,6 +146,10 @@ pub enum AppEvent {
     /// El brillo de la pantalla (0..=100).
     Brightness(u8),
     /// Se pulsó o se soltó una tecla que aparta el notch.
+    /// Los avisos que guarda Windows cambiaron.
+    Notes(notchi_core::panels::Notes),
+    /// Un toque de la tecla de Windows que es del notch.
+    WinKey,
     AsideKey(bool),
     /// Y el botón lateral del ratón, pulsado sobre el notch.
     AsideButton(bool),
@@ -169,6 +173,8 @@ pub enum AppEvent {
     Resumed,
     /// Cuántos segundos faltan para preguntar por una versión nueva.
     UpdateDue(u64),
+    /// Es la primera vez que corre esta versión.
+    Updated,
     /// Lo que dijo GitHub (`None`: no se pudo saber), la última versión de la
     /// que ya se avisó y si la pregunta la pidió el usuario.
     Update {

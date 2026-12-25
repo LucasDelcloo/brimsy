@@ -40,3 +40,25 @@ pub fn read() -> Option<bool> {
 pub fn set(on: bool) -> windows::core::Result<()> {
     unsafe { open()?.set_profile(if on { ON } else { OFF }).ok() }
 }
+
+/// Que Windows calle mientras el notch enseña los avisos, o vuelva a hablar.
+/// En un hilo: contesta otro proceso.
+pub fn hold(on: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WANT: AtomicBool = AtomicBool::new(false);
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    WANT.store(on, Ordering::SeqCst);
+    let spawned = std::thread::Builder::new().name("notchi-hold".into()).spawn(|| {
+        let _one = ONE.lock();
+        let _com = crate::services::http::MtaGuard::new();
+        // Lo último que se pidió, aunque los hilos no lleguen en orden.
+        let on = WANT.load(Ordering::SeqCst);
+        match set(on) {
+            Ok(()) => crate::pinfo!("notes: Windows' own banners {}", if on { "held back" } else { "are back" }),
+            Err(e) => crate::pwarn!("notes: Windows' do not disturb did not change ({e})"),
+        }
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("notes: no thread to hold Windows' banners ({e})");
+    }
+}

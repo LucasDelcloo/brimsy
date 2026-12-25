@@ -107,7 +107,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect, p: Place) {
     }
 }
 
-fn power(ui: &mut Ui, st: &mut AppState, r: Rect) {
+/// Bloquear, suspender, reiniciar y apagar, con una raya encima.
+pub fn power(ui: &mut Ui, st: &mut AppState, r: Rect) {
     ui.c.line(
         Point::new(r.x, r.y - GAP),
         Point::new(r.right(), r.y - GAP),

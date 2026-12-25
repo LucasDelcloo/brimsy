@@ -72,7 +72,7 @@ enum Mark {
 
 /// El límite de carga la tiene parada. En el 80 %, algún Acer sigue diciendo
 /// que carga.
-fn held(p: &PowerState, pct: u8) -> bool {
+pub fn held(p: &PowerState, pct: u8) -> bool {
     p.limited && p.ac_online && (!p.charging || pct >= HELD_AT)
 }
 

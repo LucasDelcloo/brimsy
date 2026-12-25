@@ -60,7 +60,9 @@ Point at it and it opens; turn the wheel, or swipe sideways with two fingers, to
 
 <p align="center"><img src=".github/readme/notices-en.webp" width="830" alt="Six notices: headphones connected, charging, low mouse battery, a task due, time to drink water and the volume"></p>
 
-**Your taskbar, if you like.** An experiment, off until you turn it on in Settings → Size and content: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Network, sound, battery and brightness, calendar and notifications open in the notch itself, with quick buttons for dark mode, night light, airplane mode and more.
+**Your taskbar, if you like.** An experiment, off until you turn it on in Settings → Taskbar: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Start, network, sound, battery and brightness, calendar, notifications and the hidden icons all open in the notch itself, with quick buttons for dark mode, night light, airplane mode and more. Swipe from one to the next. The same row can also be a bar across the whole screen, always there or as a thin line that comes down.
+
+**Instead of Windows' own.** The notch can show the notifications of your apps and hide Windows' volume and brightness bar, so you don't see everything twice. Both are off until you turn them on in Settings → Notifications and HUD.
 
 ### AI helpers
 
@@ -94,7 +96,7 @@ Five styles, from solid black to liquid glass, and one that follows Rusty Files:
 - Out of the box, the only connection Brimsy makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
 - **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimsy never installs updates itself.
 - It runs without administrator rights. Only changing the 80 % charge limit of some Acer laptops needs them, and Windows asks you each time.
-- The panels of the taskbar row show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. A Wi-Fi password you type goes to Windows and nowhere else.
+- The panels of the taskbar row show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.
 - The dot for the microphone and the camera only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
 - It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
 - Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
