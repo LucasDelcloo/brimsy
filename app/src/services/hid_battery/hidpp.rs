@@ -230,6 +230,7 @@ impl Logitech {
                     name,
                     kind: slot.kind,
                     battery,
+                    parts: Default::default(),
                     asleep: battery.is_none(),
                 });
             }

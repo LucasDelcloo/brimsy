@@ -9,6 +9,8 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Swipe up with two fingers to go from a panel back to the pages. Without a touchpad there is an arrow at the bottom for it; you can always show it or never.
 - Swipe down on a page to open a panel: More, or the one you choose in Settings → Taskbar.
 - If a panel closes and leaves the pointer below the notch, the notch waits a moment for you to move up. You choose how long, or not at all.
+- Many more wireless devices tell their battery: mice, keyboards, headsets and controllers with their own 2.4 GHz receiver, from Razer, ASUS, SteelSeries, Corsair, HyperX, Logitech, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, and also a UPS on USB. Sony, Nothing and Galaxy earbuds tell the left one, the right one and some their case. As before, it is off until you turn on Settings → Devices → Read device battery.
+- The battery panel lists those devices too, the emptiest first. On a PC without a battery of its own, the icon of the emptiest device stands in the taskbar row and opens that panel.
 
 ### Better
 - The sound panel shows what each device is with its own icon, a clear highlight under the pointer and what a click does. The microphone in use has its name there too; click it to pick another.

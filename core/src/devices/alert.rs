@@ -42,6 +42,7 @@ mod tests {
             name: "Ratón".into(),
             kind: DeviceKind::Mouse,
             battery: Some(Battery { percent: pct, charging }),
+            parts: Default::default(),
             asleep,
             seen_s: 0.0,
             source: Source::Vendor,

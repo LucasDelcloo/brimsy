@@ -29,7 +29,7 @@ pub enum DeviceKind {
 /// un mismo dispositivo llega por varios caminos, manda la primera (spec 5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
-    /// El protocolo del fabricante (tabla, HID++).
+    /// El protocolo del fabricante (tabla, HID++, los lectores de BatTray).
     Vendor,
     /// El uso HID estándar de batería.
     HidStandard,
@@ -45,9 +45,18 @@ pub struct Battery {
     pub charging: Option<bool>,
 }
 
+/// Lo que queda en cada auricular y en su estuche, si lo dicen por separado.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    pub left: Option<u8>,
+    pub right: Option<u8>,
+    pub case: Option<u8>,
+}
+
 /// Identidad estable entre arranques (la guardan los ajustes para ocultar):
 /// `ctr:{guid}[#ranura]` si hay contenedor PnP; si no, `hid:VVVV:PPPP[#n]`
-/// o `xbox:{NonRoamableId}`.
+/// o `xbox:{NonRoamableId}`. Dos aparatos de un mismo receptor que no tienen
+/// ranura se distinguen por su nombre: `ctr:{guid}#kb`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeviceId(pub String);
 
@@ -57,6 +66,16 @@ impl DeviceId {
             Some(s) => DeviceId(format!("ctr:{guid}#{s}")),
             None => DeviceId(format!("ctr:{guid}")),
         }
+    }
+
+    /// El otro aparato `name` de un contenedor.
+    pub fn sibling(guid: &str, name: &str) -> Self {
+        DeviceId(format!("ctr:{guid}#{name}"))
+    }
+
+    /// Su contenedor PnP, sin la ranura.
+    pub fn guid(&self) -> Option<&str> {
+        self.0.strip_prefix("ctr:")?.split('#').next()
     }
 
     pub fn hid(vid: u16, pid: u16, n: Option<u8>) -> Self {
@@ -80,6 +99,7 @@ pub struct DeviceReading {
     pub kind: DeviceKind,
     /// `None` con `asleep`: no contestó y se conserva el último valor.
     pub battery: Option<Battery>,
+    pub parts: Parts,
     pub asleep: bool,
 }
 
@@ -90,6 +110,7 @@ pub struct Device {
     pub name: String,
     pub kind: DeviceKind,
     pub battery: Option<Battery>,
+    pub parts: Parts,
     pub asleep: bool,
     /// Segundos monótonos de la última lectura con batería.
     pub seen_s: f64,

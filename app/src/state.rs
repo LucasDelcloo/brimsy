@@ -694,6 +694,7 @@ mod device_tests {
                     percent: 5,
                     charging: None,
                 }),
+                parts: Default::default(),
                 asleep: false,
             },
             1.0,

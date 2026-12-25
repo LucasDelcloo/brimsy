@@ -21,6 +21,7 @@ impl DeviceBook {
             if let Some((old, old_seen)) = sources.get(&r.source) {
                 if old.battery.is_some() {
                     r.battery = old.battery;
+                    r.parts = old.parts;
                     seen = *old_seen;
                 }
             }
@@ -60,6 +61,7 @@ impl DeviceBook {
             name,
             kind: best.kind,
             battery: best.battery,
+            parts: best.parts,
             asleep: best.asleep,
             seen_s: *seen_s,
             source: best.source,
@@ -100,14 +102,14 @@ impl DeviceBook {
 }
 
 /// Lo que se ve de un dispositivo: cambia si cambia esto, no la hora.
-fn shown(d: &Device) -> (String, super::DeviceKind, Option<super::Battery>, bool) {
-    (d.name.clone(), d.kind, d.battery, d.asleep)
+fn shown(d: &Device) -> (String, super::DeviceKind, Option<super::Battery>, super::Parts, bool) {
+    (d.name.clone(), d.kind, d.battery, d.parts, d.asleep)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devices::{Battery, DeviceKind};
+    use crate::devices::{Battery, DeviceKind, Parts};
 
     fn reading(id: &str, source: Source, pct: Option<u8>) -> DeviceReading {
         DeviceReading {
@@ -119,6 +121,7 @@ mod tests {
                 percent: p,
                 charging: None,
             }),
+            parts: Default::default(),
             asleep: false,
         }
     }
@@ -158,6 +161,27 @@ mod tests {
         assert_eq!(d.battery.unwrap().percent, 40);
         assert!(d.asleep);
         assert_eq!(d.seen_s, 5.0);
+    }
+
+    #[test]
+    fn each_earbud_is_kept_while_they_sleep() {
+        let mut b = DeviceBook::default();
+        let mut buds = reading("ctr:g", Source::Vendor, Some(40));
+        buds.parts = Parts {
+            left: Some(40),
+            right: Some(70),
+            case: None,
+        };
+        assert!(b.upsert(buds.clone(), 1.0));
+        buds.parts.right = Some(69);
+        assert!(b.upsert(buds.clone(), 2.0), "un auricular también es un cambio");
+        let mut asleep = reading("ctr:g", Source::Vendor, None);
+        asleep.asleep = true;
+        b.upsert(asleep, 3.0);
+        assert_eq!(b.get(&buds.id).unwrap().parts, buds.parts);
+        // Lo que dice Windows es de los dos juntos: no se mezcla.
+        b.upsert(reading("ctr:g", Source::Bluetooth, Some(60)), 4.0);
+        assert_eq!(b.get(&buds.id).unwrap().parts, Parts::default());
     }
 
     #[test]
@@ -245,5 +269,10 @@ mod tests {
         assert_eq!(DeviceId::hid(0x046D, 0xC52B, None).0, "hid:046D:C52B");
         assert_eq!(DeviceId::hid(0x046D, 0xC52B, Some(1)).0, "hid:046D:C52B#1");
         assert_eq!(DeviceId::xbox("X1").0, "xbox:X1");
+        assert_eq!(DeviceId::sibling("{AB}", "kb").0, "ctr:{AB}#kb");
+        for id in [DeviceId::container("{AB}", None), DeviceId::container("{AB}", Some(2))] {
+            assert_eq!(id.guid(), Some("{AB}"));
+        }
+        assert_eq!(DeviceId::xbox("X1").guid(), None);
     }
 }

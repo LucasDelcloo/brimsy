@@ -65,6 +65,8 @@ Púlselo para verlo con sonido.
 
 También hay una página con las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y algunos ratones y teclados inalámbricos. Está apagada hasta que la encienda.
 
+Con su propio receptor de 2,4 GHz o por cable lee muchos ratones, teclados, cascos y mandos de Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony y otros, gracias a los lectores de [BatTray](https://github.com/MertBak/battray), de MertBak.
+
 ## Sus ayudantes de IA, uno al lado del otro
 
 Conecte una herramienta de programación y una mascota enseña qué hace: pensar, leer, escribir, ejecutar pruebas o buscar. Si varias trabajan a la vez se ponen en fila, cada una con su color, y se le avisa cuando una acaba o le necesita.

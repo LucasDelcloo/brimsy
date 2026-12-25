@@ -7,7 +7,7 @@
 use crate::events::AppEvent;
 use crate::gfx::{Image, ImageData};
 use crate::state::{MediaSession, PowerState};
-use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Source};
+use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Parts, Source};
 use notchi_core::timeline::Timeline;
 use serde_json::Value;
 
@@ -160,8 +160,8 @@ fn source(s: &str) -> Option<Source> {
     })
 }
 
-/// `{"id","source","name","kind","battery","charging","asleep"}`; un
-/// porcentaje de más de 100 no vale.
+/// `{"id","source","name","kind","battery","charging","asleep","left","right",
+/// "case"}`; un porcentaje de más de 100 no vale.
 fn device(d: &Value, byte: impl Fn(&Value) -> Option<u8>) -> Option<DeviceReading> {
     let battery = match d.get("battery") {
         Some(b) => Some(Battery {
@@ -176,6 +176,11 @@ fn device(d: &Value, byte: impl Fn(&Value) -> Option<u8>) -> Option<DeviceReadin
         name: d.get("name").and_then(Value::as_str).unwrap_or_default().to_string(),
         kind: serde_json::from_value::<DeviceKind>(d.get("kind")?.clone()).ok()?,
         battery,
+        parts: Parts {
+            left: d.get("left").and_then(&byte),
+            right: d.get("right").and_then(&byte),
+            case: d.get("case").and_then(&byte),
+        },
         asleep: d.get("asleep").and_then(Value::as_bool).unwrap_or(false),
     })
 }
@@ -272,6 +277,15 @@ mod tests {
         }
         match parse(r#"{"device_gone":{"id":"ctr:x","source":"hid"}}"#) {
             Some(AppEvent::DeviceGone { id, source }) => assert_eq!((id.0.as_str(), source), ("ctr:x", Source::HidStandard)),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_earbuds() {
+        let j = r#"{"device":{"id":"ctr:x","source":"vendor","name":"B","kind":"headset","battery":40,"left":40,"right":55}}"#;
+        match parse(j) {
+            Some(AppEvent::Device(r)) => assert_eq!((r.parts.left, r.parts.right, r.parts.case), (Some(40), Some(55), None)),
             other => panic!("{other:?}"),
         }
     }

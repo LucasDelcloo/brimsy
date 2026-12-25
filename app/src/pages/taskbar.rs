@@ -44,11 +44,25 @@ const BUTTONS: u64 = 10;
 /// Lo que tarda el número de la campana en salir o irse (s).
 const BADGE_S: f64 = 0.18;
 
+/// Si el PC tiene batería.
+fn own_battery(st: &AppState) -> bool {
+    st.power.has_battery && st.power.percent.is_some()
+}
+
+/// En un PC sin batería, el dispositivo inalámbrico al que menos le queda: su
+/// icono ocupa el sitio de la batería y abre el mismo panel.
+fn gadget(st: &AppState) -> Option<notchi_core::devices::Device> {
+    if own_battery(st) {
+        return None;
+    }
+    super::panels::wireless::list(st).into_iter().next()
+}
+
 /// Si la fila tiene ahora el icono que abre `kind`.
 pub fn shows(st: &AppState, kind: notchi_core::panels::Kind) -> bool {
     let all = st.dock_row.as_ref().map_or(&USUAL[..], |r| &r.buttons);
     match kind {
-        Kind::Battery if !st.power.has_battery || st.power.percent.is_none() => false,
+        Kind::Battery if !own_battery(st) && gadget(st).is_none() => false,
         Kind::Network | Kind::Volume | Kind::Battery => all.iter().any(|b| Panel::Button(*b).own() == Some(kind)),
         _ => true,
     }
@@ -83,6 +97,9 @@ fn name_for(st: &AppState, panel: Panel) -> String {
             tf!("Volumen: {}", "Volume: {}", percent((st.volume.level * 100.0).round() as u8))
         }
         Panel::Button(Button::Battery) => {
+            if let Some((d, b)) = gadget(st).and_then(|d| d.battery.map(|b| (d, b))) {
+                return format!("{}: {}", d.name, percent(b.percent));
+            }
             let p = percent(st.power.percent.unwrap_or(0));
             match st.power {
                 b if b.charging => tf!("Batería: {}, cargando", "Battery: {}, charging", p),
@@ -107,7 +124,8 @@ fn name_for(st: &AppState, panel: Panel) -> String {
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave) -> Layout {
     let row = st.dock_row.clone();
     let mut buttons = row.as_ref().map_or_else(|| USUAL.to_vec(), |r| r.buttons.clone());
-    if !st.power.has_battery || st.power.percent.is_none() {
+    let gadget = gadget(st);
+    if !own_battery(st) && gadget.is_none() {
         buttons.retain(|b| *b != Button::Battery);
     }
     let time = winfmt::time_short(&st.local, st.settings.time_format);
@@ -190,7 +208,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
         let id = BUTTONS + *b as u64;
         let panel = Panel::Button(*b);
         match b {
-            Button::Battery => press(ui, id, *r, panel, &mut |ui, c, _| crate::battery::draw(ui, &power, style, c)),
+            Button::Battery => press(ui, id, *r, panel, &mut |ui, c, color| match &gadget {
+                Some(d) => icon(crate::activities::device_icon(d.kind))(ui, c, color),
+                None => crate::battery::draw(ui, &power, style, c),
+            }),
             Button::Eject => press(ui, id, *r, panel, &mut icon(Icon::Eject)),
             Button::Security => press(ui, id, *r, panel, &mut icon(Icon::Shield)),
             Button::Network => press(ui, id, *r, panel, &mut icon(network_icon(st))),

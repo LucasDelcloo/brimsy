@@ -10,19 +10,25 @@ use windows::System::Power::BatteryStatus;
 
 const NAME: Text = Text::new("Mando de Xbox", "Xbox controller");
 
-/// Una lectura por mando conectado que da su batería.
-pub fn read_all() -> Vec<DeviceReading> {
+/// Una lectura por mando conectado que da su batería. Los de los fabricantes
+/// `read` ya los leyó otro con su propio protocolo, y aquí no hay contenedor
+/// PnP con que unir las dos lecturas: saldrían dos veces.
+pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
     let Ok(pads) = Gamepad::Gamepads() else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for pad in pads {
+        let raw = RawGameController::FromGameController(&pad).ok();
+        let maker = raw.as_ref().and_then(|r| r.HardwareVendorId().ok());
+        if maker.is_some_and(|m| read.contains(&m)) {
+            continue;
+        }
         let Ok(report) = pad.TryGetBatteryReport() else { continue };
         let full = report.FullChargeCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
         let left = report.RemainingCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
         let Some(percent) = percent(left, full) else { continue };
         let charging = report.Status().ok().map(|s| s == BatteryStatus::Charging);
-        let raw = RawGameController::FromGameController(&pad).ok();
         let id = raw
             .as_ref()
             .and_then(|r| r.NonRoamableId().ok())
@@ -39,6 +45,7 @@ pub fn read_all() -> Vec<DeviceReading> {
             name,
             kind: DeviceKind::Gamepad,
             battery: Some(Battery { percent, charging }),
+            parts: Default::default(),
             asleep: false,
         });
     }
