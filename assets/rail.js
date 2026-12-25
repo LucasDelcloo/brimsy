@@ -1,9 +1,12 @@
 // The rail on the right: one icon for every part of the page. The icons nearest
-// to the pointer come out like a wave; press one to go there.
+// to the pointer come out like a wave; press one to go there. On a phone it lies
+// along the bottom: slide a thumb over it, and let go on the part to go to.
 (() => {
   "use strict";
   const words = JSON.parse(document.getElementById("words").textContent).rail;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  // the same width as in style.css
+  const low = matchMedia("(max-width: 760px)");
   // name, icon (24 by 24, drawn with lines) and how far into the part to land:
   // where there is something to see.
   const PARTS = [
@@ -26,6 +29,7 @@
   nav.className = "rail";
   nav.setAttribute("aria-label", words.label);
   nav.style.setProperty("--n", PARTS.length);
+  let slid = false;
   const items = PARTS.map(([name, icon, far = 0]) => {
     // A scene, or a part of the reading page under its heading.
     const scene = document.querySelector(`.scene[data-scene="${name}"]`);
@@ -36,20 +40,24 @@
     link.innerHTML = `<span class="pop"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></i><b></b></span>`;
     link.querySelector("b").textContent = words[name];
     nav.append(link);
-    const item = { link, part, far: scene ? far : null, pop: link.firstChild, dot: link.querySelector("i") };
-    link.addEventListener("click", (e) => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-      e.preventDefault();
+    const go = () => {
       const r = part.getBoundingClientRect();
       const into = scene ? Math.max(r.height - innerHeight, 0) * far : -innerHeight * 0.18;
       scrollTo({ top: scrollY + r.top + into, behavior: calm.matches ? "auto" : "smooth" });
+    };
+    link.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      // The thumb that let go already went there.
+      if (slid && e.detail) return;
+      go();
       // With the keyboard, Tab goes on from there.
       if (!e.detail) {
         part.tabIndex = -1;
         part.focus({ preventScroll: true });
       }
     });
-    return item;
+    return { link, go, part, pop: link.firstChild, dot: link.querySelector("i"), name: link.querySelector("b") };
   });
   document.querySelector(".top").after(nav);
 
@@ -63,7 +71,26 @@
   let running = false;
   const REACH = 78;
 
+  // Along the bottom: the icon rises clear of the thumb, and its neighbours make
+  // room without leaving the bar.
+  function drawLow() {
+    const rest = cell / 58;
+    items.forEach(({ pop, dot, name }, i) => {
+      const d = ((i + 0.5) * cell - y) / cell;
+      const on = calm.matches ? 0 : out;
+      const near = on * Math.exp(-d * d);
+      const x = on * 0.75 * cell * d * Math.exp(-((d / 2.2) ** 2));
+      pop.style.transform = `translate(${x.toFixed(2)}px, ${(-64 * near).toFixed(2)}px)`;
+      dot.style.transform = `scale(${(rest + (1 - rest) * near).toFixed(3)})`;
+      if (!items[i].link.classList.contains("near")) return;
+      // The name stays on the screen, also at the ends.
+      const mid = innerWidth / 2 + (i + 0.5 - items.length / 2) * cell + x;
+      const half = name.offsetWidth / 2 + 10;
+      name.style.translate = `calc(-50% + ${(Math.min(Math.max(mid, half), innerWidth - half) - mid).toFixed(1)}px) 0`;
+    });
+  }
   function draw() {
+    if (low.matches) return drawLow();
     const size = cell / 46;
     items.forEach(({ pop, dot }, i) => {
       const d = (i + 0.5) * cell - y;
@@ -100,7 +127,19 @@
     last = performance.now();
     requestAnimationFrame(step);
   }
-  const follow = (e) => wave(e.clientY - nav.getBoundingClientRect().top);
+  const follow = (e) => {
+    const r = nav.getBoundingClientRect();
+    wave(low.matches ? Math.min(Math.max(e.clientX - r.left, 0), r.width - 1) : e.clientY - r.top);
+  };
+  nav.addEventListener("pointerdown", () => { slid = false; });
+  nav.addEventListener("pointerup", (e) => {
+    if (!low.matches || e.pointerType === "mouse") return;
+    slid = true;
+    items.find((it) => it.link.classList.contains("near"))?.go();
+    wave(null);
+  });
+  // A thumb that rests on an icon wants its name, not the browser's menu.
+  nav.addEventListener("contextmenu", (e) => { if (low.matches) e.preventDefault(); });
   nav.addEventListener("pointerenter", follow);
   nav.addEventListener("pointermove", follow);
   nav.addEventListener("pointerleave", () => wave(null));
@@ -132,7 +171,8 @@
     requestAnimationFrame(look);
   }, { passive: true });
   const measure = () => {
-    cell = nav.offsetHeight / items.length || 46;
+    for (const it of items) it.name.style.translate = "";
+    cell = (low.matches ? nav.offsetWidth : nav.offsetHeight) / items.length || 46;
     draw();
     look();
   };
