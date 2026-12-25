@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.5.0
 
 ### New
 - The taskbar panels go round: from More you swipe or click on to Start, and from Notifications back to Start. Arrows halfway up both sides do it without a touchpad.
