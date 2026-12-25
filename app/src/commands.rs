@@ -124,6 +124,9 @@ pub enum Command {
     Panel(notchi_core::panels::Do),
     /// Una página de la configuración de Windows.
     OpenUri(crate::shell::Uri),
+    /// El panel de al lado (hacia delante o hacia atrás), y volver a la página.
+    PanelStep(bool),
+    ClosePanel,
     /// El menú de un icono de la fila.
     OpenMenu(notchi_core::panels::Place),
     /// Que el PC no se duerma solo, o que vuelva a poder.

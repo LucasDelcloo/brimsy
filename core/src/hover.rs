@@ -84,6 +84,12 @@ impl HoverFsm {
         };
     }
 
+    /// Como [`HoverFsm::pointer_outside`], pero esperando al menos `wait` antes
+    /// de cerrar: el notch encogió bajo el puntero, que no se ha ido.
+    pub fn left_behind(&mut self, now: f64, wait: f64) {
+        self.pointer_outside(now + (wait - self.close_delay).max(0.0));
+    }
+
     pub fn is_open(&self) -> bool {
         matches!(self.state, State::Open | State::Leaving { .. })
     }
@@ -181,6 +187,22 @@ mod tests {
             assert_eq!(h.next_deadline(), Some(1.0 + delay));
             assert_eq!(h.tick(1.0 + delay - 0.01), None);
             assert_eq!(h.tick(1.0 + delay), Some(HoverEvent::Close));
+        }
+    }
+
+    #[test]
+    fn a_notch_that_shrank_under_the_pointer_waits_for_it() {
+        for (delay, closes) in [(0.0, 1.8), (0.35, 1.8), (1.2, 2.2)] {
+            let mut h = HoverFsm::new();
+            h.set_close_delay(delay);
+            h.open_now();
+            h.left_behind(1.0, 0.8);
+            assert!((h.next_deadline().unwrap() - closes).abs() < 1e-9);
+            assert_eq!(h.tick(closes - 0.01), None);
+            h.pointer_inside(closes - 0.01);
+            assert_eq!(h.next_deadline(), None, "llegó a tiempo");
+            h.pointer_outside(5.0);
+            assert_eq!(h.next_deadline(), Some(5.0 + delay), "y la siguiente salida, como siempre");
         }
     }
 

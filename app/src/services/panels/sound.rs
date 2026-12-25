@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 
-use notchi_core::panels::{mixer, Mic, Output, Playing, Sound};
+use notchi_core::panels::{mixer, Gear, Mic, Output, Playing, Sound};
 use windows::core::{Interface, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, S_OK};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
@@ -15,7 +15,7 @@ use windows::Win32::Media::Audio::{
     IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
-use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+use windows::Win32::System::Com::StructuredStorage::{PropVariantToStringAlloc, PropVariantToUInt32};
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, STGM_READ};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
@@ -56,6 +56,11 @@ const POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63
 const FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
     pid: 14,
+};
+
+const FORM_FACTOR: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e),
+    pid: 0,
 };
 
 pub fn make_default(id: &str) -> windows::core::Result<()> {
@@ -105,6 +110,7 @@ fn choices(all: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<Output> {
         .map(|(id, d)| Output {
             name: name_of(d).unwrap_or_default(),
             current: !id.is_empty() && id == current,
+            gear: if flow == eCapture { Gear::Mic } else { gear_of(d) },
             id,
         })
         .filter(|o| !o.id.is_empty() && !o.name.is_empty())
@@ -214,6 +220,22 @@ fn name_of(d: &IMMDevice) -> Option<String> {
         let store = d.OpenPropertyStore(STGM_READ).ok()?;
         let v = store.GetValue(&FRIENDLY_NAME).ok()?;
         PropVariantToStringAlloc(&v).ok().map(owned)
+    }
+}
+
+/// Qué clase de salida es, según su controlador.
+fn gear_of(d: &IMMDevice) -> Gear {
+    // Los de `EndpointFormFactor`: 3 auriculares, 5 con micrófono, 6 un
+    // teléfono, 9 lo que va por el cable de la pantalla.
+    let form = unsafe {
+        d.OpenPropertyStore(STGM_READ)
+            .and_then(|s| s.GetValue(&FORM_FACTOR))
+            .and_then(|v| PropVariantToUInt32(&v))
+    };
+    match form {
+        Ok(3 | 5 | 6) => Gear::Headphones,
+        Ok(9) => Gear::Screen,
+        _ => Gear::Speaker,
     }
 }
 

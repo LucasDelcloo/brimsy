@@ -33,6 +33,7 @@ use notchi_core::glass_prefs::GlassPrefs;
 use notchi_core::hover::{HoverEvent, HoverFsm};
 use notchi_core::mascot::{can_rest, rest_wait, Mascot, RestBlockers, SLEEP_AFTER_S};
 use notchi_core::pageslide::{is_forward, PageSlide};
+use notchi_core::pull::Pull;
 use notchi_core::settings::{needs, next_monitor, RightClick, Settings};
 use notchi_core::shelf::PathInfo;
 use notchi_core::shortcuts::Action;
@@ -108,6 +109,8 @@ const TIMER_UPDATE: usize = 28;
 const UPDATE_FIRST_S: u64 = 60;
 const UPDATE_BUSY_S: u64 = 10 * 60;
 const ASIDE_MS: u32 = 30;
+/// Lo que tarda el puntero, como mucho, en notar que el notch encogió (s).
+const SHRANK_S: f64 = 1.0;
 /// El sitio del notch cerrado, para el dock: bajo él abre sus paneles.
 const CLOSED_SPOT: (f32, f32) = (150.0, 30.0);
 /// Lo que queda del notch apartado.
@@ -509,8 +512,13 @@ pub struct App {
     wheel_acc: f32,
     wheel_t: f64,
     page_switch_t: f64,
-    /// Los dos dedos a los lados en el panel táctil.
+    /// Los dos dedos en el panel táctil: a los lados, y arriba o abajo.
     swipe: Swipe,
+    pull: Pull,
+    /// Cuándo encogió el notch abierto, y dónde estaba el puntero por última
+    /// vez: si queda debajo, se le espera.
+    shrank_at: f64,
+    last_mouse: Point,
     /// Contenido del modo anterior, desapareciendo mientras el contorno cambia:
     /// (modo, instante de inicio, su geometría, la opacidad desde la que se funde).
     outgoing: Option<(Mode, f64, Geom, f32)>,
@@ -693,6 +701,9 @@ impl App {
             wheel_t: 0.0,
             page_switch_t: 0.0,
             swipe: Swipe::default(),
+            pull: Pull::default(),
+            shrank_at: f64::NEG_INFINITY,
+            last_mouse: Point::new(0.0, 0.0),
             outgoing: None,
             slide: None,
             left_at: f64::NEG_INFINITY,
@@ -756,6 +767,7 @@ impl App {
         }
         self.watch_row();
         self.refresh_motion();
+        self.look_at_touchpad();
         self.st.power = services::power::query();
         // El primer valor se guarda sin avisar (D89).
         self.charger.update(self.st.power.has_battery, self.st.power.ac_online);
@@ -1115,6 +1127,7 @@ impl App {
             WM_MOUSEMOVE => {
                 let p = self.mouse_dip(lp);
                 if self.over_stale_mask(p) {
+                    self.last_mouse = p;
                     // El puntero está sobre una parte de la máscara que el
                     // contorno ya dejó: no está sobre el notch.
                     if self.hovering {
@@ -1123,6 +1136,7 @@ impl App {
                     return Some(LRESULT(0));
                 }
                 self.input.mouse = Some(p);
+                self.last_mouse = p;
                 if !self.hovering && !is_real_move(p, self.peek_end_at) {
                     // El reenvío de Windows tras terminar un aviso, sin que el
                     // puntero se mueva: no cuenta como entrar (D78).
@@ -1287,7 +1301,9 @@ impl App {
             }
             WM_MOUSEWHEEL => {
                 let delta = ((wp.0 >> 16) & 0xffff) as u16 as i16 as f32 / WHEEL_DELTA as f32;
-                if self.swipe.step_vertical(delta, clock::mono()) {
+                let now = clock::mono();
+                self.pull.feel(delta, self.st.touchpad, now);
+                if self.swipe.step_vertical(delta, now) {
                     self.input.wheel += delta;
                     self.request_frame();
                 }
@@ -1298,14 +1314,10 @@ impl App {
             WM_MOUSEHWHEEL => {
                 let delta = ((wp.0 >> 16) & 0xffff) as u16 as i16 as f32 / WHEEL_DELTA as f32;
                 let now = clock::mono();
-                if let Mode::Panel(kind) = self.mode {
-                    let next = self
-                        .swipe
-                        .step(delta, now)
-                        .and_then(|forward| kind.beside(forward, |k| pages::taskbar::shows(&self.st, k)));
-                    if let Some(next) = next {
+                if let Mode::Panel(_) = self.mode {
+                    if let Some(forward) = self.swipe.step(delta, now) {
                         self.page_switch_t = now;
-                        self.toggle_panel(next);
+                        self.step_panel(forward);
                     }
                 } else if let (Some(p), Some(forward)) = (wheel_page(&self.mode), self.swipe.step(delta, now)) {
                     let toggles = self.st.settings.pages;
@@ -1613,6 +1625,7 @@ impl App {
                 self.refresh_monitor();
                 self.refresh_skin();
                 self.refresh_motion();
+                self.look_at_touchpad();
                 None
             }
             WM_TIMECHANGE => {
@@ -1894,6 +1907,10 @@ impl App {
             }
             AppEvent::AppIcon { key, image } => {
                 self.st.app_icons.insert(key, image);
+                self.request_frame();
+            }
+            AppEvent::SimTouchpad(on) => {
+                self.st.touchpad.present = on;
                 self.request_frame();
             }
             AppEvent::SimPanel(kind) => {
@@ -2328,6 +2345,40 @@ impl App {
         if self.st.panel == Some(kind) {
             return self.close_panel();
         }
+        self.open_panel(kind);
+        if kind == notchi_core::panels::Kind::Start {
+            self.input
+                .focus_field(pages::panels::start::field(), "", pages::panels::start::MAX_CHARS);
+            if !self.simulate {
+                self.focus_text();
+            }
+        }
+    }
+
+    /// El panel de al lado, con dos dedos o con una flecha. De paso por Inicio
+    /// no se quita el teclado a la ventana en la que se escribe.
+    fn step_panel(&mut self, forward: bool) {
+        let there = |k| pages::taskbar::shows(&self.st, k);
+        if let Some(next) = self.st.panel.and_then(|k| k.beside(forward, there)) {
+            self.open_panel(next);
+        }
+    }
+
+    /// Lo que abre deslizar hacia abajo en una página, si algo.
+    fn pulled_panel(&self) -> Option<notchi_core::panels::Kind> {
+        let s = &self.st.settings;
+        let there = |k| pages::taskbar::shows(&self.st, k);
+        s.pull_down.kind(there).filter(|_| s.taskbar_row)
+    }
+
+    fn look_at_touchpad(&mut self) {
+        if !self.simulate {
+            self.st.touchpad = services::touchpad::look();
+        }
+    }
+
+    fn open_panel(&mut self, kind: notchi_core::panels::Kind) {
+        self.look_at_touchpad();
         if self.planner_open {
             self.close_planner(true);
         }
@@ -2342,13 +2393,6 @@ impl App {
         self.big_surface = true;
         if !self.simulate {
             self.panel_service = services::panels::PanelService::start(kind, self.sink.clone());
-        }
-        if kind == notchi_core::panels::Kind::Start {
-            self.input
-                .focus_field(pages::panels::start::field(), "", pages::panels::start::MAX_CHARS);
-            if !self.simulate {
-                self.focus_text();
-            }
         }
         self.request_frame();
     }
@@ -2388,6 +2432,7 @@ impl App {
     /// El puntero ha dejado la parte de la ventana que coge el ratón.
     fn pointer_left(&mut self) {
         self.hovering = false;
+        let below = self.left_below();
         self.input.mouse = None;
         self.want_side_button(false);
         if self.peek.is_some() {
@@ -2398,12 +2443,24 @@ impl App {
             }
         }
         if self.free_to_collapse() {
-            self.hover.pointer_outside(clock::mono());
+            let now = clock::mono();
+            match below {
+                true => self.hover.left_behind(now, self.st.settings.way_up.seconds()),
+                false => self.hover.pointer_outside(now),
+            }
             self.sync_hover_timer();
         }
         // Se fue al llegar el puntero: si el ayudante sigue, vuelve.
         self.play_along();
         self.request_frame();
+    }
+
+    /// Si el puntero no se fue: el notch abierto acaba de encoger (de un panel
+    /// a la página) y lo dejó debajo.
+    fn left_below(&self) -> bool {
+        let g = self.island.target();
+        let (dx, y) = (self.last_mouse.x - self.cx, self.last_mouse.y);
+        self.expanded && clock::mono() - self.shrank_at < SHRANK_S && y > g.h && dx.abs() < g.w / 2.0
     }
 
     fn expand(&mut self) {
@@ -2776,6 +2833,12 @@ impl App {
         self.wanted_mode()
     }
 
+    fn note_shrink(&mut self, to: Geom) {
+        if self.expanded && to.h < self.island.target().h {
+            self.shrank_at = clock::mono();
+        }
+    }
+
     /// Lo que se vería sin apartarlo.
     fn wanted_mode(&self) -> Mode {
         if let Some(kind) = self.st.panel.filter(|_| self.expanded && !self.planner_open) {
@@ -2862,8 +2925,9 @@ impl App {
                 self.outgoing = Some((self.mode.clone(), now, self.island.target(), self.island.content_alpha()));
                 self.row_stays = has_row(&self.mode) && has_row(&target);
             }
-            self.island
-                .set_target(self.geom_for(&target), now, new_content && forward.is_none());
+            let g = self.geom_for(&target);
+            self.note_shrink(g);
+            self.island.set_target(g, now, new_content && forward.is_none());
             if let Some(a) = back {
                 self.island.resume_content(a);
             }
@@ -2879,6 +2943,7 @@ impl App {
             // El tamaño puede cambiar dentro de un modo (la elevación del hover).
             let g = self.geom_for(&self.mode);
             if g != self.island.target() {
+                self.note_shrink(g);
                 self.island.set_target(g, now, false);
                 retarget = true;
             }
@@ -2930,6 +2995,7 @@ impl App {
             }
             _ => body,
         };
+        let wheel_in = self.input.wheel;
         let mut wheel_left = 0.0;
         // Cristal (D113): la copia de la pantalla en marcha solo con el
         // Esmerilado o el Líquido, el notch a la vista y la GPU de verdad
@@ -3076,7 +3142,10 @@ impl App {
                         let panel = canvas.layered(lay, 1.0, to, |c| {
                             draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
                         });
-                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
+                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| {
+                            pages::header::draw_row(ui, st, lay);
+                            pages::header::panel_arrows(ui, st, lay, *k);
+                        });
                         both(panel, row)
                     } else {
                         // Con la letra desplegada la cabecera va en otro sitio.
@@ -3131,7 +3200,24 @@ impl App {
         // La rueda que nadie consumió cambia de página: una por muesca entera,
         // con un pequeño enfriamiento para que los touchpads no se disparen.
         // Con la letra desplegada también: es la página Música (D117).
-        if let Some(p) = wheel_page(&self.mode) {
+        // Con dos dedos, hacia abajo abre un panel y hacia arriba lo cierra;
+        // así ya no cambian de página.
+        let page = wheel_page(&self.mode);
+        let in_panel = matches!(self.mode, Mode::Panel(_));
+        let pulls = self.pulled_panel().filter(|_| page.is_some() && self.pull.is_fingers());
+        if in_panel || pulls.is_some() {
+            let taken = drawn && wheel_in != 0.0 && wheel_left == 0.0;
+            match (self.pull.step(wheel_left, taken, self.st.touchpad, now), pulls) {
+                (Some(true), Some(kind)) => {
+                    self.toggle_panel(kind);
+                    if self.st.settings.pull_down == notchi_core::panels::PullPick::Bluetooth {
+                        self.st.ui.panels.show_devices();
+                    }
+                }
+                (Some(false), None) => self.close_panel(),
+                _ => {}
+            }
+        } else if let Some(p) = page.filter(|_| !self.pull.is_spent()) {
             if wheel_left != 0.0 {
                 if now - self.wheel_t > 0.25 || wheel_left.signum() != self.wheel_acc.signum() {
                     self.wheel_acc = 0.0;
@@ -4981,6 +5067,8 @@ impl App {
                         w.show_news();
                     }
                 }
+                Command::PanelStep(forward) => self.step_panel(forward),
+                Command::ClosePanel => self.close_panel(),
                 Command::OpenMenu(place) => self.toggle_panel(notchi_core::panels::Kind::Menu(place)),
                 Command::KeepAwake(on) => {
                     self.st.awake = services::quick::keep_awake(on);
@@ -5165,7 +5253,7 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
         Mode::Panel(k) => Geom::new(
             st.settings.notch_width.dp(),
-            pages::panels::height(*k, &st.panels, &st.ui.panels).min(st.planner_size.1),
+            (pages::panels::height(*k, &st.panels, &st.ui.panels) + pages::panels::foot(st)).min(st.planner_size.1),
             32.0,
         ),
     };
@@ -5226,6 +5314,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
             if !st.row_apart {
                 pages::header::draw_row(ui, st, body);
             }
+            pages::header::panel_arrows(ui, st, body, *k);
         }
         _ => {
             // El notch cerrado mide lo que su texto si no cabe en el de

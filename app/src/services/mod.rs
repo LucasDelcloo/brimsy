@@ -29,6 +29,7 @@ pub mod rusty_dock;
 pub mod shelf_worker;
 pub mod side_button;
 pub mod sound;
+pub mod touchpad;
 pub mod update;
 pub mod updater;
 pub mod windows_hud;

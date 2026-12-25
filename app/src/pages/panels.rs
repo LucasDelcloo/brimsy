@@ -11,9 +11,10 @@ use crate::shell::Uri;
 use crate::state::{AppState, LimitAsk};
 use crate::ui::{wid, wid_in, wid_n, PillStyle, Ui};
 use notchi_core::datetime::{add_months, month_grid, Date};
+use notchi_core::fade::{Glide, HOVER_S};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
-    ago, groups, wipe, Ago, Data, Device, Do, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Screen, Secret, Show,
+    ago, groups, wipe, Ago, Data, Device, Do, Gear, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Screen, Secret, Show,
     Sound, Way,
 };
 use notchi_core::t;
@@ -28,6 +29,8 @@ pub mod start;
 const SIDE: f32 = 22.0;
 const TOP: f32 = 44.0;
 const BOTTOM: f32 = 16.0;
+/// Lo que pide de más la flecha de volver.
+const BACK: f32 = 8.0;
 const GAP: f32 = 10.0;
 /// Una fila de una lista, y las que se ven a la vez.
 const ROW: f32 = 30.0;
@@ -39,6 +42,8 @@ const TILE: f32 = 50.0;
 const BETWEEN: f32 = 6.0;
 const MAX_SCREENS: usize = 3;
 const PILL: f32 = 28.0;
+/// Lo que tarda el fondo del aparato en uso en ir al que se elige (s).
+const BED_S: f64 = 0.22;
 /// Los tres modos de energía.
 const MODES: f32 = PILL + 4.0;
 /// La contraseña de una red: su nombre, el campo y lo que se dice debajo.
@@ -77,8 +82,12 @@ pub struct PanelsUi {
     leaving: bool,
     /// Las pantallas en lugar de los botones rápidos.
     projecting: bool,
-    /// Los micrófonos en lugar de los programas.
+    /// Todos los micrófonos en lugar de los programas.
     inputs: bool,
+    /// Los micrófonos, y el fondo del aparato en uso en cada lista: al cambiar
+    /// va del viejo al nuevo.
+    mics: SoftRows,
+    in_use: [Glide; 2],
     /// Los textos de los avisos ya partidos en líneas, y lo que mide su lista.
     bodies: HashMap<u32, (String, f32)>,
     notes_h: f32,
@@ -136,6 +145,11 @@ impl PanelsUi {
         self.reveal = false;
     }
 
+    /// En el panel de la red, los dispositivos Bluetooth.
+    pub fn show_devices(&mut self) {
+        self.look_at(true);
+    }
+
     /// Enseña los dispositivos o las redes.
     fn look_at(&mut self, devices: bool) {
         self.forget_secret();
@@ -155,10 +169,14 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
             TILE + if middle > 0.0 { GAP + middle } else { 0.0 } + GAP + PILL
         }
         Kind::Volume => {
-            let (outs, list) = d.sound.as_ref().map_or((0, 0), |s| sound_rows(s, p));
-            let mic = d.sound.as_ref().is_some_and(|s| s.mic.is_some()) as usize;
             let block = |n: usize| if n > 0 { GAP + n as f32 * ROW } else { 0.0 };
-            ROW + block(outs) + block(mic) + block(list) + GAP + PILL
+            let below = d.sound.as_ref().map_or(0.0, |s| {
+                let n = SoundRows::of(s, p);
+                // Lo de cada deslizador va pegado a él; entre los dos, aire.
+                let mic = if s.mic.is_some() { GAP + (1 + n.ins) as f32 * ROW } else { 0.0 };
+                n.outs as f32 * ROW + mic + block(n.apps)
+            });
+            ROW + below + GAP + PILL
         }
         Kind::Battery => d.power.as_ref().map_or(48.0 + GAP + PILL, |p| Rows::of(p).height()),
         Kind::Calendar => MONTH_H + WEEK_H + 6.0 * CELL.1,
@@ -174,9 +192,17 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     TOP + inside + BOTTOM
 }
 
+/// Lo que se suma a [`height`] para la flecha de volver, si se ve.
+pub fn foot(st: &AppState) -> f32 {
+    match st.settings.back_arrow.shows(st.touchpad.present) {
+        true => BACK,
+        false => 0.0,
+    }
+}
+
 /// Dibuja el panel `kind` (la fila de arriba, aparte) y atiende su entrada.
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, kind: Kind) {
-    let area = Rect::new(body.x + SIDE, body.y + TOP, body.w - 2.0 * SIDE, body.h - TOP - BOTTOM);
+    let area = Rect::new(body.x + SIDE, body.y + TOP, body.w - 2.0 * SIDE, body.h - TOP - BOTTOM - foot(st));
     match kind {
         Kind::More => more::draw(ui, st, area),
         Kind::Start => start::draw(ui, st, area),
@@ -654,17 +680,31 @@ const COLORS: [Color; 5] = [
     palette::TASK_SKY,
 ];
 
-/// Lo que se ve bajo los dos deslizadores: cuántas salidas y cuántas filas de
-/// programas (o, abiertos, de micrófonos). Entre las dos listas caben cinco.
-fn sound_rows(s: &Sound, p: &PanelsUi) -> (usize, usize) {
-    // Una sola salida también se dice: es por donde se oye.
-    let outs = s.outputs.len().min(MAX_OUTPUTS);
-    let list = if inputs_shown(s, p) { s.inputs.len() } else { s.apps.len() };
-    (outs, list.min(MAX_APPS).min(5 - outs))
+/// Cuántas filas hay bajo cada deslizador: las salidas; el micrófono en uso o,
+/// si se está eligiendo, todos; y los programas. Entre las tres, no más de seis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SoundRows {
+    outs: usize,
+    ins: usize,
+    apps: usize,
+}
+
+impl SoundRows {
+    fn of(s: &Sound, p: &PanelsUi) -> Self {
+        // Una sola salida también se dice: es por donde se oye.
+        let outs = s.outputs.len().min(MAX_OUTPUTS);
+        if inputs_shown(s, p) {
+            let ins = s.inputs.len().min(MAX_APPS).min(6 - outs);
+            return Self { outs, ins, apps: 0 };
+        }
+        let ins = usize::from(s.mic.is_some() && !s.inputs.is_empty());
+        let apps = s.apps.len().min(MAX_APPS).min(6 - ins - outs);
+        Self { outs, ins, apps }
+    }
 }
 
 fn inputs_shown(s: &Sound, p: &PanelsUi) -> bool {
-    p.inputs && s.inputs.len() > 1
+    p.inputs && s.mic.is_some() && s.inputs.len() > 1
 }
 
 fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
@@ -702,32 +742,30 @@ fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(&format!("{what}: {names}"), tr, &line(11.5).color(palette::TEXT_DIM));
     }
     let Some(s) = st.panels.sound.clone() else { return };
-    let (outs, list) = sound_rows(&s, &st.ui.panels);
+    let n = SoundRows::of(&s, &st.ui.panels);
     let mut y = area.y + ROW;
-    if outs > 0 {
-        let r = Rect::new(area.x, y + GAP, area.w, outs as f32 * ROW);
+    if n.outs > 0 {
+        let r = Rect::new(area.x, y, area.w, n.outs as f32 * ROW);
         y = r.bottom();
-        if let Some(id) = pick(ui, &mut st.ui.panels.rows, "panel.output", &s.outputs, r, palette::WATER) {
-            st.cmd(Command::Panel(Do::Output(id)));
+        let p = &mut st.ui.panels;
+        let look = (palette::WATER, "panel.output", None);
+        if let Some(i) = devices(ui, &mut p.rows, &mut p.in_use[0], &s.outputs, r, look) {
+            st.cmd(Command::Panel(Do::Output(s.outputs[i].id.clone())));
         }
     }
     if let Some(m) = s.mic {
         let r = Rect::new(area.x, y + GAP, area.w, ROW);
+        mic_row(ui, st, m, r);
+        let r = Rect::new(area.x, r.bottom(), area.w, n.ins as f32 * ROW);
         y = r.bottom();
-        mic_row(ui, st, &s, m, r);
+        microphones(ui, st, &s, r);
     }
-    if list == 0 {
+    if n.apps == 0 {
         return;
     }
     let top = Point::new(area.x, y + GAP / 2.0);
     ui.c.line(top, Point::new(area.right(), top.y), Color::white(0.08), 1.0);
-    let r = Rect::new(area.x, y + GAP, area.w, list as f32 * ROW);
-    if inputs_shown(&s, &st.ui.panels) {
-        if let Some(id) = pick(ui, &mut st.ui.panels.more, "panel.input", &s.inputs, r, palette::TASK_CORAL) {
-            st.cmd(Command::Panel(Do::Input(id)));
-        }
-        return;
-    }
+    let r = Rect::new(area.x, y + GAP, area.w, n.apps as f32 * ROW);
     let edges = even(s.apps.len(), ROW);
     let mut rows = std::mem::take(&mut st.ui.panels.more);
     let view = rows.begin(ui, r, ROW, &edges, |_| false);
@@ -786,8 +824,8 @@ fn mute_text(muted: bool) -> &'static str {
     }
 }
 
-/// El micrófono en uso: callarlo, su nivel y, si hay más, cuál es.
-fn mic_row(ui: &mut Ui, st: &mut AppState, s: &Sound, m: Mic, r: Rect) {
+/// El micrófono en uso: callarlo y su nivel.
+fn mic_row(ui: &mut Ui, st: &mut AppState, m: Mic, r: Rect) {
     let b = Rect::from_center(Point::new(r.x + 13.0, r.center().y), 28.0, 28.0);
     let (icon, ink) = match m.muted {
         true => (Icon::MicOff, palette::TEXT_FAINT),
@@ -801,51 +839,124 @@ fn mic_row(ui: &mut Ui, st: &mut AppState, s: &Sound, m: Mic, r: Rect) {
         true => t!("Activar el micrófono", "Turn the microphone on").into(),
         false => t!("Silenciar el micrófono", "Mute the microphone").into(),
     });
-    let more = if s.inputs.len() > 1 { 30.0 } else { 0.0 };
-    let bar = Rect::new(r.x + 40.0, r.y, r.w - 40.0 - more, ROW);
+    let bar = Rect::new(r.x + 40.0, r.y, r.w - 40.0, ROW);
     let color = if m.muted { palette::TEXT_FAINT } else { palette::TASK_CORAL };
     if let Some(l) = slider(ui, wid("panel.mic.level"), bar, m.level, color) {
         st.cmd(Command::Panel(Do::MicLevel(l)));
     }
-    if more > 0.0 {
-        let open = st.ui.panels.inputs;
-        let c = Rect::new(r.right() - 26.0, r.center().y - 13.0, 26.0, 26.0);
-        let icon = if open { Icon::ChevronUp } else { Icon::ChevronDown };
-        let id = wid("panel.mic.which");
-        if ui.icon_button(id, c, icon, palette::TEXT_DIM, 12.0).clicked {
-            st.ui.panels.inputs = !open;
-            st.ui.panels.more.reset();
-            ui.request_repaint();
-        }
-        crate::tips::tip(ui, id, c, || t!("Elegir el micrófono", "Choose the microphone").into());
-    }
 }
 
-/// Una lista de la que se usa uno; devuelve el que se elige.
-fn pick(ui: &mut Ui, rows: &mut SoftRows, key: &str, all: &[Output], r: Rect, color: Color) -> Option<String> {
+/// Por qué micrófono se habla. Si hay más, al pulsarlo se ven todos en el sitio
+/// de los programas, y elegir uno los vuelve a guardar.
+fn microphones(ui: &mut Ui, st: &mut AppState, s: &Sound, r: Rect) {
+    let p = &mut st.ui.panels;
+    let all = inputs_shown(s, p);
+    let now = s.inputs.iter().position(|o| o.current).unwrap_or(0);
+    let Some(one) = s.inputs.get(now) else { return };
+    let shown = if all { s.inputs.as_slice() } else { std::slice::from_ref(one) };
+    let open = (s.inputs.len() > 1).then_some(all);
+    let look = (palette::TASK_CORAL, "panel.input", open);
+    let Some(i) = devices(ui, &mut p.mics, &mut p.in_use[1], shown, r, look) else {
+        return;
+    };
+    let was = shown[i].current;
+    let id = shown[i].id.clone();
+    p.inputs = !all;
+    p.mics.reset();
+    // La lista cambia de filas: el fondo no viene de donde estaba.
+    p.in_use[1] = Glide::default();
+    if all && !was {
+        st.cmd(Command::Panel(Do::Input(id)));
+    }
+    ui.request_repaint();
+}
+
+/// Una lista de aparatos de los que se usa uno: cada uno con su dibujo, el de
+/// ahora sobre un fondo de su color. Devuelve el que se pulsa. Con `open` (si
+/// la lista está abierta), el de ahora también se pulsa, y lleva la flecha.
+fn devices(
+    ui: &mut Ui,
+    rows: &mut SoftRows,
+    bed: &mut Glide,
+    all: &[Output],
+    r: Rect,
+    (color, key, open): (Color, &str, Option<bool>),
+) -> Option<usize> {
     let edges = even(all.len(), ROW);
-    let view = rows.begin(ui, r, ROW, &edges, |i| !all[i].current);
+    let view = rows.begin(ui, r, ROW, &edges, |i| !all[i].current || open.is_some());
+    let now = all.iter().position(|o| o.current);
+    if let Some((i, look)) = now.and_then(|i| Some((i, view.row(i)?))) {
+        let secs = if ui.input.calm { 0.0 } else { BED_S };
+        let (y, moving) = bed.toward(edges[i], secs, ui.now);
+        let b = Rect::new(look.r.x, look.r.y + y - edges[i], look.r.w, ROW).inset(0.0, 1.0);
+        ui.c.fill_rrect(b, 8.0, color.mul_alpha(0.16 * look.shown));
+        if moving {
+            ui.request_anim();
+        }
+    }
     let mut picked = None;
     for (i, o) in all.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        let resp = ui.button(wid_n(key, i as u64), look.seen(look.r));
-        let c = Point::new(look.r.x + 13.0, look.r.center().y);
-        let (icon, ink) = match o.current {
-            true => (Icon::CheckCircle, color),
-            false => (Icon::Circle, palette::TEXT_FAINT),
+        let id = wid_n(key, wid(&o.id));
+        let resp = ui.button(id, look.seen(look.r));
+        let hot = ui.ease(wid_in(id, ".hot", 0), 0.0, if resp.hovered { 1.0 } else { 0.0 }, HOVER_S);
+        // El dibujo, en su ficha: encendida la del que se usa, y a medias la
+        // que se va a elegir.
+        let chip = Rect::from_center(Point::new(look.r.x + 15.0, look.r.center().y), 22.0, 22.0);
+        let (bed, ink) = match o.current {
+            true => (color, palette::ON_ACCENT_DARK),
+            false => (Color::white(0.08 + 0.12 * hot), Color::lerp(palette::TEXT_DIM, palette::TEXT, hot)),
         };
-        ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), ink.mul_alpha(look.alpha));
-        let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 42.0, ROW);
+        ui.c.fill_rrect(chip, 7.0, bed.mul_alpha(look.shown));
+        let side = Rect::from_center(chip.center(), 14.0, 14.0);
+        ui.c.icon(gear_icon(o.gear), side, ink.mul_alpha(look.shown));
+
+        // A la derecha, si se usa; en los demás, al pasar, lo que hace pulsar.
+        let arrow = if o.current && open.is_some() { 18.0 } else { 0.0 };
+        let (says, says_ink) = match (o.current, open) {
+            (true, Some(false)) if resp.hovered => (t!("Cambiar", "Change"), palette::TEXT),
+            (true, _) => (t!("En uso", "In use"), color),
+            _ => (t!("Usar este", "Use this one"), palette::TEXT.mul_alpha(hot)),
+        };
+        let style = line(11.5).color(says_ink.mul_alpha(look.shown));
+        let sw = ui.c.measure(says, &style, 120.0).0.ceil() + 2.0;
+        let end = look.r.right() - 10.0 - arrow;
+        ui.c.text(says, Rect::new(end - sw, look.r.y, sw, ROW), &style.right());
+        if arrow > 0.0 {
+            let icon = if open == Some(true) { Icon::ChevronUp } else { Icon::ChevronDown };
+            let c = Point::new(look.r.right() - 14.0, look.r.center().y);
+            let ink = Color::lerp(palette::TEXT_DIM, palette::TEXT, hot);
+            ui.c.icon(icon, Rect::from_center(c, 11.0, 11.0), ink.mul_alpha(look.shown));
+        }
+
+        let name = Rect::new(look.r.x + 34.0, look.r.y, end - sw - 10.0 - look.r.x - 34.0, ROW);
         look.text(ui, name, |ui, r| {
+            let (what, who) = o.names();
             let s = if o.current { strong(12.5) } else { line(12.5) };
-            ui.c.text(&o.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
+            let s = s.color(palette::TEXT.mul_alpha(look.alpha));
+            let w = (ui.c.measure(what, &s, r.w).0.ceil() + 1.0).min(r.w);
+            ui.c.text(what, Rect::new(r.x, r.y, w, r.h), &s);
+            // De quién es, solo si queda sitio para leerlo.
+            let left = Rect::new(r.x + w + 7.0, r.y, r.w - w - 7.0, r.h);
+            if left.w > 28.0 {
+                ui.c.text(who, left, &line(11.5).color(palette::TEXT_DIM.mul_alpha(look.alpha)));
+            }
         });
-        if resp.clicked && !o.current {
-            picked = Some(o.id.clone());
+        if resp.clicked && (!o.current || open.is_some()) {
+            picked = Some(i);
         }
     }
     view.end(ui);
     picked
+}
+
+fn gear_icon(gear: Gear) -> Icon {
+    match gear {
+        Gear::Speaker => Icon::Volume,
+        Gear::Headphones => Icon::Headphones,
+        Gear::Screen => Icon::Monitor,
+        Gear::Mic => Icon::Mic,
+    }
 }
 
 /// El icono de un programa centrado en `c`; mientras no llega (o si no

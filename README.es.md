@@ -98,7 +98,7 @@ Ocupan el sitio del reloj mientras no está, se mecen con su música, se ponen n
 
 ## Su barra de tareas, si quiere
 
-Un experimento, apagado hasta que lo encienda en Configuración → Barra de tareas: la fila de arriba del notch abierto lleva Inicio, la búsqueda, los iconos del sistema, un reloj y las notificaciones. Todo se abre dentro del notch, y con dos dedos pasa de uno a otro.
+Un experimento, apagado hasta que lo encienda en Configuración → Barra de tareas: la fila de arriba del notch abierto lleva Inicio, la búsqueda, los iconos del sistema, un reloj y las notificaciones. Todo se abre dentro del notch. Deslice hacia abajo en una página para abrir un panel, a los lados para recorrerlos y hacia arriba para volver; sin panel táctil lo hacen las flechas.
 
 <table>
 <tr>

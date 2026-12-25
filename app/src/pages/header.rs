@@ -10,6 +10,7 @@ use crate::pages::PageKind;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, Ui};
 use crate::winfmt;
+use notchi_core::fade::Glide;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::spring::Spring;
 use notchi_core::wave::Wave;
@@ -40,6 +41,11 @@ const ARROW: (f32, f32) = (20.0, 44.0);
 const ARROW_X: f32 = 12.0;
 const ARROW_DISC: f32 = 15.0;
 const ARROW_ICON: f32 = 12.0;
+/// La de volver de un panel: lo que se pulsa y su altura desde abajo.
+const BACK: (f32, f32) = (64.0, 20.0);
+const BACK_Y: f32 = 12.0;
+/// Lo que tardan las de los lados en bajar o subir al cambiar de panel (s).
+const ARROW_GLIDE_S: f64 = 0.24;
 /// Hasta dónde sienten el puntero.
 const ARROW_REACH: f32 = 30.0;
 /// Lo que la barra de estado deja libre a cada lado.
@@ -146,6 +152,9 @@ pub struct HeaderUi {
     wave: Wave,
     /// Lo mismo en cada flecha, según lo lejos que está el puntero.
     arrows: [Wave; 2],
+    /// Las de los paneles: a los lados y la de volver.
+    panel_arrows: [Wave; 3],
+    panel_arrows_y: Glide,
     /// Y en la fila de la barra de tareas.
     row: Wave,
     /// El último número que llevó la campana.
@@ -165,6 +174,8 @@ impl Default for HeaderUi {
             reveal: Spring::smooth(0.0),
             wave: Wave::default(),
             arrows: [Wave::default(); 2],
+            panel_arrows: [Wave::default(); 3],
+            panel_arrows_y: Glide::default(),
             row: Wave::default(),
             badge: None,
             shift: Spring::smooth(0.0),
@@ -349,9 +360,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     if pages.len() > 1 {
         let [left, right] = arrow_rects(body);
         let waves = &mut st.ui.header.arrows;
-        if arrow(ui, "hdr.prev", left, Icon::ChevronLeft, &mut waves[0]) {
+        if arrow(ui, "hdr.prev", left, left.center(), Icon::ChevronLeft, &mut waves[0]) {
             st.cmd(Command::SetPage(page.prev_on(&toggles)));
-        } else if arrow(ui, "hdr.next", right, Icon::ChevronRight, &mut waves[1]) {
+        } else if arrow(ui, "hdr.next", right, right.center(), Icon::ChevronRight, &mut waves[1]) {
             st.cmd(Command::SetPage(page.next_on(&toggles)));
         }
     }
@@ -512,15 +523,49 @@ fn taskbar_row(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
     }
 }
 
-/// Una flecha en `r`: apagada en reposo; al acercarse el puntero crece y se
-/// aclara, como los iconos de la barra.
-fn arrow(ui: &mut Ui, id: &str, r: Rect, icon: Icon, wave: &mut Wave) -> bool {
-    let c = r.center();
+/// Las flechas de un panel: a los lados, el de al lado, y abajo en medio, la que
+/// vuelve a la página.
+pub fn panel_arrows(ui: &mut Ui, st: &mut AppState, body: Rect, kind: notchi_core::panels::Kind) {
+    let mut ask = None;
+    if kind.in_the_row() {
+        // Cada panel tiene su altura: la flecha se desliza a la mitad del nuevo,
+        // y se pulsa en todo el borde. Así se pasa de uno a otro sin perseguirla.
+        let secs = if ui.input.calm { 0.0 } else { ARROW_GLIDE_S };
+        let (y, moving) = st.ui.header.panel_arrows_y.toward(body.center().y, secs, ui.now);
+        if moving {
+            ui.request_anim();
+        }
+        let (top, h) = (body.y + 2.0 * TOP_Y, (body.h - 4.0 * TOP_Y).max(ARROW.1));
+        for (i, x) in [body.x + ARROW_X, body.right() - ARROW_X].into_iter().enumerate() {
+            let zone = Rect::new(x - ARROW.0 / 2.0, top, ARROW.0, h);
+            let (id, icon) = [("pnl.prev", Icon::ChevronLeft), ("pnl.next", Icon::ChevronRight)][i];
+            if arrow(ui, id, zone, Point::new(x, y), icon, &mut st.ui.header.panel_arrows[i]) {
+                ask = Some(Command::PanelStep(i == 1));
+            }
+        }
+    }
+    if st.settings.back_arrow.shows(st.touchpad.present) {
+        let c = Point::new(body.center().x, body.bottom() - BACK_Y);
+        let zone = Rect::from_center(c, BACK.0, BACK.1);
+        if arrow(ui, "pnl.back", zone, c, Icon::ChevronUp, &mut st.ui.header.panel_arrows[2]) {
+            ask = Some(Command::ClosePanel);
+        }
+        crate::tips::tip(ui, wid("pnl.back"), zone, || notchi_core::t!("Volver", "Back").into());
+    }
+    if let Some(c) = ask {
+        st.cmd(c);
+    }
+}
+
+/// Una flecha en `c`, que se pulsa en todo `r`: apagada en reposo; al
+/// acercarse el puntero crece y se aclara, como los iconos de la barra.
+fn arrow(ui: &mut Ui, id: &str, r: Rect, c: Point, icon: Icon, wave: &mut Wave) -> bool {
     let calm = ui.input.calm;
     // La distancia al dibujo, no al centro: en lo alto de la zona ya está encima.
     let away = |m: Point| {
-        let dy = ((m.y - c.y).abs() - r.h / 2.0).max(0.0);
-        ((m.x - c.x).abs() - r.w / 2.0).max(0.0).hypot(dy)
+        let at = r.center();
+        let dy = ((m.y - at.y).abs() - r.h / 2.0).max(0.0);
+        ((m.x - at.x).abs() - r.w / 2.0).max(0.0).hypot(dy)
     };
     let to = ui.input.mouse.map(away).filter(|d| *d < 2.0 * ARROW_REACH);
     if wave.step(to, ui.now, calm) {

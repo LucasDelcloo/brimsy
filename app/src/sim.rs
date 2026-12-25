@@ -83,6 +83,9 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(k) = v.get("show_panel") {
         return serde_json::from_value(k.clone()).ok().map(AppEvent::SimPanel);
     }
+    if let Some(on) = v.get("touchpad") {
+        return on.as_bool().map(AppEvent::SimTouchpad);
+    }
     if v.get("move").is_some() {
         return Some(AppEvent::SimMove);
     }

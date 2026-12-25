@@ -321,6 +321,7 @@ pub struct AppState {
     /// El panel abierto en lugar de la página, y lo que enseñan los paneles.
     pub panel: Option<notchi_core::panels::Kind>,
     pub panels: notchi_core::panels::Data,
+    pub touchpad: notchi_core::pull::Touchpad,
     /// En este frame la fila se dibuja aparte: de una página a un panel no se
     /// funde con ellos.
     pub row_apart: bool,
@@ -409,6 +410,7 @@ impl AppState {
             dock_row: None,
             waiting: None,
             panel: None,
+            touchpad: Default::default(),
             panels: Default::default(),
             row_apart: false,
             row_in_bar: false,

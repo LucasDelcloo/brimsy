@@ -81,6 +81,8 @@ pub enum AppEvent {
     },
     /// Una prueba abre este panel.
     SimPanel(notchi_core::panels::Kind),
+    /// Una prueba dice si hay panel táctil.
+    SimTouchpad(bool),
     /// Start with Windows está activado (true) o no, leído de la clave Run.
     Autostart(bool),
     /// La sesión multimedia cambió (None: nada suena). Cada informe trae los

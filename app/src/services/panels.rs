@@ -251,6 +251,7 @@ mod tests {
     #[test]
     #[ignore = "reads this PC"]
     fn this_pc() {
+        println!("{:?}", crate::services::touchpad::look());
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let t = std::time::Instant::now();
         let mut a = agenda::Agenda::open();

@@ -1,6 +1,7 @@
 //! La fila de arriba como barra de tareas, y a lo ancho de la pantalla.
 
 use super::*;
+use notchi_core::panels::{BackArrow, PullPick, WayUp};
 use notchi_core::settings::TopBar;
 
 pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
@@ -60,6 +61,7 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             &mut s.taskbar_hides_dock,
         );
     }
+    panels(ui, ctl, p, s);
     p.header(ui, ctl, t!("A lo ancho de la pantalla", "Across the screen"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
@@ -86,4 +88,75 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         ),
     );
     ctl.enable(ui, true);
+}
+
+/// Cómo se entra en los paneles de la fila y cómo se vuelve.
+fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    p.header(ui, ctl, t!("Paneles", "Panels"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Deslizar hacia abajo abre", "Swiping down opens"),
+        Some(t!("Con dos dedos, en una página", "With two fingers, on a page")),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    let names = PullPick::ALL.map(|k| match k {
+        PullPick::Off => t!("Nada", "Off"),
+        PullPick::Start => t!("Inicio", "Start"),
+        PullPick::More => t!("Más", "More"),
+        PullPick::Wifi => "Wi-Fi",
+        PullPick::Bluetooth => "Bluetooth",
+        PullPick::Volume => t!("Sonido", "Sound"),
+        PullPick::Battery => t!("Batería", "Battery"),
+        PullPick::Calendar => t!("Calendario", "Calendar"),
+        PullPick::Notifications => t!("Avisos", "Notifications"),
+    });
+    let at = PullPick::ALL.iter().position(|k| *k == s.pull_down).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.pull_down"), slot, &names, at) {
+        s.pull_down = PullPick::ALL[i];
+    }
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("Flecha para volver", "Arrow back to the pages"),
+        Some(t!("Deslizar hacia arriba hace lo mismo", "Swiping up does the same")),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    const ARROWS: [BackArrow; 3] = [BackArrow::Auto, BackArrow::On, BackArrow::Off];
+    let names = [
+        t!("Sin panel táctil", "Without a touchpad"),
+        t!("Siempre", "Always"),
+        t!("Nunca", "Never"),
+    ];
+    let at = ARROWS.iter().position(|a| *a == s.back_arrow).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.back_arrow"), slot, &names, at) {
+        s.back_arrow = ARROWS[i];
+    }
+    let slot = row(
+        ui,
+        rows[2],
+        None,
+        t!("Esperar al puntero", "Wait for the pointer"),
+        Some(t!(
+            "Si al volver queda por debajo del notch",
+            "When going back leaves it below the notch"
+        )),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    let names = WayUp::ALL.map(|w| match w {
+        WayUp::Off => t!("Nada", "Off"),
+        WayUp::Short => t!("Un poco", "A moment"),
+        WayUp::Normal => "Normal",
+        WayUp::Long => t!("Mucho", "Long"),
+    });
+    let at = WayUp::ALL.iter().position(|w| *w == s.way_up).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.way_up"), slot, &names, at) {
+        s.way_up = WayUp::ALL[i];
+    }
 }

@@ -56,6 +56,19 @@ impl Fade {
     }
 }
 
+/// Algo que se desliza a su sitio nuevo. La primera vez ya está en él.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Glide(Option<Fade>);
+
+impl Glide {
+    /// Hacia `to` en `secs`; devuelve dónde está y si sigue en marcha.
+    pub fn toward(&mut self, to: f32, secs: f64, now: f64) -> (f32, bool) {
+        let fade = self.0.get_or_insert(Fade::still(to));
+        fade.aim(to, secs, now);
+        (fade.at(now), !fade.done(now))
+    }
+}
+
 /// Las transiciones en marcha de una ventana, por clave (el id del control).
 /// Solo guarda lo que no está en reposo: con el ratón fuera, está vacía.
 #[derive(Debug, Default)]
@@ -105,6 +118,17 @@ impl Fades {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_glide_starts_in_place_and_then_follows() {
+        let mut g = Glide::default();
+        assert_eq!(g.toward(40.0, 0.2, 1.0), (40.0, false), "la primera vez no viene de lejos");
+        // Mucho después, sin frames entre medias: se desliza igual.
+        assert_eq!(g.toward(80.0, 0.2, 9.0), (40.0, true));
+        let (mid, moving) = g.toward(80.0, 0.2, 9.1);
+        assert!(moving && mid > 60.0 && mid < 80.0);
+        assert_eq!(g.toward(80.0, 0.2, 9.3), (80.0, false));
+    }
 
     #[test]
     fn starts_fast_and_lands_exactly() {

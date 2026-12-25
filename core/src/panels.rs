@@ -5,7 +5,7 @@
 use crate::datetime::Date;
 use crate::ical::Occurrence;
 use crate::start::Apps;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Kind {
@@ -35,9 +35,10 @@ impl Kind {
         Kind::Notifications,
     ];
 
-    /// Por los que se pasa deslizando dos dedos, en el orden de la fila. La
-    /// Seguridad de Windows no está: se abre fuera del notch.
-    const SWIPED: [Kind; 6] = [
+    /// Por los que se pasa deslizando dos dedos o con las flechas, en el orden
+    /// de la fila. La Seguridad de Windows no está: se abre fuera del notch.
+    const SWIPED: [Kind; 7] = [
+        Kind::Start,
         Kind::More,
         Kind::Network,
         Kind::Volume,
@@ -46,14 +47,19 @@ impl Kind {
         Kind::Notifications,
     ];
 
-    /// El de al lado entre los que hay (`there`); del último no se pasa.
+    /// El de al lado entre los que hay (`there`); da la vuelta, como las
+    /// páginas. `None` para un menú, que no está en la fila.
     pub fn beside(self, forward: bool, there: impl Fn(Kind) -> bool) -> Option<Kind> {
+        let n = Self::SWIPED.len();
         let at = Self::SWIPED.iter().position(|k| *k == self)?;
-        if forward {
-            Self::SWIPED[at + 1..].iter().copied().find(|k| there(*k))
-        } else {
-            Self::SWIPED[..at].iter().rev().copied().find(|k| there(*k))
-        }
+        (1..n)
+            .map(|i| Self::SWIPED[if forward { at + i } else { at + n - i } % n])
+            .find(|k| there(*k))
+    }
+
+    /// Si tiene otros a los lados.
+    pub fn in_the_row(self) -> bool {
+        Self::SWIPED.contains(&self)
     }
 
     /// Si parte de lo suyo tarda (los monitores, los dispositivos, la lista de
@@ -65,7 +71,97 @@ impl Kind {
     /// Hacia dónde se va de uno a otro; `None` si no están en la misma fila.
     pub fn is_after(self, other: Kind) -> Option<bool> {
         let at = |k| Self::SWIPED.iter().position(|o| *o == k);
-        Some(at(self)? > at(other)?)
+        // Del último al primero también se avanza.
+        Some(crate::pageslide::is_forward(at(other)?, at(self)?, Self::SWIPED.len()))
+    }
+}
+
+/// Lo que abre deslizar hacia abajo en una página.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PullPick {
+    /// Nada: el panel táctil cambia de página, como la rueda.
+    Off,
+    Start,
+    #[default]
+    More,
+    Wifi,
+    Bluetooth,
+    Volume,
+    Battery,
+    Calendar,
+    Notifications,
+}
+
+impl PullPick {
+    pub const ALL: [PullPick; 9] = [
+        PullPick::Off,
+        PullPick::Start,
+        PullPick::More,
+        PullPick::Wifi,
+        PullPick::Bluetooth,
+        PullPick::Volume,
+        PullPick::Battery,
+        PullPick::Calendar,
+        PullPick::Notifications,
+    ];
+
+    /// El panel, entre los que hay: sin batería, el resto. `None`: apagado.
+    pub fn kind(self, there: impl Fn(Kind) -> bool) -> Option<Kind> {
+        let kind = match self {
+            PullPick::Off => return None,
+            PullPick::Start => Kind::Start,
+            PullPick::More => Kind::More,
+            PullPick::Wifi | PullPick::Bluetooth => Kind::Network,
+            PullPick::Volume => Kind::Volume,
+            PullPick::Battery => Kind::Battery,
+            PullPick::Calendar => Kind::Calendar,
+            PullPick::Notifications => Kind::Notifications,
+        };
+        Some(if there(kind) { kind } else { Kind::More })
+    }
+}
+
+/// La flecha de abajo, que vuelve del panel a la página.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackArrow {
+    /// Solo sin panel táctil: con él basta deslizar hacia arriba.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl BackArrow {
+    pub fn shows(self, touchpad: bool) -> bool {
+        match self {
+            BackArrow::Auto => !touchpad,
+            BackArrow::On => true,
+            BackArrow::Off => false,
+        }
+    }
+}
+
+/// Un panel es más alto que la página: al volver, el puntero queda por debajo
+/// del notch. Lo que se le espera para que suba.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WayUp {
+    Off,
+    #[default]
+    Short,
+    Normal,
+    Long,
+}
+
+impl WayUp {
+    pub const ALL: [WayUp; 4] = [WayUp::Off, WayUp::Short, WayUp::Normal, WayUp::Long];
+
+    pub fn seconds(self) -> f64 {
+        match self {
+            WayUp::Off => 0.0,
+            WayUp::Short => 0.8,
+            WayUp::Normal => 1.5,
+            WayUp::Long => 3.0,
+        }
     }
 }
 
@@ -250,6 +346,31 @@ pub struct Output {
     pub id: String,
     pub name: String,
     pub current: bool,
+    pub gear: Gear,
+}
+
+/// Lo que es, para su dibujo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Gear {
+    #[default]
+    Speaker,
+    Headphones,
+    /// El altavoz de una pantalla o de un televisor.
+    Screen,
+    Mic,
+}
+
+impl Output {
+    /// Windows lo llama "Altavoces (Realtek(R) Audio)": qué es, y de quién.
+    /// Lo de quién sin el número que añade si lo vio en otro enchufe ("2- ").
+    pub fn names(&self) -> (&str, &str) {
+        let Some((what, who)) = self.name.split_once(" (").filter(|n| !n.0.is_empty()) else {
+            return (&self.name, "");
+        };
+        let who = who.strip_suffix(')').unwrap_or(who);
+        let bare = who.trim_start_matches(|c: char| c.is_ascii_digit());
+        (what, bare.strip_prefix("- ").filter(|_| bare.len() < who.len()).unwrap_or(who))
+    }
 }
 
 /// Un programa que suena (o que sonó y sigue abierto), con su volumen.
@@ -856,6 +977,24 @@ mod tests {
     }
 
     #[test]
+    fn a_device_says_what_it_is_and_whose() {
+        let names = |name: &str| {
+            let o = Output {
+                name: name.into(),
+                ..Output::default()
+            };
+            let (what, who) = o.names();
+            (what.to_string(), who.to_string())
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(names("Speakers (Realtek(R) Audio)"), pair("Speakers", "Realtek(R) Audio"));
+        assert_eq!(names("Headphones (2- WH-1000XM4)"), pair("Headphones", "WH-1000XM4"));
+        assert_eq!(names("Microphone (3D Sound)"), pair("Microphone", "3D Sound"), "ese número es suyo");
+        assert_eq!(names("CABLE Output"), pair("CABLE Output", ""));
+        assert_eq!(names(" (x)"), pair(" (x)", ""));
+    }
+
+    #[test]
     fn who_uses_the_microphone_has_a_name_people_know() {
         assert_eq!(InUse::path_of("C:#Program Files#App#app.exe"), r"C:\Program Files\App\app.exe");
         assert_eq!(InUse::package_name("Microsoft.WindowsCamera_8wekyb3d8bbwe"), "Windows Camera");
@@ -911,13 +1050,18 @@ mod tests {
         let all = |_| true;
         assert_eq!(Kind::More.beside(true, all), Some(Kind::Network));
         assert_eq!(Kind::Volume.beside(false, all), Some(Kind::Network));
-        assert_eq!((Kind::More.beside(false, all), Kind::Notifications.beside(true, all)), (None, None));
+        assert_eq!(Kind::More.beside(false, all), Some(Kind::Start));
+        assert_eq!(Kind::Start.beside(false, all), Some(Kind::Notifications), "da la vuelta");
+        assert_eq!(Kind::Notifications.beside(true, all), Some(Kind::Start));
+        assert_eq!(Kind::Menu(Place::Bell).beside(true, all), None);
         let desktop = |k| k != Kind::Battery;
         assert_eq!(Kind::Volume.beside(true, desktop), Some(Kind::Calendar), "sin batería, se la salta");
-        assert_eq!(Kind::Start.beside(true, all), None, "Inicio está al otro lado");
+        assert_eq!(Kind::Volume.beside(true, |_| false), None);
         assert_eq!(Kind::Volume.is_after(Kind::Network), Some(true));
         assert_eq!(Kind::Network.is_after(Kind::Battery), Some(false));
-        assert_eq!(Kind::Network.is_after(Kind::Start), None);
+        assert_eq!(Kind::Start.is_after(Kind::Notifications), Some(true), "la vuelta también avanza");
+        assert_eq!(Kind::Notifications.is_after(Kind::Start), Some(false));
+        assert_eq!(Kind::Network.is_after(Kind::Menu(Place::Bell)), None);
     }
 
     #[test]
@@ -1082,6 +1226,7 @@ mod tests {
             id: id.into(),
             name: id.into(),
             current,
+            gear: Gear::Speaker,
         };
         d.take(News::Sound(Sound {
             outputs: vec![out("a", true), out("b", false)],

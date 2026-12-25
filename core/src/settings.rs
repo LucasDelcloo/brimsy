@@ -7,6 +7,7 @@
 use crate::agent::{own_key, visible, Who};
 use crate::agent_hooks::Helper;
 use crate::glass_prefs::GlassPrefs;
+use crate::panels::{BackArrow, PullPick, WayUp};
 use crate::todo::{lenient, lenient_list};
 use serde::{Deserialize, Serialize};
 
@@ -1056,6 +1057,14 @@ pub struct Settings {
     /// Con la fila, la tecla de Windows abre el Inicio del notch.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar_win_key: bool,
+    /// Lo que abre deslizar hacia abajo en una página, la flecha que cierra un
+    /// panel, y lo que se espera al puntero que queda debajo.
+    #[serde(deserialize_with = "lenient")]
+    pub pull_down: PullPick,
+    #[serde(deserialize_with = "lenient")]
+    pub back_arrow: BackArrow,
+    #[serde(deserialize_with = "lenient")]
+    pub way_up: WayUp,
     #[serde(deserialize_with = "lenient")]
     pub top_bar: TopBar,
     #[serde(deserialize_with = "lenient")]
@@ -1159,6 +1168,9 @@ impl Default for Settings {
             taskbar_search: true,
             taskbar_hides_dock: true,
             taskbar_win_key: true,
+            pull_down: PullPick::default(),
+            back_arrow: BackArrow::default(),
+            way_up: WayUp::default(),
             top_bar: TopBar::Off,
             notch_width: NotchWidth::Normal,
             windows_notes: false,

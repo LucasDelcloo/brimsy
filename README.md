@@ -98,7 +98,7 @@ They take the clock's place while you are away, sway to your music, get nervous 
 
 ## Your taskbar, if you like
 
-An experiment, off until you turn it on in Settings → Taskbar: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Everything opens inside the notch, and you swipe from one to the next.
+An experiment, off until you turn it on in Settings → Taskbar: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Everything opens inside the notch. Swipe down on a page to open a panel, sideways to go round them and up to go back; arrows do the same without a touchpad.
 
 <table>
 <tr>

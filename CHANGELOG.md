@@ -2,6 +2,17 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- The taskbar panels go round: from More you swipe or click on to Start, and from Notifications back to Start. Arrows halfway up both sides do it without a touchpad.
+- Swipe up with two fingers to go from a panel back to the pages. Without a touchpad there is an arrow at the bottom for it; you can always show it or never.
+- Swipe down on a page to open a panel: More, or the one you choose in Settings → Taskbar.
+- If a panel closes and leaves the pointer below the notch, the notch waits a moment for you to move up. You choose how long, or not at all.
+
+### Better
+- The sound panel shows what each device is with its own icon, a clear highlight under the pointer and what a click does. The microphone in use has its name there too; click it to pick another.
+
 ## 0.4.4
 
 ### Fixed
