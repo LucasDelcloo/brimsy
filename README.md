@@ -1,106 +1,165 @@
-<p align="center"><img src="app/res/brimsy.svg" width="96" alt=""></p>
+<h1 align="center"><img src="app/res/brimsy.svg" width="44" align="top" alt=""> Brimsy</h1>
 
-<h1 align="center">Brimsy</h1>
+<p align="center">
+<a href="https://lucasdelcloo.github.io/brimsy/"><picture>
+<source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/readme/hero-still-dark-en.webp">
+<source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/hero-still-light-en.webp">
+<source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark-en.webp">
+<img src=".github/readme/hero-light-en.webp" width="100%" alt="Someone lives at the top of your screen. Brimsy turns the top edge of Windows into a notch with music, timers and tasks, and a mascot that joins in.">
+</picture></a>
+</p>
 
-<p align="center"><b>A live notch for Windows.</b><br>
-Music, timers, tasks, files and batteries at the top of your screen. Closed, it is a small clock.</p>
-
-<p align="center"><a href="https://github.com/LucasDelcloo/brimsy/releases/latest"><b>Download</b></a> (x64 and ARM64) · <b>English</b> · <a href="README.es.md">Español</a></p>
-
-<p align="center"><img src=".github/readme/notchi-en.webp" width="780" alt="The notch opens from the clock and goes through music, Pomodoro, water, shelf and tasks, closes, and shows that the headphones connected"></p>
+<p align="center">
+<a href="https://github.com/LucasDelcloo/brimsy/releases/latest"><b>Download for Windows</b></a> &nbsp;·&nbsp;
+<a href="https://lucasdelcloo.github.io/brimsy/"><b>Website and live demo</b></a> &nbsp;·&nbsp;
+<a href="#install">Install</a> &nbsp;·&nbsp;
+<a href="#privacy">Privacy</a> &nbsp;·&nbsp;
+<a href="#questions">Questions</a> &nbsp;·&nbsp;
+<a href="README.es.md">Español</a>
+</p>
 
 <p align="center">
 <a href="https://github.com/LucasDelcloo/brimsy/releases/latest"><img src="https://img.shields.io/github/v/release/LucasDelcloo/brimsy?label=release&color=ff8a3d" alt="release"></a>
 <a href="https://github.com/LucasDelcloo/brimsy/actions/workflows/ci.yml"><img src="https://github.com/LucasDelcloo/brimsy/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-7b5cff" alt="Windows 10 and 11">
-<img src="https://img.shields.io/badge/x64%20%7C%20arm64-2fbeb4" alt="x64, arm64">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"></a>
+<img src="https://img.shields.io/badge/x64%20%7C%20ARM64-2fbeb4" alt="x64, ARM64">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8a8a94" alt="MIT"></a>
 </p>
 
-- **Light.** One program of less than 4 MB, written in Rust, with no browser engine inside. Closed and with nothing happening it uses less than 1 % of one processor core and about 50 MB of memory. A busy mascot takes more, around 5 % of one core on our laptop.
-- **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, a check for new versions if you switch it on, and the download when you click Update.
-- **Out of the way.** It never takes the keyboard on its own, and it hides during full-screen games, videos and presentations.
+Closed, Brimsy is a small clock. Point at it and it opens; turn the wheel or swipe sideways with two fingers to change page. Move away and it is a clock again.
 
-## Install
-
-Download `brimsy-<version>-x64-setup.exe` from the [latest release](https://github.com/LucasDelcloo/brimsy/releases/latest), or `arm64` for Windows on ARM, and open it. It installs for you only and needs no administrator rights. No release yet? [Build it](CONTRIBUTING.md#build).
-
-Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimsy.exe`.
-
-It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It asks once, on the notch, whether to start with Windows; nothing is set until you say yes. To update, click **Update** in Settings → About when there is a new version, or install or unzip it over the old one.
-
-To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray. **Ctrl+F** searches them.
-
-**Coming from Notchi?** The first time, it copies your settings, tasks and saved clipboard; Notchi keeps its own. Close Notchi first, since both sit in the same place, and connect your AI helpers again.
+| **Under 1 %** | **3.6 MB** | **1 connection** |
+| :-- | :-- | :-- |
+| of one processor core and about 50 MB of memory while closed and nothing happens | to download: one native program written in Rust, with no browser engine inside | to the Internet by default: song lyrics, and only when you open them |
 
 ## What it does
 
-Point at it and it opens; turn the wheel, or swipe sideways with two fingers, to change page.
-
 <table>
 <tr>
-<td width="50%"><img src=".github/readme/music-en.webp" alt="Music page: cover, title, progress bar and playback buttons"><br><b>Music and video</b><br>Cover, clickable progress bar, playback and volume, for any player in Windows' media controls.</td>
-<td width="50%"><img src=".github/readme/lyrics-en.webp" alt="Lyrics next to the player, with the current line highlighted"><br><b>Lyrics</b><br>In time with the song. Click a line to jump there.</td>
+<td width="50%" valign="top"><img src=".github/readme/music-en.webp" width="100%" alt="The music page: cover, title, progress bar and playback buttons"><br><b>Music and video</b><br>Cover, clickable progress bar, playback and volume, for any player in Windows' media controls.</td>
+<td width="50%" valign="top"><img src=".github/readme/lyrics-en.webp" width="100%" alt="Lyrics next to the player, with the current line highlighted"><br><b>Lyrics</b><br>In time with the song. Click a line to jump there.</td>
 </tr>
 <tr>
-<td><img src=".github/readme/shelf-en.webp" alt="Shelf page with an image, two documents and a folder"><br><b>Shelf</b><br>Drop files on the notch and drag them out anywhere. Removing one never deletes the file.</td>
-<td><img src=".github/readme/clipboard-en.webp" alt="Clipboard page with the last copied texts, one of them pinned"><br><b>Clipboard</b><br>Recent copied texts, with pins. What password managers mark as private is never saved.</td>
+<td width="50%" valign="top"><img src=".github/readme/focus-en.webp" width="100%" alt="The Pomodoro page: a ring, a countdown, Break and Focus"><br><b>Pomodoro</b><br>Focus and breaks with your own lengths. When the time is up, your mascot jumps for joy.</td>
+<td width="50%" valign="top"><img src=".github/readme/water-en.webp" width="100%" alt="The water page: today's total, the Drink button and a chart by hour"><br><b>Water</b><br>A daily goal, one button per glass, and reminders if you want them.</td>
 </tr>
 <tr>
-<td><img src=".github/readme/pomodoro-en.webp" alt="Pomodoro page: ring, countdown, Break and Focus"><br><b>Pomodoro and water</b><br>Focus and breaks with your own lengths, and a daily water goal with optional reminders.</td>
-<td><img src=".github/readme/devices-en.webp" alt="Devices page with the battery of a controller, a mouse, headphones and a keyboard"><br><b>Devices</b><br>Batteries of Bluetooth headphones and mice, Xbox controllers and some wireless mice and keyboards. Off until you turn it on.</td>
+<td width="50%" valign="top"><img src=".github/readme/shelf-en.webp" width="100%" alt="The shelf with a picture, two documents and a folder"><br><b>Shelf</b><br>Drop files on the notch and drag them out anywhere. Removing one never deletes the file.</td>
+<td width="50%" valign="top"><img src=".github/readme/clipboard-en.webp" width="100%" alt="The clipboard page with the last copied texts, one of them pinned"><br><b>Clipboard</b><br>Recent texts, with pins. What password managers mark as private is never saved.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/tasks-en.webp" width="100%" alt="The tasks page with three tasks for today and the button to the calendar"><br><b>Tasks and planner</b><br>Type one and press Enter. In the planner, drag tasks between days and give them a time, a note, a colour list or a repeat.</td>
+<td width="50%" valign="top"><img src=".github/readme/notices-en.webp" width="100%" alt="Two notices: headphones connected, and the robot saying it is time to move"><br><b>Notices</b><br>Headphones, charger, low battery, a task that is due, Internet lost and back, volume, brightness, Caps Lock. Turn off the ones you don't want.</td>
 </tr>
 </table>
 
-**Tasks, with a planner.** Type one and press Enter. The planner shows the month: drag tasks between days and give them a time, a note, a colour list or a repeat.
+There is also a page with the batteries of your Bluetooth headphones and mice, Xbox controllers and some wireless mice and keyboards. It is off until you turn it on.
 
-<p align="center"><img src=".github/readme/planner-en.webp" width="780" alt="The planner: December calendar on the left, the tasks of the day and those without a date on the right"></p>
+## Your AI helpers, side by side
 
-**It tells you, then leaves.** Headphones, charger, low battery, a task that is due, water, Internet lost and back, and small displays for volume, brightness, Caps Lock and keyboard language. Turn off the ones you don't want.
+Connect a coding tool and a mascot shows what it is doing: thinking, reading, writing, running tests or searching. When several work at once they line up, each in its own colour, and you are told when one is done or needs you.
 
-<p align="center"><img src=".github/readme/notices-en.webp" width="830" alt="Six notices: headphones connected, charging, low mouse battery, a task due, time to drink water and the volume"></p>
+<table>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/helpers-en.webp" width="100%" alt="Three mascots side by side in the notch: a robot writing, a cat running a command and a ghost reading"><br><b>Who is doing what</b><br>Without switching windows.</td>
+<td width="50%" valign="top"><img src=".github/readme/done-en.webp" width="100%" alt="A notice: Claude is done, my-app"><br><b>Done, or waiting for you</b><br>With the name of the folder, so you know which one.</td>
+</tr>
+</table>
 
-**Your taskbar, if you like.** An experiment, off until you turn it on in Settings → Taskbar: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Start, network, sound, battery and brightness, calendar, notifications and the hidden icons all open in the notch itself, with quick buttons for dark mode, night light, airplane mode and more. Swipe from one to the next. The same row can also be a bar across the whole screen, always there or as a thin line that comes down.
+Works with **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** and **Factory Droid**. Turn them on in Settings → AI helpers. Codex asks you to approve the hooks once, with `/hooks`; Cursor and Junie don't say when they need you.
 
-**Instead of Windows' own.** The notch can show the notifications of your apps and hide Windows' volume and brightness bar, so you don't see everything twice. Both are off until you turn them on in Settings → Notifications and HUD.
+<details>
+<summary><b>Let your own scripts report too</b></summary>
 
-### AI helpers
-
-With **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** or **Factory Droid** connected (Settings → AI helpers), a mascot shows what each one is doing, side by side, and you are told when one is done or needs you (Cursor and Junie don't say when they need you). Codex asks you to approve the hooks once, with `/hooks`.
-
-Your own scripts can report too: add them under **Your own tools**, copy the command and run it when the job ends.
+Add them under **Your own tools**, copy the command and run it when the job ends:
 
 ```
 brimsy.exe --helper my-tool --event done
 ```
 
 The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting`, `done`, `failed` and `stopped`. `--session` and `--folder` tell jobs apart.
+</details>
 
-**Bolitas**, **Michi** the cat, **Pixel** the robot and **Boo** the ghost, in eight colors and with the name you give them, take the clock's place while you are away. Each AI helper can have its own.
+## Four characters
 
-<p align="center"><img src=".github/readme/closed-en.webp" width="830" alt="The closed notch with the time, with Bolitas awake and with Bolitas asleep"></p>
+<p align="center"><img src=".github/readme/mascots-en.webp" width="100%" alt="Bolitas humming along, Michi the cat after a drink, Pixel the robot writing and Boo the ghost reading"></p>
+
+They take the clock's place while you are away, sway to your music, get nervous when the battery runs low and doze off when nothing happens. Pick one, give it a name and one of eight colours, and choose how lively it is. Each AI helper can have its own. You can also turn them off.
+
+## Your taskbar, if you like
+
+An experiment, off until you turn it on in Settings → Taskbar: the top row of the open notch gets Start, search, the system icons, a clock and the notifications. Everything opens inside the notch, and you swipe from one to the next.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/panel-network-en.webp" width="100%" alt="The network panel: Wi-Fi and Bluetooth switches and three networks"><br><b>Network</b><br>Wi-Fi, Bluetooth and the networks around you.</td>
+<td width="50%" valign="top"><img src=".github/readme/panel-volume-en.webp" width="100%" alt="The sound panel: speakers, microphone and the volume of two programs"><br><b>Sound</b><br>Outputs, microphone and the volume of each program.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/panel-calendar-en.webp" width="100%" alt="The calendar panel: December next to the events and tasks of today"><br><b>Calendar</b><br>The month, today's events and your tasks.</td>
+<td width="50%" valign="top"><img src=".github/readme/panel-notifications-en.webp" width="100%" alt="The notifications panel with an email and a chat message"><br><b>Notifications</b><br>Read them, clear them, or turn on Do not disturb.</td>
+</tr>
+</table>
+
+There is more behind the arrow: quick buttons for dark mode, night light, airplane mode and others, brightness, the power mode and the hidden icons. The same row can also be a bar across the whole screen, always there or as a thin line that comes down.
+
+Seeing things twice? The notch can show the notifications of your apps and hide Windows' own volume and brightness bar. Both are off until you turn them on.
 
 ## Make it yours
-
-Five styles, from solid black to liquid glass, and one that follows Rusty Files: its colours, font and text size too, as you change them there. As a Rusty Files add-on it starts with that one, and with HyperGlass its Settings window is made of the same glass. Choose the display, the size (80 % to 160 %), the pages and their order, or shrink the closed notch to a thin line. Everything changes at once; settings are searchable and each section can be reset. The interface is in English, Spanish, Dutch, German and French, and follows Windows until you pick one.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/readme/settings-dark-en.webp">
-<img src=".github/readme/settings-light-en.webp" width="700" alt="Settings, Appearance: the five styles and the liquid glass sliders">
+<img src=".github/readme/settings-light-en.webp" width="760" alt="Settings, Appearance: the five styles, the size of the notch and the battery icons">
 </picture>
 </p>
 
-## Your privacy
+- **Look.** Five styles, from solid black to liquid glass, several battery icons, and any size from 80 to 160 %.
+- **Place.** Any display, your own pages in your own order, and a closed notch that can shrink to a thin line.
+- **Sound.** Five sets of alert sounds, or none.
+- **Keys.** Shortcuts for every page, the timer, a drink, a new task and Do not disturb.
+- **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
+- **Language.** English, Spanish, Dutch, German and French. It follows Windows until you pick one.
 
-- Out of the box, the only connection Brimsy makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
-- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and nothing is downloaded until you click **Update**. Brimsy then gets the installer from GitHub, checks it against `SHA256SUMS.txt`, installs it and restarts.
-- It runs without administrator rights. Only changing the 80 % charge limit of some Acer laptops needs them, and Windows asks you each time.
-- The panels of the taskbar row show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.
-- The dot for the microphone and the camera only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
-- It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
-- Connecting an AI helper adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
-- Your settings and data stay in `%APPDATA%\Brimsy`.
+Everything changes at once, **Ctrl+F** searches the settings, and each section can be reset.
+
+**With Rusty Files.** One more style follows [Rusty Files](https://github.com/gelenmedya/rustyfiles): its colours, font and text size, as you change them there. Run as its add-on, Brimsy starts with that style, and with HyperGlass its Settings window is made of the same glass.
+
+## Install
+
+1. Download `brimsy-<version>-x64-setup.exe` from the [latest release](https://github.com/LucasDelcloo/brimsy/releases/latest), or `arm64` for Windows on ARM.
+2. Open it. It installs for you only and needs no administrator rights.
+3. To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray.
+
+Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimsy.exe`. Or [build it yourself](CONTRIBUTING.md#build).
+
+**Windows may warn you**, because Brimsy is not code-signed. If you trust the download, choose **More info** and then **Run anyway**. Each release has a `SHA256SUMS.txt` to check your download with:
+
+```powershell
+Get-FileHash .\brimsy-* -Algorithm SHA256
+```
+
+**Updating** is one click: **Update** in Settings → About, when there is a new version. What changed is in the [changelog](CHANGELOG.md).
+
+**Coming from Notchi?** The first time, Brimsy copies your settings, tasks and saved clipboard; Notchi keeps its own. Close Notchi first, since both sit in the same place, and connect your AI helpers again.
+
+## Privacy
+
+No account and no telemetry. Your settings and data stay in `%APPDATA%\Brimsy`.
+
+- **Lyrics** come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length, and only when you open the lyrics.
+- **New versions.** *Tell me about new versions* is off until you turn it on. It then asks GitHub once a day for the newest version number and sends nothing about you. Nothing is downloaded until you click **Update**; Brimsy then gets the installer from GitHub, checks it against `SHA256SUMS.txt`, installs it and restarts.
+
+<details>
+<summary><b>What it looks at on your PC, and why</b></summary>
+
+- **Keyboard.** It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those two displays off, it doesn't look at the keyboard at all.
+- **Microphone and camera.** The dot only knows which program uses them, from Windows' own list. Brimsy never listens or looks.
+- **Taskbar panels** show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.
+- **AI helpers.** Connecting one adds hooks to its own settings, and turning it off removes them. From what a hook hands over, only the kind of step and the folder's name are used, and nothing is stored or sent anywhere.
+- **Administrator rights** are never needed, except to change the 80 % charge limit of some Acer laptops. Windows asks you each time.
+- **Starting with Windows.** It asks once, on the notch. Nothing is set until you say yes.
+</details>
 
 ## Questions
 
@@ -111,21 +170,15 @@ If it shows up in Windows' own media controls (the ones above the volume in Quic
 </details>
 
 <details>
-<summary><b>Do the glass styles cost more?</b></summary>
+<summary><b>Does it cost anything in performance?</b></summary>
 
-Yes. Frosted and Liquid copy what is behind the notch and keep the graphics card awake: count on more memory and some CPU. Classic, Smoked and Light are the light ones.
-</details>
-
-<details>
-<summary><b>Can it step aside for a moment?</b></summary>
-
-Yes. Move the pointer to it and hold **Shift**, or press the mouse's forward button on it: it shrinks to a line and your clicks go through. Settings → General has other keys.
+Classic, Smoked and Light are the light styles. Frosted and Liquid copy what is behind the notch and keep the graphics card awake: count on more memory and some CPU. A busy mascot takes around 5 % of one core on our laptop; you can turn it off.
 </details>
 
 <details>
 <summary><b>It covers something I need to click.</b></summary>
 
-Right-click the notch to shrink it to a thin line, make it smaller in the display settings, or move it to another display. Only the notch itself catches the mouse.
+Hold **Shift** near it to move it aside, right-click it to shrink it to a thin line, make it smaller, or move it to another display. Only the notch itself catches the mouse.
 </details>
 
 <details>
@@ -134,12 +187,10 @@ Right-click the notch to shrink it to a thin line, make it smaller in the displa
 Uninstall it in Windows' settings. From a zip, run `brimsy.exe --uninstall` and delete its folder. Both also remove Start with Windows and the AI helpers' hooks. Delete `%APPDATA%\Brimsy` too if you don't want your settings.
 </details>
 
-Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimsy/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? [CONTRIBUTING.md](CONTRIBUTING.md).
+Something else, or something broken? [Open an issue](https://github.com/LucasDelcloo/brimsy/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) has the build and the rules.
 
 ## Where it comes from
 
 Brimsy is built on [**Notchi**](https://github.com/NiAlCa/notchi) by NiAlCa, and is a separate project: report Brimsy's bugs here, not there.
 
-## Licence
-
-[MIT](LICENSE). Keep the licence notice, which credits **NiAlCa** and **Notchi**. The licences of the libraries inside are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The images above were drawn by the app itself with made-up data.
+[MIT licence](LICENSE). Keep the licence notice, which credits **NiAlCa** and **Notchi**. The licences of the libraries inside are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The pictures show the app itself, with made-up data; the header and the four characters are drawn with the website's own code.
