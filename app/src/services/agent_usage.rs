@@ -67,6 +67,7 @@ fn worker(rx: Receiver<Job>) {
             let mut usage = book.read(h, &root, job.midnight, now);
             if h == Helper::Claude {
                 usage.limits = live_limits(crate::agent_link::saved_limits(), now);
+                usage.limits_at = crate::agent_link::limits_said_at();
             }
             Some((h, usage))
         };
@@ -116,6 +117,7 @@ impl Book {
             today: self.tally.since(midnight),
             recent: self.tally.since(now - RECENT_S),
             limits: live_limits(self.limits.1.clone(), now),
+            limits_at: self.limits.0,
             ..self.last.clone()
         }
     }

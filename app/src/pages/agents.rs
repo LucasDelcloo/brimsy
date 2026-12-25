@@ -43,6 +43,8 @@ const BAR_H: f32 = 5.0;
 /// Desde cuánto se pone naranja una barra, y roja.
 const HIGH: f32 = 0.75;
 const FULL: f32 = 0.92;
+/// Desde cuándo se dice de hace cuánto son los límites (segundos).
+const OLD_S: i64 = 15 * 60;
 
 /// La cara de uno: la de lo que hace, o la de descansar.
 #[derive(Debug)]
@@ -385,6 +387,15 @@ fn resets_text(st: &AppState, l: &Limit, wall: i64) -> String {
     }
 }
 
+/// "hace 2 h", corto: va junto a la cifra.
+fn ago_text(s: i64) -> String {
+    match s {
+        s if s < 3600 => tf!("hace {} min", "{} min ago", s / 60),
+        s if s < 86_400 => tf!("hace {} h", "{} h ago", s / 3600),
+        s => tf!("hace {} d", "{} d ago", s / 86_400),
+    }
+}
+
 fn lines_of(st: &AppState, one: &One, wall: i64) -> Vec<Line> {
     let show = &st.settings.agent_page;
     let Some(u) = &one.usage else { return Vec::new() };
@@ -400,15 +411,20 @@ fn lines_of(st: &AppState, one: &One, wall: i64) -> Vec<Line> {
         ));
     }
     if show.limits {
-        for (id, l) in ["agent.short", "agent.long"].into_iter().zip(&u.limits) {
+        let first = "agent.short";
+        for (id, l) in [first, "agent.long"].into_iter().zip(&u.limits) {
             let value = percent(l.used.round().max(0.0) as u32);
-            let until = tf!("hasta {}", "until {}", resets_text(st, l, wall));
+            // Si son de hace rato, eso importa más que cuándo vuelven a cero.
+            let until = match wall - u.limits_at {
+                s if id == first && s >= OLD_S => ago_text(s),
+                _ => tf!("hasta {}", "until {}", resets_text(st, l, wall)),
+            };
             lines.push(Line::Meter(id, limit_name(l), l.share(), value, until));
         }
         if one.no_limits {
             lines.push(Line::Off);
         } else if one.who == Who::Built(Helper::Claude) && u.limits.is_empty() {
-            lines.push(Line::Quiet(t!("Al usar la terminal", "Once you use the terminal")));
+            lines.push(Line::Quiet(t!("Abra Claude en una terminal", "Open Claude in a terminal")));
         }
     }
     if show.tokens {

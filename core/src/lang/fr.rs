@@ -827,6 +827,9 @@ pub static TABLE: &[Entry] = &[
     ("Cambia su línea de estado", "Changes its status line", "Modifie sa ligne d'état"),
     ("Conexiones", "Connections", "Connexions"),
     ("hasta {}", "until {}", "jusqu'à {}"),
-    ("Al usar la terminal", "Once you use the terminal", "Dès que vous utilisez le terminal"),
+    ("Abra Claude en una terminal", "Open Claude in a terminal", "Ouvrez Claude dans un terminal"),
+    ("hace {} min", "{} min ago", "il y a {} min"),
+    ("hace {} h", "{} h ago", "il y a {} h"),
+    ("hace {} d", "{} d ago", "il y a {} j"),
     ("5 horas", "5 hours", "5 heures"),
 ];

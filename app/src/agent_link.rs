@@ -71,7 +71,9 @@ fn status_line(pass: bool) {
     let mut json = Vec::new();
     let _ = std::io::stdin().lock().take(HOOK_MAX).read_to_end(&mut json);
     let limits = status_limits(&json);
-    if !limits.is_empty() && limits != saved_limits() {
+    // Aunque digan lo mismo, la fecha del archivo es la de cuándo se dijeron.
+    let old = crate::clock::unix_now() - limits_said_at() >= 60;
+    if !limits.is_empty() && (old || limits != saved_limits()) {
         let path = crate::paths::claude_limits_path();
         let _ = path.parent().map(std::fs::create_dir_all);
         let _ = notchi_core::store::write_bytes_atomic(&path, &serde_json::to_vec(&limits).unwrap_or_default());
@@ -86,6 +88,15 @@ fn status_line(pass: bool) {
         limits.iter().map(part).collect::<Vec<_>>().join(" · ").into_bytes()
     };
     let _ = std::io::stdout().write_all(&text);
+}
+
+/// Cuándo los dijo por última vez (segundos Unix); 0, nunca.
+pub fn limits_said_at() -> i64 {
+    let at = std::fs::metadata(crate::paths::claude_limits_path())
+        .and_then(|m| m.modified())
+        .ok();
+    at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Los límites de Claude Code, de la última vez que los dijo.

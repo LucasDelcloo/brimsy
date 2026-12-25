@@ -825,6 +825,9 @@ pub static TABLE: &[Entry] = &[
     ("Cambia su línea de estado", "Changes its status line", "Past de statusregel aan"),
     ("Conexiones", "Connections", "Verbindingen"),
     ("hasta {}", "until {}", "tot {}"),
-    ("Al usar la terminal", "Once you use the terminal", "Zodra je de terminal gebruikt"),
+    ("Abra Claude en una terminal", "Open Claude in a terminal", "Open Claude in een terminal"),
+    ("hace {} min", "{} min ago", "{} min oud"),
+    ("hace {} h", "{} h ago", "{} u oud"),
+    ("hace {} d", "{} d ago", "{} d oud"),
     ("5 horas", "5 hours", "5 uur"),
 ];

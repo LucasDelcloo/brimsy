@@ -50,6 +50,8 @@ pub fn live_limits(mut limits: Vec<Limit>, now: i64) -> Vec<Limit> {
 pub struct Usage {
     pub context: Option<Context>,
     pub limits: Vec<Limit>,
+    /// Cuándo dijo los límites (segundos Unix): pueden ser de hace rato.
+    pub limits_at: i64,
     /// Los tokens de hoy y los de las últimas cinco horas.
     pub today: u64,
     pub recent: u64,
