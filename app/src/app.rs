@@ -2138,10 +2138,13 @@ impl App {
                 let id = r.id.clone();
                 if self.st.devices.upsert(r, now) {
                     self.check_low_battery(&id, now);
+                    // El panel de la batería puede estar a la vista.
+                    self.request_frame();
                 }
             }
             AppEvent::DeviceGone { id, source } => {
                 self.st.devices.gone(&id, source);
+                self.request_frame();
             }
             AppEvent::InUse(who) => {
                 self.st.in_use = who;
@@ -5165,7 +5168,7 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
         Mode::Panel(k) => Geom::new(
             st.settings.notch_width.dp(),
-            pages::panels::height(*k, &st.panels, &st.ui.panels).min(st.planner_size.1),
+            (pages::panels::height(*k, &st.panels, &st.ui.panels) + pages::panels::wireless::extra(*k, st)).min(st.planner_size.1),
             32.0,
         ),
     };

@@ -263,6 +263,10 @@ pub static TABLE: &[Entry] = &[
     ("Enchufado", "Plugged in", "Branché"),
     ("Quedan unos {} min", "About {} min left", "Encore {} min environ"),
     ("Quedan unas {} h y {} min", "About {} h {} min left", "Encore {} h {} min environ"),
+    // pages/panels/wireless.rs
+    ("Izq.", "L", "G"),
+    ("Der.", "R", "D"),
+    ("Estuche", "Case", "Étui"),
     ("Eficiente", "Efficient", "Économe"),
     ("Equilibrado", "Balanced", "Équilibré"),
     ("Rendimiento", "Performance", "Performances"),

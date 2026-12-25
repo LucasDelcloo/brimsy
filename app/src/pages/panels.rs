@@ -22,6 +22,7 @@ use std::collections::HashMap;
 
 pub mod more;
 pub mod start;
+pub mod wireless;
 
 /// Del borde del notch al panel, por los lados y por arriba (bajo la fila), y
 /// lo que queda debajo.
@@ -62,6 +63,7 @@ const MAX_DAY: usize = 5;
 pub struct PanelsUi {
     rows: SoftRows,
     more: SoftRows,
+    wireless: SoftRows,
     year: i32,
     month: u8,
     day: Date,
@@ -891,9 +893,12 @@ impl Rows {
         gap + self.screens as f32 * ROW
     }
 
+    fn sum(&self) -> f32 {
+        self.charge + self.own + self.all_screens() + self.limit + self.mode + GAP + PILL
+    }
+
     fn height(&self) -> f32 {
-        let h = self.charge + self.own + self.all_screens() + self.limit + self.mode + GAP + PILL;
-        h.max(52.0)
+        self.sum().max(52.0)
     }
 }
 
@@ -904,6 +909,7 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
         charge(ui, st, area, p.left_s);
     }
     let mut y = area.y + rows.charge;
+    y += wireless::draw(ui, st, area, y);
     if let Some(b) = p.brightness {
         own_screen(ui, st, Rect::new(area.x, y + GAP, area.w, ROW), b);
     }
