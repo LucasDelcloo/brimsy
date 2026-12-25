@@ -45,6 +45,11 @@ pub fn clipboard_path() -> PathBuf {
     data_dir().join("clipboard.json")
 }
 
+/// Cómo estaba el "No molestar" de Windows antes de que Brimsy lo pusiera.
+pub fn quiet_note_path() -> PathBuf {
+    data_dir().join("windows-dnd.txt")
+}
+
 pub fn log_path() -> PathBuf {
     cache_dir().join("brimsy.log")
 }

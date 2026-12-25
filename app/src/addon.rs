@@ -47,21 +47,27 @@ pub fn rusty_files_setting(key: &str) -> Option<String> {
     notchi_core::addon::fixed(value.as_deref()).map(str::to_string)
 }
 
-/// El `look.json` de Rusty Files, solo como complemento: el que dice
-/// `RUSTYFILES_LOOK` o, si no lo abrió Rusty Files, el de la carpeta de los
-/// complementos.
+/// El `look.json` de Rusty Files: el que dice `RUSTYFILES_LOOK` o, si no lo
+/// abrió Rusty Files, el de la carpeta de los complementos. Suelto, donde
+/// Rusty Files tiene esa carpeta (al lado de sus datos; una copia con sus
+/// propios ajustes, dentro de ellos): lo escribe aunque no haya ninguno.
 pub fn look_path() -> Option<PathBuf> {
-    let (Layout::Addon { root, .. } | Layout::Launcher { root, .. }) = layout() else {
-        return None;
+    let var = |name| std::env::var_os(name).filter(|d| !d.is_empty()).map(PathBuf::from);
+    if let Some(told) = var("RUSTYFILES_LOOK").filter(|p| p.is_absolute()) {
+        return Some(told);
+    }
+    let addons = match layout() {
+        Layout::Addon { root, .. } | Layout::Launcher { root, .. } => root.parent()?.to_path_buf(),
+        Layout::Standalone => match var("RUSTYFILES_CONFIG_DIR") {
+            Some(own) => own.join("addons"),
+            None => var("LOCALAPPDATA")?.join("rustyfiles-addons"),
+        },
     };
-    std::env::var_os("RUSTYFILES_LOOK")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| Some(root.parent()?.join("look.json")))
+    Some(addons.join("look.json"))
 }
 
-/// Lo que dice ahora. `None` suelto, sin el archivo (un Rusty Files de antes)
-/// o si no se entiende.
+/// Lo que dice ahora. `None` sin el archivo (un Rusty Files de antes, o
+/// ninguno) o si no se entiende.
 pub fn rusty_look() -> Option<notchi_core::rusty_look::RustyLook> {
     notchi_core::rusty_look::parse(&std::fs::read_to_string(look_path()?).ok()?)
 }
@@ -114,12 +120,15 @@ pub fn rusty_battery() -> Option<(bool, bool)> {
 /// de un cambio. Todo sale de su `look.json`; un Rusty Files que aún no lo
 /// escribe, de sus ajustes.
 pub fn rusty_skin() -> notchi_core::rusty_skin::Skin {
-    if let Some(l) = rusty_look() {
-        return notchi_core::rusty_skin::Skin::from_look(&l);
+    let dark = crate::settings_window::windows_dark(false);
+    // Suelto, Rusty Files puede llevar días cerrado: si entretanto Windows pasó
+    // de claro a oscuro, sus colores son los del otro lado.
+    let look = rusty_look();
+    if let Some(l) = look.as_ref().filter(|l| layout().is_addon() || l.dark == dark) {
+        return notchi_core::rusty_skin::Skin::from_look(l);
     }
     use notchi_core::addon::rusty_files_value;
     use notchi_core::rusty_skin::{parse_hex, theme_accent, theme_folder_ok, toml_text, Accents, HyperGlass, Skin};
-    let dark = crate::settings_window::windows_dark(false);
     // El fondo y los deslizadores de su cristal, de una sola lectura; sin
     // archivo (copia portátil, Store), Mica y los de serie.
     let toml = rusty_files_dir()
@@ -146,7 +155,20 @@ pub fn rusty_skin() -> notchi_core::rusty_skin::Skin {
         own,
         windows: windows_accent_palette(),
     };
-    Skin::new(dark, backdrop, hg, accents)
+    let mut skin = Skin::new(dark, backdrop, hg, accents);
+    if let Some(l) = look {
+        skin.font = l.font;
+        skin.text = l.text;
+    }
+    skin
+}
+
+/// Si la tecla de Windows abre el Inicio del dock de Rusty Files, según sus
+/// ajustes (que su dock esté en marcha es otra cosa).
+pub fn rusty_takes_win_key() -> bool {
+    rusty_files_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("settings.toml")).ok())
+        .is_some_and(|t| notchi_core::addon::dock_takes_win_key(&t))
 }
 
 /// Los tonos del énfasis de Windows (`Explorer\Accent\AccentPalette`).
@@ -305,6 +327,8 @@ pub fn uninstall() -> i32 {
         crate::pinfo!("uninstall: autostart value removed");
     }
     crate::agent_link::forget_inside(&root);
+    // Si la instancia se cayó, Windows seguiría callado para siempre.
+    crate::services::panels::quiet::give_back_now(false);
     code
 }
 

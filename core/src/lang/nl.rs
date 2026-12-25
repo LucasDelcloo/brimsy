@@ -655,6 +655,11 @@ pub static TABLE: &[Entry] = &[
     ("Arreglado", "Fixed", "Opgelost"),
     ("Tecla de Windows", "Windows key", "Windows-toets"),
     ("Abre el Inicio del notch", "Opens Start in the notch", "Opent Start in de notch"),
+    (
+        "Ahora abre el Inicio de Rusty Files",
+        "Opens Rusty Files' Start now",
+        "Opent nu Start van Rusty Files",
+    ),
     ("A lo ancho de la pantalla", "Across the screen", "Over de breedte van het scherm"),
     ("Barra completa (en prueba)", "Full-width bar (experimental)", "Volle balk (experimenteel)"),
     ("La fila, de lado a lado arriba", "The row, from side to side at the top", "De rij, bovenaan van kant tot kant"),

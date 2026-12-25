@@ -565,6 +565,8 @@ pub struct App {
     last_wifi: Option<String>,
     /// Ya hay un hilo atento al `dock.json` de Rusty Files.
     row_watched: bool,
+    /// El dock al que se espera, para saber cuándo se va.
+    dock_awaited: Option<u32>,
     /// El hilo del panel abierto.
     panel_service: Option<services::panels::PanelService>,
     /// Arranca con el primer icono que se pide.
@@ -717,6 +719,7 @@ impl App {
             net: NetWatch::default(),
             last_wifi: None,
             row_watched: false,
+            dock_awaited: None,
             panel_service: None,
             app_icons: None,
             sides_told: None,
@@ -745,7 +748,10 @@ impl App {
     fn start(&mut self) {
         self.layout_surface();
         self.refresh_skin();
-        if let Some(file) = crate::addon::look_path().filter(|_| self.sees_rusty_files()) {
+        // Suelto y sin Rusty Files no hay carpeta que vigilar; si llega después,
+        // se mira cada vez que se abre el notch.
+        let there = |f: &std::path::PathBuf| f.parent().is_some_and(|d| d.is_dir());
+        if let Some(file) = crate::addon::look_path().filter(|f| self.sees_rusty_files() && there(f)) {
             services::look_watch::start(file, self.sink.clone());
         }
         self.watch_row();
@@ -891,10 +897,8 @@ impl App {
 
     /// Al irse, Windows vuelve a enseñar sus avisos.
     fn leave_windows_alone(&mut self) {
-        if self.st.settings.windows_notes && !self.simulate {
-            if let Err(e) = services::panels::quiet::set(false) {
-                pwarn!("notes: Windows' do not disturb stays on ({e})");
-            }
+        if !self.simulate {
+            services::panels::quiet::give_back_now(false);
         }
     }
 
@@ -906,7 +910,8 @@ impl App {
         }
         let s = &self.st.settings;
         services::windows_hud::set(s.hide_windows_hud && (s.huds.volume || s.huds.brightness));
-        if before.map_or(s.windows_notes, |b| b.windows_notes != s.windows_notes) {
+        // Al arrancar, también apagado: puede quedar algo por devolver.
+        if before.is_none_or(|b| b.windows_notes != s.windows_notes) {
             services::panels::quiet::hold(s.windows_notes);
         }
     }
@@ -1865,6 +1870,14 @@ impl App {
             }
             AppEvent::RustyRow => {
                 self.st.dock_row = services::rusty_dock::read();
+                // Al irse el dock no cambia su archivo: hay que esperarlo a él.
+                let dock = self.st.dock_row.as_ref().and_then(|r| r.pid);
+                if dock != self.dock_awaited {
+                    self.dock_awaited = dock;
+                    if let Some(pid) = dock {
+                        services::rusty_dock::tell_when_gone(pid, self.sink.clone());
+                    }
+                }
                 self.tell_sides();
                 self.sync_win_key();
                 self.request_frame();
@@ -2003,6 +2016,10 @@ impl App {
                 self.st.count_notes(&notes);
                 self.new_notes(&notes);
                 self.request_frame();
+            }
+            // Un dock que no presta la tecla ya ha abierto su Inicio: dos serían demasiados.
+            AppEvent::WinKey if self.sees_rusty_files() && services::rusty_dock::opens_start() => {
+                pinfo!("taskbar row: the Windows key is Rusty Files'");
             }
             AppEvent::WinKey => self.toggle_start(),
             AppEvent::AsideKey(down) => {

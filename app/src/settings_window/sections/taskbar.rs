@@ -19,8 +19,9 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         &mut s.taskbar_row,
     );
     ctl.enable(ui, s.taskbar_row);
-    let rusty = crate::addon::rusty_files_here();
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..if rusty { 3 } else { 2 }]);
+    // Solo un dock que sabe quitar sus islas: con los demás no haría nada.
+    let dock = crate::services::rusty_dock::standing();
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3][..if dock.puts_sides_away { 3 } else { 2 }]);
     switch_row(
         ui,
         ctl,
@@ -31,6 +32,7 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         Some(t!("Junto al botón de Inicio", "Beside the Start button")),
         &mut s.taskbar_search,
     );
+    ctl.enable(ui, s.taskbar_row && !dock.opens_start);
     switch_row(
         ui,
         ctl,
@@ -38,10 +40,15 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         "set.taskbar_win_key",
         None,
         t!("Tecla de Windows", "Windows key"),
-        Some(t!("Abre el Inicio del notch", "Opens Start in the notch")),
+        Some(if dock.opens_start {
+            t!("Ahora abre el Inicio de Rusty Files", "Opens Rusty Files' Start now")
+        } else {
+            t!("Abre el Inicio del notch", "Opens Start in the notch")
+        }),
         &mut s.taskbar_win_key,
     );
-    if rusty {
+    ctl.enable(ui, s.taskbar_row);
+    if dock.puts_sides_away {
         switch_row(
             ui,
             ctl,

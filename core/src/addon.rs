@@ -234,6 +234,19 @@ pub fn rusty_files_value<'a>(toml: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
+/// Si el dock de Rusty Files abre su Inicio con la tecla de Windows, como lo
+/// decide él: con el dock encendido, salvo que se apagara esa parte o su Inicio.
+/// Un archivo de antes de que el dock fuera un solo interruptor
+/// (`dock_one_switch`) la tiene apagada si no la nombra.
+pub fn dock_takes_win_key(toml: &str) -> bool {
+    let says = |key| rusty_files_value(toml, key);
+    let key = match says("shell_win_key") {
+        Some(v) => v == "true",
+        None => says("dock_one_switch").is_some(),
+    };
+    says("dock_enabled") == Some("true") && key && says("dock_own_start") != Some("false")
+}
+
 /// El valor de `--name x` (o `--name=x`) en los argumentos con que Rusty
 /// Files abre un complemento: `--theme system|light|dark|black` y
 /// `--lang system|en|tr|es-ES|…` (D149).
@@ -300,6 +313,23 @@ mod tests {
         assert_eq!(theme_is_dark("black"), Some(true));
         assert_eq!(theme_is_dark("Light"), Some(false));
         assert_eq!(theme_is_dark("system"), None);
+    }
+
+    #[test]
+    fn the_dock_takes_the_windows_key_as_rusty_files_decides_it() {
+        let marked = "dock_enabled = true\ndock_one_switch = true\n";
+        assert!(dock_takes_win_key(marked));
+        assert!(
+            !dock_takes_win_key("dock_enabled = true\n"),
+            "un archivo de antes, que no la nombra"
+        );
+        assert!(dock_takes_win_key("dock_enabled = true\nshell_win_key = true\n"));
+        assert!(!dock_takes_win_key(&format!("{marked}shell_win_key = false\n")));
+        assert!(!dock_takes_win_key(&format!("{marked}dock_own_start = false\n")));
+        assert!(!dock_takes_win_key(
+            "dock_enabled = false\ndock_one_switch = true\nshell_win_key = true\n"
+        ));
+        assert!(!dock_takes_win_key(""));
     }
 
     #[test]

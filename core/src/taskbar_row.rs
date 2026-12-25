@@ -51,7 +51,7 @@ pub struct RustyRow {
 }
 
 /// Solo se le habla a la tubería de su dock, no a la que diga un archivo.
-const PIPE: &str = r"\\.\pipe\rustyfiles-dock-";
+pub const PIPE: &str = r"\\.\pipe\rustyfiles-dock-";
 
 pub fn parse(json: &str) -> Option<RustyRow> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;

@@ -23,7 +23,10 @@ fn windows_lang() -> Lang {
 /// El idioma fijo de Rusty Files, si está instalado y tiene uno: el de su
 /// `look.json`, el de su `settings.toml` o el `--lang` con que abrió Notchi (D149).
 fn rusty_files_lang() -> Option<Lang> {
+    // Suelto, solo un idioma elegido allí: el de `look.json` está ya resuelto, y
+    // "el de Windows" lo sabe Brimsy mejor (Rusty Files habla otros).
     crate::addon::rusty_look()
+        .filter(|_| crate::addon::layout().is_addon())
         .and_then(|l| l.language)
         .or_else(|| crate::addon::rusty_files_setting("language"))
         .map(|code| Lang::from_tag(&code))

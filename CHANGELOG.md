@@ -2,6 +2,17 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### Better
+- Installed on its own next to Rusty Files, Brimsy now follows all of its look: the font, the text size, the colours and HyperGlass behind the Settings window too, and at once. Until now only the add-on did. Pick "Rusty Files" in Settings → Appearance.
+- The switch that puts Rusty Files' side islands away is only there when the Rusty Files on your PC can do that.
+
+### Fixed
+- With app notifications in the notch, Windows' Do not disturb goes back to how you had it: it stays on if it was on before Brimsy, and it no longer stays on after a crash.
+- With Rusty Files' dock running, the Windows key could open two Start menus: Rusty Files' and the one in the notch.
+- After Rusty Files closed, its last number stayed on the bell when Windows does not let Brimsy count your notifications.
+
 ## 0.4.1
 
 ### New

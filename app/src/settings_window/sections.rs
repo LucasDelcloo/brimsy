@@ -332,7 +332,9 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         style_preview(ui, r, *style);
         name_at(ui, r, name, chosen);
     }
-    if following && !addon {
+    // Un Rusty Files de antes no cuenta su letra ni sus colores.
+    let told = crate::addon::look_path().is_some_and(|f| f.is_file());
+    if following && !told {
         p.note(
             ui,
             ctl,

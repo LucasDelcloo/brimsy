@@ -127,7 +127,7 @@ Everything changes at once, **Ctrl+F** searches the settings, and each section c
 
 [Rusty Files](https://github.com/gelenmedya/rustyfiles) is a file manager for Windows with a dock of its own. Brimsy does not need it. With both on your PC, they go together:
 
-- **Its look.** Pick the Rusty Files style and the notch takes over its light or dark side, its accent colour and its glass. Change them there and the notch follows.
+- **Its look.** Pick the Rusty Files style and the notch takes over its colours, font, text size and glass, and with HyperGlass so does the Settings window. Change them there and Brimsy follows at once.
 - **Its calendars.** The events of the calendars you added to Rusty Files show in the notch's calendar panel, once the taskbar row is on. Nothing to set up twice.
 - **Its battery.** The battery on the notch can be the symbol you chose for its dock.
 

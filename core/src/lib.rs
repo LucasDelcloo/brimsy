@@ -40,6 +40,7 @@ pub mod pageslide;
 pub mod panels;
 pub mod planner_layout;
 pub mod pomodoro;
+pub mod quiet;
 pub mod recur;
 pub mod reorder;
 pub mod row_scroll;

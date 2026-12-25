@@ -4,18 +4,23 @@
 
 use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
-use std::sync::{mpsc, OnceLock};
-use std::time::Duration;
+use std::sync::{mpsc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use notchi_core::panels::{Kind, Place};
 use notchi_core::taskbar_row::{Button, RustyRow};
 use windows::core::w;
-use windows::Win32::Foundation::ERROR_PIPE_BUSY;
+use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_BUSY, FILETIME, HANDLE, WAIT_TIMEOUT};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, WaitForSingleObject, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_B, VK_LWIN, VK_N, VK_S,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
+
+use crate::events::{AppEvent, EventSink};
 
 /// Lo que se puede abrir desde la fila.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,9 +76,96 @@ impl Panel {
     }
 }
 
-/// Lo que cuenta ahora el dock.
+/// Lo que cuenta ahora el dock. El archivo se queda cuando el dock se va: solo
+/// vale si quien lo escribió sigue en marcha.
 pub fn read() -> Option<RustyRow> {
-    notchi_core::taskbar_row::parse(&std::fs::read_to_string(crate::addon::dock_row_path()?).ok()?)
+    let file = crate::addon::dock_row_path()?;
+    let row = notchi_core::taskbar_row::parse(&std::fs::read_to_string(&file).ok()?)?;
+    let written = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
+    running_since_before(row.pid?, written).then_some(row)
+}
+
+struct Process(HANDLE);
+impl Drop for Process {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Si `pid` sigue en marcha y ya lo estaba en `when`: Windows da el número de
+/// un proceso que se fue a otro que empieza después.
+fn running_since_before(pid: u32, when: SystemTime) -> bool {
+    let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+    let Ok(p) = (unsafe { OpenProcess(access, false, pid) }) else {
+        return false;
+    };
+    let p = Process(p);
+    let [mut born, mut a, mut b, mut c] = [FILETIME::default(); 4];
+    if unsafe { WaitForSingleObject(p.0, 0) } != WAIT_TIMEOUT || unsafe { GetProcessTimes(p.0, &mut born, &mut a, &mut b, &mut c) }.is_err()
+    {
+        return false;
+    }
+    // FILETIME: décimas de microsegundo desde 1601.
+    const TO_1970_S: u64 = 11_644_473_600;
+    let born = (u64::from(born.dwHighDateTime) << 32) | u64::from(born.dwLowDateTime);
+    let when = when.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default() + Duration::from_secs(TO_1970_S);
+    u128::from(born) * 100 <= when.as_nanos()
+}
+
+/// Avisa (`AppEvent::RustyRow`) cuando ese dock termina. Un hilo que espera al
+/// proceso: quieto no gasta nada.
+pub fn tell_when_gone(pid: u32, sink: EventSink) {
+    let spawned = std::thread::Builder::new().name("dock-gone".into()).spawn(move || {
+        if let Ok(p) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
+            let p = Process(p);
+            unsafe { WaitForSingleObject(p.0, INFINITE) };
+        }
+        sink.send(AppEvent::RustyRow);
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("taskbar row: no thread to wait for the dock: {e}");
+    }
+}
+
+/// Si la tecla de Windows abre ahora el Inicio del dock y él no la presta: así
+/// es el dock de quien tiene Rusty Files tal cual.
+pub fn opens_start() -> bool {
+    crate::addon::rusty_takes_win_key() && !read().is_some_and(|r| r.lends_start) && dock_runs()
+}
+
+/// Si hay un dock escuchando, cuente algo o no: su tubería existe. Mirar la
+/// lista no la abre.
+fn dock_runs() -> bool {
+    let start = notchi_core::taskbar_row::PIPE.trim_start_matches(r"\\.\pipe\");
+    std::fs::read_dir(r"\\.\pipe\").is_ok_and(|all| all.flatten().any(|f| f.file_name().to_string_lossy().starts_with(start)))
+}
+
+/// Lo que la Configuración enseña de él.
+#[derive(Clone, Copy, Default)]
+pub struct Standing {
+    /// Sabe quitar sus islas de los lados.
+    pub puts_sides_away: bool,
+    pub opens_start: bool,
+}
+
+/// Para la Configuración, que pregunta en cada frame: se mira cada dos segundos
+/// como mucho, y solo mientras se dibuja.
+pub fn standing() -> Standing {
+    static LAST: Mutex<Option<(Instant, Standing)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    match *last {
+        Some((at, s)) if at.elapsed() < Duration::from_secs(2) => s,
+        _ => {
+            let s = Standing {
+                puts_sides_away: read().is_some(),
+                opens_start: opens_start(),
+            };
+            *last = Some((Instant::now(), s));
+            s
+        }
+    }
 }
 
 /// Lo abre (o lo cierra, si es el que está abierto), en un hilo: la tubería

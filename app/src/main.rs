@@ -80,6 +80,7 @@ fn entry() -> i32 {
     addon::remember_launch(&args);
     std::panic::set_hook(Box::new(|info| {
         perror!("panic: {info}");
+        services::panels::quiet::give_back_now(true);
     }));
 
     unsafe {

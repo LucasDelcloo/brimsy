@@ -8,7 +8,10 @@ use windows::core::{w, GUID, PCWSTR, PWSTR};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_LOCAL_SERVER};
 
 use super::sound::owned;
+use notchi_core::quiet::Before;
 use settings::IQuietHoursSettings;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 mod settings {
     use windows::core::{interface, HRESULT, PCWSTR, PWSTR};
@@ -41,24 +44,109 @@ pub fn set(on: bool) -> windows::core::Result<()> {
     unsafe { open()?.set_profile(if on { ON } else { OFF }).ok() }
 }
 
-/// Que Windows calle mientras el notch enseña los avisos, o vuelva a hablar.
-/// En un hilo: contesta otro proceso.
+/// Quien lo pone o lo devuelve, de uno en uno.
+static ONE: Mutex<()> = Mutex::new(());
+static WANT: AtomicBool = AtomicBool::new(false);
+
+/// Que Windows calle mientras el notch enseña los avisos, o que quede como
+/// estaba. En un hilo: contesta otro proceso.
 pub fn hold(on: bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static WANT: AtomicBool = AtomicBool::new(false);
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     WANT.store(on, Ordering::SeqCst);
     let spawned = std::thread::Builder::new().name("notchi-hold".into()).spawn(|| {
         let _one = ONE.lock();
-        let _com = crate::services::http::MtaGuard::new();
         // Lo último que se pidió, aunque los hilos no lleguen en orden.
-        let on = WANT.load(Ordering::SeqCst);
-        match set(on) {
-            Ok(()) => crate::pinfo!("notes: Windows' own banners {}", if on { "held back" } else { "are back" }),
-            Err(e) => crate::pwarn!("notes: Windows' do not disturb did not change ({e})"),
+        if WANT.load(Ordering::SeqCst) {
+            let _com = crate::services::http::MtaGuard::new();
+            hush();
+        } else {
+            give_back();
         }
     });
     if let Err(e) = spawned {
         crate::pwarn!("notes: no thread to hold Windows' banners ({e})");
+    }
+}
+
+/// Al irse Brimsy, o al desinstalarlo: al volver, está como estaba. También al
+/// caerse, y entonces sin esperar turno: quien lo tenía puede ser el que cae.
+pub fn give_back_now(crashed: bool) {
+    WANT.store(false, Ordering::SeqCst);
+    if note().is_none() && crashed {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    // En su hilo: contesta otro proceso, y quien se va no espera más que esto.
+    let spawned = std::thread::Builder::new().name("notchi-hold".into()).spawn(move || {
+        let _one = (!crashed).then(|| ONE.lock());
+        give_back();
+        let _ = tx.send(());
+    });
+    if spawned.is_ok() {
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
+    }
+}
+
+fn note() -> Option<Before> {
+    Before::parse(&std::fs::read_to_string(crate::paths::quiet_note_path()).ok()?)
+}
+
+fn forget() {
+    let _ = std::fs::remove_file(crate::paths::quiet_note_path());
+}
+
+fn hush() {
+    let (before, put) = notchi_core::quiet::hold(note(), read());
+    // Primero el apunte: si se cae justo después, sabe qué devolver.
+    if let Err(e) = std::fs::write(crate::paths::quiet_note_path(), before.word()) {
+        crate::pwarn!("notes: how Windows' do not disturb was is not written down ({e}); left as it is");
+        return;
+    }
+    if !put {
+        crate::pinfo!("notes: Windows' own banners were held back already ({} before)", before.word());
+        return;
+    }
+    match set(true) {
+        Ok(()) => crate::pinfo!("notes: Windows' own banners held back"),
+        Err(e) => {
+            crate::pwarn!("notes: Windows' do not disturb did not change ({e})");
+            forget();
+        }
+    }
+}
+
+fn give_back() {
+    let note = note();
+    if notchi_core::quiet::gives_back(note) {
+        let _com = crate::services::http::MtaGuard::new();
+        if let Err(e) = set(false) {
+            crate::pwarn!("notes: Windows' do not disturb stays on ({e})");
+            return;
+        }
+        crate::pinfo!("notes: Windows' own banners are back");
+    }
+    if note.is_some() {
+        forget();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Con el Windows de verdad: lo calla y lo deja como estaba. A mano:
+    /// `STABAR_HOME=<carpeta vacía> cargo test -p brimsy quiet -- --ignored`.
+    #[test]
+    #[ignore = "toca el No molestar de este PC"]
+    fn windows_is_left_as_it_was() {
+        assert!(std::env::var_os("STABAR_HOME").is_some(), "el apunte, en una carpeta de prueba");
+        let _com = crate::services::http::MtaGuard::new();
+        let before = read();
+        hush();
+        assert_eq!(read(), Some(true));
+        assert!(note().is_some());
+        // Otra vez, como tras una caída: el apunte sigue siendo el de antes.
+        hush();
+        give_back_now(false);
+        assert_eq!((read(), note()), (before, None));
     }
 }
