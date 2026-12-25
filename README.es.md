@@ -78,6 +78,8 @@ Conecte una herramienta de programación y una mascota enseña qué hace: pensar
 </tr>
 </table>
 
+¿Quiere saber cuánto llevan? Encienda la **página Agentes**: cada ayudante con su pequeña mascota haciendo lo que él hace, lo llena que está su conversación, sus límites de cinco horas y de la semana, y los tokens de hoy. Las cifras son de Claude Code y Codex; de los demás se ve lo que hacen.
+
 Funciona con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** y **Factory Droid**. Se encienden en Configuración → Ayudantes de IA. Codex pide aprobar los hooks una vez, con `/hooks`; Cursor y Junie no dicen cuándo le necesitan.
 
 <details>
@@ -175,7 +177,7 @@ Sin cuenta y sin telemetría. Sus ajustes y datos se quedan en `%APPDATA%\Brimsy
 - **Teclado.** Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos dos avisos apagados, no mira el teclado.
 - **Micrófono y cámara.** El punto solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira.
 - **Los paneles de la barra de tareas** enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. Con la fila encendida, o con los avisos de los programas en el notch, Brimsy también lleva la cuenta de las notificaciones de Windows con el notch cerrado. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.
-- **Ayudantes de IA.** Conectar uno añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio.
+- **Ayudantes de IA.** Conectar uno añade hooks a sus propios ajustes, y apagarlo los quita. De lo que entrega un hook solo se usan la clase de paso y el nombre de la carpeta, y nada se guarda ni se envía a ningún sitio. La página Agentes está apagada hasta que la encienda. Mientras está abierta, Brimsy lee las cuentas de tokens, el modelo, la hora y el nombre de la carpeta en las conversaciones que Claude Code y Codex guardan en su PC; lo que se escribió no se usa, y nada se envía. *Leer sus límites* pone a Brimsy delante de la línea de estado de Claude Code y guarda solo los porcentajes y cuándo vuelven a cero.
 - **Permisos de administrador.** Nunca hacen falta, salvo para cambiar el límite de carga del 80 % de algunos portátiles Acer. Windows se lo pregunta cada vez.
 - **Arrancar con Windows.** Lo pregunta una vez, en el notch. No se pone nada hasta que diga que sí.
 </details>

@@ -47,6 +47,7 @@ impl Action {
         Action::Page(4),
         Action::Page(5),
         Action::Page(6),
+        Action::Page(7),
         Action::Planner,
         Action::NewTask,
         Action::Dnd,

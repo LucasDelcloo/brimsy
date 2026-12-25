@@ -1,6 +1,7 @@
 //! Las páginas del notch abierto. Cada una dibuja con el `Ui` inmediato y
 //! pide efectos con `Command`; nunca llama a servicios.
 
+pub mod agents;
 pub mod clipboard;
 pub mod devices;
 pub mod header;
@@ -31,10 +32,12 @@ pub enum PageKind {
     Devices,
     /// El historial del portapapeles (D142).
     Clipboard,
+    /// Los ayudantes de IA y lo que llevan gastado.
+    Agents,
 }
 
 impl PageKind {
-    pub const ALL: [PageKind; 7] = [
+    pub const ALL: [PageKind; 8] = [
         PageKind::Music,
         PageKind::Pomodoro,
         PageKind::Water,
@@ -42,6 +45,7 @@ impl PageKind {
         PageKind::Todo,
         PageKind::Devices,
         PageKind::Clipboard,
+        PageKind::Agents,
     ];
 
     pub fn index(self) -> usize {
@@ -94,6 +98,7 @@ impl PageKind {
             PageKind::Todo => notchi_core::t!("Tareas", "Tasks"),
             PageKind::Devices => notchi_core::t!("Dispositivos", "Devices"),
             PageKind::Clipboard => notchi_core::t!("Portapapeles", "Clipboard"),
+            PageKind::Agents => notchi_core::t!("Agentes", "Agents"),
         }
     }
 
@@ -107,6 +112,7 @@ impl PageKind {
             PageKind::Todo => "todo",
             PageKind::Devices => "devices",
             PageKind::Clipboard => "clipboard",
+            PageKind::Agents => "agents",
         }
     }
 
@@ -149,6 +155,7 @@ pub fn draw(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
         PageKind::Shelf => shelf::draw(ui, st, body),
         PageKind::Devices => devices::draw(ui, st, body),
         PageKind::Clipboard => clipboard::draw(ui, st, body),
+        PageKind::Agents => agents::draw(ui, st, body),
     }
 }
 
@@ -194,6 +201,7 @@ fn page_on(k: PageKind, p: &notchi_core::settings::PageToggles) -> bool {
         PageKind::Todo => p.todo,
         PageKind::Devices => p.devices,
         PageKind::Clipboard => p.clipboard,
+        PageKind::Agents => p.agents,
     }
 }
 
@@ -225,7 +233,8 @@ mod tests {
                 "Estante",
                 "Tareas",
                 "Dispositivos",
-                "Portapapeles"
+                "Portapapeles",
+                "Agentes"
             ]
         );
     }
@@ -234,7 +243,19 @@ mod tests {
     fn page_titles_in_english() {
         let _en = notchi_core::i18n::scoped(notchi_core::i18n::Lang::En);
         let t: Vec<&str> = PageKind::ALL.iter().map(|p| p.title()).collect();
-        assert_eq!(t, ["Music & video", "Pomodoro", "Water", "Shelf", "Tasks", "Devices", "Clipboard"]);
+        assert_eq!(
+            t,
+            [
+                "Music & video",
+                "Pomodoro",
+                "Water",
+                "Shelf",
+                "Tasks",
+                "Devices",
+                "Clipboard",
+                "Agents"
+            ]
+        );
     }
 
     #[test]
@@ -254,6 +275,7 @@ mod tests {
             todo: false,
             devices: false,
             clipboard: false,
+            agents: false,
             order: Default::default(),
         };
         assert_eq!(next_enabled_page(PageKind::Todo, &only_music), PageKind::Music);
@@ -310,9 +332,10 @@ mod tests {
     fn page_order_wraps() {
         assert_eq!(PageKind::Todo.next(), PageKind::Devices);
         assert_eq!(PageKind::Devices.next(), PageKind::Clipboard);
-        assert_eq!(PageKind::Clipboard.next(), PageKind::Music);
-        assert_eq!(PageKind::Music.prev(), PageKind::Clipboard);
-        assert_eq!(PageKind::ALL.len(), 7);
+        assert_eq!(PageKind::Clipboard.next(), PageKind::Agents);
+        assert_eq!(PageKind::Agents.next(), PageKind::Music);
+        assert_eq!(PageKind::Music.prev(), PageKind::Agents);
+        assert_eq!(PageKind::ALL.len(), 8);
         assert_eq!(PageKind::Music.next(), PageKind::Pomodoro);
     }
 

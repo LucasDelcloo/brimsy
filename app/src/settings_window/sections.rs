@@ -225,6 +225,8 @@ pub fn draw(
         Section::Pages => pages(ui, ctl, &mut p, &mut s),
         Section::Notices => notices(ui, ctl, &mut p, &mut s),
         Section::Agents => agents::agents(ui, ctl, &mut p, &mut s),
+        Section::AgentPage => agents::agent_page(ui, ctl, &mut p, &mut s),
+        Section::AgentNotices => agents::agent_notices(ui, ctl, &mut p, &mut s),
         Section::Devices => devices_section(ui, ctl, &mut p, &mut s, devices),
         Section::Mascot => mascot(ui, ctl, &mut p, &mut s),
         Section::Music => music(ui, ctl, &mut p, &mut s),
@@ -754,6 +756,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         s.pages.todo,
         s.pages.devices,
         s.pages.clipboard,
+        s.pages.agents,
     ]
     .iter()
     .filter(|v| **v)
@@ -815,6 +818,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             3 => ("set.page.shelf", t!("Estante", "Shelf"), Icon::Tray, 0xFF9F0A),
             4 => ("set.page.todo", t!("Tareas", "Tasks"), Icon::ListChecks, 0xA78BFA),
             5 => ("set.page.devices", t!("Dispositivos", "Devices"), Icon::Battery, 0x30D158),
+            7 => ("set.page.agents", t!("Agentes", "Agents"), Icon::Sparkle, 0xE8663C),
             _ => ("set.page.clipboard", t!("Portapapeles", "Clipboard"), Icon::Clipboard, 0x0A84FF),
         };
         let value = match page {
@@ -824,6 +828,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             3 => &mut s.pages.shelf,
             4 => &mut s.pages.todo,
             5 => &mut s.pages.devices,
+            7 => &mut s.pages.agents,
             _ => &mut s.pages.clipboard,
         };
         let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, None, SWITCH_W + MOVE_W, c);

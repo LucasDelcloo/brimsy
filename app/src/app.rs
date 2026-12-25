@@ -991,6 +991,9 @@ impl App {
     }
 
     pub fn request_frame(&mut self) {
+        // Sin esperar al siguiente de los ambientales, que puede tardar un
+        // segundo: lo que se pide así contesta al usuario.
+        self.clock.set_divisor(1);
         self.clock.set_active(true);
     }
 
@@ -1995,13 +1998,20 @@ impl App {
                 self.notchi_links = links;
                 self.ask_links();
             }
-            AppEvent::AgentLinks { on, problem } => {
+            AppEvent::AgentUsage(found) => {
+                if self.st.usage != found {
+                    self.st.usage = found;
+                    self.request_frame();
+                }
+            }
+            AppEvent::AgentLinks { on, problem, limits } => {
                 let mut links = self.st.settings.agent_links;
                 for &(h, linked) in &on {
                     *links.at(h) = linked;
                 }
-                if self.st.settings.agent_links != links {
+                if (self.st.settings.agent_links, self.st.settings.claude_limits) != (links, limits) {
                     self.st.settings.agent_links = links;
+                    self.st.settings.claude_limits = limits;
                     self.save_settings();
                 }
                 if let (Some(kind), Some((h, _))) = (problem, on.first()) {
@@ -2541,6 +2551,7 @@ impl App {
         }
         self.leave_rest(RestExit::Open);
         self.st.ui.devices.back();
+        self.st.ui.agents.back();
         self.st.visits.clear();
         self.st.crowd.clear();
         // Abrir el notch descarta el aviso o el HUD que se veía (cuenta como
@@ -4558,6 +4569,9 @@ impl App {
                 self.st.cmd(Command::SetAgentLink(h, on));
             }
         }
+        if old.claude_limits != new.claude_limits {
+            self.st.cmd(Command::SetClaudeLimits(new.claude_limits));
+        }
         if old.dnd != new.dnd {
             self.dnd_changed();
         }
@@ -5202,6 +5216,17 @@ impl App {
                     autostart::report(self.sink.clone(), Some(on));
                 }
                 Command::SetAgentLink(h, on) => crate::agent_link::report(self.sink.clone(), Some((h, on))),
+                Command::SetClaudeLimits(on) => crate::agent_link::set_limits(self.sink.clone(), on),
+                Command::WantUsage => {
+                    use services::agent_usage::{ask, READABLE};
+                    let links = &self.st.settings.agent_links;
+                    let who: Vec<_> = READABLE.into_iter().filter(|h| links.get(*h)).collect();
+                    if !who.is_empty() {
+                        let t = clock::local_now();
+                        let today = t.minute_of_day() as i64 * 60 + t.second as i64;
+                        ask(who, clock::unix_now() - today, self.sink.clone());
+                    }
+                }
                 Command::AnswerLinks(on) => {
                     pinfo!("agents: Notchi's helpers wanted here: {on}");
                     self.st.settings.links_asked = true;
@@ -5259,6 +5284,13 @@ impl App {
                     // Desde el engranaje: el notch se cierra y sale la ventana.
                     self.collapse();
                     self.open_settings();
+                }
+                Command::OpenAgentSettings => {
+                    self.collapse();
+                    self.open_settings();
+                    if let Some(w) = &mut self.settings_win {
+                        w.show_agent_page();
+                    }
                 }
                 Command::OpenPanel(panel) => match panel.own() {
                     Some(kind) => self.toggle_panel(kind),

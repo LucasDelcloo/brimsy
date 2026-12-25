@@ -285,6 +285,7 @@ pub struct PageUiState {
     pub clipboard: crate::pages::clipboard::ClipUi,
     pub panels: crate::pages::panels::PanelsUi,
     pub devices: crate::pages::devices::DevicesUi,
+    pub agents: crate::pages::agents::AgentsUi,
 }
 
 pub struct AppState {
@@ -300,6 +301,9 @@ pub struct AppState {
     /// Lo que mide el texto del notch cerrado con la fecha (D126): lo apunta
     /// el dibujo y lo usa la geometría del frame siguiente.
     pub closed_text_w: f32,
+    /// Lo que llevan gastado los ayudantes de IA, de la última vez que se miró
+    /// su página.
+    pub usage: Vec<(notchi_core::agent_hooks::Helper, notchi_core::usage::Usage)>,
     /// El bloque y el porcentaje de la batería del dock de Rusty Files, como los
     /// tiene allí; `None` si no está en este PC.
     pub rusty_battery: Option<(bool, bool)>,
@@ -401,6 +405,7 @@ impl AppState {
             cmds: Vec::new(),
             store_rev: 0,
             closed_text_w: 0.0,
+            usage: Vec::new(),
             rusty_battery: None,
             now: 0.0,
             local: LocalDateTime::default(),

@@ -2,6 +2,16 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- An Agents page shows your AI helpers, each with its own little mascot doing what the helper does. For Claude Code and Codex you see how full the conversation is, the limits of your plan and the tokens of today and the last five hours. With several, click one to see all of it. Turn it on in Settings → AI helpers → Agents page.
+- Claude Code only tells its limits to the status line of the terminal. Brimsy can read them there if you turn on *Read its limits*; your own status line keeps working.
+
+### Better
+- Settings → AI helpers has three parts now: Connections, Agents page, and Notices and mascot.
+- The open notch answers the pointer at once, also on a page where little moves.
+
 ## 0.6.0
 
 ### New

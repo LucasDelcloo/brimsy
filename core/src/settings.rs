@@ -451,7 +451,7 @@ impl Style {
 
 /// Las claves de las páginas, en su orden de serie (el de `PageKind::ALL` en
 /// la app; un test lo vigila).
-pub const PAGE_KEYS: [&str; 7] = ["music", "pomodoro", "water", "shelf", "todo", "devices", "clipboard"];
+pub const PAGE_KEYS: [&str; 8] = ["music", "pomodoro", "water", "shelf", "todo", "devices", "clipboard", "agents"];
 
 /// El orden en que el usuario quiere las páginas (D128): una permutación de
 /// los índices de [`PAGE_KEYS`]. Se guarda como la lista de claves; una clave
@@ -579,6 +579,9 @@ pub struct PageToggles {
     /// El historial del portapapeles (D142): encendida de serie.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub clipboard: bool,
+    /// Los ayudantes de IA y lo que llevan gastado: apagada de serie.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub agents: bool,
     /// El orden de las páginas (D128).
     pub order: PageOrder,
 }
@@ -593,6 +596,7 @@ impl Default for PageToggles {
             todo: true,
             devices: false,
             clipboard: true,
+            agents: false,
             order: PageOrder::default(),
         }
     }
@@ -627,6 +631,30 @@ pub enum Several {
     First(Helper),
     /// Lo mismo con una herramienta del usuario, por su clave.
     FirstOwn(u64),
+}
+
+/// Lo que enseña la página Agentes de cada uno.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentPage {
+    /// Lo llena que está la conversación.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub context: bool,
+    /// Los límites del plan.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub limits: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub tokens: bool,
+}
+
+impl Default for AgentPage {
+    fn default() -> Self {
+        Self {
+            context: true,
+            limits: true,
+            tokens: true,
+        }
+    }
 }
 
 /// Lo que se dice de un ayudante de IA.
@@ -1046,6 +1074,12 @@ pub struct Settings {
     pub agent_links: crate::agent_hooks::Links,
     #[serde(deserialize_with = "lenient")]
     pub agents: AgentSettings,
+    #[serde(deserialize_with = "lenient")]
+    pub agent_page: AgentPage,
+    /// Leer los límites en la línea de estado de Claude Code: manda lo que diga
+    /// su archivo.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub claude_limits: bool,
     /// Las herramientas del usuario.
     #[serde(deserialize_with = "lenient_list")]
     pub custom_helpers: Vec<CustomHelper>,
@@ -1176,6 +1210,8 @@ impl Default for Settings {
             equalizer: true,
             agent_links: crate::agent_hooks::Links::default(),
             agents: AgentSettings::default(),
+            agent_page: AgentPage::default(),
+            claude_limits: false,
             custom_helpers: Vec::new(),
             video_thumb: true,
             closed_battery: ClosedBattery::Always,
@@ -1496,12 +1532,15 @@ mod tests {
     #[test]
     fn the_page_order_survives_unknown_repeated_and_missing_keys() {
         let o = PageOrder::from_keys(&["todo", "nope", "music", "todo"]);
-        assert_eq!(o.keys(), ["todo", "music", "pomodoro", "water", "shelf", "devices", "clipboard"]);
+        assert_eq!(
+            o.keys(),
+            ["todo", "music", "pomodoro", "water", "shelf", "devices", "clipboard", "agents"]
+        );
         let mut s = Settings::default();
         s.pages.order = o;
         let json = serde_json::to_string(&s).unwrap();
         assert!(
-            json.contains(r#""order":["todo","music","pomodoro","water","shelf","devices","clipboard"]"#),
+            json.contains(r#""order":["todo","music","pomodoro","water","shelf","devices","clipboard","agents"]"#),
             "{json}"
         );
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -1520,9 +1559,12 @@ mod tests {
         o.shift(1, -1);
         assert_eq!(o.keys()[..2], ["pomodoro", "music"]);
         o.shift(0, -1);
-        o.shift(6, 1);
+        o.shift(7, 1);
         o.shift(9, 1);
-        assert_eq!(o.keys(), ["pomodoro", "music", "water", "shelf", "todo", "devices", "clipboard"]);
+        assert_eq!(
+            o.keys(),
+            ["pomodoro", "music", "water", "shelf", "todo", "devices", "clipboard", "agents"]
+        );
     }
 
     #[test]
@@ -1707,6 +1749,7 @@ b	c"
             todo: false,
             devices: false,
             clipboard: false,
+            agents: false,
             order: PageOrder::default(),
         };
         assert!(s.sanitized().pages.music);
@@ -1931,14 +1974,14 @@ b	c"
 
     #[test]
     fn a_dragged_page_pushes_the_ones_between() {
-        let mut o = PageOrder([0, 1, 2, 3, 4, 5, 6]);
+        let mut o = PageOrder([0, 1, 2, 3, 4, 5, 6, 7]);
         o.move_to(0, 3);
-        assert_eq!(o.0, [1, 2, 3, 0, 4, 5, 6]);
+        assert_eq!(o.0, [1, 2, 3, 0, 4, 5, 6, 7]);
         o.move_to(3, 0);
-        assert_eq!(o.0, [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(o.0, [0, 1, 2, 3, 4, 5, 6, 7]);
         o.move_to(2, 2);
         o.move_to(1, 9);
-        assert_eq!(o.0, [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(o.0, [0, 1, 2, 3, 4, 5, 6, 7]);
     }
 
     #[test]
@@ -1946,7 +1989,7 @@ b	c"
         let s: Settings =
             serde_json::from_str(r#"{"settings_version":5,"pages":{"order":["todo","music","pomodoro","water","shelf","apps"]}}"#).unwrap();
         assert_eq!(s.pages.order.keys().first(), Some(&"todo"));
-        assert_eq!(s.pages.order.keys().last(), Some(&"clipboard"));
+        assert_eq!(s.pages.order.keys().last(), Some(&"agents"));
         assert_eq!(s.pages.order.keys()[5], "devices");
     }
 

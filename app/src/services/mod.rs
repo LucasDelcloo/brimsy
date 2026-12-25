@@ -1,6 +1,7 @@
 //! Servicios: todo lo que habla con Windows fuera del hilo de UI o por
 //! mensajes. Cada uno informa a la app solo a través de `EventSink`.
 
+pub mod agent_usage;
 pub mod app_icons;
 pub mod audio;
 pub mod backdrop;

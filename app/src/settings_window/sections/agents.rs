@@ -97,16 +97,103 @@ fn agents_at_once(
     }
 }
 
-/// Los ayudantes de IA: a cuáles se conecta y de qué avisan.
+/// A qué ayudantes se conecta.
 pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    use notchi_core::settings::DONE_AFTER_MAX;
     agent_links(ui, ctl, p, &mut s.agent_links);
     super::own_tools::own_tools(ui, ctl, p, s);
-    let any = s.agent_links.any() || s.custom_helpers.iter().any(|c| c.on);
+}
+
+/// Si hay alguno del que hablar.
+fn any_on(s: &Settings) -> bool {
+    s.agent_links.any() || s.custom_helpers.iter().any(|c| c.on)
+}
+
+/// Lo que se dice mientras no hay ninguno conectado.
+fn none_yet(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
+    let text = t!(
+        "Conecte antes un ayudante, arriba en Conexiones.",
+        "Connect a helper first, above under Connections."
+    );
+    p.note(ui, ctl, text);
+}
+
+/// La página Agentes del notch: si está, y qué enseña de cada uno.
+pub(super) fn agent_page(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    use notchi_core::agent_hooks::Helper;
+    let more = [t!("Cada ayudante conectado tiene su sitio, con su propia mascota haciendo lo que él hace. Con varios, un clic en uno lo enseña entero.", "Every connected helper has its place, with its own mascot doing what it does. With several, click one to see all of it.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
+    let sub = t!(
+        "Sus ayudantes, lo que hacen y lo que gastan",
+        "Your helpers, what they do and what they use"
+    );
+    let title = t!("Mostrar la página", "Show the page");
+    // La última página encendida no se apaga.
+    let mut on = s.pages.agents;
+    switch_row(ui, ctl, rows[0], "set.agentpage.on", None, title, Some(sub), &mut on);
+    if on || crate::pages::enabled_pages(&s.pages).len() > 1 {
+        s.pages.agents = on;
+    }
+    if !any_on(s) {
+        none_yet(ui, ctl, p);
+        return;
+    }
+    ctl.enable(ui, s.pages.agents);
+    p.header(ui, ctl, t!("De cada uno", "For each one"));
+    let more = [
+        t!("Lo que ocupa la conversación y lo que cabe antes de que el ayudante la resuma. Cerca del final puede olvidar detalles del principio.", "How much the conversation takes up, and what fits before the helper sums it up. Close to the end it may forget details from the start."),
+        t!("Cuánto lleva gastado de lo que su plan deja usar, y cuándo vuelve a cero.", "How much of what your plan allows is used, and when it starts again."),
+        t!("Los tokens nuevos de hoy y de las últimas cinco horas. No cuenta lo que se relee de la caché, que apenas gasta.", "The new tokens of today and of the last five hours. What is read again from the cache is not counted, as it hardly costs anything."),
+    ];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
+    let a = &mut s.agent_page;
+    let title = t!("Contexto", "Context");
+    let sub = t!("Lo llena que está la conversación", "How full the conversation is");
+    switch_row(ui, ctl, rows[0], "set.agentpage.context", None, title, Some(sub), &mut a.context);
+    let title = t!("Límites de uso", "Usage limits");
+    let sub = t!("De cinco horas y de la semana", "For five hours and for the week");
+    switch_row(ui, ctl, rows[1], "set.agentpage.limits", None, title, Some(sub), &mut a.limits);
+    let title = t!("Tokens", "Tokens");
+    let sub = t!("Hoy y en las últimas cinco horas", "Today and in the last five hours");
+    switch_row(ui, ctl, rows[2], "set.agentpage.tokens", None, title, Some(sub), &mut a.tokens);
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Las cifras salen de lo que Claude Code y Codex guardan en este PC. Brimsy lo mira solo con la página abierta, no lee lo que se escribió y no envía nada. De los demás enseña lo que hacen.",
+            "The figures come from what Claude Code and Codex keep on this PC. Brimsy looks only while the page is open, does not use what was written, and sends nothing. For the others it shows what they are doing."
+        ),
+    );
+    if s.agent_links.get(Helper::Claude) {
+        ctl.enable(ui, s.pages.agents && s.agent_page.limits);
+        p.header(ui, ctl, "Claude Code");
+        let more = [t!("Claude Code solo dice sus límites a su línea de estado, la de la terminal. Al encenderlo, Brimsy se pone delante de ella y anota los porcentajes; la suya, si tiene una, sigue saliendo igual. Los números se ponen al día cuando usa Claude Code en una terminal, con un plan Pro o Max. Al apagarlo queda como estaba.", "Claude Code only tells its limits to its status line, the one in the terminal. When you turn this on, Brimsy stands in front of it and notes the percentages; your own line, if you have one, still shows as before. The numbers are renewed when you use Claude Code in a terminal, with a Pro or Max plan. Turn it off and everything is as it was.")];
+        let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
+        let title = t!("Leer sus límites", "Read its limits");
+        let sub = t!("Cambia su línea de estado", "Changes its status line");
+        switch_row(
+            ui,
+            ctl,
+            rows[0],
+            "set.agentpage.claude",
+            None,
+            title,
+            Some(sub),
+            &mut s.claude_limits,
+        );
+    }
+    ctl.enable(ui, true);
+}
+
+/// De qué avisan, y la mascota que los imita.
+pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    use notchi_core::settings::DONE_AFTER_MAX;
+    let any = any_on(s);
+    if !any {
+        none_yet(ui, ctl, p);
+    }
     let a = &mut s.agents;
     let mut kinds = Vec::new();
     if any {
-        p.header(ui, ctl, t!("Avisos", "Notices"));
         kinds.push(RowKind::TwoLine);
         if a.done {
             kinds.push(RowKind::TwoLine);

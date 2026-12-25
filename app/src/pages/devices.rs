@@ -22,18 +22,18 @@ const OFF: Text = Text::new(
 );
 
 /// La parte de la página que ocupan, entre las flechas de los lados.
-const AREA: (f32, f32, f32, f32) = (32.0, 41.0, 356.0, 76.0);
+pub(super) const AREA: (f32, f32, f32, f32) = (32.0, 41.0, 356.0, 76.0);
 const GAP: f32 = 8.0;
 /// Hasta estos, cada uno en su casilla; con más, en dos columnas.
 const TILES: usize = 4;
 const TILE_MAX_W: f32 = 132.0;
-const TILE_R: f32 = 14.0;
+pub(super) const TILE_R: f32 = 14.0;
 /// Las filas de una columna: seis dispositivos en dos.
 const ROWS: usize = 3;
-const ROW_R: f32 = 8.0;
+pub(super) const ROW_R: f32 = 8.0;
 /// Lo que tarda en pasar de uno a todos, y lo que se desliza.
-const TURN_S: f64 = 0.18;
-const TURN_X: f32 = 12.0;
+pub(super) const TURN_S: f64 = 0.18;
+pub(super) const TURN_X: f32 = 12.0;
 const ASLEEP: f32 = 0.45;
 
 /// Lo que la página recuerda entre fotogramas.
@@ -133,7 +133,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 }
 
 /// Dibuja con menos fuerza y un poco apartado; lo que se pulsa no se mueve.
-fn faded<R>(ui: &mut Ui, alpha: f32, dx: f32, f: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn faded<R>(ui: &mut Ui, alpha: f32, dx: f32, f: impl FnOnce(&mut Ui) -> R) -> R {
     if alpha >= 1.0 {
         return f(ui);
     }
@@ -149,7 +149,7 @@ fn faded<R>(ui: &mut Ui, alpha: f32, dx: f32, f: impl FnOnce(&mut Ui) -> R) -> R
 }
 
 /// Dónde va cada uno de `n`, y si son casillas o filas.
-fn places(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool) {
+pub(super) fn places(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool) {
     if view == DeviceView::Tiles && n <= TILES {
         let gaps = GAP * n.saturating_sub(1) as f32;
         let w = ((area.w - gaps) / n.max(1) as f32).min(TILE_MAX_W);

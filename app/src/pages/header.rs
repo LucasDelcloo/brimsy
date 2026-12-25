@@ -342,6 +342,7 @@ pub fn page_icon(p: PageKind) -> Icon {
         PageKind::Todo => Icon::ListChecks,
         PageKind::Devices => Icon::Battery,
         PageKind::Clipboard => Icon::Clipboard,
+        PageKind::Agents => Icon::Sparkle,
     }
 }
 

@@ -134,6 +134,24 @@ pub fn date_long(t: &LocalDateTime, f: DateFormat) -> String {
     cached(&DATE_LONG, t, |t| format_date_long(t, f))
 }
 
+/// El día de la semana, en corto y con las palabras del idioma de Windows.
+pub fn weekday_short(t: &LocalDateTime) -> String {
+    let mut buf = [0u16; 32];
+    let picture = windows::core::w!("ddd");
+    // SAFETY: todo vive durante la llamada, y el búfer lleva su largo.
+    let n = unsafe {
+        GetDateFormatEx(
+            locale(),
+            ENUM_DATE_FORMATS_FLAGS(0),
+            Some(&systemtime(t)),
+            picture,
+            Some(&mut buf),
+            PCWSTR::null(),
+        )
+    };
+    utf16_to_string(&buf, n).unwrap_or_default()
+}
+
 fn format_date_long(t: &LocalDateTime, f: DateFormat) -> String {
     let st = systemtime(t);
     let get = |picture: PCWSTR| {

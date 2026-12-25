@@ -16,7 +16,7 @@ const LOST_S: f64 = 20.0 * 60.0;
 /// Un aviso que tuvo que esperar tanto ya no es noticia.
 const LATE_S: f64 = 180.0;
 const WHO_MAX: usize = 20;
-const FOLDER_MAX: usize = 40;
+pub(crate) const FOLDER_MAX: usize = 40;
 /// Como mucho, tantas sesiones a la vez.
 const SESSIONS: usize = 32;
 /// Y tantos avisos esperando: más ya no se leerían.
@@ -297,17 +297,17 @@ fn display_name(who: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-fn clean(s: &str, max: usize) -> String {
+pub(crate) fn clean(s: &str, max: usize) -> String {
     let kept: String = s.chars().filter(|c| visible(*c)).take(max).collect();
     kept.trim().to_string()
 }
 
-fn folder_name(cwd: &str) -> &str {
+pub(crate) fn folder_name(cwd: &str) -> &str {
     cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("")
 }
 
 /// FNV-1a: la sesión solo hace falta para distinguirla de otra.
-fn hash(s: &str) -> u64 {
+pub fn hash(s: &str) -> u64 {
     s.bytes()
         .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
@@ -331,6 +331,8 @@ pub enum NoticeKind {
     /// No se pudo conectar: no está, o su archivo no se entiende.
     NotFound,
     Unreadable,
+    /// Su línea de estado no admite otra delante.
+    StatusLine,
 }
 
 impl NoticeKind {
@@ -338,7 +340,7 @@ impl NoticeKind {
         match self {
             NoticeKind::Done(_) | NoticeKind::Fail => cfg.done,
             NoticeKind::Wait => cfg.waits,
-            NoticeKind::NotFound | NoticeKind::Unreadable => true,
+            NoticeKind::NotFound | NoticeKind::Unreadable | NoticeKind::StatusLine => true,
         }
     }
 }
@@ -346,6 +348,7 @@ impl NoticeKind {
 struct Work {
     who: String,
     session: u64,
+    folder: String,
     act: Act,
     /// Desde cuándo hace eso, y desde cuándo trabaja.
     began: f64,
@@ -354,6 +357,18 @@ struct Work {
     /// Lo que hizo justo antes, si aún se tiene que ver, y hasta cuándo.
     tail: Option<(Act, f64)>,
     at: u64,
+}
+
+/// En qué está un ayudante, para su página.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Status {
+    /// Lo que hace; `None`, no trabaja.
+    pub act: Option<Act>,
+    /// Desde cuándo trabaja, o cuándo acabó.
+    pub since: f64,
+    pub folder: String,
+    /// Las conversaciones en las que trabaja a la vez.
+    pub busy: usize,
 }
 
 /// De las herramientas de una tanda, la que se ve: la de más.
@@ -396,6 +411,8 @@ pub struct Agents {
     /// Los avisos recién dados de las herramientas del usuario: de qué sesión,
     /// cuál y cuándo.
     said: Vec<(u64, Discriminant<NoticeKind>, f64)>,
+    /// Cuándo acabó cada uno por última vez, y en qué carpeta.
+    ended: Vec<(Who, String, f64)>,
 }
 
 impl Agents {
@@ -423,6 +440,10 @@ impl Agents {
         }
         let kind = match s.act {
             Act::Done | Act::Fail | Act::Gone => {
+                let who = Who::of(&s.who);
+                self.ended.retain(|(w, _, _)| *w != who);
+                self.ended.truncate(SESSIONS);
+                self.ended.push((who, s.folder.clone(), now));
                 let took = at.map(|i| (now - self.works.remove(i).since) as u32);
                 match s.act {
                     Act::Done if took.is_some_and(|t| t < cfg.done_after_s) => return None,
@@ -437,6 +458,9 @@ impl Agents {
                         let w = &mut self.works[i];
                         let was = w.act;
                         w.turn(act, now);
+                        if !s.folder.is_empty() {
+                            w.folder.clone_from(&s.folder);
+                        }
                         w.at = w.at.max(s.at);
                         if s.at + SWAPPED_MS < w.at {
                             // El reloj del PC se atrasó.
@@ -451,6 +475,7 @@ impl Agents {
                         self.works.push(Work {
                             who: s.who.clone(),
                             session: s.session,
+                            folder: s.folder.clone(),
                             act,
                             began: now,
                             since: now,
@@ -497,6 +522,30 @@ impl Agents {
     pub fn forget(&mut self, who: Who) {
         self.works.retain(|w| Who::of(&w.who) != who);
         self.late.retain(|(n, _, _)| n.from != who);
+        self.ended.retain(|(w, _, _)| *w != who);
+    }
+
+    /// En qué está `who`: en la conversación que espera al usuario, o en la
+    /// última que se movió; si no trabaja, cuándo acabó. `None` si no se supo
+    /// nada de él.
+    pub fn status(&self, who: Who, now: f64) -> Option<Status> {
+        let live = || self.works.iter().filter(|w| now - w.last < LOST_S && Who::of(&w.who) == who);
+        let first = live().max_by(|a, b| (a.act == Act::Wait).cmp(&(b.act == Act::Wait)).then(a.last.total_cmp(&b.last)));
+        if let Some(w) = first {
+            return Some(Status {
+                act: Some(w.shown(now)),
+                since: w.since,
+                folder: w.folder.clone(),
+                busy: live().count(),
+            });
+        }
+        let (_, folder, at) = self.ended.iter().find(|(w, _, _)| *w == who)?;
+        Some(Status {
+            act: None,
+            since: *at,
+            folder: folder.clone(),
+            busy: 0,
+        })
     }
 
     /// Ahora no se podía enseñar: se guarda, uno por sesión.
@@ -914,6 +963,24 @@ mod tests {
         assert!(a.on(&sig(1, Act::Wait), 20.0, &cfg).is_some());
         assert_eq!(a.on(&sig(1, Act::Gone), 30.0, &cfg), None);
         assert_eq!(a.doing(30.0), None);
+    }
+
+    #[test]
+    fn says_what_each_one_is_at() {
+        let cfg = AgentSettings::default();
+        let mut a = Agents::default();
+        let who = Who::of(&sig(1, Act::Think).who);
+        assert_eq!(a.status(who, 0.0), None);
+        a.on(&sig(1, Act::Wait), 0.0, &cfg);
+        a.on(&sig(2, Act::Run), 5.0, &cfg);
+        let s = a.status(who, 6.0).unwrap();
+        assert_eq!((s.act, s.since, s.busy), (Some(Act::Wait), 0.0, 2), "primero, quien espera");
+        a.on(&sig(1, Act::Done), 7.0, &cfg);
+        a.on(&sig(2, Act::Done), 9.0, &cfg);
+        let s = a.status(who, 20.0).unwrap();
+        assert_eq!((s.act, s.since, s.busy), (None, 9.0, 0));
+        a.forget(who);
+        assert_eq!(a.status(who, 20.0), None);
     }
 
     #[test]

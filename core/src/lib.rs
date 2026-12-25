@@ -72,6 +72,7 @@ pub mod timeline;
 pub mod todo;
 pub mod update;
 pub mod urlenc;
+pub mod usage;
 pub mod visit;
 pub mod water;
 pub mod water_roll;

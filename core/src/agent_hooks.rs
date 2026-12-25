@@ -466,6 +466,81 @@ fn list(entries: &[Box<RawValue>]) -> Option<Box<RawValue>> {
     })
 }
 
+/// Lo que va detrás del programa en la línea de estado de Claude Code; con otra
+/// detrás, le pasa todo lo que recibe.
+const STATUS: &str = " --status-line";
+const PASS: &str = " --status-line pass | ";
+
+/// El programa de Brimsy en la línea de estado de Claude Code, y la que tenía
+/// el usuario, si tenía.
+fn split_status(line: &str) -> Option<(&str, Option<&str>)> {
+    match line.split_once(PASS) {
+        Some((exe, own)) => Some((exe, Some(own))),
+        None => line.strip_suffix(STATUS).map(|exe| (exe, None)),
+    }
+}
+
+/// El programa de Brimsy, si lee los límites de la línea de estado.
+pub fn status_exe(text: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    Some(split_status(v["statusLine"]["command"].as_str()?)?.0.to_string())
+}
+
+/// Los ajustes de Claude Code con Brimsy delante de su línea de estado, que
+/// sigue saliendo igual, o como estaban. Solo a ella le dice Claude Code los
+/// límites (https://code.claude.com/docs/en/statusline). `exe` no puede llevar
+/// espacios: la lanza Git Bash o PowerShell, y cada uno los entrecomilla a su
+/// manera. `None` si no se puede: entonces no se toca.
+pub fn rewrite_status(text: &str, exe: Option<&str>) -> Option<String> {
+    const KEY: &str = "statusLine";
+    let body = text.trim_start_matches('\u{feff}');
+    let bom = &text[..text.len() - body.len()];
+    let mut top: Obj = if body.trim().is_empty() {
+        Obj(Vec::new())
+    } else {
+        serde_json::from_str(body).ok()?
+    };
+    let at = top.0.iter().position(|(k, _)| k == KEY);
+    let mut entry: Value = match at {
+        Some(i) => serde_json::from_str(top.0[i].1.get()).ok()?,
+        None => json!({ "type": "command" }),
+    };
+    let line = match &entry["command"] {
+        Value::Null if at.is_none() => "",
+        v => v.as_str()?,
+    };
+    let own = match split_status(line) {
+        Some((_, own)) => own,
+        None => Some(line).filter(|l| !l.trim().is_empty()),
+    };
+    // Con varias órdenes seguidas, lo que se le pasa solo llegaría a la primera.
+    if exe.is_some() && own.is_some_and(|o| o.contains(['&', '|', ';', '\n'])) {
+        return None;
+    }
+    let new = match (exe, own) {
+        (Some(exe), _) if exe.contains(char::is_whitespace) => return None,
+        (Some(exe), Some(own)) => Some(format!("{exe}{PASS}{own}")),
+        (Some(exe), None) => Some(format!("{exe}{STATUS}")),
+        (None, own) => own.map(str::to_string),
+    };
+    match (new, at) {
+        (Some(new), _) => {
+            entry["command"] = new.into();
+            let value = raw(entry.to_string())?;
+            match at {
+                Some(i) => top.0[i].1 = value,
+                None => top.0.push((KEY.into(), value)),
+            }
+        }
+        (None, Some(i)) => {
+            top.0.remove(i);
+        }
+        (None, None) => {}
+    }
+    let end = if body.is_empty() || body.ends_with('\n') { "\n" } else { "" };
+    Some(format!("{bom}{}{end}", write_obj(&top.0, 2)))
+}
+
 /// Si sin Notchi el archivo ya no dice nada (como mucho, su versión).
 pub fn is_blank(text: &str) -> bool {
     match serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) {
@@ -777,5 +852,40 @@ mod notchi_tests {
         let l = links_in(r#"{"agent_links":{"claude":true,"codex":false,"cursor":true,"new":true}}"#);
         assert!(l.get(Helper::Claude) && l.get(Helper::Cursor) && !l.get(Helper::Codex) && !l.get(Helper::Droid));
         assert!(!links_in("{").any() && !links_in(r#"{"agent_links":3}"#).any());
+    }
+
+    #[test]
+    fn the_status_line_goes_through_and_comes_back() {
+        const EXE: &str = "C:/Apps/brimsy.exe";
+        let own = "{\n  \"model\": \"opus\",\n  \"statusLine\": {\"command\":\"node C:/my/line.mjs\",\"type\":\"command\"}\n}\n";
+        let on = rewrite_status(own, Some(EXE)).unwrap();
+        assert!(on.contains("C:/Apps/brimsy.exe --status-line pass | node C:/my/line.mjs"), "{on}");
+        assert_eq!(status_exe(&on).as_deref(), Some(EXE));
+        // Encendida dos veces no se repite, y apagada vuelve la del usuario.
+        assert_eq!(rewrite_status(&on, Some(EXE)).as_deref(), Some(on.as_str()));
+        assert_eq!(rewrite_status(&on, None).as_deref(), Some(own));
+        assert_eq!(status_exe(own), None);
+        // Sin ninguna, se pone la de Brimsy y luego se quita entera.
+        let on = rewrite_status("", Some(EXE)).unwrap();
+        assert_eq!(status_exe(&on).as_deref(), Some(EXE));
+        assert_eq!(rewrite_status(&on, None).as_deref(), Some("{}\n"));
+        // Lo que no se puede encadenar no se toca.
+        for line in ["cd x && node y", "a | b", "a; b"] {
+            let text = json!({ "statusLine": { "command": line } }).to_string();
+            assert_eq!(rewrite_status(&text, Some(EXE)), None, "{line}");
+        }
+        assert_eq!(rewrite_status(own, Some("C:/My Apps/brimsy.exe")), None);
+        assert_eq!(rewrite_status("[1]", Some(EXE)), None);
+        // Los hooks siguen en su sitio.
+        let both = rewrite(Helper::Claude, own, Some(EXE))
+            .and_then(|t| rewrite_status(&t, Some(EXE)))
+            .unwrap();
+        assert_eq!(linked_exe(Helper::Claude, &both).as_deref(), Some(EXE));
+        assert_eq!(
+            rewrite_status(&both, None)
+                .and_then(|t| rewrite(Helper::Claude, &t, None))
+                .as_deref(),
+            Some(own)
+        );
     }
 }

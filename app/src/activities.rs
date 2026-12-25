@@ -194,6 +194,10 @@ fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
             tf!("No se pudo conectar {}", "Could not connect {}", who),
             t!("Su archivo de ajustes no se entiende", "Its settings file can't be read").to_string(),
         ),
+        NoticeKind::StatusLine => (
+            tf!("Sin los límites de {}", "No limits from {}", who),
+            t!("Su línea de estado se queda como está", "Its status line stays as it is").to_string(),
+        ),
     }
 }
 

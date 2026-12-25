@@ -91,6 +91,10 @@ pub enum Section {
     Pages,
     Notices,
     Agents,
+    /// Lo que enseña la página Agentes.
+    AgentPage,
+    /// De qué avisan los ayudantes, y la mascota que los imita.
+    AgentNotices,
     /// La batería de los dispositivos (spec de dispositivos, 6.3).
     Devices,
     Mascot,
@@ -106,7 +110,7 @@ pub enum Section {
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 19] = [
+    pub const ALL: [Section; 21] = [
         Section::General,
         Section::Hiding,
         Section::Shortcuts,
@@ -118,6 +122,8 @@ impl Section {
         Section::Pages,
         Section::Notices,
         Section::Agents,
+        Section::AgentPage,
+        Section::AgentNotices,
         Section::Devices,
         Section::Mascot,
         Section::Music,
@@ -141,6 +147,8 @@ impl Section {
             Section::Pages => t!("Páginas", "Pages"),
             Section::Notices => t!("Avisos y HUD", "Notifications and HUD"),
             Section::Agents => t!("Ayudantes de IA", "AI helpers"),
+            Section::AgentPage => t!("Página Agentes", "Agents page"),
+            Section::AgentNotices => t!("Avisos y mascota", "Notices and mascot"),
             Section::Devices => t!("Dispositivos", "Devices"),
             Section::Mascot => t!("Mascota", "Mascot"),
             Section::Music => t!("Música y vídeo", "Music & video"),
@@ -165,6 +173,8 @@ impl Section {
             Section::Pages => Icon::Copy,
             Section::Notices => Icon::Bell,
             Section::Agents => Icon::Sparkle,
+            Section::AgentPage => Icon::Activity,
+            Section::AgentNotices => Icon::Lyrics,
             Section::Devices => Icon::Battery,
             Section::Mascot => Icon::Face,
             Section::Music => Icon::Music,
@@ -933,6 +943,12 @@ impl SettingsWindow {
         self.going = Some((to, below, glide));
     }
 
+    /// Lleva a lo de la página Agentes.
+    pub fn show_agent_page(&mut self) {
+        self.go_to(Section::AgentPage, 0.0);
+        self.invalidate();
+    }
+
     /// Lleva a las novedades de la versión.
     pub fn show_news(&mut self) {
         self.go_to(Section::News, 0.0);
@@ -1234,7 +1250,7 @@ mod tests {
 
     #[test]
     fn devices_section_after_ai_helpers() {
-        let i = Section::ALL.iter().position(|s| *s == Section::Agents).unwrap();
+        let i = Section::ALL.iter().position(|s| *s == Section::AgentNotices).unwrap();
         assert_eq!(Section::ALL[i + 1], Section::Devices);
         assert_eq!(Section::Devices.title(), "Dispositivos");
     }
@@ -1257,6 +1273,8 @@ mod tests {
                 "Pages",
                 "Notifications and HUD",
                 "AI helpers",
+                "Agents page",
+                "Notices and mascot",
                 "Devices",
                 "Mascot",
                 "Music & video",
