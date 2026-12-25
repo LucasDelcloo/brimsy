@@ -110,8 +110,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.text(&goal, at(GOAL), &TextStyle::new(GOAL_SIZE).color(palette::TEXT_DIM));
     let bar = at(BAR);
     ui.c.fill_rrect(bar, bar.h / 2.0, palette::TRACK);
-    if pct > 0 {
-        let fill = Rect::new(bar.x, bar.y, bar.w * pct as f32 / 100.0, bar.h);
+    // Crece a la vez que ruedan los litros.
+    let full = (wu.liters.level(ui.now) * 10.0 / cfg.goal_ml.max(1) as f32).min(1.0);
+    if full > 0.0 {
+        let fill = Rect::new(bar.x, bar.y, bar.w * full, bar.h);
         ui.c.fill_rrect(fill, bar.h / 2.0, palette::WATER);
     }
 

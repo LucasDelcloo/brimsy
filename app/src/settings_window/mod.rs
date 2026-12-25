@@ -608,7 +608,7 @@ impl SettingsWindow {
                 self.keyboard = false;
                 let p = self.dip(lp);
                 // Un clic fuera de la casilla que escucha la deja como estaba.
-                let on = self.ctl.record.as_ref().map(|r| sections::shortcuts::field_id(r.action));
+                let on = self.ctl.record.as_ref().map(|r| r.field);
                 if on.is_some() && self.hit_at(p).map(|h| h.id) != on {
                     self.stop_recording();
                 }

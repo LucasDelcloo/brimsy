@@ -75,6 +75,8 @@ fn menu_rect(anchor: Rect, n: usize, size: (f32, f32)) -> Rect {
 /// La casilla de un atajo que espera sus teclas.
 pub struct Record {
     pub action: notchi_core::shortcuts::Action,
+    /// Su casilla: la misma acción puede tener una en dos secciones.
+    pub field: crate::ui::WidgetId,
     /// Los modificadores que se mantienen pulsados.
     pub held: u8,
     /// Ya está: estas teclas, o ninguna.
@@ -84,9 +86,10 @@ pub struct Record {
 }
 
 impl Record {
-    pub fn new(action: notchi_core::shortcuts::Action) -> Self {
+    pub fn new(action: notchi_core::shortcuts::Action, field: crate::ui::WidgetId) -> Self {
         Self {
             action,
+            field,
             held: 0,
             done: None,
             wrong: None,

@@ -5420,6 +5420,8 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                 crate::mascot::draw_mascot(ui, body, pose);
                 if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
                     ui.request_live_fps(notchi_core::visit::STAY_FPS);
+                } else if v.moment == Moment::Sip {
+                    ui.request_live_fps(notchi_core::visit::SIP_FPS);
                 } else {
                     ui.request_live();
                 }

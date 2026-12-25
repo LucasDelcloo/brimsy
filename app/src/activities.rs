@@ -379,7 +379,7 @@ pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
                 let face = Point::new(x0 + SIP_W / 2.0, cy);
                 crate::mascot::draw_mascot(ui, Rect::from_center(face, SIP_W, 30.0), v.pose(ui.now, (0.0, 0.0)));
                 if !v.done(ui.now) {
-                    ui.request_live();
+                    ui.request_live_fps(notchi_core::visit::SIP_FPS);
                 }
             }
             ui.c.text(&value, Rect::new(x0 + SIP_W + SIP_GAP, body.y, tw + 2.0, body.h), &style);

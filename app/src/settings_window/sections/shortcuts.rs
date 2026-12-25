@@ -10,11 +10,6 @@ use notchi_core::tf;
 const FIELD: (f32, f32) = (210.0, 32.0);
 const CLEAR_W: f32 = 28.0;
 
-/// La casilla de `a`, para saber si un clic es en ella.
-pub fn field_id(a: Action) -> crate::ui::WidgetId {
-    wid_n("set.key", a.index() as u64)
-}
-
 /// Lo que se acaba de pulsar en la casilla que escucha.
 pub(super) fn take_recorded(ctl: &mut Ctl, s: &mut Settings) {
     if let Some((a, keys)) = ctl.record.as_mut().and_then(|r| r.done.take().map(|k| (r.action, k))) {
@@ -28,7 +23,7 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let list = |ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, rows: &[(Action, Icon, &str, Option<&str>)]| {
         let boxes = p.card(ui, ctl, &vec![RowKind::Plain; rows.len()]);
         for (r, (a, icon, title, hint)) in boxes.into_iter().zip(rows) {
-            key_row(ui, ctl, r, *a, Some(*icon), title, *hint, s);
+            key_row(ui, ctl, r, *a, "list", Some(*icon), title, *hint, s);
         }
     };
     p.header(ui, ctl, t!("Abrir y cerrar", "Open and close"));
@@ -108,12 +103,15 @@ fn page_on(a: Action, s: &Settings) -> bool {
     }
 }
 
+/// `place` separa los ids de la misma acción en dos secciones: están en una
+/// sola página, y con el mismo id una se quedaba los clics de la otra.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn key_row(
     ui: &mut Ui,
     ctl: &mut Ctl,
     r: Rect,
     a: Action,
+    place: &str,
     icon: Option<Icon>,
     title: &str,
     hint: Option<&str>,
@@ -122,7 +120,8 @@ pub(super) fn key_row(
     let c = ctl.c();
     let on = page_on(a, s);
     let chord = s.shortcuts.get(a);
-    let rec = ctl.record.as_ref().filter(|r| r.action == a);
+    let id = wid_n(&format!("set.key.{place}"), a.index() as u64);
+    let rec = ctl.record.as_ref().filter(|r| r.field == id);
     let wrong = rec.and_then(|r| r.wrong.clone());
     let said = match &wrong {
         Some(w) => Some(w.as_str()),
@@ -157,18 +156,18 @@ pub(super) fn key_row(
         }
         None => ui.c.text(title, Rect::new(x, r.y, w, r.h), &st),
     }
-    keys_field(ui, ctl, slot, a, chord, s);
+    keys_field(ui, ctl, slot, (a, id), chord, s);
     ctl.enable(ui, true);
 }
 
 /// La casilla con las teclas, una a una; mientras escucha, las que se pulsan.
-fn keys_field(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, chord: Option<Chord>, s: &mut Settings) {
+fn keys_field(ui: &mut Ui, ctl: &mut Ctl, r: Rect, (a, id): (Action, crate::ui::WidgetId), chord: Option<Chord>, s: &mut Settings) {
     let c = ctl.c();
-    let listening = ctl.record.as_ref().filter(|r| r.action == a).map(|r| r.held);
-    let resp = ui.interact(field_id(a), r, CursorKind::Hand);
+    let listening = ctl.record.as_ref().filter(|r| r.field == id).map(|r| r.held);
+    let resp = ui.interact(id, r, CursorKind::Hand);
     let (_, key) = ctl.focus(r, 4.0);
     if resp.clicked || key == Some(CtlKey::Activate) {
-        ctl.record = listening.is_none().then(|| Record::new(a));
+        ctl.record = listening.is_none().then(|| Record::new(a, id));
         ui.request_repaint();
     }
     if listening.is_some() || resp.hovered || chord.is_none() {
@@ -209,7 +208,7 @@ fn keys_field(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, chord: Option<Chor
     }
     if listening.is_none() {
         let b = Rect::new(r.right() - CLEAR_W + 2.0, r.y + 4.0, CLEAR_W - 4.0, r.h - 8.0);
-        let resp = ui.interact(wid_n("set.key.clear", a.index() as u64), b, CursorKind::Hand);
+        let resp = ui.interact(crate::ui::wid_in(id, ".clear", 0), b, CursorKind::Hand);
         let (_, key) = ctl.focus(b, 4.0);
         let ink = if resp.hovered { c.text } else { c.text2 };
         let at = b.center();

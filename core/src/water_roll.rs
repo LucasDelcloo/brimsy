@@ -22,6 +22,8 @@ pub struct Roll {
     value: Option<u32>,
     from: [Place; PLACES],
     to: [Place; PLACES],
+    /// De dónde sale, para lo que crece a la vez que las cifras.
+    level: f32,
     t0: f64,
 }
 
@@ -33,6 +35,7 @@ impl Roll {
             value: Some(hundredths),
             from: to,
             to,
+            level: hundredths as f32,
             t0: 0.0,
         };
     }
@@ -45,6 +48,7 @@ impl Roll {
         if self.value == Some(hundredths) {
             return;
         }
+        let level = self.level(now);
         let mut from = self.at(now);
         let mut to = places(hundredths);
         for (a, b) in from.iter_mut().zip(&mut to) {
@@ -61,6 +65,7 @@ impl Roll {
             value: Some(hundredths),
             from,
             to,
+            level,
             t0: now,
         };
     }
@@ -73,6 +78,12 @@ impl Roll {
     fn progress(&self, now: f64) -> f32 {
         let left = 1.0 - ((now - self.t0) / ROLL_S).clamp(0.0, 1.0) as f32;
         1.0 - left * left * left
+    }
+
+    /// El valor a medio camino (en centésimas), al paso de las cifras.
+    pub fn level(&self, now: f64) -> f32 {
+        let to = self.value.unwrap_or(0) as f32;
+        self.level + (to - self.level) * self.progress(now)
     }
 
     pub fn at(&self, now: f64) -> [Place; PLACES] {
@@ -149,6 +160,20 @@ mod tests {
         assert!(mid[ONES + 1].digit > 7.0, "del 7 al 0 pasando por el 9");
         assert!(r.done(6.0));
         assert_eq!(read(r.at(6.0)), "1");
+    }
+
+    #[test]
+    fn the_bar_goes_with_the_digits() {
+        let mut r = Roll::default();
+        r.snap(100);
+        assert_eq!(r.level(5.0), 100.0);
+        r.roll(125, 10.0);
+        assert_eq!(r.level(10.0), 100.0);
+        let half = r.level(10.1);
+        assert!(half > 100.0 && half < 125.0);
+        r.roll(150, 10.1);
+        assert_eq!(r.level(10.1), half, "otro a medias no salta");
+        assert_eq!(r.level(11.0), 150.0);
     }
 
     #[test]

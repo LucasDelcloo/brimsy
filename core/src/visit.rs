@@ -25,6 +25,9 @@ pub const WORK_GAP_S: f64 = 25.0;
 const KEEP_S: f64 = 0.9;
 /// Los frames por segundo de una que se queda: puede ser un buen rato.
 pub const STAY_FPS: f64 = 12.0;
+/// Los de un trago: contesta a quien bebe y la gota cruza media cara, así que
+/// a menos se le ven los saltos. Dura dos segundos.
+pub const SIP_FPS: f64 = 60.0;
 /// Caricias seguidas que la marean, y en cuánto tiempo.
 const DIZZY_PETS: usize = 4;
 const PETS_S: f64 = 2.5;
