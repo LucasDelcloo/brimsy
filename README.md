@@ -18,7 +18,7 @@ Music, timers, tasks, files and batteries at the top of your screen. Closed, it 
 </p>
 
 - **Light.** One program of less than 4 MB, written in Rust, with no browser engine inside. Closed and with nothing happening it uses less than 1 % of one processor core and about 50 MB of memory. A busy mascot takes more, around 5 % of one core on our laptop.
-- **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, and a check for new versions if you switch it on.
+- **Private.** Nothing leaves your PC except lyrics lookups, when you open the lyrics, a check for new versions if you switch it on, and the download when you click Update.
 - **Out of the way.** It never takes the keyboard on its own, and it hides during full-screen games, videos and presentations.
 
 ## Install
@@ -27,7 +27,7 @@ Download `brimsy-<version>-x64-setup.exe` from the [latest release](https://gith
 
 Prefer no installer? Unzip the `.zip` where you want to keep it and open `brimsy.exe`.
 
-It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It asks once, on the notch, whether to start with Windows; nothing is set until you say yes. To update, install or unzip the new version over the old one. Settings → About can tell you when there is one.
+It is not code-signed, so Windows may warn you before opening it. Each release has a `SHA256SUMS.txt` to check your download. It asks once, on the notch, whether to start with Windows; nothing is set until you say yes. To update, click **Update** in Settings → About when there is a new version, or install or unzip it over the old one.
 
 To open Settings, click the gear on the open notch or right-click its icon in the taskbar tray. **Ctrl+F** searches them.
 
@@ -94,7 +94,7 @@ Five styles, from solid black to liquid glass, and one that follows Rusty Files:
 ## Your privacy
 
 - Out of the box, the only connection Brimsy makes is to [LRCLIB](https://lrclib.net), to ask for a song's lyrics (title, artist, album and length), and only when you open the lyrics.
-- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and Brimsy never installs updates itself.
+- **Tell me about new versions** is off until you turn it on. It then asks GitHub once a day for the newest version number. Nothing about you is sent, and nothing is downloaded until you click **Update**. Brimsy then gets the installer from GitHub, checks it against `SHA256SUMS.txt`, installs it and restarts.
 - It runs without administrator rights. Only changing the 80 % charge limit of some Acer laptops needs them, and Windows asks you each time.
 - The panels of the taskbar row show your networks, Windows' notifications and the events of the calendars Rusty Files keeps on this PC. They are read while a panel is open and not sent anywhere. With the row on, or with app notifications in the notch, Brimsy also keeps count of Windows' notifications while the notch is closed. A Wi-Fi password you type goes to Windows and nowhere else.
 - The dot for the microphone and the camera only knows which program uses them, from Windows' own list. Brimsy never listens or looks.

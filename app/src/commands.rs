@@ -118,6 +118,8 @@ pub enum Command {
     ShutNotch,
     /// Los ajustes, en las novedades.
     OpenNews,
+    /// Bajar e instalar la versión que ha salido.
+    InstallUpdate,
     /// Lo que se pide en el panel abierto.
     Panel(notchi_core::panels::Do),
     /// Una página de la configuración de Windows.

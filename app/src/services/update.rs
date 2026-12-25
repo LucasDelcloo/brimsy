@@ -1,5 +1,5 @@
-//! La pregunta a GitHub por una versión más nueva. Nunca se descarga ni se
-//! instala nada: solo se lee un número de versión.
+//! La pregunta a GitHub por una versión más nueva: solo se lee su número. De
+//! bajarla e instalarla, cuando el usuario lo pulsa, se ocupa `updater`.
 //!
 //! Cada consulta va en un hilo que dura lo que ella. Cuándo toca lo decide la
 //! app con un solo temporizador (`notchi_core::update`); la petición no lleva
@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY
 use crate::events::{AppEvent, EventSink};
 use crate::services::http::{self, Client};
 
-const USER_AGENT: &str = concat!("Brimsy/", env!("CARGO_PKG_VERSION"), " (Windows)");
+pub(super) const USER_AGENT: &str = concat!("Brimsy/", env!("CARGO_PKG_VERSION"), " (Windows)");
 
 /// En qué quedó la última consulta de esta sesión.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,6 +97,7 @@ const UPDATED_AFTER: std::time::Duration = std::time::Duration::from_secs(4);
 /// Si la versión que corre no es la de la última vez, avisa con `Updated`.
 pub fn tell_if_updated() {
     spawn("update-note", || {
+        super::updater::clean();
         let ran = state(|_| {}).ran;
         if ran == env!("CARGO_PKG_VERSION") {
             return;
@@ -171,6 +172,18 @@ pub fn remember_told(v: Version) {
     spawn("update-told", move || {
         state(|s| s.told = v.to_string());
     });
+}
+
+/// Solo pruebas: como si GitHub hubiera dicho `v`.
+pub fn pretend(v: Version) {
+    set_status(Status::Newer(v));
+}
+
+/// Se pulsó actualizar a la versión que ha salido.
+pub fn install() {
+    if let (Status::Newer(v), Some(sink)) = (status(), SINK.get()) {
+        super::updater::start(v, sink.clone());
+    }
 }
 
 /// La página de la versión en el navegador. La dirección se compone aquí, con

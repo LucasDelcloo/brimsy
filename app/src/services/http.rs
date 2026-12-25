@@ -14,10 +14,12 @@ use std::fmt;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use windows::core::{h, RuntimeType, HSTRING};
-use windows::Foundation::{AsyncOperationWithProgressCompletedHandler, AsyncStatus, IAsyncOperationWithProgress, Uri};
+use windows::Foundation::{
+    AsyncOperationProgressHandler, AsyncOperationWithProgressCompletedHandler, AsyncStatus, IAsyncOperationWithProgress, Uri,
+};
 use windows::Storage::Streams::{DataReader, IBuffer};
 use windows::Web::Http::Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior, HttpCookieUsageBehavior};
-use windows::Web::Http::{HttpClient, HttpResponseMessage, IHttpContent};
+use windows::Web::Http::{HttpClient, HttpCompletionOption, HttpResponseMessage, IHttpContent};
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
@@ -151,6 +153,58 @@ impl Client {
         let _ = resp.Close();
         out
     }
+
+    /// GET de un archivo de hasta `max` bytes, contando por dónde va (0 a 100)
+    /// desde un hilo del pool. Solo un 200 vale.
+    pub fn get_bytes(
+        &self,
+        url: &str,
+        timeout: Duration,
+        max: u64,
+        progress: impl Fn(u8) + Send + Sync + 'static,
+    ) -> Result<Vec<u8>, FetchError> {
+        let deadline = Instant::now() + timeout;
+        let uri = Uri::CreateUri(&HSTRING::from(url)).map_err(|e| other("invalid URL", &e))?;
+        // Primero las cabeceras: el tamaño se mira antes de bajar nada.
+        let op = self
+            .http
+            .GetWithOptionAsync(&uri, HttpCompletionOption::ResponseHeadersRead)
+            .map_err(classify)?;
+        let resp = wait(&op, deadline)?;
+        let out = read_bytes(&resp, deadline, max, progress);
+        let _ = resp.Close();
+        out
+    }
+}
+
+fn read_bytes(
+    resp: &HttpResponseMessage,
+    deadline: Instant,
+    max: u64,
+    progress: impl Fn(u8) + Send + Sync + 'static,
+) -> Result<Vec<u8>, FetchError> {
+    let status = resp.StatusCode().map_err(|e| other("response without a status", &e))?;
+    if status.0 != 200 {
+        return Err(FetchError::Other(format!("HTTP {}", status.0)));
+    }
+    let content = resp.Content().map_err(|e| other("response without a body", &e))?;
+    let len = content
+        .Headers()
+        .and_then(|h| h.ContentLength())
+        .and_then(|r| r.Value())
+        .map_err(|e| other("response without a size", &e))?;
+    if len == 0 || len > max {
+        return Err(FetchError::Other(format!("unexpected size ({len} bytes)")));
+    }
+    let op = content.ReadAsBufferAsync().map_err(classify)?;
+    let told = AsyncOperationProgressHandler::<IBuffer, u64>::new(move |_, got| {
+        progress(((*got).min(len) * 100 / len) as u8);
+        Ok(())
+    });
+    // Sin poder contar, se baja igual.
+    let _ = op.SetProgress(&told);
+    let buf = wait(&op, deadline)?;
+    buffer_bytes(&buf)
 }
 
 impl Drop for Client {

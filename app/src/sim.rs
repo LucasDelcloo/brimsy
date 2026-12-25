@@ -72,6 +72,11 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if v.get("updated").is_some() {
         return Some(AppEvent::Updated);
     }
+    // {"update":"9.8.7","got":43}: una versión nueva y por dónde va.
+    if let Some(u) = v.get("update") {
+        let v9 = notchi_core::update::Version::parse(u.as_str()?)?;
+        return Some(AppEvent::SimUpdate(v9, v.get("got").and_then(byte)));
+    }
     if let Some(p) = v.get("in_use") {
         return serde_json::from_value(p.clone()).ok().map(AppEvent::InUse);
     }

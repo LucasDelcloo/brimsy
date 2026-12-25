@@ -426,6 +426,8 @@ pub struct App {
     /// que el contorno se asienta tras cerrarlo (D62).
     big_surface: bool,
     text_focus: bool,
+    /// Se pidió actualizar desde el aviso del notch.
+    update_from_notch: bool,
     /// El cursor del campo enfocado en el último frame (dp), para el IME.
     ime_caret: Option<Rect>,
     prev_foreground: HWND,
@@ -642,6 +644,7 @@ impl App {
             planner_open: false,
             big_surface: false,
             text_focus: false,
+            update_from_notch: false,
             ime_caret: None,
             prev_foreground: HWND::default(),
             monitor,
@@ -2057,6 +2060,25 @@ impl App {
                     }
                 }
                 self.refresh_settings_window();
+            }
+            AppEvent::SimUpdate(v, got) => {
+                services::update::pretend(v);
+                services::updater::pretend(got);
+                self.offer_system(PeekKind::Update(v));
+                self.refresh_settings_window();
+                self.request_frame();
+            }
+            AppEvent::UpdateStep => {
+                use services::update::{status, Status};
+                // Pedida desde el notch, el fallo se dice en el notch.
+                if services::updater::step() == services::updater::Step::Failed && self.update_from_notch {
+                    self.update_from_notch = false;
+                    if let Status::Newer(v) = status() {
+                        self.offer_system(PeekKind::Update(v));
+                    }
+                }
+                self.refresh_settings_window();
+                self.request_frame();
             }
             AppEvent::Updated => {
                 self.offer_system(PeekKind::Updated);
@@ -4925,6 +4947,12 @@ impl App {
                     self.collapse();
                 }
                 Command::ShutNotch => self.collapse(),
+                Command::InstallUpdate => {
+                    self.update_from_notch = true;
+                    if !self.simulate {
+                        services::update::install();
+                    }
+                }
                 Command::OpenNews => {
                     self.end_peek();
                     self.open_settings();
@@ -5139,7 +5167,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Move) => crate::move_peek::draw(ui, st, body),
         Mode::Peek(PeekKind::AskLinks) => activities::draw_links_peek(ui, st, body),
         Mode::Peek(PeekKind::AskAutostart) => activities::draw_autostart_peek(ui, st, body),
-        Mode::Peek(k @ (PeekKind::Note(_) | PeekKind::Updated)) => activities::draw_click_peek(ui, st, body, k),
+        Mode::Peek(k @ (PeekKind::Note(_) | PeekKind::Updated | PeekKind::Update(_))) => activities::draw_click_peek(ui, st, body, k),
         Mode::Peek(k) => {
             let told = matches!(k, PeekKind::Agent(n) if crate::agent_peek::draw(ui, st, body, n));
             if !told {
@@ -5483,7 +5511,10 @@ fn pomodoro_on_phase_end(quiet: bool) -> PomodoroAction {
 
 /// Cuánto dura un aviso: 20 s un recordatorio (D52), 2,5 s uno del sistema.
 fn peek_secs(kind: &PeekKind) -> f64 {
-    if matches!(kind, PeekKind::Agent(_) | PeekKind::Note(_) | PeekKind::Updated) {
+    if matches!(
+        kind,
+        PeekKind::Agent(_) | PeekKind::Note(_) | PeekKind::Updated | PeekKind::Update(_)
+    ) {
         AGENT_PEEK_S
     } else if is_reminder(kind) {
         PEEK_S

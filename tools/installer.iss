@@ -3,6 +3,9 @@
 ;
 ; No pone nada a arrancar con Windows: eso lo pregunta Brimsy en el notch.
 ; En silencio (winget): /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+; El botón de actualizar (app/src/services/updater.rs) añade /RELAUNCH=1, que
+; vuelve a abrir Brimsy al acabar, y con una copia suelta /PORTABLE=1, que solo
+; cambia los archivos: sin desinstalador ni menú Inicio.
 
 #ifndef AppVersion
   #error Falta /DAppVersion=X.Y.Z (lance tools\package_installer.ps1)
@@ -43,6 +46,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 MinVersion=10.0
+Uninstallable=not Portable
 OutputDir={#OutputDir}
 OutputBaseFilename=brimsy-{#AppVersion}-{#Arch}-setup
 Compression=lzma2/max
@@ -79,13 +83,22 @@ Source: "{#StageDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Brimsy"; Filename: "{app}\brimsy.exe"
+Name: "{autoprograms}\Brimsy"; Filename: "{app}\brimsy.exe"; Check: not Portable
 Name: "{autodesktop}\Brimsy"; Filename: "{app}\brimsy.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\brimsy.exe"; Description: "{cm:LaunchProgram,Brimsy}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  { Dónde está Brimsy, para volver a abrirlo; vacío si no llegó a instalarse. }
+  Home: String;
+
+function Portable(): Boolean;
+begin
+  Result := ExpandConstant('{param:PORTABLE|0}') = '1';
+end;
+
 { Espera como mucho 5 s a que no quede ninguna instancia. }
 function Gone(): Boolean;
 var
@@ -108,6 +121,7 @@ var
   Code: Integer;
 begin
   Result := '';
+  Home := ExpandConstant('{app}');
   if not CheckForMutexes('{#Mutex}') then
     Exit;
   { Con el exe nuevo: vale también si la que corre está en otra carpeta. }
@@ -115,6 +129,17 @@ begin
   Exec(ExpandConstant('{tmp}\brimsy.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if not Gone() then
     Result := CustomMessage('StillRunning');
+end;
+
+{ También si algo falló a medias: quien pulsó actualizar no se queda sin él. }
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+begin
+  if (Home = '') or (ExpandConstant('{param:RELAUNCH|0}') <> '1') then
+    Exit;
+  if not CheckForMutexes('{#Mutex}') then
+    Exec(Home + '\brimsy.exe', '', Home, SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 { Antes de borrar nada: Brimsy quita su arranque con Windows y sus hooks, y

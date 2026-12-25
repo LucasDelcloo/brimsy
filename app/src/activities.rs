@@ -117,6 +117,22 @@ pub fn device_icon(kind: notchi_core::devices::DeviceKind) -> Icon {
     }
 }
 
+/// Lo que dice el aviso de una versión nueva: por dónde va la actualización.
+fn update_text() -> String {
+    use crate::services::updater::{possible, step, Step};
+    match step() {
+        _ if !possible() => t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
+        Step::Idle => t!("Un clic para actualizar", "Click to update").to_string(),
+        Step::Getting(p) => tf!("Descargando… {}", "Downloading… {}", notchi_core::i18n::percent(p)),
+        Step::Installing => t!("Instalando… Brimsy se reinicia", "Installing… Brimsy restarts").to_string(),
+        Step::Failed => t!(
+            "No se pudo actualizar. Un clic para reintentar",
+            "Update failed. Click to try again"
+        )
+        .to_string(),
+    }
+}
+
 /// Título y subtítulo de un aviso del sistema (spec de avisos y HUDs, 5.1).
 pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
     let pct = |p: &Option<u8>| p.map(notchi_core::i18n::percent).unwrap_or_default();
@@ -152,10 +168,7 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             };
             (title.clone(), sub)
         }
-        PeekKind::Update(v) => (
-            notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v),
-            notchi_core::t!("Vea Acerca de en Configuración", "See About in Settings").to_string(),
-        ),
+        PeekKind::Update(v) => (notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v), update_text()),
         PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => {
             (String::new(), String::new())
         }
@@ -286,7 +299,13 @@ pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKi
             });
         }
     } else if resp.clicked {
-        st.cmd(Command::OpenNews);
+        // Sin poder instalarla aquí, se abre Ajustes.
+        let install = matches!(kind, PeekKind::Update(_)) && crate::services::updater::possible();
+        st.cmd(match (install, kind) {
+            (true, _) => Command::InstallUpdate,
+            (false, PeekKind::Update(_)) => Command::OpenSettings,
+            _ => Command::OpenNews,
+        });
     }
     draw_system_peek(ui, body, kind);
 }

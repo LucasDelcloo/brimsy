@@ -30,6 +30,7 @@ pub mod shelf_worker;
 pub mod side_button;
 pub mod sound;
 pub mod update;
+pub mod updater;
 pub mod windows_hud;
 
 use crate::commands::MediaCmd;

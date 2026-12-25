@@ -18,7 +18,7 @@ Música, tiempos, tareas, archivos y baterías en lo alto de la pantalla. Cerrad
 </p>
 
 - **Ligero.** Un solo programa de menos de 4 MB, escrito en Rust y sin motor web dentro. Cerrado y sin que pase nada gasta menos del 1 % de un núcleo del procesador y unos 50 MB de memoria. Una mascota ocupada gasta más, alrededor del 5 % de un núcleo en nuestro portátil.
-- **Privado.** Nada sale de su PC salvo la búsqueda de letras, cuando las abre, y la de versiones nuevas si la enciende.
+- **Privado.** Nada sale de su PC salvo la búsqueda de letras, cuando las abre, la de versiones nuevas si la enciende y la descarga cuando pulsa Actualizar.
 - **No estorba.** Nunca coge el teclado por su cuenta, y se esconde con juegos, vídeos y presentaciones a pantalla completa.
 
 ## Instalar
@@ -27,7 +27,7 @@ Descargue `brimsy-<versión>-x64-setup.exe` de la [última versión](https://git
 
 ¿Sin instalador? Descomprima el `.zip` donde lo vaya a dejar y abra `brimsy.exe`.
 
-No está firmado, así que Windows puede avisar antes de abrirlo. Cada versión trae un `SHA256SUMS.txt` para comprobar la descarga. Pregunta una vez, en el notch, si arranca con Windows; no se pone nada hasta que diga que sí. Para actualizar, instale o descomprima la versión nueva encima. Configuración → Acerca de puede avisarle cuando la haya.
+No está firmado, así que Windows puede avisar antes de abrirlo. Cada versión trae un `SHA256SUMS.txt` para comprobar la descarga. Pregunta una vez, en el notch, si arranca con Windows; no se pone nada hasta que diga que sí. Para actualizar, pulse **Actualizar** en Configuración → Acerca de cuando haya una versión nueva, o instálela o descomprímala encima.
 
 Para abrir Configuración, pulse el engranaje del notch abierto o haga clic derecho en su icono de la bandeja. **Ctrl+F** busca en ella.
 
@@ -94,7 +94,7 @@ Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files
 ## Su privacidad
 
 - De serie, la única conexión que hace Brimsy es a [LRCLIB](https://lrclib.net), para pedir la letra de una canción (título, artista, álbum y duración), y solo cuando abre las letras.
-- **Avisarme de versiones nuevas** está apagado hasta que lo encienda. Entonces pregunta a GitHub una vez al día por el número de la última versión. No envía nada suyo, y Brimsy nunca instala nada por su cuenta.
+- **Avisarme de versiones nuevas** está apagado hasta que lo encienda. Entonces pregunta a GitHub una vez al día por el número de la última versión. No envía nada suyo, y no se descarga nada hasta que pulse **Actualizar**. Entonces Brimsy baja el instalador de GitHub, lo comprueba con `SHA256SUMS.txt`, lo instala y se reinicia.
 - La interfaz está en español, inglés, neerlandés, alemán y francés, y sigue a Windows hasta que elija una.
 - Funciona sin permisos de administrador. Solo cambiar el límite de carga del 80 % de algunos portátiles Acer los necesita, y Windows se lo pregunta cada vez.
 - Los paneles de la fila de la barra de tareas enseñan sus redes, las notificaciones de Windows y los eventos de los calendarios que Rusty Files guarda en este PC. Se leen mientras un panel está abierto y no se envían a ningún sitio. Con la fila encendida, o con los avisos de los programas en el notch, Brimsy también lleva la cuenta de las notificaciones de Windows con el notch cerrado. La contraseña de una Wi-Fi que escriba va a Windows y a nadie más.

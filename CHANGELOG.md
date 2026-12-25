@@ -14,6 +14,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - An experiment: the top row as a bar across the whole screen, always there or as a thin line that comes down when you move the pointer to it.
 - Five alert sounds to choose from: bells, marimba, glass, soft and arcade.
 - What's new, in Settings → About, and a short message after an update.
+- Update Brimsy with one click, in Settings → About or on the message about a new version. It downloads the installer, checks it and restarts. Nothing is downloaded until you click.
 
 ### Better
 - The sound panel always names the device that plays, and shows the volume of every program that can make sound.

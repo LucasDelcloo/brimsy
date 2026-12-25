@@ -39,6 +39,10 @@ jobs:
         run: |
           ./tools/package_installer.ps1 -Target x86_64-pc-windows-msvc -NoBuild
           ./tools/package_installer.ps1 -Target aarch64-pc-windows-msvc -NoBuild
+      # Lo mismo que pide el botón de actualizar, en una carpeta de prueba.
+      - name: Actualizar una copia suelta y una instalada
+        shell: pwsh
+        run: ./tools/test_update.ps1
       # Para probar un cambio sin compilarlo; caduca solo.
       - uses: actions/upload-artifact@v7
         with:

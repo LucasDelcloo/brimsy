@@ -175,6 +175,8 @@ pub enum AppEvent {
     UpdateDue(u64),
     /// Es la primera vez que corre esta versión.
     Updated,
+    /// La actualización que se pidió va por otro paso.
+    UpdateStep,
     /// Lo que dijo GitHub (`None`: no se pudo saber), la última versión de la
     /// que ya se avisó y si la pregunta la pidió el usuario.
     Update {
@@ -182,6 +184,8 @@ pub enum AppEvent {
         told: String,
         manual: bool,
     },
+    /// Solo pruebas: ha salido una versión, y cuánto se lleva bajado.
+    SimUpdate(notchi_core::update::Version, Option<u8>),
     /// Solo pruebas: el aviso de moverse.
     SimMove,
     /// Solo en pruebas (`STABAR_SIMULATE`): la pregunta de arranque con

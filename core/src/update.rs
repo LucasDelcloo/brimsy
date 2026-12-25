@@ -69,6 +69,39 @@ pub fn release_url(v: Option<Version>) -> String {
     }
 }
 
+/// La lista de sumas que lleva cada versión.
+pub const SUMS: &str = "SHA256SUMS.txt";
+/// Lo más que puede ocupar un instalador (hoy, unos 3 MB).
+pub const MAX_SETUP: u64 = 64 * 1024 * 1024;
+
+/// El instalador de `v`, como lo llama tools/installer.iss. `arch`: el de
+/// `std::env::consts::ARCH`.
+pub fn setup_name(v: Version, arch: &str) -> String {
+    let arch = if arch == "aarch64" { "arm64" } else { "x64" };
+    format!("brimsy-{v}-{arch}-setup.exe")
+}
+
+/// Un archivo de la versión `v`.
+pub fn asset_url(v: Version, name: &str) -> String {
+    format!("{REPO_URL}/releases/download/v{v}/{name}")
+}
+
+/// La suma de `name` en `SHA256SUMS.txt` (`<64 cifras>  <archivo>`).
+pub fn sum_of(sums: &str, name: &str) -> Option<[u8; 32]> {
+    let hex = sums.lines().find_map(|l| {
+        let (sum, file) = l.trim().split_once(char::is_whitespace)?;
+        (file.trim_start().trim_start_matches('*') == name).then_some(sum)
+    })?;
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
+}
+
 /// Lo que se recuerda entre arranques.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -159,6 +192,28 @@ mod tests {
         assert_eq!(api_url(), "https://api.github.com/repos/LucasDelcloo/brimsy/releases/latest");
         assert_eq!(release_url(Some(Version(1, 2, 0))), page("v1.2.0"));
         assert_eq!(release_url(None), format!("{REPO_URL}/releases"));
+    }
+
+    #[test]
+    fn the_installer_is_the_one_for_this_pc() {
+        let v = Version(1, 2, 0);
+        assert_eq!(setup_name(v, "x86_64"), "brimsy-1.2.0-x64-setup.exe");
+        assert_eq!(setup_name(v, "aarch64"), "brimsy-1.2.0-arm64-setup.exe");
+        assert_eq!(asset_url(v, SUMS), format!("{REPO_URL}/releases/download/v1.2.0/SHA256SUMS.txt"));
+    }
+
+    #[test]
+    fn a_checksum_is_read_only_when_it_is_whole() {
+        let sum = "0a".repeat(32);
+        let list = format!(
+            "{}  other.exe\r\n{sum}  a.exe\r\n{sum} *b.exe\r\nabc  short.exe\r\n",
+            "ff".repeat(32)
+        );
+        assert_eq!(sum_of(&list, "a.exe"), Some([10; 32]));
+        assert_eq!(sum_of(&list, "b.exe"), Some([10; 32]));
+        assert_eq!(sum_of(&list, "short.exe"), None);
+        assert_eq!(sum_of(&list, "exe"), None);
+        assert_eq!(sum_of(&format!("{}  c.exe", "é".repeat(32)), "c.exe"), None);
     }
 
     #[test]
