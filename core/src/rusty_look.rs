@@ -24,6 +24,8 @@ pub struct Colors {
     /// material.
     pub window_see: Color,
     pub card_see: Color,
+    /// Lo que él pone encima de la ventana, bajo el contenido.
+    pub content_see: Option<Color>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +74,7 @@ fn colors(v: &serde_json::Value, dark: bool, accent: Option<u32>) -> Option<Colo
         accent_text: get("accent_text")?,
         window_see: get("window")?,
         card_see: get("card")?,
+        content_see: get("content"),
     };
     let reads = |fg: Color, min: f32| [c.window, c.sidebar, c.card].iter().all(|bg| contrast(fg, *bg) >= min);
     if !reads(c.text, 4.5) || !reads(c.text2, 3.0) {
@@ -106,6 +109,7 @@ pub fn parse(text: &str) -> Option<RustyLook> {
             tint: glass("tint"),
             refraction: glass("refraction"),
             saturation: glass("saturation"),
+            surface: glass("surface"),
         },
         colors: v.get("colors").and_then(|c| colors(c, dark, accent)),
     })
@@ -131,12 +135,13 @@ mod tests {
         assert_eq!((l.accent, l.text, l.material.as_str()), (Some(0x29F7FF), 1.12, "glass"));
         assert_eq!(l.font.as_deref(), Some("Segoe UI Variable Text"));
         assert_eq!(l.language.as_deref(), Some("en"));
-        assert_eq!((l.glass.frost, l.glass.saturation), (Some(50), Some(20)));
+        assert_eq!((l.glass.frost, l.glass.saturation, l.glass.surface), (Some(50), Some(20), Some(50)));
         let c = l.colors.unwrap();
         assert_eq!(c.window, Color::hex(0x202020), "translúcido, sobre lo de detrás");
         assert_eq!(c.sidebar, c.window, "transparente es la ventana");
         assert_eq!(c.card, Color::hex(0x2C2C2C));
         assert!((c.text2.a - 0.70).abs() < 0.01);
+        assert!((c.content_see.unwrap().a - 0.45).abs() < 0.01);
     }
 
     #[test]

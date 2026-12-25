@@ -131,6 +131,7 @@ pub fn rusty_skin() -> notchi_core::rusty_skin::Skin {
         tint: num("hg_tint"),
         refraction: num("hg_refraction"),
         saturation: num("hg_saturation"),
+        surface: num("hg_surface"),
     };
     let backdrop = rusty_files_value(&toml, "backdrop").unwrap_or("mica");
     let from_theme = rusty_files_setting("theme_folder")

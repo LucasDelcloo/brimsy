@@ -82,7 +82,7 @@ Los eventos son `working`, `reading`, `writing`, `running`, `searching`, `waitin
 
 ## A su gusto
 
-Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files: también sus colores, su letra y el tamaño del texto, al momento. Como complemento de Rusty Files empieza con ese. Elija la pantalla, el tamaño (del 80 % al 160 %), las páginas y su orden, o deje el notch cerrado en una raya. Todo se aplica al momento; los ajustes se pueden buscar y cada sección se puede restablecer.
+Cinco estilos, del negro liso al cristal líquido, y uno que sigue a Rusty Files: también sus colores, su letra y el tamaño del texto, al momento. Como complemento de Rusty Files empieza con ese y, con HyperGlass, su ventana de Configuración es del mismo cristal. Elija la pantalla, el tamaño (del 80 % al 160 %), las páginas y su orden, o deje el notch cerrado en una raya. Todo se aplica al momento; los ajustes se pueden buscar y cada sección se puede restablecer.
 
 <p align="center">
 <picture>

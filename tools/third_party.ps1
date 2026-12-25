@@ -15,8 +15,14 @@ $meta = cargo metadata --format-version 1 --locked | Out-String | ConvertFrom-Js
 $out = New-Object System.Text.StringBuilder
 [void]$out.Append("Brimsy includes these works of others, each under its own licence.`n")
 foreach ($p in ($meta.packages | Where-Object { $_.source -and $inside -contains "$($_.name) v$($_.version)" } | Sort-Object name, version)) {
-    [void]$out.Append("`n" + ('=' * 78) + "`n$($p.name) $($p.version)  ($($p.license))`n$($p.repository)`n" + ('=' * 78) + "`n")
-    $texts = @(Get-ChildItem (Split-Path $p.manifest_path) -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)' } | Sort-Object Name)
+    [void]$out.Append("`n" + ('=' * 78) + "`n$($p.name) $($p.version)  ($($p.license))`n$(if ($p.repository) { $p.repository } else { $p.source -replace '^git\+([^?]*).*$', '$1' })`n" + ('=' * 78) + "`n")
+    $dir = Split-Path $p.manifest_path
+    $texts = @()
+    # La de un repositorio con varias bibliotecas está en su raíz, más arriba.
+    for ($up = 0; -not $texts -and $up -le $(if ($p.source -like 'git+*') { 2 } else { 0 }); $up++) {
+        $texts = @(Get-ChildItem $dir -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)' } | Sort-Object Name)
+        $dir = Split-Path $dir
+    }
     if (-not $texts) { throw "$($p.name) no trae el texto de su licencia" }
     foreach ($f in $texts) {
         [void]$out.Append("`n" + [System.IO.File]::ReadAllText($f.FullName).Replace("`r`n", "`n").Trim() + "`n")

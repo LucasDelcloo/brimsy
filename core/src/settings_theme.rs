@@ -12,6 +12,9 @@ pub struct SettingsColors {
     /// Lo que se pinta de fondo: `window`, o translúcido si detrás va un
     /// material de Windows.
     pub wash: Color,
+    /// Lo que va además bajo la página, a la derecha de la lista: solo sobre
+    /// el cristal de Rusty Files.
+    pub panel: Color,
     /// El borde de la ventana, sin el color de énfasis de Windows.
     pub frame: Color,
     /// Fondo de la columna izquierda (el mismo que la ventana).
@@ -41,6 +44,7 @@ pub struct SettingsColors {
 pub const LIGHT: SettingsColors = SettingsColors {
     window: Color::hex(0xF3F3F3),
     wash: Color::hex(0xF3F3F3),
+    panel: Color::rgba(0.0, 0.0, 0.0, 0.0),
     frame: Color::hex(0xC8C8C8),
     sidebar: Color::hex(0xF3F3F3),
     card: Color::hex(0xFBFBFB),
@@ -59,6 +63,7 @@ pub const LIGHT: SettingsColors = SettingsColors {
 pub const DARK: SettingsColors = SettingsColors {
     window: Color::hex(0x202020),
     wash: Color::hex(0x202020),
+    panel: Color::rgba(0.0, 0.0, 0.0, 0.0),
     frame: Color::hex(0x4A4A4A),
     sidebar: Color::hex(0x202020),
     card: Color::hex(0x2B2B2B),

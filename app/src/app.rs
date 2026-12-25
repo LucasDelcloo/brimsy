@@ -357,6 +357,9 @@ unsafe extern "system" fn helper_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: L
 
 /// La ventana de ajustes: sus mensajes van a `App::handle_settings` (D106).
 unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(r) = crate::settings_window::frame::handle(hwnd, msg, wp, lp) {
+        return r;
+    }
     match with_app(|app| app.handle_settings(msg, wp, lp)) {
         Some(Some(r)) => r,
         _ => DefWindowProcW(hwnd, msg, wp, lp),

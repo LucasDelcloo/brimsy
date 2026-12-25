@@ -2,10 +2,13 @@
 //! Windows con aire de iOS, dibujada con el mismo `Ui` que el notch pero por
 //! software, a un DIB que se copia en `WM_PAINT`. Una sola; cerrada no deja
 //! nada (su `Gfx` y su ventana se sueltan con ella). Sigue el modo claro u
-//! oscuro de Windows. No guarda nada por su cuenta: cada cambio sale de
+//! oscuro de Windows. Sobre el cristal de Rusty Files (`glass`), el DIB va a
+//! una capa de DirectComposition y la barra de título es suya (`frame`). No guarda nada por su cuenta: cada cambio sale de
 //! `paint` como unos ajustes nuevos que la app aplica (`App::apply_settings`).
 
 mod controls;
+pub mod frame;
+mod glass;
 mod search;
 mod sections;
 mod sidebar;
@@ -24,10 +27,11 @@ use notchi_core::settings_page::{reading, stack, Glide};
 use notchi_core::settings_theme::{colors, SettingsColors};
 use notchi_core::t;
 use windows::core::{w, Result};
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
+    BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
@@ -44,10 +48,15 @@ const SIZE: (f32, f32) = (880.0, 600.0);
 const MIN: (f32, f32) = (700.0, 480.0);
 /// Columna izquierda.
 const SIDEBAR_W: f32 = notchi_core::settings_layout::SIDEBAR_W;
+/// La esquina de la página sobre el cristal (dp).
+const PANEL_R: f32 = 8.0;
 /// Lo que baja el panel por cada paso de la rueda (dp).
 const WHEEL_STEP: f32 = 48.0;
 /// Temporizador de las animaciones (interruptores, cambio de sección).
 const TIMER_ANIM: usize = 1;
+/// El de esperar al cristal de Rusty Files, mientras arranca.
+const TIMER_GLASS: usize = 2;
+const GLASS_MS: u32 = 15;
 /// `DWMWA_USE_IMMERSIVE_DARK_MODE`: barra de título oscura.
 const DWMWA_DARK: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(20);
 /// `DWMWA_BORDER_COLOR` y `DWMWA_CAPTION_COLOR` (Windows 11; en Windows 10 no
@@ -172,10 +181,10 @@ impl Section {
 /// (D157). `Ctl` los quiere `'static`: cada juego se guarda una vez (unos
 /// doscientos bytes) y se reutiliza; solo crece si el usuario va cambiando de
 /// tema.
-fn colors_with(dark: bool, skin: Option<&Skin>, see: bool) -> &'static SettingsColors {
+fn colors_with(dark: bool, skin: Option<&Skin>, behind: Material) -> &'static SettingsColors {
     let base = colors(dark);
     let Some(skin) = skin.filter(|s| s.dark == dark) else { return base };
-    let want = notchi_core::rusty_skin::settings_colors(base, skin, see);
+    let want = notchi_core::rusty_skin::settings_colors(base, skin, behind);
     static KEPT: std::sync::Mutex<Vec<&'static SettingsColors>> = std::sync::Mutex::new(Vec::new());
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = kept.iter().find(|c| ***c == want) {
@@ -234,8 +243,13 @@ pub struct SettingsWindow {
     dark: bool,
     /// La skin de Rusty Files, si el notch la sigue (D157).
     skin: Option<Skin>,
-    /// Windows pinta detrás el material de Rusty Files.
-    see: bool,
+    /// El material que hay detrás: el de Rusty Files, si se puede.
+    behind: Material,
+    /// El cristal de Rusty Files, si es ese.
+    glass: Option<glass::Glass>,
+    /// El cristal falló: en su lugar va el acrílico, hasta que se elija otro
+    /// material o se vuelva a abrir la ventana.
+    no_glass: bool,
     /// La escala del monitor; el texto de Rusty Files la multiplica.
     dpi: f32,
     simulate: bool,
@@ -307,7 +321,9 @@ impl SettingsWindow {
             sidebar: Default::default(),
             dark: wants_dark(simulate, skin.as_ref()),
             skin,
-            see: false,
+            behind: Material::Solid,
+            glass: None,
+            no_glass: false,
             dpi: dpi as f32,
             simulate,
             tracking: false,
@@ -330,6 +346,9 @@ impl SettingsWindow {
             let _ = ShowWindow(hwnd, SW_SHOW);
             let _ = SetForegroundWindow(hwnd);
         }
+        if let Some(g) = &win.glass {
+            g.shown();
+        }
         Ok(win)
     }
 
@@ -344,13 +363,77 @@ impl SettingsWindow {
 
     /// Pone detrás el material de Rusty Files, o lo quita.
     fn apply_material(&mut self) {
-        let kind: i32 = match self.skin.as_ref().map(|s| s.material).unwrap_or_default() {
+        let want = self.skin.as_ref().map(|s| s.material).unwrap_or_default();
+        if want != Material::Glass {
+            self.no_glass = false;
+        } else if self.apply_glass() {
+            return;
+        }
+        if self.glass.take().is_some() {
+            frame::set_own(self.hwnd, false);
+        }
+        self.apply_backdrop(want);
+    }
+
+    /// Pone el cristal de Rusty Files, o le pasa los valores de ahora.
+    fn apply_glass(&mut self) -> bool {
+        let Some(skin) = self.skin.as_ref().filter(|_| !self.no_glass) else {
+            return false;
+        };
+        if let Some(g) = &self.glass {
+            g.follow(self.dark, skin.hyper);
+            return true;
+        }
+        match glass::Glass::start(self.hwnd, self.dark, skin.hyper) {
+            Ok(g) => {
+                self.apply_backdrop(Material::Solid);
+                self.behind = Material::Glass;
+                self.glass = Some(g);
+                frame::set_own(self.hwnd, true);
+                unsafe {
+                    SetTimer(self.hwnd, TIMER_GLASS, GLASS_MS, None);
+                }
+                true
+            }
+            Err(why) => {
+                crate::pwarn!("settings: no glass, acrylic instead ({why})");
+                self.no_glass = true;
+                false
+            }
+        }
+    }
+
+    /// Un paso de la espera al cristal; si falló, el acrílico.
+    fn glass_step(&mut self) {
+        let Some(g) = &mut self.glass else { return };
+        match g.step() {
+            glass::Step::Wait => return,
+            glass::Step::Paint => return self.invalidate(),
+            glass::Step::Done => {}
+            glass::Step::Failed(why) => self.glass_failed(&why),
+        }
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_GLASS);
+        }
+    }
+
+    fn glass_failed(&mut self, why: &str) {
+        crate::pwarn!("settings: the glass stopped, acrylic instead ({why})");
+        self.no_glass = true;
+        self.apply_title_bar();
+        self.invalidate();
+    }
+
+    /// Pone detrás un material de los de Windows.
+    fn apply_backdrop(&mut self, want: Material) {
+        let kind: i32 = match want {
             Material::Solid => 1,
             Material::Mica => 2,
-            Material::Acrylic => 3,
+            // El que lleva Rusty Files cuando su cristal no arranca.
+            Material::Acrylic | Material::Glass => 3,
             Material::MicaAlt => 4,
         };
-        if kind == 1 && !self.see {
+        if kind == 1 && self.behind == Material::Solid {
             return;
         }
         let set = unsafe {
@@ -361,9 +444,9 @@ impl SettingsWindow {
                 std::mem::size_of::<i32>() as u32,
             )
         };
-        self.see = kind != 1 && set.is_ok();
+        let mut see = kind != 1 && set.is_ok();
         // Todo el cliente es marco: su alfa cuenta y el material se ve.
-        let m = if self.see { -1 } else { 0 };
+        let m = if see { -1 } else { 0 };
         let margins = MARGINS {
             cxLeftWidth: m,
             cxRightWidth: m,
@@ -371,8 +454,13 @@ impl SettingsWindow {
             cyBottomHeight: m,
         };
         if unsafe { DwmExtendFrameIntoClientArea(self.hwnd, &margins) }.is_err() {
-            self.see = false;
+            see = false;
         }
+        self.behind = match want {
+            _ if !see => Material::Solid,
+            Material::Glass => Material::Acrylic,
+            _ => want,
+        };
     }
 
     fn apply_title_bar(&mut self) {
@@ -394,11 +482,10 @@ impl SettingsWindow {
                     notchi_core::geom::Color::lerp(c.window, c.text.with_alpha(1.0), c.text.a),
                 ),
             ] {
-                let [r, g, b] = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u32);
-                let value = if self.see && what == DWMWA_CAPTION {
+                let value = if self.behind != Material::Solid && what == DWMWA_CAPTION {
                     COLOR_NONE
                 } else {
-                    r | g << 8 | b << 16
+                    colorref(color)
                 };
                 let _ = DwmSetWindowAttribute(self.hwnd, what, &value as *const u32 as *const _, std::mem::size_of::<u32>() as u32);
             }
@@ -406,7 +493,7 @@ impl SettingsWindow {
     }
 
     fn colors(&self) -> &'static SettingsColors {
-        colors_with(self.dark, self.skin.as_ref(), self.see)
+        colors_with(self.dark, self.skin.as_ref(), self.behind)
     }
 
     /// La skin de Rusty Files que sigue el notch (D157): la Configuración toma
@@ -461,9 +548,10 @@ impl SettingsWindow {
         self.gfx.scale()
     }
 
+    /// El punto de un mensaje, en dp y desde debajo de la barra propia.
     fn dip(&self, lp: LPARAM) -> Point {
         let x = (lp.0 & 0xffff) as u16 as i16 as f32;
-        let y = ((lp.0 >> 16) & 0xffff) as u16 as i16 as f32;
+        let y = ((lp.0 >> 16) & 0xffff) as u16 as i16 as f32 - frame::height(self.hwnd) as f32;
         let s = self.scale();
         Point::new(x / s, y / s)
     }
@@ -593,6 +681,10 @@ impl SettingsWindow {
                     let _ = KillTimer(self.hwnd, TIMER_ANIM);
                 }
                 self.invalidate();
+                (Some(LRESULT(0)), false)
+            }
+            WM_TIMER if wp.0 == TIMER_GLASS => {
+                self.glass_step();
                 (Some(LRESULT(0)), false)
             }
             WM_SIZE => {
@@ -870,9 +962,11 @@ impl SettingsWindow {
         let mut out = None;
         let mut anim = false;
         let mut again = false;
-        if has_room(pw, ph) && self.gfx.set_surface(pw, ph).is_ok() {
+        let bar = frame::height(self.hwnd);
+        if has_room(pw, ph - bar) && self.gfx.set_surface(pw, ph).is_ok() {
             let s = self.scale();
-            let size = (pw as f32 / s, ph as f32 / s);
+            let bar = bar as f32 / s;
+            let size = (pw as f32 / s, ph as f32 / s - bar);
             let full = RECT {
                 left: 0,
                 top: 0,
@@ -884,7 +978,13 @@ impl SettingsWindow {
             if let Ok(mut canvas) = self.gfx.begin(full) {
                 let mut ui = Ui::new(&mut canvas, &mut self.input, &mut self.hits, now);
                 self.ctl.begin(c, now, size);
-                draw_window(&mut ui, c, size);
+                if bar > 0.0 {
+                    ui.c.fill_rect(Rect::new(0.0, 0.0, size.0, bar), c.wash);
+                    frame::draw(&mut ui, c, self.hwnd, size.0, bar);
+                    // Lo demás no sabe de la barra: cuenta desde debajo.
+                    ui.c.translate(0.0, bar);
+                }
+                draw_window(&mut ui, c, size, bar > 0.0);
                 let ring = self.keyboard && self.ctl.focus.is_none();
                 go = self.sidebar.draw(&mut ui, c, size.1, self.section, ring).map(|s| (s, 0.0));
                 let page = search::Page {
@@ -980,11 +1080,29 @@ impl SettingsWindow {
                 let _ = self.gfx.end();
             }
         }
+        let base = self.colors().window;
+        let mut lost = None;
         unsafe {
             let mut ps = PAINTSTRUCT::default();
             let hdc = BeginPaint(self.hwnd, &mut ps);
-            self.gfx.blit_to(hdc, ps.rcPaint);
+            if let Some(g) = &mut self.glass {
+                let shown = g.show(&self.gfx);
+                let brush = CreateSolidBrush(COLORREF(colorref(base)));
+                FillRect(hdc, &rc, brush);
+                let _ = DeleteObject(brush);
+                match shown {
+                    Ok(true) => {}
+                    Ok(false) => self.gfx.blend_to(hdc),
+                    Err(e) => lost = Some(e.to_string()),
+                }
+            } else {
+                self.gfx.blit_to(hdc, ps.rcPaint);
+            }
             let _ = EndPaint(self.hwnd, &ps);
+        }
+        match lost {
+            Some(why) => self.glass_failed(&why),
+            None => self.glass_step(),
         }
         // Lo que copió o cortó un campo de texto, al portapapeles.
         if let Some(t) = self.input.copy_out.take() {
@@ -1019,6 +1137,12 @@ fn move_needs_paint(before: Option<crate::ui::WidgetId>, after: Option<crate::ui
     down || before != after
 }
 
+/// El color como lo quiere GDI, sin alfa.
+fn colorref(c: notchi_core::geom::Color) -> u32 {
+    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u32);
+    r | g << 8 | b << 16
+}
+
 /// Si hay dónde dibujar. Minimizada, la ventana mide 0 × 0 y aún recibe
 /// `WM_PAINT`: los controles no caben en un ancho negativo (la lista
 /// desplegable acababa en un `clamp` con el mínimo mayor que el máximo, y
@@ -1035,21 +1159,24 @@ fn cancel_press(input: &mut Input) {
 
 impl Drop for SettingsWindow {
     fn drop(&mut self) {
+        self.glass = None;
         unsafe {
             let _ = DestroyWindow(self.hwnd);
         }
+        frame::forget();
     }
 }
 
-/// El fondo y el título de la columna izquierda.
-fn draw_window(ui: &mut Ui, c: &SettingsColors, size: (f32, f32)) {
+/// El fondo y el título de la columna izquierda. `own_bar`: la barra de título
+/// es de la ventana y ya lleva el mismo fondo.
+fn draw_window(ui: &mut Ui, c: &SettingsColors, size: (f32, f32), own_bar: bool) {
     // Como la Configuración de Rusty Files (D145): un solo fondo, el título
     // arriba y la lista con iconos monocromos; la elegida, resaltada y con
     // la raya de énfasis a la izquierda.
     // Sobre el material, la barra de título no lleva este fondo: entra poco a
     // poco, línea a línea, para que no se vea dónde empieza.
     let px = 1.0 / ui.c.scale();
-    let lines = if c.wash.a < 1.0 { (WASH_IN / px) as usize } else { 0 };
+    let lines = if c.wash.a < 1.0 && !own_bar { (WASH_IN / px) as usize } else { 0 };
     for i in 0..lines {
         let t = (i as f32 + 0.5) / lines as f32;
         let part = c.wash.mul_alpha(t * t * (3.0 - 2.0 * t));
@@ -1057,6 +1184,13 @@ fn draw_window(ui: &mut Ui, c: &SettingsColors, size: (f32, f32)) {
     }
     let top = lines as f32 * px;
     ui.c.fill_rect(Rect::new(0.0, top, size.0, size.1 - top), c.wash);
+    if c.panel.a > 0.0 {
+        // Se sale por la derecha y por abajo: solo se redondea la esquina que da
+        // a la lista y a la barra, como en Rusty Files.
+        let more = PANEL_R * 2.0;
+        let r = Rect::new(SIDEBAR_W, 0.0, size.0 - SIDEBAR_W + more, size.1 + more);
+        ui.c.fill_rrect(r, PANEL_R, c.panel);
+    }
     let title = TextStyle::new(20.0).weight(Weight::Semibold).color(c.text);
     ui.c.text(&TITLE, Rect::new(22.0, 16.0, SIDEBAR_W - 34.0, 32.0), &title);
 }

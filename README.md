@@ -82,7 +82,7 @@ The events are `working`, `reading`, `writing`, `running`, `searching`, `waiting
 
 ## Make it yours
 
-Five styles, from solid black to liquid glass, and one that follows Rusty Files: its colours, font and text size too, as you change them there. As a Rusty Files add-on it starts with that one. Choose the display, the size (80 % to 160 %), the pages and their order, or shrink the closed notch to a thin line. Everything changes at once; settings are searchable and each section can be reset. The interface is in English, Spanish, Dutch, German and French, and follows Windows until you pick one.
+Five styles, from solid black to liquid glass, and one that follows Rusty Files: its colours, font and text size too, as you change them there. As a Rusty Files add-on it starts with that one, and with HyperGlass its Settings window is made of the same glass. Choose the display, the size (80 % to 160 %), the pages and their order, or shrink the closed notch to a thin line. Everything changes at once; settings are searchable and each section can be reset. The interface is in English, Spanish, Dutch, German and French, and follows Windows until you pick one.
 
 <p align="center">
 <picture>

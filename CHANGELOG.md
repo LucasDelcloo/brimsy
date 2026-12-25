@@ -2,6 +2,11 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- When Rusty Files uses HyperGlass, the Settings window of its Brimsy add-on is drawn with the same glass, with your values for frost, tint, refraction, saturation and surface. If the glass cannot start, the window uses Acrylic.
+
 ## 0.4.0
 
 ### New

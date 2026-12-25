@@ -559,8 +559,90 @@ unsafe fn dcomp_create_device(dxgi: &IDXGIDevice) -> Result<IDCompositionDevice>
 
 /// A D3D11 device made on another thread (O30). The device is free-threaded;
 /// the immediate context is only handed over, never shared.
-struct MadeDevice(ID3D11Device, ID3D11DeviceContext, bool);
+pub struct MadeDevice(ID3D11Device, ID3D11DeviceContext, bool);
 unsafe impl Send for MadeDevice {}
+
+/// A Direct3D device from a short thread of its own, for [`TopLayer`].
+pub fn device_on_thread() -> std::io::Result<std::sync::mpsc::Receiver<Result<MadeDevice>>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new().name("brimsy-gpu".into()).spawn(move || {
+        let _ = tx.send(unsafe { create_d3d_device() }.map(|(d, c, w)| MadeDevice(d, c, w)));
+    })?;
+    Ok(rx)
+}
+
+/// Shows the frames a [`Gfx::software`] draws in a DirectComposition layer in
+/// front of everything else in the window, for a window that has another layer
+/// behind its content (the settings over HyperGlass).
+pub struct TopLayer {
+    size: (i32, i32),
+    painted: bool,
+    swap: IDXGISwapChain1,
+    ctx: ID3D11DeviceContext,
+    // Kept alive: without them DirectComposition shows nothing.
+    _target: IDCompositionTarget,
+    _visual: IDCompositionVisual,
+    _dcomp: IDCompositionDevice,
+}
+
+impl TopLayer {
+    pub unsafe fn new(hwnd: HWND, dev: MadeDevice) -> Result<Self> {
+        let MadeDevice(d3d, ctx, _) = dev;
+        let dxgi: IDXGIDevice = d3d.cast()?;
+        let factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
+        let desc = DXGI_SWAP_CHAIN_DESC1 {
+            Width: 1,
+            Height: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            Stereo: BOOL(0),
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount: 2,
+            Scaling: DXGI_SCALING_STRETCH,
+            SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+            AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+            Flags: 0,
+        };
+        let swap = factory.CreateSwapChainForComposition(&d3d, &desc, None)?;
+        let dcomp = dcomp_create_device(&dxgi)?;
+        let target = dcomp.CreateTargetForHwnd(hwnd, true)?;
+        let visual = dcomp.CreateVisual()?;
+        visual.SetContent(&swap)?;
+        target.SetRoot(&visual)?;
+        dcomp.Commit()?;
+        Ok(Self {
+            size: (1, 1),
+            painted: false,
+            swap,
+            ctx,
+            _target: target,
+            _visual: visual,
+            _dcomp: dcomp,
+        })
+    }
+
+    /// Whether it has shown a frame.
+    pub fn painted(&self) -> bool {
+        self.painted
+    }
+
+    /// Copy `g`'s last frame, whole, and show it.
+    pub unsafe fn show(&mut self, g: &Gfx) -> Result<()> {
+        let size = (g.surf_w, g.surf_h);
+        if size != self.size {
+            self.swap
+                .ResizeBuffers(2, size.0 as u32, size.1 as u32, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SWAP_CHAIN_FLAG(0))?;
+            self.size = size;
+        }
+        let back: ID3D11Texture2D = self.swap.GetBuffer(0)?;
+        // The DIB is at least as big as the frame, so every row read is its own.
+        self.ctx
+            .UpdateSubresource(&back, 0, None, g.soft.bits as *const c_void, g.soft.cap_w as u32 * 4, 0);
+        self.swap.Present(0, DXGI_PRESENT(0)).ok()?;
+        self.painted = true;
+        Ok(())
+    }
+}
 
 impl GpuTarget {
     /// The rest of the GPU renderer over a device from [`create_d3d_device`]:
@@ -939,6 +1021,20 @@ impl Gfx {
             unsafe {
                 let _ = BitBlt(hdc, x0, y0, x1 - x0, y1 - y0, self.soft.mem_dc, x0, y0, SRCCOPY);
             }
+        }
+    }
+
+    /// Lo mismo, mezclado con su alfa sobre lo que `hdc` ya tiene.
+    pub fn blend_to(&self, hdc: HDC) {
+        let (w, h) = (self.surf_w, self.surf_h);
+        let how = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        unsafe {
+            let _ = GdiAlphaBlend(hdc, 0, 0, w, h, self.soft.mem_dc, 0, 0, w, h, how);
         }
     }
 
