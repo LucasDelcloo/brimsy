@@ -403,9 +403,10 @@ impl ClosedBattery {
 /// Rusty Files.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BatteryStyle {
-    #[default]
     Ring,
-    /// Un bloque que se llena, con el número dentro.
+    /// Un bloque que se llena, con el número dentro. La de fábrica: dice cuánto
+    /// queda de un vistazo.
+    #[default]
     Block,
     /// La pila sola.
     Symbol,
@@ -420,7 +421,7 @@ impl BatteryStyle {
     /// de los ajustes de Rusty Files; `None`, si no está en este PC.
     pub fn drawn(self, rusty: Option<(bool, bool)>) -> BatteryStyle {
         match (self, rusty) {
-            (BatteryStyle::Rusty, None) => BatteryStyle::Ring,
+            (BatteryStyle::Rusty, None) => BatteryStyle::Block,
             (BatteryStyle::Rusty, Some((true, _))) => BatteryStyle::Block,
             (BatteryStyle::Rusty, Some((_, true))) => BatteryStyle::Level,
             (BatteryStyle::Rusty, Some(_)) => BatteryStyle::Symbol,
@@ -1153,7 +1154,7 @@ impl Default for Settings {
             custom_helpers: Vec::new(),
             video_thumb: true,
             closed_battery: ClosedBattery::Always,
-            battery_style: BatteryStyle::Ring,
+            battery_style: BatteryStyle::Block,
             taskbar_row: false,
             taskbar_search: true,
             taskbar_hides_dock: true,
@@ -1434,7 +1435,9 @@ mod tests {
         assert_eq!(Rusty.drawn(Some((true, true))), Block, "el bloque manda, como allí");
         assert_eq!(Rusty.drawn(Some((false, true))), Level);
         assert_eq!(Rusty.drawn(Some((false, false))), Symbol);
-        assert_eq!(Rusty.drawn(None), Ring, "sin Rusty Files, la de siempre");
+        assert_eq!(Rusty.drawn(None), BatteryStyle::default(), "sin Rusty Files, la de fábrica");
+        assert_eq!(BatteryStyle::default(), Block);
+        assert_eq!(Settings::default().battery_style, Block);
         assert_eq!(Symbol.drawn(Some((true, true))), Symbol, "la elegida aquí no cambia");
     }
 

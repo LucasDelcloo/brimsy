@@ -476,8 +476,8 @@ fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Batería", "Battery"));
     let area = p.free_card(ui, ctl, BATTERY_H);
     const STYLES: [(BatteryStyle, Text); 5] = [
-        (BatteryStyle::Ring, Text::new("Anillo", "Ring")),
         (BatteryStyle::Block, Text::new("Bloque", "Block")),
+        (BatteryStyle::Ring, Text::new("Anillo", "Ring")),
         (BatteryStyle::Symbol, Text::new("Pila", "Symbol")),
         (BatteryStyle::Level, Text::new("Porcentaje", "Percent")),
         (BatteryStyle::Rusty, Text::new("Rusty Files", "Rusty Files")),
@@ -487,7 +487,7 @@ fn battery(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let gap = 12.0;
     let w = ((area.w - 36.0 - gap * (n - 1) as f32) / n as f32).min(110.0);
     let x0 = area.x + (area.w - (w * n as f32 + gap * (n - 1) as f32)) / 2.0;
-    // Sin Rusty Files, la suya se ve como el anillo.
+    // Sin Rusty Files, la suya se ve como la de fábrica.
     let chosen = if rusty.is_none() {
         s.battery_style.drawn(None)
     } else {
