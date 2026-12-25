@@ -42,6 +42,7 @@ jobs:
       # Lo mismo que pide el botón de actualizar, en una carpeta de prueba.
       - name: Actualizar una copia suelta y una instalada
         shell: pwsh
+        timeout-minutes: 8
         run: ./tools/test_update.ps1
       # Para probar un cambio sin compilarlo; caduca solo.
       - uses: actions/upload-artifact@v7

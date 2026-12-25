@@ -13,6 +13,16 @@ $env:STABAR_HOME = Join-Path $env:RUNNER_TEMP 'brimsy-home'
 
 function Running { @(Get-Process brimsy -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited }) }
 
+# Espera solo al instalador: `Start-Process -Wait` espera también a lo que él
+# abre, y el Brimsy que vuelve a abrir no se cierra solo.
+function Setup([string[]]$options) {
+    $p = Start-Process $setup -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $options)
+    # Sin pedirlo ahora, el código de salida se pierde al acabar.
+    $null = $p.Handle
+    if (-not $p.WaitForExit(120000)) { throw 'El instalador no acaba' }
+    if ($p.ExitCode -ne 0) { throw "El instalador acabó con $($p.ExitCode)" }
+}
+
 # Con espacios, como en la carpeta de cualquiera.
 function Try-Update([string]$dir, [string[]]$more, [bool]$portable) {
     $exe = Join-Path $dir 'brimsy.exe'
@@ -22,14 +32,13 @@ function Try-Update([string]$dir, [string[]]$more, [bool]$portable) {
         [IO.File]::WriteAllBytes($exe, [IO.File]::ReadAllBytes($built) + [byte[]](1, 2, 3, 4))
         Start-Process $exe
     } else {
-        Start-Process $setup -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$dir`""
+        Setup "/DIR=`"$dir`""
         Start-Process $exe
     }
     Start-Sleep 5
     $before = Running
     if ($before.Count -ne 1) { throw "Brimsy no arrancó antes de actualizar ($($before.Count))" }
-    $p = Start-Process $setup -PassThru -Wait -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1', "`"/DIR=$dir`"") + $more)
-    if ($p.ExitCode -ne 0) { throw "El instalador acabó con $($p.ExitCode)" }
+    Setup (@('/RELAUNCH=1', "`"/DIR=$dir`"") + $more)
     Start-Sleep 5
     $after = Running
     if ($after.Count -ne 1 -or $after[0].Id -eq $before[0].Id) { throw 'Brimsy no volvió a abrirse' }
