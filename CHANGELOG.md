@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.4.2
 
 ### Better
 - Installed on its own next to Rusty Files, Brimsy now follows all of its look: the font, the text size, the colours and HyperGlass behind the Settings window too, and at once. Until now only the add-on did. Pick "Rusty Files" in Settings → Appearance.
