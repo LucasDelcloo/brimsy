@@ -23,7 +23,7 @@
 <script src="assets/demo.js" defer></script>
 <script src="assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="en" data-clips="assets/clips/" data-play="Play clip" data-stop="Stop clip" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
+<body data-scene="start" data-lang="en" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="./"><img src="assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
@@ -42,7 +42,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","light":"Light and private","faq":"Questions","end":"Download"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop the demo","again":"Play again","mute":"Sound off","sound":"Sound on"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","film":"Film","light":"Light and private","faq":"Questions","end":"Download"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop the demo","again":"Play again","mute":"Sound off","sound":"Sound on"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -195,6 +195,14 @@
   </section>
 
   <div class="scene info" data-scene="info">
+  <section class="band wide" aria-labelledby="film">
+    <h2 id="film">See it in 38 seconds</h2>
+    <div class="band-body">
+      <p>Best with the sound on. The song and the tasks in it are made up.</p>
+      <div class="film"><video src="assets/film/film.mp4" poster="assets/film/film.webp" data-tall="assets/film/film-tall" width="1920" height="1080" preload="none" playsinline controls aria-label="The Brimsy film: the notch with music, AI helpers, tasks, a timer and the battery"></video><button type="button" aria-label="Play the film" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg></button></div>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="light">
     <h2 id="light">Light and private</h2>
     <div class="band-body">
@@ -204,35 +212,6 @@
         <div><dt>1</dt><dd>connection to the Internet by default: song lyrics from LRCLIB, and only when you open them</dd></div>
       </dl>
       <p>About 50 MB of memory at rest. A mascot that is busy takes more: around 5 % of one core on our laptop. No account, no telemetry, no administrator rights to install it.</p>
-    </div>
-  </section>
-
-  <section hidden class="band wide" aria-labelledby="clips">
-    <h2 id="clips">See it move</h2>
-    <div class="band-body">
-      <p>Made with invented tasks, files and lyrics.</p>
-      <div class="clips">
-        <figure data-clip="tour">
-          <div class="screen"></div>
-          <figcaption>Open it, turn the wheel, close it</figcaption>
-        </figure>
-        <figure data-clip="notices">
-          <div class="screen"></div>
-          <figcaption>It tells you, then leaves</figcaption>
-        </figure>
-        <figure data-clip="ai-helpers">
-          <div class="screen"></div>
-          <figcaption>Your AI helpers, side by side</figcaption>
-        </figure>
-        <figure data-clip="step-aside">
-          <div class="screen"></div>
-          <figcaption>It steps out of the way</figcaption>
-        </figure>
-        <figure data-clip="lyrics">
-          <div class="screen"></div>
-          <figcaption>Lyrics in time with the song</figcaption>
-        </figure>
-      </div>
     </div>
   </section>
 

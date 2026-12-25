@@ -1,7 +1,5 @@
 // The only thing to change when a release is published: set this to true.
 const RELEASED = true;
-// Clips that exist in assets/clips/ (without ".png"), for example "tour".
-const CLIPS = [];
 
 const REPO = "LucasDelcloo/brimsy";
 const PAGE = `https://github.com/${REPO}/releases/latest`;
@@ -17,33 +15,27 @@ document.addEventListener("click", (e) => {
   if (!langs.contains(e.target)) langs.open = false;
 });
 
-// Clips. With "reduce motion" they wait for a press; they can always be stopped.
-if (CLIPS.length) document.getElementById("clips").closest("section").hidden = false;
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-for (const figure of document.querySelectorAll("figure[data-clip]")) {
-  const name = figure.dataset.clip;
-  if (!CLIPS.includes(name)) {
-    figure.remove();
-    continue;
-  }
-  const screen = figure.querySelector(".screen");
-  const img = new Image();
-  img.alt = figure.querySelector("figcaption").textContent;
-  img.loading = "lazy";
-  const button = document.createElement("button");
-  button.type = "button";
-  const show = (on) => {
-    if (on) {
-      img.src = `${text.clips}${name}.png`;
-      screen.replaceChildren(img, button);
-    } else {
-      screen.replaceChildren(button);
-    }
-    button.textContent = on ? text.stop : text.play;
-    button.onclick = () => show(!on);
-  };
-  show(!still);
-}
+// The film: upright on a phone, and nothing of it is fetched before the press.
+const film = document.querySelector(".film video");
+const play = document.querySelector(".film button");
+// the same width as in style.css
+const upright = matchMedia("(max-width: 760px)");
+const fit = () => {
+  // Not under somebody who is watching.
+  if (film.currentTime) return;
+  const name = upright.matches ? film.dataset.tall : film.dataset.tall.replace("-tall", "");
+  film.poster = `${name}.webp`;
+  film.src = `${name}.mp4`;
+};
+fit();
+upright.addEventListener("change", fit);
+film.controls = false;
+play.hidden = false;
+play.addEventListener("click", () => film.play());
+film.addEventListener("play", () => {
+  play.hidden = true;
+  film.controls = true;
+});
 
 // Downloads and release notes, from GitHub, once there is something to show.
 async function releases() {

@@ -23,7 +23,7 @@
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="es" data-clips="../assets/clips/" data-play="Ver clip" data-stop="Parar clip" data-download="Descargar para Windows" data-loading="Cargando…" data-fail="No se han podido cargar las notas." data-none="Aún no hay versiones.">
+<body data-scene="start" data-lang="es" data-download="Descargar para Windows" data-loading="Cargando…" data-fail="No se han podido cargar las notas." data-none="Aún no hay versiones.">
 <a class="skip" href="#main">Ir al contenido</a>
 <header class="top">
   <a class="brand" href="../es/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
@@ -42,7 +42,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Acariciar a la mascota del notch"></button>
-<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"},"demo":{"label":"Demo","volume":"Volumen","stop":"Parar la demo","again":"Ver otra vez","mute":"Quitar el sonido","sound":"Poner el sonido"}}</script>
+<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","film":"Vídeo","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"},"demo":{"label":"Demo","volume":"Volumen","stop":"Parar la demo","again":"Ver otra vez","mute":"Quitar el sonido","sound":"Poner el sonido"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -195,6 +195,14 @@
   </section>
 
   <div class="scene info" data-scene="info">
+  <section class="band wide" aria-labelledby="film">
+    <h2 id="film">Véalo en 38 segundos</h2>
+    <div class="band-body">
+      <p>Mejor con sonido. La canción y las tareas son inventadas.</p>
+      <div class="film"><video src="../assets/film/film.mp4" poster="../assets/film/film.webp" data-tall="../assets/film/film-tall" width="1920" height="1080" preload="none" playsinline controls aria-label="El vídeo de Brimsy: el notch con música, ayudantes de IA, tareas, un temporizador y la batería"></video><button type="button" aria-label="Reproducir el vídeo" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg></button></div>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="light">
     <h2 id="light">Ligero y privado</h2>
     <div class="band-body">
@@ -204,35 +212,6 @@
         <div><dt>1</dt><dd>conexión a Internet de serie: las letras de LRCLIB, y solo cuando las abre</dd></div>
       </dl>
       <p>Unos 50 MB de memoria en reposo. Una mascota ocupada gasta más: alrededor del 5 % de un núcleo en nuestro portátil. Sin cuenta, sin telemetría, sin permisos de administrador para instalarlo.</p>
-    </div>
-  </section>
-
-  <section hidden class="band wide" aria-labelledby="clips">
-    <h2 id="clips">Véalo en marcha</h2>
-    <div class="band-body">
-      <p>Con tareas, archivos y letras inventados.</p>
-      <div class="clips">
-        <figure data-clip="tour">
-          <div class="screen"></div>
-          <figcaption>Se abre, la rueda cambia de página y se cierra</figcaption>
-        </figure>
-        <figure data-clip="notices">
-          <div class="screen"></div>
-          <figcaption>Avisa y se va</figcaption>
-        </figure>
-        <figure data-clip="ai-helpers">
-          <div class="screen"></div>
-          <figcaption>Sus ayudantes de IA, uno al lado del otro</figcaption>
-        </figure>
-        <figure data-clip="step-aside">
-          <div class="screen"></div>
-          <figcaption>Se aparta</figcaption>
-        </figure>
-        <figure data-clip="lyrics">
-          <div class="screen"></div>
-          <figcaption>La letra al ritmo de la canción</figcaption>
-        </figure>
-      </div>
     </div>
   </section>
 

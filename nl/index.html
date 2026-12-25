@@ -23,7 +23,7 @@
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="nl" data-clips="../assets/clips/" data-play="Clip afspelen" data-stop="Clip stoppen" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
+<body data-scene="start" data-lang="nl" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
 <a class="skip" href="#main">Naar de inhoud</a>
 <header class="top">
   <a class="brand" href="../nl/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
@@ -42,7 +42,7 @@
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
 <button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","light":"Licht en privé","faq":"Vragen","end":"Downloaden"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop de demo","again":"Speel opnieuw","mute":"Geluid uit","sound":"Geluid aan"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","film":"Film","light":"Licht en privé","faq":"Vragen","end":"Downloaden"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop de demo","again":"Speel opnieuw","mute":"Geluid uit","sound":"Geluid aan"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -195,6 +195,14 @@
   </section>
 
   <div class="scene info" data-scene="info">
+  <section class="band wide" aria-labelledby="film">
+    <h2 id="film">Zie het in 38 seconden</h2>
+    <div class="band-body">
+      <p>Zet je geluid aan. Het liedje en de taken zijn verzonnen.</p>
+      <div class="film"><video src="../assets/film/film.mp4" poster="../assets/film/film.webp" data-tall="../assets/film/film-tall" width="1920" height="1080" preload="none" playsinline controls aria-label="De film van Brimsy: de notch met muziek, AI-hulpen, taken, een timer en de batterij"></video><button type="button" aria-label="Speel de film af" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg></button></div>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="light">
     <h2 id="light">Licht en privé</h2>
     <div class="band-body">
@@ -204,35 +212,6 @@
         <div><dt>1</dt><dd>internetverbinding standaard: songteksten van LRCLIB, en alleen als je ze opent</dd></div>
       </dl>
       <p>Ongeveer 50 MB geheugen in rust. Een mascotte die druk bezig is, vraagt meer: rond 5 % van één kern op onze laptop. Geen account, geen telemetrie, geen beheerdersrechten om het te installeren.</p>
-    </div>
-  </section>
-
-  <section hidden class="band wide" aria-labelledby="clips">
-    <h2 id="clips">Zie het bewegen</h2>
-    <div class="band-body">
-      <p>Gemaakt met verzonnen taken, bestanden en songteksten.</p>
-      <div class="clips">
-        <figure data-clip="tour">
-          <div class="screen"></div>
-          <figcaption>Openen, met het wiel bladeren, sluiten</figcaption>
-        </figure>
-        <figure data-clip="notices">
-          <div class="screen"></div>
-          <figcaption>Het meldt iets en verdwijnt weer</figcaption>
-        </figure>
-        <figure data-clip="ai-helpers">
-          <div class="screen"></div>
-          <figcaption>Je AI-helpers naast elkaar</figcaption>
-        </figure>
-        <figure data-clip="step-aside">
-          <div class="screen"></div>
-          <figcaption>Het gaat opzij</figcaption>
-        </figure>
-        <figure data-clip="lyrics">
-          <div class="screen"></div>
-          <figcaption>Songtekst in de maat van het nummer</figcaption>
-        </figure>
-      </div>
     </div>
   </section>
 
