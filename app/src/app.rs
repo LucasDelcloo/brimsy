@@ -895,10 +895,11 @@ impl App {
         }
     }
 
-    /// Al irse, Windows vuelve a enseñar sus avisos.
+    /// Al irse, Windows vuelve a enseñar sus avisos y su barra de volumen.
     fn leave_windows_alone(&mut self) {
         if !self.simulate {
             services::panels::quiet::give_back_now(false);
+            services::windows_hud::set(false);
         }
     }
 
