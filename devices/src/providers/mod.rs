@@ -23,6 +23,7 @@ pub mod standard_hid;
 pub mod steelseries;
 pub mod vendor_gamepads;
 pub mod wake_events;
+pub mod xctech; // Brimsy: not upstream.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -305,6 +306,7 @@ impl DevicePoller {
             logitech::poll_logitech_cached(hid_devices, blocked, &mut self.logitech)
         }));
         devices.extend(poll_provider(|| meetion::poll_meetion(hid_devices)));
+        devices.extend(poll_provider(|| xctech::poll(hid_devices)));
         devices.extend(poll_provider(|| community::poll_community(hid_devices)));
         devices.extend(poll_provider(|| power::poll_power(hid_devices)));
         devices.extend(poll_provider(|| vendor_gamepads::poll(hid_devices)));

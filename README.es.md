@@ -65,7 +65,7 @@ Púlselo para verlo con sonido.
 
 También hay una página con las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y algunos ratones y teclados inalámbricos. Está apagada hasta que la encienda.
 
-Con su propio receptor de 2,4 GHz o por cable lee muchos ratones, teclados, cascos y mandos de Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony y otros, gracias a los lectores de [BatTray](https://github.com/MertBak/battray), de MertBak.
+Con su propio receptor de 2,4 GHz o por cable lee muchos ratones, teclados, cascos y mandos de Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Ajazz, Inphic, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony y otros, gracias a los lectores de [BatTray](https://github.com/MertBak/battray), de MertBak.
 
 ## Sus ayudantes de IA, uno al lado del otro
 

@@ -305,7 +305,7 @@ unsafe fn describe(hwnd: HWND) -> Option<DesktopWindow> {
 
 /// El programa del proceso `pid`, sin carpeta ni extensión, y su
 /// identificador de app si viene en un paquete (Spotify de la Store).
-fn process_identity(pid: u32) -> Option<(String, Option<String>)> {
+pub(crate) fn process_identity(pid: u32) -> Option<(String, Option<String>)> {
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
     let mut id = [0u16; 256];

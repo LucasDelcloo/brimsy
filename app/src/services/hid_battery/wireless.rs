@@ -7,6 +7,7 @@
 use super::hid::{HidInfo, ROOT_CONTAINER};
 use brimsy_devices::{Extra, Kind, Part, Poller, Reading};
 use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Parts, Source};
+use notchi_core::t;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -111,7 +112,10 @@ fn translate(r: Reading) -> DeviceReading {
             Parts::default()
         },
         asleep: r.sleeping,
-        name: r.name,
+        name: match r.name.as_str() {
+            brimsy_devices::UNNAMED_MOUSE => t!("Ratón inalámbrico", "Wireless mouse").to_string(),
+            _ => r.name,
+        },
     }
 }
 

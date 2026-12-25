@@ -109,6 +109,9 @@ const TIMER_UPDATE: usize = 28;
 const UPDATE_FIRST_S: u64 = 60;
 const UPDATE_BUSY_S: u64 = 10 * 60;
 const ASIDE_MS: u32 = 30;
+/// Mientras un recorte de pantalla tapa el notch abierto: si ya acabó.
+const TIMER_SNIP: usize = 29;
+const SNIP_MS: u32 = 200;
 /// Lo que tarda el puntero, como mucho, en notar que el notch encogió (s).
 const SHRANK_S: f64 = 1.0;
 /// El sitio del notch cerrado, para el dock: bajo él abre sus paneles.
@@ -1189,7 +1192,9 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
-                self.pointer_left();
+                if !self.held_by_snip() {
+                    self.pointer_left();
+                }
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
@@ -1665,6 +1670,10 @@ impl App {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_HOVER);
                 }
+                // Se iba a cerrar justo al empezar el recorte: espera a que acabe.
+                if self.expanded && self.held_by_snip() {
+                    return;
+                }
                 match self.hover.tick(clock::mono()) {
                     Some(HoverEvent::Open) => self.expand(),
                     Some(HoverEvent::Close) if self.free_to_collapse() => {
@@ -1745,9 +1754,23 @@ impl App {
                 // administrador). Al pulsarla no se mira: el gancho avisa antes
                 // de que Windows la dé por pulsada.
                 let down = |vk: i32| unsafe { GetAsyncKeyState(vk) } < 0;
-                self.aside.key &= self.st.settings.aside.keys().any(down);
+                self.aside.key &= self.st.settings.aside.keys().any(down) && !win_held();
                 self.aside_step();
             }
+            TIMER_SNIP if !services::fullscreen::snipping() => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_SNIP);
+                }
+                // Lo que se dejó pendiente al taparlo el recorte.
+                if self.hovering && self.cursor_on_target() {
+                    self.track_leave();
+                } else if self.hovering {
+                    self.pointer_left();
+                } else {
+                    self.sync_hover_timer();
+                }
+            }
+            TIMER_AUTO_CLOSE if services::fullscreen::snipping() => {}
             // Apartado no se ve: el aviso espera a que vuelva.
             TIMER_PEEK if self.aside.away() => {}
             TIMER_PEEK => {
@@ -2041,7 +2064,8 @@ impl App {
             }
             AppEvent::WinKey => self.toggle_start(),
             AppEvent::AsideKey(down) => {
-                self.aside.key = down;
+                // Con la de Windows es un atajo (Win+Mayús+S), no apartarlo.
+                self.aside.key = down && !win_held();
                 self.aside_step();
             }
             AppEvent::AsideButton(down) => {
@@ -2430,6 +2454,18 @@ impl App {
                 let _ = KillTimer(self.hwnd, TIMER_HOVER);
             },
         }
+    }
+
+    /// Si lo que se puso entre el puntero y el notch es un recorte de
+    /// pantalla: se queda como está, que es lo que se quiere capturar.
+    fn held_by_snip(&self) -> bool {
+        let held = !self.st.settings.hide_in_capture && services::fullscreen::snipping();
+        if held {
+            unsafe {
+                SetTimer(self.hwnd, TIMER_SNIP, SNIP_MS, None);
+            }
+        }
+        held
     }
 
     /// El puntero ha dejado la parte de la ventana que coge el ratón.
@@ -4602,6 +4638,10 @@ impl App {
         let Some(class) = services::fullscreen::window_above(self.hwnd) else {
             return;
         };
+        // Por encima taparía la barra del recorte, que está justo ahí.
+        if services::fullscreen::snipping() {
+            return;
+        }
         pinfo!("topmost: raised (above: {class})");
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         unsafe {
@@ -5230,6 +5270,11 @@ impl App {
     pub fn hwnd(&self) -> HWND {
         self.hwnd
     }
+}
+
+/// Si la tecla de Windows está pulsada.
+fn win_held() -> bool {
+    [VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
 /// Geometría de cada modo (sección 5.5 del diseño).

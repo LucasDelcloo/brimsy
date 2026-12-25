@@ -65,7 +65,7 @@ Press it to watch with sound.
 
 There is also a page with the batteries of your Bluetooth headphones and mice, Xbox controllers and some wireless mice and keyboards. It is off until you turn it on.
 
-With their own 2.4 GHz receiver or cable it reads many mice, keyboards, headsets and controllers from Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, thanks to the readers of [BatTray](https://github.com/MertBak/battray) by MertBak.
+With their own 2.4 GHz receiver or cable it reads many mice, keyboards, headsets and controllers from Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Ajazz, Inphic, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, thanks to the readers of [BatTray](https://github.com/MertBak/battray) by MertBak.
 
 ## Your AI helpers, side by side
 

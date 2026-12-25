@@ -39,10 +39,10 @@ use windows::Win32::UI::Shell::{
     QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, CHILDID_SELF, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GWL_STYLE, GW_HWNDPREV, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WS_CAPTION,
-    WS_THICKFRAME,
+    FindWindowExW, GetAncestor, GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindow,
+    GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, WindowFromPoint, CHILDID_SELF,
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWL_STYLE, GW_HWNDPREV,
+    OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_THICKFRAME,
 };
 
 /// Desktop and shell surfaces that cover a whole monitor without being a
@@ -70,6 +70,22 @@ const POPUP_CLASSES: [&str; 7] = [
     "TaskListThumbnailWnd",
     "NotifyIconOverflowWindow",
     "TopLevelWindowForOverflowXamlIsland",
+];
+
+/// Programs that lay a picture of the screen, or a veil, over everything to
+/// cut a piece out of it.
+const SNIPPERS: [&str; 11] = [
+    "SnippingTool",
+    "ScreenClippingHost",
+    "ScreenSketch",
+    "hypersnip",
+    "ShareX",
+    "Greenshot",
+    "Lightshot",
+    "flameshot",
+    "Snipaste",
+    "PicPick",
+    "PixPin",
 ];
 
 /// Re-runs of [`evaluate`] when signals arrive while it is running.
@@ -331,6 +347,8 @@ unsafe extern "system" fn on_win_event(
     }
     match reevaluate(&w, None) {
         Some(on) => w.sink.send(AppEvent::Fullscreen(on)),
+        // The island stays under a snip's own bar, which sits in the same place.
+        None if event == EVENT_SYSTEM_FOREGROUND && snipping() => {}
         // Still full-screen, but the new foreground window (a game often makes
         // itself topmost) may now sit above the island: report it again so the
         // app can raise the island.
@@ -550,10 +568,20 @@ impl Verdict {
 ///    maximized state; or
 /// 4. focus is on another monitor and the window that last made this monitor
 ///    full-screen still covers it.
+///
+/// A screenshot being cut changes nothing: it covers the monitor, but what is
+/// under it is what the user wants a picture of.
 fn evaluate(w: &Watch, hint: Option<HMONITOR>) -> Verdict {
     let mon = island_monitor(w, hint);
     let rect = monitor_rect(mon);
     let fg = track(w, unsafe { GetForegroundWindow() }, mon, rect.as_ref());
+    if fg.spans && is_snipper(fg.hwnd) {
+        return Verdict {
+            on: w.fullscreen.get(),
+            why: "a screenshot is being cut",
+            hwnd: fg.hwnd,
+        };
+    }
     w.fg.set(fg);
     if fg.covers {
         w.culprit.set(fg);
@@ -628,6 +656,33 @@ fn spans(w: &Watch, hwnd: HWND, mon: &RECT) -> bool {
     }
     let class = class_name(hwnd);
     !SHELL_CLASSES.contains(&class.as_str())
+}
+
+fn is_snipper(hwnd: HWND) -> bool {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    crate::shell::process_identity(pid).is_some_and(|(name, _)| snips(&name))
+}
+
+fn snips(program: &str) -> bool {
+    SNIPPERS.iter().any(|s| s.eq_ignore_ascii_case(program))
+}
+
+/// Whether a piece of the screen is being cut right now: such a program's
+/// window covers its monitor, in front or under the pointer. Its ordinary
+/// window (the editor) does not count.
+pub fn snipping() -> bool {
+    let mut p = POINT::default();
+    let under = unsafe { GetCursorPos(&mut p).map(|()| GetAncestor(WindowFromPoint(p), GA_ROOT)) };
+    let front = unsafe { GetForegroundWindow() };
+    [Some(front), under.ok()].into_iter().flatten().any(|h| {
+        if h.is_invalid() || !unsafe { IsWindowVisible(h) }.as_bool() {
+            return false;
+        }
+        let mut r = RECT::default();
+        let mon = monitor_rect(unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONULL) });
+        unsafe { GetWindowRect(h, &mut r) }.is_ok() && mon.is_some_and(|m| contains(&r, &m)) && is_snipper(h)
+    })
 }
 
 /// Maximized or framed (caption / sizing border): an ordinary app window.
@@ -830,6 +885,12 @@ mod tests {
 
     fn r(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
         RECT { left, top, right, bottom }
+    }
+
+    #[test]
+    fn only_screenshot_programs_leave_the_notch_alone() {
+        assert!(snips("SnippingTool") && snips("sharex"));
+        assert!(!snips("vlc") && !snips("Snipping"));
     }
 
     #[test]

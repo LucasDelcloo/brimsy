@@ -698,4 +698,5 @@ pub static TABLE: &[Entry] = &[
     ("Si al volver queda por debajo del notch", "When going back leaves it below the notch", "Als die na het teruggaan onder de notch staat"),
     ("Un poco", "A moment", "Even"),
     ("Mucho", "Long", "Lang"),
+    ("Ratón inalámbrico", "Wireless mouse", "Draadloze muis"),
 ];

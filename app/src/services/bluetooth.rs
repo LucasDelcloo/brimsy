@@ -64,7 +64,8 @@ const PKEY_BATTERY: &str = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
 const PKEY_CONTAINER: &str = "System.Devices.Aep.ContainerId";
 const PKEY_CONNECTED: &str = "System.Devices.Aep.IsConnected";
 const PKEY_COD_MAJOR: &str = "System.Devices.Aep.Bluetooth.Cod.Major";
-const PKEY_LE_CATEGORY: &str = "System.Devices.Aep.Bluetooth.Le.Appearance.Category";
+/// The whole appearance: its category (what kind of thing) and its subcategory.
+const PKEY_LE_APPEARANCE: &str = "System.Devices.Aep.Bluetooth.Le.Appearance";
 
 /// Bluetooth LE appearance categories (appearance >> 6) that are audio gear:
 /// media player, audio sink, audio source, AV equipment, wearable audio
@@ -164,7 +165,7 @@ impl Kind {
     fn class_key(self) -> &'static str {
         match self {
             Kind::Classic => PKEY_COD_MAJOR,
-            Kind::Le => PKEY_LE_CATEGORY,
+            Kind::Le => PKEY_LE_APPEARANCE,
         }
     }
 
@@ -178,7 +179,7 @@ impl Kind {
                 &[],
             ],
             Kind::Le => [
-                &[PKEY_CONTAINER, PKEY_CONNECTED, PKEY_LE_CATEGORY],
+                &[PKEY_CONTAINER, PKEY_CONNECTED, PKEY_LE_APPEARANCE],
                 &[PKEY_CONTAINER, PKEY_CONNECTED],
                 &[],
             ],
@@ -192,7 +193,7 @@ struct Seen {
     id: String,
     name: String,
     container: Option<GUID>,
-    /// CoD major class (classic) or appearance category (LE).
+    /// CoD major class (classic) or appearance (LE).
     class_hint: Option<u32>,
     at: Instant,
 }
@@ -836,7 +837,7 @@ impl Worker {
                 id: device_id(key, dev.container),
                 source: Source::Bluetooth,
                 name: dev.name.clone(),
-                kind: kind_from(audio.unwrap_or(false), &dev.name),
+                kind: kind_from_hints(&dev.endpoints).unwrap_or_else(|| kind_from(audio.unwrap_or(false), &dev.name)),
                 battery: Some(Battery {
                     percent: pct,
                     charging: None,
@@ -872,6 +873,19 @@ fn device_id(key: &str, container: Option<GUID>) -> notchi_core::devices::Device
         Some(g) => notchi_core::devices::DeviceId::container(&format!("{{{g:?}}}").to_uppercase(), None),
         None => notchi_core::devices::DeviceId(format!("bt:{key}")),
     }
+}
+
+/// Lo que un dispositivo LE dice que es (la apariencia, categoría "HID"): un
+/// "OMR288 BT1" es un ratón aunque el nombre no lo diga.
+fn kind_from_hints(endpoints: &[Endpoint]) -> Option<notchi_core::devices::DeviceKind> {
+    use notchi_core::devices::DeviceKind;
+    let said = endpoints.iter().filter(|e| e.kind == Kind::Le).filter_map(|e| e.class_hint);
+    said.into_iter().find_map(|a| match a {
+        0x03C1 => Some(DeviceKind::Keyboard),
+        0x03C2 => Some(DeviceKind::Mouse),
+        0x03C3 | 0x03C4 => Some(DeviceKind::Gamepad),
+        _ => None,
+    })
 }
 
 /// El tipo de un dispositivo Bluetooth: de audio, cascos; si no, por su
@@ -947,7 +961,7 @@ fn is_audio_class(kind: Kind, hint: u32) -> bool {
             let major = if hint > 0x1F { (hint >> 8) & 0x1F } else { hint };
             major == BluetoothMajorClass::AudioVideo.0 as u32
         }
-        Kind::Le => LE_AUDIO_CATEGORIES.contains(&hint),
+        Kind::Le => LE_AUDIO_CATEGORIES.contains(&(hint >> 6)),
     }
 }
 
@@ -982,7 +996,7 @@ struct LeProbe {
     battery: Option<u8>,
 }
 
-/// LE device: appearance category and/or the GATT battery level.
+/// LE device: appearance and/or the GATT battery level.
 fn le_probe(id: &str, want_battery: bool, want_audio: bool, deadline: Instant) -> LeProbe {
     let mut out = LeProbe::default();
     let Some(dev) = wait(deadline, || BluetoothLEDevice::FromIdAsync(&HSTRING::from(id))) else {
@@ -991,7 +1005,7 @@ fn le_probe(id: &str, want_battery: bool, want_audio: bool, deadline: Instant) -
     if want_audio {
         out.audio = dev
             .Appearance()
-            .and_then(|a| a.Category())
+            .and_then(|a| a.RawValue())
             .ok()
             .filter(|c| *c != 0)
             .map(|c| is_audio_class(Kind::Le, u32::from(c)));
@@ -1154,6 +1168,26 @@ mod tests {
         assert_eq!(kind_from(false, "Xbox Wireless Controller"), DeviceKind::Gamepad);
         assert_eq!(kind_from(false, "Galaxy Buds2"), DeviceKind::Headset);
         assert_eq!(kind_from(false, "Altavoz"), DeviceKind::Other);
+    }
+
+    #[test]
+    fn what_it_says_it_is_beats_its_name() {
+        let le = |hint| Endpoint {
+            id: String::new(),
+            kind: Kind::Le,
+            connected: true,
+            class_hint: hint,
+        };
+        assert_eq!(kind_from_hints(&[le(None), le(Some(962))]), Some(DeviceKind::Mouse));
+        assert_eq!(kind_from_hints(&[le(Some(961))]), Some(DeviceKind::Keyboard));
+        assert_eq!(kind_from_hints(&[le(Some(960))]), None, "HID, sin decir cuál");
+        // Unos auriculares: la categoría sigue siendo de audio.
+        assert!(is_audio_class(Kind::Le, 0x0941) && !is_audio_class(Kind::Le, 962));
+        let classic = Endpoint {
+            kind: Kind::Classic,
+            ..le(Some(962))
+        };
+        assert_eq!(kind_from_hints(&[classic]), None);
     }
 
     #[test]
