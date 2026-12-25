@@ -2632,6 +2632,19 @@ impl App {
             self.prev_foreground = GetForegroundWindow();
             self.set_noactivate(false);
             let _ = SetForegroundWindow(self.hwnd);
+            if GetForegroundWindow() != self.hwnd && !self.simulate {
+                // Windows solo deja pasar delante a quien tuvo la última
+                // entrada, y la tecla de Windows la vio otro: una entrada vacía
+                // propia, que no mueve ni pulsa nada, da el turno.
+                let nothing = INPUT {
+                    r#type: INPUT_MOUSE,
+                    ..Default::default()
+                };
+                SendInput(&[nothing], std::mem::size_of::<INPUT>() as i32);
+                if !SetForegroundWindow(self.hwnd).as_bool() {
+                    pwarn!("focus: Windows kept the keyboard for the other window");
+                }
+            }
             let _ = SetFocus(self.hwnd);
         }
     }
