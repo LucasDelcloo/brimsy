@@ -17,6 +17,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# Los lectores de batería de BatTray (MIT).
+brimsy-devices = { path = "../devices" }
 windows-core = "=0.58.0"
 # HyperGlass, el cristal de Rusty Files (su docs/addons.md pide usarlo así).
 rf-glass = { git = "https://github.com/gelenmedya/rustyfiles", rev = "1bc6d9425fe8b70e0914f800171d795e64bc7734" }

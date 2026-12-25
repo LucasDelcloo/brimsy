@@ -6,6 +6,7 @@ version = 4
 name = "brimsy"
 version = "0.4.4"
 dependencies = [
+ "brimsy-devices",
  "embed-resource",
  "notchi-core",
  "rf-glass",
@@ -13,6 +14,13 @@ dependencies = [
  "serde_json",
  "windows 0.58.0",
  "windows-core 0.58.0",
+]
+
+[[package]]
+name = "brimsy-devices"
+version = "0.4.4"
+dependencies = [
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -487,6 +495,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
+dependencies = [
+ "windows-targets 0.52.6",
+]
+
+[[package]]
 name = "windows-targets"
 version = "0.48.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -632,7 +649,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a277a57398d4bfa075df44f501a17cfdf8542d224f0d36095a2adc7aee4ef0a5"
 dependencies = [
  "cfg-if",
- "windows-sys",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

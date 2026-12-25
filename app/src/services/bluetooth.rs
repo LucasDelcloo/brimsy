@@ -841,6 +841,7 @@ impl Worker {
                     percent: pct,
                     charging: None,
                 }),
+                parts: Default::default(),
                 asleep: false,
             };
             seen.push(key.clone());

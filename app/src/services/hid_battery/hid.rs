@@ -30,7 +30,7 @@ use windows::Win32::System::Threading::CreateEventW;
 use windows::Win32::System::IO::{CancelIoEx, DeviceIoControl, GetOverlappedResultEx, OVERLAPPED};
 
 /// El contenedor que Windows da a lo que va dentro del PC: no une nada.
-const ROOT_CONTAINER: &str = "{00000000-0000-0000-FFFF-FFFFFFFFFFFF}";
+pub const ROOT_CONTAINER: &str = "{00000000-0000-0000-FFFF-FFFFFFFFFFFF}";
 
 /// Una colección HID presente.
 #[derive(Clone, Debug)]

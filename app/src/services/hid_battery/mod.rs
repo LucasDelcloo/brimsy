@@ -3,16 +3,23 @@
 //! llegar o irse un dispositivo, al pedirla la app (abrir el notch, volver
 //! de suspensión) y cada `POLL_EVERY_S` si algún dispositivo necesita
 //! pregunta. Solo manda a la UI lo que cambia.
+//!
+//! Los lectores van por turnos y a cada dispositivo le pregunta uno: primero
+//! el de Logitech de aquí (HID++ con sus ranuras), luego los de BatTray
+//! (`wireless`), y lo que ninguno conoce, la tabla y el uso HID estándar.
 
 pub mod hid;
 pub mod hidpp;
 pub mod table;
+mod wireless;
 
 use crate::events::{AppEvent, EventSink};
-use notchi_core::devices::schedule::next_round;
+use notchi_core::devices::schedule::{next_round, wake_round, SETTLE_S};
 use notchi_core::devices::{DeviceId, DeviceReading, Source};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -22,19 +29,21 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 };
 use windows::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
 
-/// Un receptor saca varias colecciones de golpe: se espera a que se calme.
-const ARRIVAL_SETTLE: Duration = Duration::from_secs(1);
 /// Al parar, lo que se espera al hilo (puede estar dentro de una consulta).
 const STOP_TIMEOUT: Duration = Duration::from_secs(2);
 
 enum Msg {
     Refresh,
     Arrival,
+    /// Un dispositivo se despertó, se durmió o cambió de nivel.
+    Wake,
     Stop,
 }
 
 pub struct HidBatteryService {
     tx: Sender<Msg>,
+    /// Corta la ronda que esté a medias.
+    stop: Arc<AtomicBool>,
     done: Receiver<()>,
     thread: Option<JoinHandle<()>>,
     notify: Option<HCMNOTIFICATION>,
@@ -47,9 +56,14 @@ pub struct HidBatteryService {
 // de quitar el registro, que espera a las llamadas en curso.
 unsafe impl Send for HidBatteryService {}
 
-/// Cuánto esperar hasta la próxima ronda de fondo; `None` = sin plazo.
-fn plan_wait(now_s: f64, last_round_s: Option<f64>, any_polled: bool) -> Option<Duration> {
-    next_round(last_round_s, now_s, any_polled).map(|t| Duration::from_secs_f64((t - now_s).max(0.0)))
+/// Cuánto esperar hasta la próxima ronda, la de fondo o la que pidió un
+/// dispositivo (`wake_s`); `None` = sin plazo.
+fn plan_wait(now_s: f64, last_round_s: Option<f64>, any_polled: bool, wake_s: Option<f64>) -> Option<Duration> {
+    let at = next_round(last_round_s, now_s, any_polled)
+        .into_iter()
+        .chain(wake_s)
+        .reduce(f64::min)?;
+    Some(Duration::from_secs_f64((at - now_s).max(0.0)))
 }
 
 unsafe extern "system" fn on_notify(
@@ -72,11 +86,13 @@ impl HidBatteryService {
     pub fn start(sink: EventSink) -> windows::core::Result<Self> {
         let (tx, rx) = mpsc::channel();
         let (done_tx, done) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (wake, stopped) = (tx.clone(), stop.clone());
         let thread = std::thread::Builder::new()
             .name("notchi-hidbat".into())
             .spawn(move || {
                 super::background_thread();
-                run(sink, rx);
+                run(sink, rx, wake, stopped);
                 let _ = done_tx.send(());
             })
             .map_err(|e| windows::core::Error::new(windows::Win32::Foundation::E_FAIL, format!("hid-battery thread: {e}")))?;
@@ -103,6 +119,7 @@ impl HidBatteryService {
         };
         Ok(Self {
             tx,
+            stop,
             done,
             thread: Some(thread),
             notify,
@@ -124,6 +141,7 @@ impl Drop for HidBatteryService {
         }
         // SAFETY: ya no hay avisos que lo usen.
         drop(unsafe { Box::from_raw(self.notify_ctx) });
+        self.stop.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Msg::Stop);
         let Some(thread) = self.thread.take() else { return };
         match self.done.recv_timeout(STOP_TIMEOUT) {
@@ -135,7 +153,7 @@ impl Drop for HidBatteryService {
     }
 }
 
-fn run(sink: EventSink, rx: Receiver<Msg>) {
+fn run(sink: EventSink, rx: Receiver<Msg>, tx: Sender<Msg>, stop: Arc<AtomicBool>) {
     let start = Instant::now();
     let secs = || start.elapsed().as_secs_f64();
     // `Windows.Gaming.Input` necesita el hilo en el apartamento MTA.
@@ -143,21 +161,32 @@ fn run(sink: EventSink, rx: Receiver<Msg>) {
     let com = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
     let mut reader = table::Reader::default();
     let mut logitech = hidpp::Logitech::default();
+    let mut wireless = wireless::Wireless::new(stop.clone(), move || {
+        let _ = tx.send(Msg::Wake);
+    });
     let mut sent: HashMap<(DeviceId, Source), DeviceReading> = HashMap::new();
     let mut last_round: Option<f64> = None;
     let mut any_polled = false;
     let mut arrival: Option<f64> = None;
+    let mut wake: Option<f64> = None;
     let mut due = true; // la primera ronda, al arrancar
     loop {
         if due {
             due = false;
-            arrival = None;
-            let infos = hid::enumerate();
-            let (mut readings, polled) = reader.round(&infos);
-            let (logi, logi_polled) = logitech.round(&infos);
-            readings.extend(logi);
-            let pads = super::gamepad::read_all();
-            any_polled = polled || logi_polled || !pads.is_empty();
+            (arrival, wake) = (None, None);
+            let mut infos = hid::enumerate();
+            let (mut readings, logi_polled) = logitech.round(&infos);
+            let found = wireless.round(&readings);
+            // Parado a medias, lo que falta no es que se haya ido.
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            infos.retain(|i| !found.covers(i));
+            let (rest, polled) = reader.round(&infos);
+            let pads = super::gamepad::read_all(&found.pad_makers);
+            any_polled = polled || logi_polled || !found.readings.is_empty() || !pads.is_empty();
+            readings.extend(found.readings);
+            readings.extend(rest);
             readings.extend(pads);
             last_round = Some(secs());
             for ev in changes(&mut sent, readings) {
@@ -167,8 +196,9 @@ fn run(sink: EventSink, rx: Receiver<Msg>) {
         }
         let now = secs();
         let wait = match arrival {
-            Some(t) => Some(Duration::from_secs_f64((t + ARRIVAL_SETTLE.as_secs_f64() - now).max(0.0))),
-            None => plan_wait(now, last_round, any_polled),
+            // Un receptor saca varias colecciones de golpe: se espera a que se calme.
+            Some(t) => Some(Duration::from_secs_f64((t + SETTLE_S - now).max(0.0))),
+            None => plan_wait(now, last_round, any_polled, wake),
         };
         let msg = match wait {
             Some(d) => rx.recv_timeout(d),
@@ -178,6 +208,7 @@ fn run(sink: EventSink, rx: Receiver<Msg>) {
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Msg::Refresh) => due = true,
             Ok(Msg::Arrival) => arrival = Some(secs()),
+            Ok(Msg::Wake) => wake = wake.or_else(|| Some(wake_round(last_round, secs()))),
             Err(RecvTimeoutError::Timeout) => due = true,
         }
     }
@@ -230,6 +261,7 @@ mod tests {
             name: "X".into(),
             kind: DeviceKind::Headset,
             battery: pct.map(|percent| Battery { percent, charging: None }),
+            parts: Default::default(),
             asleep: pct.is_none(),
         }
     }
@@ -264,8 +296,10 @@ mod tests {
 
     #[test]
     fn waits_until_next_round() {
-        assert_eq!(plan_wait(20.0, Some(10.0), true), Some(Duration::from_secs(290)));
-        assert_eq!(plan_wait(20.0, None, true), Some(Duration::ZERO));
-        assert_eq!(plan_wait(20.0, Some(10.0), false), None);
+        assert_eq!(plan_wait(20.0, Some(10.0), true, None), Some(Duration::from_secs(290)));
+        assert_eq!(plan_wait(20.0, None, true, None), Some(Duration::ZERO));
+        assert_eq!(plan_wait(20.0, Some(10.0), false, None), None);
+        assert_eq!(plan_wait(20.0, Some(10.0), true, Some(70.0)), Some(Duration::from_secs(50)));
+        assert_eq!(plan_wait(20.0, Some(10.0), false, Some(70.0)), Some(Duration::from_secs(50)));
     }
 }

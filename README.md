@@ -65,6 +65,8 @@ Press it to watch with sound.
 
 There is also a page with the batteries of your Bluetooth headphones and mice, Xbox controllers and some wireless mice and keyboards. It is off until you turn it on.
 
+With their own 2.4 GHz receiver or cable it reads many mice, keyboards, headsets and controllers from Razer, ASUS, Logitech, SteelSeries, Corsair, HyperX, Glorious, Lamzu, Pulsar, Keychron, 8BitDo, GameSir, Sony and others, thanks to the readers of [BatTray](https://github.com/MertBak/battray) by MertBak.
+
 ## Your AI helpers, side by side
 
 Connect a coding tool and a mascot shows what it is doing: thinking, reading, writing, running tests or searching. When several work at once they line up, each in its own colour, and you are told when one is done or needs you.
