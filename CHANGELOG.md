@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.4.0
 
 ### New
 - The arrow in the top row opens a panel in the notch with the rest: quick buttons, brightness, the power mode, the charge limit and the icons of your background programs.
