@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.4.4
 
 ### Fixed
 - Holding down a volume or brightness key no longer makes Windows' own bar flicker beside the one in the notch.
