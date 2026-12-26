@@ -156,16 +156,17 @@ pub enum WayUp {
 /// Los colores de la Wi-Fi y el Bluetooth en su panel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RadioColors {
-    /// Azul y violeta, con cualquier tema: un énfasis rojo parece una avería.
+    /// Los dos azules, con cualquier tema: un énfasis rojo parece una avería.
     #[default]
-    Own,
     Blue,
+    /// Azul y violeta.
+    Own,
     /// Los dos con el énfasis de Rusty Files; sin él, azules.
     Theme,
 }
 
 impl RadioColors {
-    pub const ALL: [RadioColors; 3] = [RadioColors::Own, RadioColors::Blue, RadioColors::Theme];
+    pub const ALL: [RadioColors; 3] = [RadioColors::Blue, RadioColors::Own, RadioColors::Theme];
 
     pub fn wifi(self) -> Color {
         match self {
