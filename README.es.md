@@ -28,7 +28,7 @@
 
 Cerrado, Brimsy es un reloj pequeño. Lleve el puntero encima y se abre; con la rueda, o con dos dedos hacia los lados, cambia de página. Aparte el puntero y vuelve a ser un reloj.
 
-| **Menos del 1 %** | **3,8 MB** | **1 conexión** |
+| **Menos del 1 %** | **3,9 MB** | **1 conexión** |
 | :-- | :-- | :-- |
 | de un núcleo del procesador y unos 50 MB de memoria, cerrado y sin que pase nada | de descarga: un solo programa nativo, escrito en Rust y sin motor web dentro | a Internet de serie: las letras de las canciones, y solo cuando las abre |
 
