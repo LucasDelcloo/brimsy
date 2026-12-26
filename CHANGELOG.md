@@ -9,6 +9,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ### Better
 - Brimsy asks the Rusty Files dock for its icons itself. The next version of the dock only shares them when an add-on asks, so this version is needed there to replace its islands.
+- On the Agents page everything stands at the same height, also for a helper without a bar.
 
 ## 0.7.0
 

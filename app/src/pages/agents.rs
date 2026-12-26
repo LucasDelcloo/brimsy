@@ -223,12 +223,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 fn all(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, area: Rect, list: &[One]) -> Option<Who> {
     let (places, tiles) = places(list.len(), DeviceView::Tiles, area);
     let wall = crate::clock::unix_now();
+    let dy = tile_drop(list.iter().map(|o| shown_context(st, o).is_some()));
     let mut picked = None;
     for (one, r) in list.iter().take(MOST).zip(places) {
         let radius = if tiles { TILE_R } else { ROW_R };
         let resp = ui.tile(wid_n("agent.tile", key(one.who)), r, radius, palette::SURFACE, |ui, lit| {
             if tiles {
-                tile(ui, st, au, one, r, lit, wall);
+                tile(ui, st, au, one, r, dy, lit, wall);
             } else {
                 row(ui, st, au, one, r, wall);
             }
@@ -240,19 +241,27 @@ fn all(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, area: Rect, list: &[One]) 
     picked
 }
 
+/// Cuánto baja lo de las casillas: un poco si ninguna lleva barra debajo. Todas
+/// lo mismo; si cada una mirara la suya, no quedarían a la misma altura.
+fn tile_drop(bars: impl IntoIterator<Item = bool>) -> f32 {
+    if bars.into_iter().any(|bar| bar) {
+        0.0
+    } else {
+        6.0
+    }
+}
+
 /// Una casilla: la mascota, el nombre, lo que hace y lo lleno que está.
-fn tile(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, r: Rect, lit: f32, wall: i64) {
+#[allow(clippy::too_many_arguments)]
+fn tile(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, r: Rect, dy: f32, lit: f32, wall: i64) {
     let cx = r.center().x;
-    let context = shown_context(st, one);
-    // Sin barra debajo, un poco más abajo.
-    let dy = if context.is_some() { 0.0 } else { 6.0 };
     face(ui, st, au, one, Point::new(cx, r.y + 16.0 + dy), 0.82);
     let line = |y: f32| Rect::new(r.x + 6.0, r.y + y + dy, r.w - 12.0, 16.0);
     let name = TextStyle::new(11.5).weight(Weight::Semibold).color(palette::TEXT).center();
     ui.c.text(&one.name, line(29.0), &name);
     let small = TextStyle::new(10.5).color(state_ink(one)).center();
     ui.c.text(&one.doing(st.now, wall, false), line(43.5), &small);
-    if let Some(share) = context {
+    if let Some(share) = shown_context(st, one) {
         let bar = Rect::new(r.x + 12.0, r.bottom() - 11.0, r.w - 24.0 - 26.0, 4.0);
         meter(ui, wid_n("agent.bar", key(one.who)), bar, share);
         let text = percent((share * 100.0).round() as u32);
@@ -529,4 +538,16 @@ fn detail(ui: &mut Ui, st: &mut AppState, au: &mut AgentsUi, area: Rect, one: &O
         }
     }
     back
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_bar_sets_the_height_of_every_tile() {
+        assert_eq!(tile_drop([true, true, false]), 0.0);
+        assert_eq!(tile_drop([false, true]), 0.0);
+        assert!(tile_drop([false, false]) > 0.0, "sin barras, en medio");
+    }
 }
