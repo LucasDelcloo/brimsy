@@ -85,6 +85,36 @@ pub fn read() -> Option<RustyRow> {
     running_since_before(row.pid?, written).then_some(row)
 }
 
+/// Pide al dock que cuente su fila: solo escribe su archivo si ya está ahí,
+/// aunque esté vacío, para que nadie lo tenga sin haberlo pedido. Un dock que
+/// arranca lo ve él solo; al que ya está en marcha se le dice que mire. En un
+/// hilo: la tubería puede estar ocupada un momento.
+pub fn ask() {
+    let Some(file) = crate::addon::dock_row_path() else { return };
+    let spawned = std::thread::Builder::new().name("dock-ask".into()).spawn(move || {
+        // Sin la carpeta de Rusty Files no hay a quién pedírselo.
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) {
+            Ok(_) => crate::pinfo!("taskbar row: asked the dock for its row"),
+            Err(_) if file.exists() => {}
+            Err(_) => return,
+        }
+        for pipe in pipes() {
+            tell(&pipe, notchi_core::taskbar_row::ROW_TELL);
+        }
+    });
+    if let Err(e) = spawned {
+        crate::pwarn!("taskbar row: no thread: {e}");
+    }
+}
+
+/// Al desinstalar: sin su archivo, el dock deja de contar nada.
+pub fn forget() {
+    let Some(file) = crate::addon::dock_row_path() else { return };
+    for f in [file.with_file_name("dock-tray.json"), file] {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
 struct Process(HANDLE);
 impl Drop for Process {
     fn drop(&mut self) {
@@ -135,11 +165,20 @@ pub fn opens_start() -> bool {
     crate::addon::rusty_takes_win_key() && !read().is_some_and(|r| r.lends_start) && dock_runs()
 }
 
-/// Si hay un dock escuchando, cuente algo o no: su tubería existe. Mirar la
-/// lista no la abre.
+/// Si hay un dock escuchando, cuente algo o no: su tubería existe.
 fn dock_runs() -> bool {
-    let start = notchi_core::taskbar_row::PIPE.trim_start_matches(r"\\.\pipe\");
-    std::fs::read_dir(r"\\.\pipe\").is_ok_and(|all| all.flatten().any(|f| f.file_name().to_string_lossy().starts_with(start)))
+    !pipes().is_empty()
+}
+
+/// Las tuberías de los docks en marcha: uno con otra carpeta de ajustes tiene la
+/// suya. Mirar la lista no las abre.
+fn pipes() -> Vec<String> {
+    const ALL: &str = r"\\.\pipe\";
+    let names = std::fs::read_dir(ALL).into_iter().flatten().flatten();
+    names
+        .map(|f| format!("{ALL}{}", f.file_name().to_string_lossy()))
+        .filter(|p| p.starts_with(notchi_core::taskbar_row::PIPE))
+        .collect()
 }
 
 /// Lo que la Configuración enseña de él.

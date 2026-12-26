@@ -2292,6 +2292,7 @@ impl App {
         if let Some(file) = crate::addon::dock_row_path() {
             self.row_watched = true;
             services::look_watch::start_row(file, self.sink.clone());
+            services::rusty_dock::ask();
         }
     }
 

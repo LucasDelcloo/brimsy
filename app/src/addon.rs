@@ -327,6 +327,7 @@ pub fn uninstall() -> i32 {
         crate::pinfo!("uninstall: autostart value removed");
     }
     crate::agent_link::forget_inside(&root);
+    crate::services::rusty_dock::forget();
     // Si la instancia se cayó, Windows seguiría callado para siempre.
     crate::services::panels::quiet::give_back_now(false);
     code

@@ -133,6 +133,9 @@ pub fn tray(json: &str, pid: u32) -> Option<Vec<TrayIcon>> {
     Some(v.get("icons")?.as_array()?.iter().filter_map(icon).collect())
 }
 
+/// Que mire si se le ha pedido su fila.
+pub const ROW_TELL: &str = "row tell\n";
+
 pub const TRAY_TELL: &str = "tray tell\n";
 
 pub fn tray_click(key: u64, right: bool) -> String {
