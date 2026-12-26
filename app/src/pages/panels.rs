@@ -414,13 +414,20 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let half = (area.w - 8.0) / 2.0;
     let mut x = area.x;
     let tiles = [
-        (n.wifi, Icon::Wifi, "Wi-Fi", wifi_text, palette::BLUE, Do::Wifi as fn(bool) -> Do),
+        (
+            n.wifi,
+            Icon::Wifi,
+            "Wi-Fi",
+            wifi_text,
+            st.settings.radio_colors.wifi(),
+            Do::Wifi as fn(bool) -> Do,
+        ),
         (
             n.bluetooth,
             Icon::Bluetooth,
             "Bluetooth",
             bt_text,
-            palette::TASK_VIOLET,
+            st.settings.radio_colors.bluetooth(),
             Do::Bluetooth,
         ),
     ];
@@ -489,7 +496,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
     } else if n.wifi == Some(Radio::On) {
         let r = Rect::new(left, foot.y, PILL, PILL);
         let busy = st.panels.scanning(ui.now) || n.searching;
-        let color = if busy { palette::BLUE } else { palette::TEXT_DIM };
+        let color = if busy { st.settings.radio_colors.wifi() } else { palette::TEXT_DIM };
         let id = wid("panel.scan");
         if ui.icon_button(id, r, Icon::Reset, color, 14.0).clicked && !busy {
             st.cmd(Command::Panel(Do::Scan));
@@ -505,7 +512,13 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         let label = t!("Entrar en la red", "Sign in to the network");
         let r = Rect::new(left, foot.y, ui.pill_width(label, false, true), PILL);
         if ui
-            .pill(wid("panel.signin"), r, label, None, PillStyle::Primary(palette::BLUE))
+            .pill(
+                wid("panel.signin"),
+                r,
+                label,
+                None,
+                PillStyle::Primary(st.settings.radio_colors.wifi()),
+            )
             .clicked
         {
             st.cmd(Command::OpenUri(Uri::SignIn));
@@ -612,7 +625,7 @@ fn network_options(ui: &mut Ui, st: &mut AppState, w: &Wifi, joining: bool, r: R
     let (label, style) = match w.connected {
         _ if joining => (t!("Conectando…", "Connecting…"), PillStyle::Disabled),
         true => (t!("Desconectar", "Disconnect"), PillStyle::Neutral),
-        false => (t!("Conectar", "Connect"), PillStyle::Primary(palette::BLUE)),
+        false => (t!("Conectar", "Connect"), PillStyle::Primary(st.settings.radio_colors.wifi())),
     };
     let b = Rect::new(r.x, r.y, ui.pill_width(label, false, true), PILL);
     if ui.pill(wid("panel.join"), b, label, None, style).clicked && !joining {
@@ -639,7 +652,7 @@ fn network_options(ui: &mut Ui, st: &mut AppState, w: &Wifi, joining: bool, r: R
         crate::tips::tip(ui, id, sw, || {
             t!("Solo lo cambia un administrador", "Only an administrator can change this").into()
         });
-    } else if ui.switch(id, sw, auto, palette::BLUE) {
+    } else if ui.switch(id, sw, auto, st.settings.radio_colors.wifi()) {
         if w.saved {
             st.cmd(Command::Panel(Do::AutoJoin(w.name.clone(), !auto)));
         } else {
@@ -698,7 +711,7 @@ fn password(ui: &mut Ui, st: &mut AppState, n: &Network, name: &str, r: Rect) {
     let auto = st.ui.panels.auto.unwrap_or(true);
     let fits = secret.fits();
     let style = if fits {
-        PillStyle::Primary(palette::BLUE)
+        PillStyle::Primary(st.settings.radio_colors.wifi())
     } else {
         PillStyle::Disabled
     };
@@ -748,7 +761,11 @@ fn device_list(ui: &mut Ui, st: &mut AppState, all: &[Device], r: Rect) {
         // Un ratón o un teclado se conectan solos: no hay nada que pedirles.
         let at_once = one_click && d.audio;
         let c = Point::new(head.x + 13.0, head.center().y);
-        let ink = if d.connected { palette::TASK_VIOLET } else { palette::TEXT_FAINT };
+        let ink = if d.connected {
+            st.settings.radio_colors.bluetooth()
+        } else {
+            palette::TEXT_FAINT
+        };
         let icon = if d.audio { Icon::Headphones } else { kind_icon(&d.name) };
         ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), ink.mul_alpha(look.alpha));
         let battery = d.battery.map(notchi_core::i18n::percent);
@@ -805,7 +822,7 @@ fn device_options(ui: &mut Ui, st: &mut AppState, d: &Device, linking: Option<bo
         (Some(true), _) => (t!("Conectando…", "Connecting…"), PillStyle::Disabled),
         (Some(false), _) => (t!("Desconectando…", "Disconnecting…"), PillStyle::Disabled),
         (_, true) => (t!("Desconectar", "Disconnect"), PillStyle::Neutral),
-        (_, false) => (t!("Conectar", "Connect"), PillStyle::Primary(palette::TASK_VIOLET)),
+        (_, false) => (t!("Conectar", "Connect"), PillStyle::Primary(st.settings.radio_colors.bluetooth())),
     };
     let b = Rect::new(r.x, r.y, ui.pill_width(label, false, true), PILL);
     if ui.pill(wid("panel.link"), b, label, None, style).clicked && linking.is_none() {

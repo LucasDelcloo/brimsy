@@ -844,4 +844,9 @@ pub static TABLE: &[Entry] = &[
     ("Conectar con un clic", "Connect with one click", "Mit einem Klick verbinden"),
     ("Redes Wi-Fi y sonido Bluetooth", "Wi-Fi networks and Bluetooth audio", "WLAN-Netze und Bluetooth-Audio"),
     ("Apagado, un clic en una red o un dispositivo abre sus opciones: conectar, desconectar y si la red se conecta sola. Encendido, un clic conecta ya; el botón derecho abre las opciones.", "When off, a click on a network or a device opens its options: connect, disconnect and whether the network connects automatically. When on, a click connects at once, and a right-click opens the options.", "Aus: Ein Klick auf ein Netz oder Gerät öffnet seine Optionen: verbinden, trennen und ob sich das Netz automatisch verbindet. An: Ein Klick verbindet sofort, ein Rechtsklick öffnet die Optionen."),
+    ("Colores del panel de red", "Network panel colours", "Farben im Netzwerkbereich"),
+    ("Wi-Fi y Bluetooth", "Wi-Fi and Bluetooth", "WLAN und Bluetooth"),
+    ("Azul y violeta", "Blue and purple", "Blau und Violett"),
+    ("Todo azul", "All blue", "Alles blau"),
+    ("Como Rusty Files", "Like Rusty Files", "Wie Rusty Files"),
 ];

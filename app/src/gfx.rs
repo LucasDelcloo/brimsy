@@ -2071,6 +2071,11 @@ impl<'a> Canvas<'a> {
         self.g.look
     }
 
+    /// `c` with the accent in its place if it is the blue, to mix it.
+    pub fn accented(&self, c: Color) -> Color {
+        accented(c, self.g.accent)
+    }
+
     /// Run `f` painting colours exactly as given, outside the theme (Oyen's
     /// own face).
     pub fn unthemed<R>(&mut self, f: impl FnOnce(&mut Canvas<'a>) -> R) -> R {

@@ -3,6 +3,7 @@
 //! ordena; leerlo de Windows y dibujarlo es de la app.
 
 use crate::datetime::Date;
+use crate::geom::{palette, Color};
 use crate::ical::Occurrence;
 use crate::start::Apps;
 use serde::{Deserialize, Serialize};
@@ -150,6 +151,35 @@ pub enum WayUp {
     Short,
     Normal,
     Long,
+}
+
+/// Los colores de la Wi-Fi y el Bluetooth en su panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RadioColors {
+    /// Azul y violeta, con cualquier tema: un énfasis rojo parece una avería.
+    #[default]
+    Own,
+    Blue,
+    /// Los dos con el énfasis de Rusty Files; sin él, azules.
+    Theme,
+}
+
+impl RadioColors {
+    pub const ALL: [RadioColors; 3] = [RadioColors::Own, RadioColors::Blue, RadioColors::Theme];
+
+    pub fn wifi(self) -> Color {
+        match self {
+            RadioColors::Theme => palette::BLUE,
+            _ => palette::WIFI,
+        }
+    }
+
+    pub fn bluetooth(self) -> Color {
+        match self {
+            RadioColors::Own => palette::TASK_VIOLET,
+            other => other.wifi(),
+        }
+    }
 }
 
 impl WayUp {
@@ -1298,6 +1328,15 @@ mod tests {
         assert!(s.apps[0].level == 0.5 && !s.apps[0].muted);
         d.expect(&Do::AppMute("Player".into(), true), 0.0);
         assert!(d.sound.as_ref().unwrap().apps[0].muted);
+    }
+
+    #[test]
+    fn only_the_theme_choice_takes_the_accent() {
+        let red = Color::hex(0xFF4017);
+        let seen = |c: RadioColors| [c.wifi(), c.bluetooth()].map(|c| crate::rusty_skin::with_accent(c, red));
+        assert_eq!(seen(RadioColors::Own), [palette::WIFI, palette::TASK_VIOLET]);
+        assert_eq!(seen(RadioColors::Blue), [palette::WIFI; 2]);
+        assert_eq!(seen(RadioColors::Theme), [red; 2]);
     }
 
     #[test]

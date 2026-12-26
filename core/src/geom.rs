@@ -202,6 +202,9 @@ pub mod palette {
     pub const ORANGE: Color = Color::hex(0xFF9F0A);
     pub const RED: Color = Color::hex(0xFF453A);
     pub const BLUE: Color = Color::hex(0x0A84FF);
+    /// The same blue where it stays blue next to Rusty Files: a hair off, so
+    /// its accent does not take its place (`rusty_skin::with_accent`).
+    pub const WIFI: Color = Color::rgba(10.0 / 255.0, 132.0 / 255.0, 0.998, 1.0);
     pub const CYAN: Color = Color::hex(0x5AC8FA);
     pub const PURPLE: Color = Color::hex(0xBF5AF2);
     pub const YELLOW: Color = Color::hex(0xFFD60A);

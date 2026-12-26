@@ -7,7 +7,7 @@
 use crate::agent::{own_key, visible, Who};
 use crate::agent_hooks::Helper;
 use crate::glass_prefs::GlassPrefs;
-use crate::panels::{BackArrow, PullPick, WayUp};
+use crate::panels::{BackArrow, PullPick, RadioColors, WayUp};
 use crate::todo::{lenient, lenient_list};
 use serde::{Deserialize, Serialize};
 
@@ -1120,6 +1120,8 @@ pub struct Settings {
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub one_click_connect: bool,
     #[serde(deserialize_with = "lenient")]
+    pub radio_colors: RadioColors,
+    #[serde(deserialize_with = "lenient")]
     pub top_bar: TopBar,
     #[serde(deserialize_with = "lenient")]
     pub notch_width: NotchWidth,
@@ -1232,6 +1234,7 @@ impl Default for Settings {
             back_arrow: BackArrow::default(),
             way_up: WayUp::default(),
             one_click_connect: false,
+            radio_colors: RadioColors::default(),
             top_bar: TopBar::Off,
             notch_width: NotchWidth::Normal,
             windows_notes: false,

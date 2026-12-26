@@ -29,6 +29,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "back_arrow",
             "way_up",
             "one_click_connect",
+            "radio_colors",
             "top_bar",
         ],
         Section::Clock => &["clock_date", "time_format", "date_format"],

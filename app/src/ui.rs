@@ -382,7 +382,14 @@ impl<'a, 'g> Ui<'a, 'g> {
         let side = |on: bool| if on { 1.0 } else { 0.0 };
         let t = self.ease(wid_in(id, ".side", 0), side(on), side(on != resp.clicked), SWITCH_S);
         let off = Color::lerp(palette::TRACK, palette::SURFACE_HOVER, f.hover);
-        self.c.fill_rrect(r, r.h / 2.0, Color::lerp(off, accent, t));
+        // En reposo, el color tal cual: mezclado ya no es exactamente el azul
+        // que cede su sitio al énfasis de Rusty Files.
+        let track = match t {
+            t if t >= 1.0 => accent,
+            t if t <= 0.0 => off,
+            t => Color::lerp(off, self.c.accented(accent), t),
+        };
+        self.c.fill_rrect(r, r.h / 2.0, track);
         let d = r.h - 4.0;
         let x = lerp(r.x + 2.0, r.right() - 2.0 - d, t);
         self.c.fill_rrect(Rect::new(x, r.y + 2.0, d, d), d / 2.0, palette::ON_ACCENT);

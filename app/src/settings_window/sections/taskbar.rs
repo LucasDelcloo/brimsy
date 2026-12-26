@@ -1,7 +1,7 @@
 //! La fila de arriba como barra de tareas, y a lo ancho de la pantalla.
 
 use super::*;
-use notchi_core::panels::{BackArrow, PullPick, WayUp};
+use notchi_core::panels::{BackArrow, PullPick, RadioColors, WayUp};
 use notchi_core::settings::TopBar;
 
 pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
@@ -115,8 +115,9 @@ fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "",
         t!("Un panel es más alto que las páginas. Al volver, el notch se encoge y el puntero puede quedar fuera: esto es lo que espera antes de cerrarse.", "A panel is taller than the pages. When you go back, the notch shrinks and the pointer may end up outside it: this is how long it waits before closing."),
         t!("Apagado, un clic en una red o un dispositivo abre sus opciones: conectar, desconectar y si la red se conecta sola. Encendido, un clic conecta ya; el botón derecho abre las opciones.", "When off, a click on a network or a device opens its options: connect, disconnect and whether the network connects automatically. When on, a click connects at once, and a right-click opens the options."),
+        "",
     ];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 4], &more);
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 5], &more);
     let slot = row(
         ui,
         rows[0],
@@ -192,4 +193,22 @@ fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Redes Wi-Fi y sonido Bluetooth", "Wi-Fi networks and Bluetooth audio")),
         &mut s.one_click_connect,
     );
+    let slot = row(
+        ui,
+        rows[4],
+        None,
+        t!("Colores del panel de red", "Network panel colours"),
+        Some(t!("Wi-Fi y Bluetooth", "Wi-Fi and Bluetooth")),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    let names = RadioColors::ALL.map(|c| match c {
+        RadioColors::Own => t!("Azul y violeta", "Blue and purple"),
+        RadioColors::Blue => t!("Todo azul", "All blue"),
+        RadioColors::Theme => t!("Como Rusty Files", "Like Rusty Files"),
+    });
+    let at = RadioColors::ALL.iter().position(|c| *c == s.radio_colors).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.radio_colors"), slot, &names, at) {
+        s.radio_colors = RadioColors::ALL[i];
+    }
 }
