@@ -242,12 +242,15 @@ impl FullscreenWatcher {
     /// que da el shell (`QUNS_BUSY` y compañía) cambia sin avisar, y al
     /// cerrar un juego puede seguir un instante en "pantalla completa" con un
     /// navegador maximizado delante (D93).
-    pub fn recheck(&self) {
-        if let Some(w) = current() {
-            if let Some(on) = reevaluate(&w, None) {
-                w.sink.send(AppEvent::Fullscreen(on));
-            }
+    ///
+    /// Devuelve cómo está ahora, haya cambiado o no.
+    pub fn recheck(&self) -> Option<bool> {
+        let w = current()?;
+        if let Some(on) = reevaluate(&w, None) {
+            // Detrás de lo que siga en la cola, como en el AppBar.
+            w.sink.send(AppEvent::Fullscreen(on));
         }
+        Some(w.fullscreen.get())
     }
 
     pub fn stop(self) {

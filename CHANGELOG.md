@@ -11,6 +11,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ### Better
 - Settings → AI helpers has three parts now: Connections, Agents page, and Notices and mascot.
 - The open notch answers the pointer at once, also on a page where little moves.
+- After a full-screen video the notch comes back by itself. It could stay away until you switched to another window.
 
 ## 0.6.0
 

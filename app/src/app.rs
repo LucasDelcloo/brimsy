@@ -1635,8 +1635,12 @@ impl App {
             }
             WM_APP_APPBAR => {
                 // `on_appbar_message` también manda el evento por el canal.
-                if let Some(w) = &self.fullscreen_watch {
-                    w.on_appbar_message(wp, lp, self.monitor.handle);
+                let news = self
+                    .fullscreen_watch
+                    .as_ref()
+                    .and_then(|w| w.on_appbar_message(wp, lp, self.monitor.handle));
+                if news.is_none() && self.fullscreen {
+                    self.look_again_soon();
                 }
                 Some(LRESULT(0))
             }
@@ -1861,10 +1865,8 @@ impl App {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_FULLSCREEN_RECHECK);
                 }
+                self.look_at_fullscreen();
                 if self.fullscreen {
-                    if let Some(w) = &self.fullscreen_watch {
-                        w.recheck();
-                    }
                     self.fullscreen_rechecks += 1;
                     self.arm_fullscreen_recheck();
                 }
@@ -2115,6 +2117,8 @@ impl App {
             AppEvent::Fullscreen(on) => {
                 if on != self.fullscreen {
                     self.set_fullscreen(on);
+                } else if on {
+                    self.look_again_soon();
                 }
             }
             AppEvent::Foreground => {
@@ -2544,7 +2548,9 @@ impl App {
 
     fn expand(&mut self) {
         // Escondido por una pantalla completa no se abre (D93): ni la bandeja
-        // ni un hover que estaba en marcha.
+        // ni un hover que estaba en marcha. Pero quien lo pide puede haber
+        // salido ya de ella.
+        self.look_at_fullscreen();
         if self.fullscreen || self.aside.away() {
             return;
         }
@@ -3963,6 +3969,7 @@ impl App {
     /// escondido (a pantalla completa) o apartado.
     fn on_shortcut(&mut self, a: Action) {
         pinfo!("hotkeys: {a:?}");
+        self.look_at_fullscreen();
         let away = self.fullscreen || self.aside.away();
         let pages = self.st.settings.pages;
         match a {
@@ -4800,6 +4807,25 @@ impl App {
             pinfo!("rest: asleep");
         }
         self.request_frame();
+    }
+
+    /// Mira ahora si algo sigue a pantalla completa, y vuelve si ya no.
+    fn look_at_fullscreen(&mut self) {
+        let now = match (&self.fullscreen_watch, self.fullscreen) {
+            (Some(w), true) => w.recheck(),
+            _ => None,
+        };
+        if now == Some(false) {
+            self.set_fullscreen(false);
+        }
+    }
+
+    /// Llegó una señal y todo parece igual: Windows avisa una sola vez de que
+    /// se salió, y si el navegador aún no había terminado, el notch se quedaba
+    /// escondido hasta el siguiente cambio de ventana. Otra ronda de vistazos.
+    fn look_again_soon(&mut self) {
+        self.fullscreen_rechecks = 0;
+        self.arm_fullscreen_recheck();
     }
 
     /// El siguiente vistazo a la pantalla completa, si quedan (D93).
