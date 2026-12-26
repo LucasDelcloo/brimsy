@@ -32,7 +32,7 @@ Closed, Brimsy is a small clock. Point at it and it opens; turn the wheel or swi
 | :-- | :-- | :-- |
 | of one processor core and about 50 MB of memory while closed and nothing happens | to download: one native program written in Rust, with no browser engine inside | to the Internet by default: song lyrics, and only when you open them |
 
-## See it in 47 seconds
+## See it in 46 seconds
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/#film"><picture>
