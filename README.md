@@ -115,7 +115,7 @@ An experiment, off until you turn it on in Settings → Taskbar: the top row of 
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src=".github/readme/panel-network-en.webp" width="100%" alt="The network panel: Wi-Fi and Bluetooth switches and three networks"><br><b>Network</b><br>Wi-Fi, Bluetooth and the networks around you.</td>
+<td width="50%" valign="top"><img src=".github/readme/panel-network-en.webp" width="100%" alt="The network panel: Wi-Fi and Bluetooth switches and three networks"><br><b>Network</b><br>Wi-Fi, Bluetooth and the networks around you. Click one to connect, or to choose whether it connects automatically.</td>
 <td width="50%" valign="top"><img src=".github/readme/panel-volume-en.webp" width="100%" alt="The sound panel: speakers, microphone and the volume of two programs"><br><b>Sound</b><br>Outputs, microphone and the volume of each program.</td>
 </tr>
 <tr>

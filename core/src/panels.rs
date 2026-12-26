@@ -200,6 +200,12 @@ pub struct Wifi {
     pub connected: bool,
     /// Es de las de casa (WPA2 o WPA3 con contraseña): se puede escribir aquí.
     pub typed: bool,
+    /// Abierta del todo: sin contraseña ni cifrado.
+    pub plain: bool,
+    /// Si Windows se conecta solo a ella; `None` si no la guarda.
+    pub auto: Option<bool>,
+    /// Lo decide un administrador: aquí solo se enseña.
+    pub auto_locked: bool,
 }
 
 /// Cómo se entra en una red.
@@ -226,6 +232,32 @@ impl Wifi {
             _ => Way::Windows,
         }
     }
+
+    /// Si se puede elegir que Windows se conecte solo, y cómo está. En una
+    /// nueva es lo que se hará al entrar: las de casa, solas, como siempre; las
+    /// abiertas no se guardan si no se pide.
+    pub fn auto_choice(&self) -> Option<bool> {
+        match self.auto {
+            Some(on) => Some(on),
+            None if self.saved => None,
+            None if self.typed => Some(true),
+            None => self.plain.then_some(false),
+        }
+    }
+}
+
+/// Mientras Windows busca solo da la red en la que se está: las que había hace
+/// un momento (`before`) se quedan a la vista hasta que termina.
+pub fn still_there(mut now: Vec<Wifi>, before: &[Wifi]) -> Vec<Wifi> {
+    let gone = before.iter().filter(|b| !now.iter().any(|n| n.name == b.name));
+    let gone: Vec<Wifi> = gone
+        .map(|b| Wifi {
+            connected: false,
+            ..b.clone()
+        })
+        .collect();
+    now.extend(gone);
+    networks(now)
 }
 
 /// Una contraseña camino de Windows: no sale en el log y se borra al soltarla.
@@ -326,6 +358,10 @@ pub fn networks(raw: Vec<Wifi>) -> Vec<Wifi> {
                 o.saved |= w.saved;
                 o.connected |= w.connected;
                 o.typed |= w.typed;
+                o.plain &= w.plain;
+                // Con dos perfiles, basta uno que se conecte solo.
+                o.auto = o.auto.max(w.auto);
+                o.auto_locked |= w.auto_locked;
             }
             None => out.push(w),
         }
@@ -508,6 +544,8 @@ pub struct Network {
     pub wifi: Option<Radio>,
     pub bluetooth: Option<Radio>,
     pub list: Vec<Wifi>,
+    /// Windows aún está buscando: pueden llegar más.
+    pub searching: bool,
     /// Windows no enseña las redes sin permiso de ubicación.
     pub hidden: bool,
     /// La red pide entrar en su página (un hotel, un tren).
@@ -704,8 +742,11 @@ pub enum Do {
     Bluetooth(bool),
     /// Entrar en una red guardada o abierta.
     Join(String),
-    /// Entrar en una red con la contraseña que se acaba de escribir.
-    JoinWith(String, Secret),
+    /// Entrar en una red nueva y guardarla: con la contraseña que se acaba de
+    /// escribir (vacía en una abierta), y si Windows entrará solo otras veces.
+    JoinWith(String, Secret, bool),
+    /// Que Windows se conecte solo a una red guardada, o no.
+    AutoJoin(String, bool),
     /// Salir de la red.
     Leave,
     /// Buscar redes otra vez.
@@ -817,7 +858,7 @@ impl Data {
                     n.bluetooth = Some(on(*b));
                 }
             }
-            Do::Join(name) | Do::JoinWith(name, _) => {
+            Do::Join(name) | Do::JoinWith(name, ..) => {
                 let wait = if matches!(what, Do::Join(_)) { JOIN_S } else { JOIN_WITH_S };
                 self.joining = Some((name.clone(), now + wait));
                 if let Some(n) = &mut self.network {
@@ -827,6 +868,11 @@ impl Data {
             Do::Leave => {
                 for w in self.network.iter_mut().flat_map(|n| &mut n.list) {
                     w.connected = false;
+                }
+            }
+            Do::AutoJoin(name, on) => {
+                for w in self.network.iter_mut().flat_map(|n| &mut n.list).filter(|w| w.name == *name) {
+                    w.auto = w.auto.map(|_| *on);
                 }
             }
             Do::Scan => self.scanning = now + SCAN_S,
@@ -973,6 +1019,7 @@ mod tests {
             saved,
             connected,
             typed: false,
+            ..Default::default()
         }
     }
 
@@ -1107,7 +1154,7 @@ mod tests {
         let secret = |s: &str| Secret(s.into());
         let s = secret("correct horse");
         assert!(s.fits() && !secret("short").fits() && !secret(&"a".repeat(64)).fits());
-        assert!(!format!("{:?}", Do::JoinWith("Home".into(), s)).contains("horse"));
+        assert!(!format!("{:?}", Do::JoinWith("Home".into(), s, true)).contains("horse"));
         let mut gone = String::from("é secret");
         wipe(&mut gone);
         assert!(gone.is_empty());
@@ -1196,7 +1243,7 @@ mod tests {
             ..Default::default()
         }));
         assert!(!d.joining("Home", 11.0), "ya está dentro");
-        d.expect(&Do::JoinWith("Work".into(), Secret::default()), 10.0);
+        d.expect(&Do::JoinWith("Work".into(), Secret::default(), true), 10.0);
         d.expect(&Do::Link("A".into(), true), 10.0);
         d.expect(&Do::Scan, 10.0);
         assert!(d.joining("Work", 29.0) && d.scanning(11.0) && !d.scanning(15.0));
@@ -1251,6 +1298,48 @@ mod tests {
         assert!(s.apps[0].level == 0.5 && !s.apps[0].muted);
         d.expect(&Do::AppMute("Player".into(), true), 0.0);
         assert!(d.sound.as_ref().unwrap().apps[0].muted);
+    }
+
+    #[test]
+    fn who_decides_that_windows_connects_by_itself() {
+        let base = wifi("a", 50, false, false);
+        assert_eq!(base.auto_choice(), None, "con usuario: se hace en Windows");
+        let home = Wifi {
+            typed: true,
+            ..base.clone()
+        };
+        let open = Wifi {
+            secured: false,
+            plain: true,
+            ..base.clone()
+        };
+        assert_eq!((home.auto_choice(), open.auto_choice()), (Some(true), Some(false)));
+        let saved = |auto| Wifi {
+            saved: true,
+            auto,
+            ..home.clone()
+        };
+        assert_eq!(
+            [Some(false), Some(true), None].map(|a| saved(a).auto_choice()),
+            [Some(false), Some(true), None]
+        );
+        let mut d = Data::default();
+        d.take(News::Network(Network {
+            list: vec![saved(Some(true))],
+            ..Default::default()
+        }));
+        d.expect(&Do::AutoJoin("a".into(), false), 0.0);
+        assert_eq!(d.network.unwrap().list[0].auto, Some(false));
+    }
+
+    #[test]
+    fn the_networks_of_a_moment_ago_stay_while_windows_looks() {
+        let before = [wifi("Home", 70, true, true), wifi("Cafe", 40, false, false)];
+        let now = still_there(vec![wifi("Work", 60, true, true)], &before);
+        let seen: Vec<_> = now.iter().map(|w| (w.name.as_str(), w.connected)).collect();
+        assert_eq!(seen, [("Work", true), ("Home", false), ("Cafe", false)]);
+        let same = still_there(vec![wifi("Home", 20, true, false)], &before);
+        assert!(same[0].signal == 20 && !same[0].connected && same.len() == 2, "vale lo de ahora");
     }
 
     #[test]

@@ -115,7 +115,7 @@ Un experimento, apagado hasta que lo encienda en Configuración → Barra de tar
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src=".github/readme/panel-network-es.webp" width="100%" alt="El panel de red: los interruptores de Wi-Fi y Bluetooth y tres redes"><br><b>Red</b><br>Wi-Fi, Bluetooth y las redes que tiene cerca.</td>
+<td width="50%" valign="top"><img src=".github/readme/panel-network-es.webp" width="100%" alt="El panel de red: los interruptores de Wi-Fi y Bluetooth y tres redes"><br><b>Red</b><br>Wi-Fi, Bluetooth y las redes que tiene cerca. Pulse una para conectarse o para elegir si se conecta sola.</td>
 <td width="50%" valign="top"><img src=".github/readme/panel-volume-es.webp" width="100%" alt="El panel de sonido: altavoces, micrófono y el volumen de dos programas"><br><b>Sonido</b><br>Salidas, micrófono y el volumen de cada programa.</td>
 </tr>
 <tr>

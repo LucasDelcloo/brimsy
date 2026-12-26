@@ -1115,6 +1115,10 @@ pub struct Settings {
     pub back_arrow: BackArrow,
     #[serde(deserialize_with = "lenient")]
     pub way_up: WayUp,
+    /// En los paneles de Wi-Fi y Bluetooth, un clic conecta en vez de enseñar
+    /// las opciones.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub one_click_connect: bool,
     #[serde(deserialize_with = "lenient")]
     pub top_bar: TopBar,
     #[serde(deserialize_with = "lenient")]
@@ -1227,6 +1231,7 @@ impl Default for Settings {
             pull_down: PullPick::default(),
             back_arrow: BackArrow::default(),
             way_up: WayUp::default(),
+            one_click_connect: false,
             top_bar: TopBar::Off,
             notch_width: NotchWidth::Normal,
             windows_notes: false,

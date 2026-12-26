@@ -28,6 +28,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "pull_down",
             "back_arrow",
             "way_up",
+            "one_click_connect",
             "top_bar",
         ],
         Section::Clock => &["clock_date", "time_format", "date_format"],

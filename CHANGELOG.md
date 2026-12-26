@@ -2,6 +2,17 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- Click a network in the network panel and its options open under it: connect or disconnect, and whether Windows connects to it automatically. The info button opens the Wi-Fi page of Windows. Bluetooth devices work the same way.
+- *Connect with one click*, in Settings → Taskbar → Panels, connects at once instead. It is off until you turn it on.
+
+### Better
+- The other networks around you show up much sooner when you open the panel.
+- A network without internet says so, like the icon above it, instead of Connected.
+- With a second screen, the brightness bars are all the same length.
+
 ## 0.7.1
 
 ### New

@@ -15,7 +15,7 @@ use notchi_core::fade::{Glide, HOVER_S};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
     ago, groups, wipe, Ago, Data, Device, Do, Gear, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Screen, Secret, Show,
-    Sound, Way,
+    Sound, Way, Wifi,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
@@ -36,6 +36,9 @@ const GAP: f32 = 10.0;
 /// Una fila de una lista, y las que se ven a la vez.
 const ROW: f32 = 30.0;
 const MAX_NETWORKS: usize = 5;
+/// Lo que se abre bajo una red o un dispositivo, y lo que tarda (s).
+const MORE: f32 = 40.0;
+const MORE_S: f64 = 0.2;
 const MAX_OUTPUTS: usize = 3;
 const MAX_APPS: usize = 4;
 const TILE: f32 = 50.0;
@@ -80,8 +83,10 @@ pub struct PanelsUi {
     typing: Option<String>,
     secret: Secret,
     reveal: bool,
-    /// Se pulsó la red en la que se está: enseña cómo salir.
-    leaving: bool,
+    /// La fila abierta (una red o un dispositivo), con sus opciones debajo.
+    open: Option<u64>,
+    /// Lo que se eligió para una red nueva: si Windows entrará solo.
+    auto: Option<bool>,
     /// Las pantallas en lugar de los botones rápidos.
     projecting: bool,
     /// Todos los micrófonos en lugar de los programas.
@@ -156,9 +161,32 @@ impl PanelsUi {
     fn look_at(&mut self, devices: bool) {
         self.forget_secret();
         self.devices = devices;
-        self.leaving = false;
+        self.open = None;
+        self.auto = None;
         self.rows.reset();
     }
+
+    /// Abre la fila `id`, o la cierra si lo estaba.
+    fn toggle(&mut self, id: u64) {
+        self.open = (self.open != Some(id)).then_some(id);
+        self.auto = None;
+    }
+
+    /// Lo que se suma a la lista por la fila abierta, si sigue en ella.
+    fn opened(&self, mut ids: impl Iterator<Item = u64>) -> f32 {
+        match self.open {
+            Some(o) if ids.any(|id| id == o) => MORE,
+            _ => 0.0,
+        }
+    }
+}
+
+fn net_id(w: &Wifi) -> u64 {
+    wid(&w.name)
+}
+
+fn device_id(d: &Device) -> u64 {
+    wid(&format!("{}{}", d.address, d.name))
 }
 
 /// Lo alto que es el notch con el panel `kind`.
@@ -277,7 +305,8 @@ fn shows_devices(n: &Network, p: &PanelsUi) -> bool {
 fn middle(n: &Network, p: &PanelsUi) -> f32 {
     let rows = |k: usize| k.min(MAX_NETWORKS) as f32 * ROW;
     if shows_devices(n, p) {
-        rows(n.devices.as_ref().map_or(1, |d| d.len().max(1)))
+        let all = n.devices.iter().flatten();
+        rows(n.devices.as_ref().map_or(1, |d| d.len().max(1))) + p.opened(all.map(device_id))
     } else if p.typing.is_some() {
         FORM
     } else if n.list.is_empty() {
@@ -287,8 +316,61 @@ fn middle(n: &Network, p: &PanelsUi) -> f32 {
             0.0
         }
     } else {
-        rows(n.list.len())
+        rows(n.list.len()) + p.opened(n.list.iter().map(net_id))
     }
+}
+
+/// Los bordes de una lista con una fila abierta, que crece y se cierra poco a
+/// poco, y lo que asoma de cada una.
+fn opening(ui: &mut Ui, ids: &[u64], open: Option<u64>) -> (Vec<f32>, Vec<f32>) {
+    let secs = if ui.input.calm { 0.001 } else { MORE_S };
+    let more: Vec<f32> = ids
+        .iter()
+        .map(|id| ui.ease(wid_n("panel.more", *id), 0.0, if open == Some(*id) { MORE } else { 0.0 }, secs))
+        .collect();
+    let mut edges = vec![0.0];
+    for m in &more {
+        edges.push(edges[edges.len() - 1] + ROW + m);
+    }
+    (edges, more)
+}
+
+/// Abre o cierra la fila `i` y, si queda fuera, desliza la lista hasta verla.
+fn toggle_row(p: &mut PanelsUi, rows: &mut SoftRows, ids: &[u64], i: usize) {
+    p.toggle(ids[i]);
+    if p.open.is_some() {
+        let mut edges = even(ids.len(), ROW);
+        edges[i + 1..].iter_mut().for_each(|e| *e += MORE);
+        rows.reveal(&edges, i, ids.len().min(MAX_NETWORKS) as f32 * ROW + MORE);
+    }
+}
+
+/// Las opciones de una fila abierta: `draw` recibe su sitio, a la altura de los
+/// botones. Aparecen mientras se abre, y solo se ve lo que cabe.
+fn options(ui: &mut Ui, look: &RowLook, tall: f32, draw: impl FnOnce(&mut Ui, Rect)) {
+    if tall < 1.0 {
+        return;
+    }
+    let under = Rect::new(look.r.x, look.r.y + ROW, look.r.w, tall);
+    let r = Rect::new(under.x + 34.0, under.y + 3.0, under.w - 34.0 - 8.0, PILL);
+    let outer = ui.c.alpha();
+    ui.c.set_alpha(outer * look.shown * (tall / MORE).clamp(0.0, 1.0));
+    ui.c.clip(look.seen(under));
+    draw(ui, r);
+    ui.c.unclip();
+    ui.c.set_alpha(outer);
+}
+
+/// La "i" del final de las opciones: lo que Windows sabe de esa red o ese
+/// dispositivo, en su propia página. Devuelve lo que queda a su izquierda.
+fn details(ui: &mut Ui, st: &mut AppState, r: Rect, page: Uri) -> Rect {
+    let id = wid("panel.details");
+    let b = Rect::new(r.right() - PILL, r.y, PILL, PILL);
+    if ui.icon_button(id, b, Icon::Info, palette::TEXT_DIM, 16.0).clicked {
+        st.cmd(Command::OpenUri(page));
+    }
+    crate::tips::tip(ui, id, b, || t!("Más en Windows", "More in Windows").into());
+    Rect::new(r.x, r.y, r.w - PILL - 6.0, r.h)
 }
 
 /// El fondo de un botón que se enciende; devuelve si se pulsó y el color de lo que
@@ -406,7 +488,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
         }
     } else if n.wifi == Some(Radio::On) {
         let r = Rect::new(left, foot.y, PILL, PILL);
-        let busy = st.panels.scanning(ui.now);
+        let busy = st.panels.scanning(ui.now) || n.searching;
         let color = if busy { palette::BLUE } else { palette::TEXT_DIM };
         let id = wid("panel.scan");
         if ui.icon_button(id, r, Icon::Reset, color, 14.0).clicked && !busy {
@@ -470,15 +552,16 @@ fn tile(ui: &mut Ui, n: u64, r: Rect, icon: Icon, title: &str, text: &str, radio
 
 fn network_list(ui: &mut Ui, st: &mut AppState, n: &Network, r: Rect) {
     let all = &n.list;
-    let edges = even(all.len(), ROW);
-    let ids: Vec<u64> = all.iter().map(|w| wid(&w.name)).collect();
+    let ids: Vec<u64> = all.iter().map(net_id).collect();
+    let (edges, more) = opening(ui, &ids, st.ui.panels.open);
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
-    rows.arrange(&ids, &edges, ui.now);
+    rows.arrange(&ids, &even(all.len(), ROW), ui.now);
     let view = rows.begin(ui, r, ROW, &edges, |_| true);
     for (i, w) in all.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        let resp = ui.button(wid_n("panel.wifi", ids[i]), look.seen(look.r));
-        let cy = look.r.center().y;
+        let head = Rect::new(look.r.x, look.r.y, look.r.w, ROW);
+        let resp = ui.button(wid_n("panel.wifi", ids[i]), look.seen(head));
+        let cy = head.center().y;
         bars(ui, Point::new(look.r.x + 8.0, cy + 6.0), w.bars(), look.alpha);
         let right = 112.0;
         let name = Rect::new(look.r.x + 34.0, look.r.y, look.r.w - 34.0 - right - 8.0, ROW);
@@ -487,48 +570,102 @@ fn network_list(ui: &mut Ui, st: &mut AppState, n: &Network, r: Rect) {
             ui.c.text(&w.name, r, &s.color(palette::TEXT.mul_alpha(look.alpha)));
         });
         let joining = st.panels.joining(&w.name, ui.now);
-        if w.connected && st.ui.panels.leaving {
-            let label = t!("Desconectar", "Disconnect");
-            let pw = ui.pill_width(label, false, true);
-            let pr = Rect::new(look.r.right() - pw - 4.0, cy - 12.0, pw, 24.0);
-            if ui.pill(wid("panel.leave"), look.seen(pr), label, None, PillStyle::Neutral).clicked {
-                st.ui.panels.leaving = false;
-                st.cmd(Command::Panel(Do::Leave));
-                continue;
+        // Dentro de la red no es tener Internet: se dice lo mismo que el icono
+        // de la fila.
+        let offline = matches!(st.online, Some((false, _)));
+        let (text, color) = match w {
+            w if w.connected && n.sign_in => (t!("Pide entrar", "Needs sign-in"), palette::ORANGE),
+            w if w.connected && offline => (t!("Sin Internet", "No internet"), palette::ORANGE),
+            w if w.connected => (t!("Conectada", "Connected"), palette::GREEN),
+            _ if joining => (t!("Conectando…", "Connecting…"), palette::TEXT),
+            w if n.failed.as_deref() == Some(&w.name) => (t!("No se pudo entrar", "Couldn't join"), palette::ORANGE),
+            w if w.saved => (t!("Guardada", "Saved"), palette::TEXT_DIM),
+            w if !w.secured => (t!("Abierta", "Open"), palette::TEXT_DIM),
+            _ => (t!("Con contraseña", "Password"), palette::TEXT_FAINT),
+        };
+        let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
+        ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
+        options(ui, &look, more[i], |ui, r| network_options(ui, st, w, joining, r));
+        // El botón derecho enseña las opciones también cuando un clic conecta.
+        let at_once = st.settings.one_click_connect && !w.connected && resp.clicked;
+        if at_once {
+            if !joining {
+                enter(ui, st, w);
             }
-        } else {
-            let (text, color) = match w {
-                w if w.connected => (t!("Conectada", "Connected"), palette::GREEN),
-                _ if joining => (t!("Conectando…", "Connecting…"), palette::TEXT),
-                w if n.failed.as_deref() == Some(&w.name) => (t!("No se pudo entrar", "Couldn't join"), palette::ORANGE),
-                w if w.saved => (t!("Guardada", "Saved"), palette::TEXT_DIM),
-                w if !w.secured => (t!("Abierta", "Open"), palette::TEXT_DIM),
-                _ => (t!("Con contraseña", "Password"), palette::TEXT_FAINT),
-            };
-            let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
-            ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
-        }
-        if !resp.clicked || joining {
-            continue;
-        }
-        if w.connected {
-            // Salir de la red pide un segundo clic, en su botón.
-            st.ui.panels.leaving ^= true;
-            continue;
-        }
-        match w.way() {
-            Way::Join => st.cmd(Command::Panel(Do::Join(w.name.clone()))),
-            Way::Type => {
-                let p = &mut st.ui.panels;
-                p.forget_secret();
-                p.typing = Some(w.name.clone());
-                ui.focus_field(wid("panel.secret"), "", 63);
-            }
-            Way::Windows => st.cmd(Command::OpenUri(Uri::Networks)),
+        } else if resp.clicked || resp.rclicked {
+            toggle_row(&mut st.ui.panels, &mut rows, &ids, i);
+            ui.request_repaint();
         }
     }
     view.end(ui);
     st.ui.panels.rows = rows;
+}
+
+/// Lo que se puede hacer con una red: entrar o salir, y si Windows entra solo.
+fn network_options(ui: &mut Ui, st: &mut AppState, w: &Wifi, joining: bool, r: Rect) {
+    let r = match w {
+        // De una que no conoce, Windows no tiene nada que enseñar.
+        w if w.connected => details(ui, st, r, Uri::Wifi),
+        w if w.saved => details(ui, st, r, Uri::SavedNetworks),
+        _ => r,
+    };
+    let (label, style) = match w.connected {
+        _ if joining => (t!("Conectando…", "Connecting…"), PillStyle::Disabled),
+        true => (t!("Desconectar", "Disconnect"), PillStyle::Neutral),
+        false => (t!("Conectar", "Connect"), PillStyle::Primary(palette::BLUE)),
+    };
+    let b = Rect::new(r.x, r.y, ui.pill_width(label, false, true), PILL);
+    if ui.pill(wid("panel.join"), b, label, None, style).clicked && !joining {
+        if w.connected {
+            st.ui.panels.open = None;
+            st.cmd(Command::Panel(Do::Leave));
+        } else {
+            enter(ui, st, w);
+        }
+    }
+    let Some(auto) = w.auto_choice() else { return };
+    let auto = if w.saved { auto } else { st.ui.panels.auto.unwrap_or(auto) };
+    let id = wid("panel.auto");
+    let sw = Rect::new(r.right() - 34.0, r.center().y - 9.5, 34.0, 19.0);
+    let ink = if w.auto_locked { palette::TEXT_FAINT } else { palette::TEXT_DIM };
+    let tr = Rect::new(b.right() + 8.0, r.y, sw.x - b.right() - 16.0, r.h);
+    ui.c.text(t!("Conectar sola", "Connect automatically"), tr, &line(11.5).color(ink).right());
+    if w.auto_locked {
+        // Quieto: lo decide otro.
+        ui.c.fill_rrect(sw, sw.h / 2.0, palette::SURFACE);
+        let x = if auto { sw.right() - 17.0 } else { sw.x + 2.0 };
+        ui.c.fill_rrect(Rect::new(x, sw.y + 2.0, 15.0, 15.0), 7.5, palette::TEXT_FAINT);
+        ui.button(id, sw);
+        crate::tips::tip(ui, id, sw, || {
+            t!("Solo lo cambia un administrador", "Only an administrator can change this").into()
+        });
+    } else if ui.switch(id, sw, auto, palette::BLUE) {
+        if w.saved {
+            st.cmd(Command::Panel(Do::AutoJoin(w.name.clone(), !auto)));
+        } else {
+            st.ui.panels.auto = Some(!auto);
+        }
+        ui.request_repaint();
+    }
+}
+
+/// Entra en una red: ya, o después de escribir su contraseña.
+fn enter(ui: &mut Ui, st: &mut AppState, w: &Wifi) {
+    match w.way() {
+        // Una abierta solo se guarda si se pide.
+        Way::Join if !w.saved && w.plain && st.ui.panels.auto == Some(true) => {
+            st.cmd(Command::Panel(Do::JoinWith(w.name.clone(), Secret::default(), true)))
+        }
+        Way::Join => st.cmd(Command::Panel(Do::Join(w.name.clone()))),
+        Way::Type => {
+            let p = &mut st.ui.panels;
+            p.forget_secret();
+            p.typing = Some(w.name.clone());
+            ui.focus_field(wid("panel.secret"), "", 63);
+        }
+        Way::Windows => st.cmd(Command::OpenUri(Uri::Networks)),
+    }
+    ui.request_repaint();
 }
 
 /// La contraseña de `name`, en el sitio de la lista.
@@ -558,6 +695,7 @@ fn password(ui: &mut Ui, st: &mut AppState, n: &Network, name: &str, r: Rect) {
     }
     crate::tips::tip(ui, id, eye, || t!("Ver la contraseña", "Show the password").into());
 
+    let auto = st.ui.panels.auto.unwrap_or(true);
     let fits = secret.fits();
     let style = if fits {
         PillStyle::Primary(palette::BLUE)
@@ -573,17 +711,18 @@ fn password(ui: &mut Ui, st: &mut AppState, n: &Network, name: &str, r: Rect) {
             palette::ORANGE,
         ),
         1..=7 => (t!("Tiene al menos 8 caracteres", "It has at least 8 characters"), palette::TEXT_DIM),
-        _ => (
+        _ if auto => (
             t!("Windows la guarda y se conecta solo", "Windows saves it and connects by itself"),
             palette::TEXT_DIM,
         ),
+        _ => (t!("Windows la guarda", "Windows saves it"), palette::TEXT_DIM),
     };
     let under = Rect::new(r.x + 2.0, field.bottom() + 3.0, r.w - 4.0, 16.0);
     ui.c.text(text, under, &line(11.0).color(color));
 
     done |= resp.cancelled;
     if go && fits {
-        st.cmd(Command::Panel(Do::JoinWith(name.to_string(), secret)));
+        st.cmd(Command::Panel(Do::JoinWith(name.to_string(), secret, auto)));
         done = true;
     } else {
         st.ui.panels.secret = secret;
@@ -596,21 +735,19 @@ fn password(ui: &mut Ui, st: &mut AppState, n: &Network, name: &str, r: Rect) {
 }
 
 fn device_list(ui: &mut Ui, st: &mut AppState, all: &[Device], r: Rect) {
-    let edges = even(all.len(), ROW);
-    let ids: Vec<u64> = all.iter().map(|d| wid(&format!("{}{}", d.address, d.name))).collect();
+    let ids: Vec<u64> = all.iter().map(device_id).collect();
+    let (edges, more) = opening(ui, &ids, st.ui.panels.open);
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
-    rows.arrange(&ids, &edges, ui.now);
-    let view = rows.begin(ui, r, ROW, &edges, |i| all[i].audio);
+    rows.arrange(&ids, &even(all.len(), ROW), ui.now);
+    let view = rows.begin(ui, r, ROW, &edges, |_| true);
+    let one_click = st.settings.one_click_connect;
     for (i, d) in all.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
-        let seen = look.seen(look.r);
-        // Un ratón o un teclado se conectan solos: su fila solo informa.
-        let resp = if d.audio {
-            ui.button(wid_n("panel.device", ids[i]), seen)
-        } else {
-            Default::default()
-        };
-        let c = Point::new(look.r.x + 13.0, look.r.center().y);
+        let head = Rect::new(look.r.x, look.r.y, look.r.w, ROW);
+        let resp = ui.button(wid_n("panel.device", ids[i]), look.seen(head));
+        // Un ratón o un teclado se conectan solos: no hay nada que pedirles.
+        let at_once = one_click && d.audio;
+        let c = Point::new(head.x + 13.0, head.center().y);
         let ink = if d.connected { palette::TASK_VIOLET } else { palette::TEXT_FAINT };
         let icon = if d.audio { Icon::Headphones } else { kind_icon(&d.name) };
         ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), ink.mul_alpha(look.alpha));
@@ -631,22 +768,49 @@ fn device_list(ui: &mut Ui, st: &mut AppState, all: &[Device], r: Rect) {
             let br = Rect::new(look.r.right() - 8.0 - right - bw, look.r.y, bw, ROW);
             ui.c.text(&b, br, &line(11.5).color(color.mul_alpha(look.alpha)).tabular().right());
         }
-        let (text, color) = match (st.panels.linking(&d.address, ui.now), d.connected) {
+        let linking = st.panels.linking(&d.address, ui.now);
+        let (text, color) = match (linking, d.connected) {
             (Some(true), _) => (t!("Conectando…", "Connecting…"), palette::TEXT),
             (Some(false), _) => (t!("Desconectando…", "Disconnecting…"), palette::TEXT),
-            (_, true) if resp.hovered => (t!("Desconectar", "Disconnect"), palette::TEXT),
-            (_, false) if resp.hovered => (t!("Conectar", "Connect"), palette::TEXT),
+            (_, true) if at_once && resp.hovered => (t!("Desconectar", "Disconnect"), palette::TEXT),
+            (_, false) if at_once && resp.hovered => (t!("Conectar", "Connect"), palette::TEXT),
             (_, true) => (t!("Conectado", "Connected"), palette::GREEN),
             (_, false) => (t!("Emparejado", "Paired"), palette::TEXT_FAINT),
         };
         let tr = Rect::new(look.r.right() - right - 8.0, look.r.y, right, ROW);
         ui.c.text(text, tr, &line(11.5).color(color.mul_alpha(look.alpha)).right());
-        if resp.clicked && st.panels.linking(&d.address, ui.now).is_none() {
-            st.cmd(Command::Panel(Do::Link(d.address.clone(), !d.connected)));
+        options(ui, &look, more[i], |ui, r| device_options(ui, st, d, linking, r));
+        if resp.clicked && at_once {
+            if linking.is_none() {
+                st.cmd(Command::Panel(Do::Link(d.address.clone(), !d.connected)));
+            }
+        } else if resp.clicked || resp.rclicked {
+            toggle_row(&mut st.ui.panels, &mut rows, &ids, i);
+            ui.request_repaint();
         }
     }
     view.end(ui);
     st.ui.panels.rows = rows;
+}
+
+/// Lo que se puede hacer con un dispositivo. Windows no deja elegir si se
+/// conecta solo: eso lo decide el propio dispositivo.
+fn device_options(ui: &mut Ui, st: &mut AppState, d: &Device, linking: Option<bool>, r: Rect) {
+    let r = details(ui, st, r, Uri::Bluetooth);
+    if !d.audio {
+        let text = t!("Se conecta solo al encenderlo", "Connects by itself when it is on");
+        return ui.c.text(text, r, &line(11.5).color(palette::TEXT_DIM));
+    }
+    let (label, style) = match (linking, d.connected) {
+        (Some(true), _) => (t!("Conectando…", "Connecting…"), PillStyle::Disabled),
+        (Some(false), _) => (t!("Desconectando…", "Disconnecting…"), PillStyle::Disabled),
+        (_, true) => (t!("Desconectar", "Disconnect"), PillStyle::Neutral),
+        (_, false) => (t!("Conectar", "Connect"), PillStyle::Primary(palette::TASK_VIOLET)),
+    };
+    let b = Rect::new(r.x, r.y, ui.pill_width(label, false, true), PILL);
+    if ui.pill(wid("panel.link"), b, label, None, style).clicked && linking.is_none() {
+        st.cmd(Command::Panel(Do::Link(d.address.clone(), !d.connected)));
+    }
 }
 
 /// Lo que parece por su nombre; si no se sabe, el de Bluetooth.
@@ -1022,7 +1186,7 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let mut y = area.y + rows.charge;
     y += wireless::draw(ui, st, area, y);
     if let Some(b) = p.brightness {
-        own_screen(ui, st, Rect::new(area.x, y + GAP, area.w, ROW), b);
+        own_screen(ui, st, Rect::new(area.x, y + GAP, area.w, ROW), b, !p.screens.is_empty());
     }
     y += rows.own;
     let first = y + rows.all_screens() - rows.screens as f32 * ROW;
@@ -1040,11 +1204,25 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     windows_page(ui, st, area, t!("Ajustes de energía", "Power settings"), Uri::Power);
 }
 
-/// El brillo de la pantalla del portátil.
-fn own_screen(ui: &mut Ui, st: &mut AppState, r: Rect, level: u8) {
+/// El nombre de una pantalla, y dónde empieza su barra.
+const SCREEN_NAME: f32 = 112.0;
+
+fn screen_name(ui: &mut Ui, r: Rect, name: &str) -> Rect {
+    let nr = Rect::new(r.x + 34.0, r.y, SCREEN_NAME, r.h);
+    ui.c.text(name, nr, &line(12.5));
+    Rect::new(nr.right() + 10.0, r.y, r.right() - nr.right() - 10.0, r.h)
+}
+
+/// El brillo de la pantalla del portátil. Sola, le basta el sol; con otras
+/// debajo (`named`) lleva su nombre, y todas las barras miden lo mismo.
+fn own_screen(ui: &mut Ui, st: &mut AppState, r: Rect, level: u8, named: bool) {
     let c = Point::new(r.x + 10.0, r.center().y);
     ui.c.icon(Icon::Sun, Rect::from_center(c, 17.0, 17.0), palette::TEXT);
-    let bar = Rect::new(r.x + 34.0, r.y, r.w - 34.0, r.h);
+    let bar = if named {
+        screen_name(ui, r, t!("Esta pantalla", "This screen"))
+    } else {
+        Rect::new(r.x + 34.0, r.y, r.w - 34.0, r.h)
+    };
     if let Some(l) = slider(ui, wid("panel.brightness"), bar, level as f32 / 100.0, palette::YELLOW) {
         // A oscuras del todo no se podría volver a encontrar el deslizador.
         st.cmd(Command::Panel(Do::Brightness((l * 100.0).round().clamp(1.0, 100.0) as u8)));
@@ -1060,9 +1238,7 @@ fn other_screen(ui: &mut Ui, st: &mut AppState, r: Rect, i: usize, s: &Screen) {
     } else {
         &s.name
     };
-    let nr = Rect::new(r.x + 34.0, r.y, 112.0, r.h);
-    ui.c.text(name, nr, &line(12.5));
-    let bar = Rect::new(nr.right() + 10.0, r.y, r.right() - nr.right() - 10.0, r.h);
+    let bar = screen_name(ui, r, name);
     if let Some(l) = slider(ui, wid_n("panel.screen", i as u64), bar, s.level as f32 / 100.0, palette::YELLOW) {
         st.cmd(Command::Panel(Do::Screen(i, (l * 100.0).round().clamp(0.0, 100.0) as u8)));
     }

@@ -114,8 +114,9 @@ fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "",
         "",
         t!("Un panel es más alto que las páginas. Al volver, el notch se encoge y el puntero puede quedar fuera: esto es lo que espera antes de cerrarse.", "A panel is taller than the pages. When you go back, the notch shrinks and the pointer may end up outside it: this is how long it waits before closing."),
+        t!("Apagado, un clic en una red o un dispositivo abre sus opciones: conectar, desconectar y si la red se conecta sola. Encendido, un clic conecta ya; el botón derecho abre las opciones.", "When off, a click on a network or a device opens its options: connect, disconnect and whether the network connects automatically. When on, a click connects at once, and a right-click opens the options."),
     ];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 4], &more);
     let slot = row(
         ui,
         rows[0],
@@ -181,4 +182,14 @@ fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if let Some(i) = dropdown(ui, ctl, wid("set.way_up"), slot, &names, at) {
         s.way_up = WayUp::ALL[i];
     }
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
+        "set.one_click_connect",
+        None,
+        t!("Conectar con un clic", "Connect with one click"),
+        Some(t!("Redes Wi-Fi y sonido Bluetooth", "Wi-Fi networks and Bluetooth audio")),
+        &mut s.one_click_connect,
+    );
 }

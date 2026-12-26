@@ -62,6 +62,10 @@ pub enum Uri {
     Network,
     /// La lista de redes de Windows, que es quien pide las contraseñas.
     Networks,
+    /// La Wi-Fi en la Configuración, con las propiedades de la red en la que se
+    /// está; y las redes guardadas, cada una con las suyas.
+    Wifi,
+    SavedNetworks,
     Sound,
     Power,
     NotificationAccess,
@@ -103,6 +107,8 @@ pub fn open_uri(page: Uri) {
         let (uri, args) = match page {
             Uri::Network => (w!("ms-settings:network"), none),
             Uri::Networks => (w!("ms-availablenetworks:"), none),
+            Uri::Wifi => (w!("ms-settings:network-wifi"), none),
+            Uri::SavedNetworks => (w!("ms-settings:network-wifisettings"), none),
             Uri::Sound => (w!("ms-settings:sound"), none),
             Uri::Power => (w!("ms-settings:powersleep"), none),
             Uri::NotificationAccess => (w!("ms-settings:privacy-notifications"), none),

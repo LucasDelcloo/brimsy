@@ -31,6 +31,8 @@ use crate::events::{AppEvent, EventSink};
 
 enum Msg {
     Do(Do),
+    /// Algo cambió en Windows: a leer ya.
+    Look,
     Quit,
 }
 
@@ -53,10 +55,11 @@ impl PanelService {
             Kind::Menu(_) => return None,
         };
         let (tx, rx) = mpsc::channel();
+        let bell = tx.clone();
         let work = move || {
             let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
             {
-                let mut source = Source::open(kind, &sink);
+                let mut source = Source::open(kind, &sink, bell);
                 let mut last: Option<News> = None;
                 let mut done = 0u32;
                 let mut fresh = true;
@@ -74,22 +77,24 @@ impl PanelService {
                     // primero que se enseña.
                     let wait = match std::mem::take(&mut first_read) && kind.arrives_twice() {
                         true => Duration::from_millis(1),
-                        false => every,
+                        false => source.soon().unwrap_or(every),
                     };
                     let first = match rx.recv_timeout(wait) {
-                        Ok(Msg::Do(d)) => d,
+                        Ok(Msg::Do(d)) => Some(d),
+                        Ok(Msg::Look) => None,
                         Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => continue,
                     };
-                    let (mut all, mut quit) = (vec![first], false);
+                    let (mut all, mut quit) = (Vec::from_iter(first), false);
                     while let Ok(m) = rx.try_recv() {
                         match m {
                             Msg::Do(d) => all.push(d),
+                            Msg::Look => {}
                             Msg::Quit => quit = true,
                         }
                     }
                     done += all.len() as u32;
-                    fresh = true;
+                    fresh = !all.is_empty();
                     for d in latest(all) {
                         source.act(&d);
                     }
@@ -140,15 +145,23 @@ enum Source {
 }
 
 impl Source {
-    fn open(kind: Kind, sink: &EventSink) -> Self {
+    fn open(kind: Kind, sink: &EventSink, bell: Sender<Msg>) -> Self {
         match kind {
             Kind::More => Source::More(Default::default(), tray::Programs::new(sink.clone())),
             Kind::Start => Source::Start(Default::default()),
-            Kind::Network => Source::Network(net::Net::open()),
+            Kind::Network => Source::Network(net::Net::open(bell)),
             Kind::Volume => Source::Sound(sound::Mixer::default()),
             Kind::Notifications => Source::Notes(notes::Reader::open()),
             Kind::Battery | Kind::Menu(_) => Source::Power(Default::default()),
             Kind::Calendar => Source::Agenda(agenda::Agenda::open()),
+        }
+    }
+
+    /// Cuándo volver a leer, si no es a su ritmo.
+    fn soon(&self) -> Option<Duration> {
+        match self {
+            Source::Network(n) => n.soon(),
+            _ => None,
         }
     }
 
@@ -192,10 +205,11 @@ impl Source {
             (Source::Network(_), Do::Wifi(on)) => net::switch(true, *on),
             (Source::Network(_), Do::Bluetooth(on)) => net::switch(false, *on),
             (Source::Network(n), Do::Join(name)) => n.join(name),
-            (Source::Network(n), Do::JoinWith(name, secret)) => {
-                n.join_with(name, secret);
+            (Source::Network(n), Do::JoinWith(name, secret, auto)) => {
+                n.join_with(name, secret, *auto);
                 Ok(())
             }
+            (Source::Network(n), Do::AutoJoin(name, on)) => n.auto_join(name, *on),
             (Source::Network(n), Do::Leave) => n.leave(),
             (Source::Network(n), Do::Scan) => {
                 n.scan();
@@ -269,7 +283,7 @@ mod tests {
             Kind::Notifications,
         ] {
             let t = std::time::Instant::now();
-            let mut s = Source::open(kind, &sink);
+            let mut s = Source::open(kind, &sink, mpsc::channel().0);
             let news = s.read().or_else(|| s.read()).expect("something to show");
             let ms = t.elapsed().as_millis();
             match news {

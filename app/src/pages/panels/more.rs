@@ -68,7 +68,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     if p.brightness.is_some() || !p.screens.is_empty() {
         y += BETWEEN;
         if let Some(b) = p.brightness {
-            own_screen(ui, st, Rect::new(area.x, y, area.w, ROW), b);
+            own_screen(ui, st, Rect::new(area.x, y, area.w, ROW), b, !p.screens.is_empty());
             y += ROW;
         }
         for (i, s) in p.screens.iter().take(SCREENS).enumerate() {
