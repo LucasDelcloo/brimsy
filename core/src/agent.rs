@@ -112,6 +112,20 @@ struct Hook {
     /// Solo lo manda Cursor, que también lanza los hooks de Claude Code.
     #[serde(default, deserialize_with = "lenient")]
     cursor_version: Option<String>,
+    /// Hermes: lo que es solo de ese momento.
+    #[serde(default, deserialize_with = "lenient")]
+    extra: Option<Extra>,
+}
+
+#[derive(Default, Deserialize)]
+struct Extra {
+    /// Dónde habla con el usuario; `subagent`, un ayudante del suyo.
+    #[serde(default, deserialize_with = "lenient")]
+    platform: String,
+    #[serde(default, deserialize_with = "lenient")]
+    failed: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    interrupted: bool,
 }
 
 #[derive(Deserialize)]
@@ -187,6 +201,12 @@ impl Signal {
             // Lo que hace Cursor no lo hizo Claude Code.
             return None;
         }
+        if who == "hermes" && h.session_id.is_empty() {
+            // Sin saber de cuál es, se quedaría esperando para siempre.
+            return None;
+        }
+        let extra = h.extra.as_ref();
+        let sub = extra.is_some_and(|e| e.platform == "subagent");
         let tool = h.tool_call.as_ref().map_or(h.tool_name.as_str(), |t| &t.name);
         let input = h.tool_call.as_ref().and_then(|t| t.args.as_ref()).or(h.tool_input.as_ref());
         let step = || tool_act(tool, input.map_or("", |i| &i.command));
@@ -233,18 +253,34 @@ impl Signal {
             "ErrorOccurred" if h.recoverable == Some(true) => return None,
             "StopFailure" | "ErrorOccurred" => Act::Fail,
             "Interrupt" | "SessionEnd" | "sessionEnd" => Act::Gone,
+            // Hermes. El del final es el de cada respuesta, no el de la sesión.
+            "pre_llm_call" | "post_tool_call" | "on_human_input_resolved" => Act::Think,
+            "on_tool_start" => step()?,
+            "on_human_input_request" => Act::Wait,
+            "on_session_end" => match extra {
+                Some(e) if sub || e.interrupted => Act::Gone,
+                Some(e) if e.failed => Act::Fail,
+                _ => Act::Done,
+            },
             _ => return None,
         };
         let named = |s: &&String| !s.is_empty();
         let session = [&h.root, &h.conversation, &h.session_id].into_iter().find(named);
-        let folder = std::iter::once(&h.cwd).chain(&h.workspace_roots).find(named);
+        // La de Hermes es la de su servicio, no la del trabajo.
+        let folder = std::iter::once(&h.cwd)
+            .chain(&h.workspace_roots)
+            .find(|f| named(f) && who != "hermes");
         Some(Signal {
             who: display_name(who),
             session: hash(session.map_or("", |s| s)),
             act,
             folder: clean(folder_name(folder.map_or("", |s| s)), FOLDER_MAX),
             at: 0,
-            asked: matches!(h.hook_event_name.as_str(), "UserPromptSubmit" | "beforeSubmitPrompt"),
+            asked: match h.hook_event_name.as_str() {
+                "UserPromptSubmit" | "beforeSubmitPrompt" => true,
+                "pre_llm_call" => !sub,
+                _ => false,
+            },
         })
     }
 
@@ -710,6 +746,45 @@ mod tests {
         assert_eq!((s.who.as_str(), s.act, s.folder.as_str()), ("Claude", Act::Think, "my-app"));
         assert!(!s.encode().contains("secret") && !s.encode().contains("work"));
         assert_eq!(Signal::decode(s.encode().as_bytes()), Some(s));
+    }
+
+    #[test]
+    fn what_hermes_tells() {
+        let of = |event: &str, session: &str, extra: &str| {
+            let json = format!(
+                r#"{{"hook_event_name":"{event}","tool_name":"terminal","tool_input":{{"command":"cargo build"}},"session_id":"{session}","cwd":"C:\\hermes","profile":"default","extra":{extra}}}"#
+            );
+            Signal::from_hook("hermes", json.as_bytes())
+        };
+        let act = |event: &str, extra: &str| of(event, "s1", extra).map(|s| s.act);
+        let asked = of(
+            "pre_llm_call",
+            "s1",
+            r#"{"user_message":"a secret","platform":"cli","conversation_history":[1]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (asked.who.as_str(), asked.act, asked.asked, asked.folder.as_str()),
+            ("Hermes", Act::Think, true, "")
+        );
+        assert!(!asked.encode().contains("secret"));
+        assert!(!of("pre_llm_call", "s2", r#"{"platform":"subagent"}"#).unwrap().asked);
+        assert_eq!(act("on_tool_start", "{}"), tool_act("Bash", "cargo build"));
+        assert_eq!(act("post_tool_call", "{}"), Some(Act::Think));
+        assert_eq!(act("on_human_input_request", r#"{"kind":"approval"}"#), Some(Act::Wait));
+        assert_eq!(act("on_human_input_resolved", "null"), Some(Act::Think));
+        assert_eq!(
+            act("on_session_end", r#"{"completed":true,"failed":false,"interrupted":false}"#),
+            Some(Act::Done)
+        );
+        assert_eq!(act("on_session_end", r#"{"completed":false,"failed":true}"#), Some(Act::Fail));
+        assert_eq!(act("on_session_end", r#"{"completed":false,"interrupted":true}"#), Some(Act::Gone));
+        assert_eq!(
+            act("on_session_end", r#"{"completed":true,"platform":"subagent"}"#),
+            Some(Act::Gone),
+            "no es la respuesta del usuario"
+        );
+        assert_eq!(of("on_human_input_request", "", "{}"), None);
     }
 
     #[test]

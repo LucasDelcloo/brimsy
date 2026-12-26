@@ -89,7 +89,7 @@ Want to know how far along they are? Turn on the **Agents page** in Settings →
 
 The figures are there for Claude Code and Codex; the others show what they are doing. Claude Code's limits count your whole account, the desktop app included. Reading them is a switch of its own and uses no tokens.
 
-Works with **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** and **Factory Droid**. Turn them on in Settings → AI helpers. Codex asks you to approve the hooks once, with `/hooks`; Cursor and Junie don't say when they need you.
+Works with **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie**, **Factory Droid** and **Hermes Agent**. Turn them on in Settings → AI helpers. Codex asks you to approve the hooks once, with `/hooks`, and Hermes when you next open it in a terminal; Cursor and Junie don't say when they need you.
 
 <details>
 <summary><b>Let your own scripts report too</b></summary>

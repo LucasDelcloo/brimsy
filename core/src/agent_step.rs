@@ -10,10 +10,10 @@ pub fn tool_act(tool: &str, command: &str) -> Option<Act> {
     let words = words_of(tool);
     let name = words.concat();
     let known = match name.as_str() {
-        "bash" | "powershell" | "monitor" | "shell" | "execcommand" | "runcommand" | "runinterminal" | "runshellcommand" => {
+        "bash" | "powershell" | "monitor" | "shell" | "execcommand" | "runcommand" | "runinterminal" | "runshellcommand" | "terminal" => {
             shell_act(command)
         }
-        "askuserquestion" | "exitplanmode" | "askuser" | "askquestion" | "requestuserinput" => Act::Wait,
+        "askuserquestion" | "exitplanmode" | "askuser" | "askquestion" | "requestuserinput" | "clarify" => Act::Wait,
         // Un ayudante del ayudante: ya avisará él de sus pasos.
         "agent" | "task" | "workflow" | "skill" | "toolsearch" | "enterplanmode" | "schedulewakeup" => return None,
         "glob" | "grep" | "ls" | "view" => Act::Read,

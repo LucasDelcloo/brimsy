@@ -2,6 +2,14 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## 0.7.1
+
+### New
+- Connects to Hermes Agent: a mascot shows what it is doing, and you hear when it is done or needs you. Turn it on in Settings → AI helpers, then open Hermes once in a terminal: it asks whether Brimsy may listen.
+
+### Better
+- Brimsy asks the Rusty Files dock for its icons itself. The next version of the dock only shares them when an add-on asks, so this version is needed there to replace its islands.
+
 ## 0.7.0
 
 ### New

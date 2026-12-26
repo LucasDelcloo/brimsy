@@ -5,6 +5,7 @@ pub mod addon;
 pub mod agent;
 pub mod agent_hooks;
 pub mod agent_step;
+pub mod agent_yaml;
 pub mod alerts;
 pub mod changelog;
 pub mod chime;

@@ -218,6 +218,11 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
         return if on { Err(NoticeKind::NotFound) } else { Ok(()) };
     }
     let (path, text) = current(h).ok_or(NoticeKind::Unreadable)?;
+    if on && h == Helper::Hermes && text.trim().is_empty() {
+        // Sin sus ajustes, Hermes aún no está preparado: un archivo solo con
+        // hooks le haría creer que sí.
+        return Err(NoticeKind::NotFound);
+    }
     let linked = linked_exe(h, &text).is_some();
     if !on && !linked {
         return Ok(());
@@ -232,9 +237,10 @@ fn change(h: Helper, on: bool) -> Result<(), NoticeKind> {
     // Un enlace (ajustes en un repositorio propio) sigue siendo un enlace.
     let real = std::fs::canonicalize(&path).unwrap_or(path);
     let name = real.file_stem().unwrap_or_default().to_string_lossy();
+    let kind = real.extension().unwrap_or_default().to_string_lossy();
     // Cómo estaba antes de la primera vez, por si acaso. En la carpeta de
     // hooks de Copilot no: leería también la copia.
-    let keep = real.with_file_name(format!("{name}.before-brimsy.json"));
+    let keep = real.with_file_name(format!("{name}.before-brimsy.{kind}"));
     if on && !linked && !is_blank(&text) && h != Helper::Copilot && !keep.exists() {
         let _ = std::fs::write(&keep, &text);
     }

@@ -89,7 +89,7 @@ Conecte una herramienta de programación y una mascota enseña qué hace: pensar
 
 Las cifras son de Claude Code y Codex; de los demás se ve lo que hacen. Los límites de Claude Code cuentan toda su cuenta, también la app de escritorio. Leerlos tiene su propio interruptor y no gasta tokens.
 
-Funciona con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie** y **Factory Droid**. Se encienden en Configuración → Ayudantes de IA. Codex pide aprobar los hooks una vez, con `/hooks`; Cursor y Junie no dicen cuándo le necesitan.
+Funciona con **Claude Code**, **Codex**, **Cursor**, **GitHub Copilot**, **Antigravity**, **Qwen Code**, **JetBrains Junie**, **Factory Droid** y **Hermes Agent**. Se encienden en Configuración → Ayudantes de IA. Codex pide aprobar los hooks una vez, con `/hooks`, y Hermes al abrirlo en un terminal; Cursor y Junie no dicen cuándo le necesitan.
 
 <details>
 <summary><b>Sus propios scripts también pueden avisar</b></summary>

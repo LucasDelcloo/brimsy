@@ -183,6 +183,7 @@ pub static TABLE: &[Entry] = &[
     ("Carpeta de registros", "Logs folder", "Logboekmap"),
     // settings_window/sections/agents.rs
     ("Apruébelo una vez en Codex, con /hooks", "Approve it once in Codex, with /hooks", "Keur het eenmaal goed in Codex, met /hooks"),
+    ("Abra Hermes una vez en un terminal y acéptelo", "Open Hermes once in a terminal and accept it", "Open Hermes eenmaal in een terminal en keur het goed"),
     ("Añade unas líneas a los ajustes de cada uno, y las quita al apagarlo. Brimsy solo usa la clase de paso y el nombre de la carpeta; el resto lo descarta.", "Adds a few lines to the settings of each one, and removes them when you turn it off. Brimsy only uses the kind of step and the folder's name, and drops the rest.", "Voegt een paar regels toe aan de instellingen van elke hulp en haalt ze weg als je dit uitzet. Brimsy gebruikt alleen het soort stap en de mapnaam; de rest wordt genegeerd."),
     ("Uno al lado del otro", "Side by side", "Naast elkaar"),
     ("Solo el último", "Only the latest", "Alleen de laatste"),

@@ -19,6 +19,7 @@ pub enum Helper {
     Qwen,
     Junie,
     Droid,
+    Hermes,
 }
 
 /// Un momento que interesa, y su filtro.
@@ -33,6 +34,8 @@ enum Shape {
     Plain,
     /// `{ "notchi": { momento: … } }`
     Named,
+    /// YAML, no JSON: `hooks:`, dentro cada momento y dentro sus órdenes.
+    Yaml,
 }
 
 /// La clave de Notchi en un archivo `Shape::Named`.
@@ -40,7 +43,7 @@ const NAME: &str = "brimsy";
 const WAITS: &str = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 impl Helper {
-    pub const ALL: [Helper; 8] = [
+    pub const ALL: [Helper; 9] = [
         Helper::Claude,
         Helper::Codex,
         Helper::Cursor,
@@ -49,6 +52,7 @@ impl Helper {
         Helper::Qwen,
         Helper::Junie,
         Helper::Droid,
+        Helper::Hermes,
     ];
 
     /// El de un aviso, que lleva su `id` con mayúscula.
@@ -67,6 +71,7 @@ impl Helper {
             Helper::Qwen => "qwen",
             Helper::Junie => "junie",
             Helper::Droid => "droid",
+            Helper::Hermes => "hermes",
         }
     }
 
@@ -80,6 +85,7 @@ impl Helper {
             Helper::Qwen => "Qwen Code",
             Helper::Junie => "Junie",
             Helper::Droid => "Factory Droid",
+            Helper::Hermes => "Hermes Agent",
         }
     }
 
@@ -96,6 +102,9 @@ impl Helper {
             Helper::Qwen => (Some("QWEN_HOME"), ".qwen"),
             Helper::Junie => (None, ".junie"),
             Helper::Droid => (None, ".factory"),
+            // En Windows, no la `~/.hermes` de su documentación.
+            // https://github.com/NousResearch/hermes-agent/blob/main/hermes_constants.py
+            Helper::Hermes => (Some("HERMES_HOME"), "AppData/Local/hermes"),
         }
     }
 
@@ -110,6 +119,7 @@ impl Helper {
             Helper::Codex | Helper::Cursor | Helper::Antigravity => "hooks.json",
             // Lee todos los de la carpeta: este es entero de Notchi.
             Helper::Copilot => "hooks/brimsy.json",
+            Helper::Hermes => "config.yaml",
         }
     }
 
@@ -118,6 +128,7 @@ impl Helper {
             Helper::Claude | Helper::Codex | Helper::Qwen | Helper::Junie | Helper::Droid => Shape::Groups,
             Helper::Cursor | Helper::Copilot => Shape::Plain,
             Helper::Antigravity => Shape::Named,
+            Helper::Hermes => Shape::Yaml,
         }
     }
 
@@ -197,6 +208,17 @@ impl Helper {
                 ("SubagentStop", None),
                 ("SessionEnd", None),
             ],
+            // https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks
+            // `on_tool_start` y no `pre_tool_call`, que puede prohibir la
+            // herramienta. Los pide aprobar uno a uno: solo los que hacen falta.
+            Helper::Hermes => &[
+                ("pre_llm_call", None),
+                ("on_tool_start", None),
+                ("post_tool_call", None),
+                ("on_human_input_request", None),
+                ("on_human_input_resolved", None),
+                ("on_session_end", None),
+            ],
         }
     }
 
@@ -216,7 +238,8 @@ impl Helper {
                 json!({ "type": "command", "command": cmd_line(exe, id), "timeout": timeout })
             }
             // Droid lo lanza en Windows con `cmd.exe /d /s /c`.
-            Helper::Antigravity | Helper::Droid => {
+            // Hermes parte la orden él mismo, con las comillas dobles como `cmd`.
+            Helper::Antigravity | Helper::Droid | Helper::Hermes => {
                 json!({ "type": "command", "command": cmd_line(exe, id), "timeout": 10 })
             }
             // En Windows va por `cmd /c`. Con `async` no puede frenar nada; el
@@ -243,6 +266,7 @@ pub struct Links {
     qwen: bool,
     junie: bool,
     droid: bool,
+    hermes: bool,
 }
 
 impl Links {
@@ -260,6 +284,7 @@ impl Links {
             Helper::Qwen => &mut self.qwen,
             Helper::Junie => &mut self.junie,
             Helper::Droid => &mut self.droid,
+            Helper::Hermes => &mut self.hermes,
         }
     }
 
@@ -309,6 +334,11 @@ fn our_exe(handler: &Value, h: Helper) -> Option<String> {
         let ours = args.iter().map(Value::as_str).eq([Some("--helper"), Some(h.id())]);
         return ours.then(|| line.to_string());
     }
+    exe_in(line, h)
+}
+
+/// El programa de una línea de órdenes, si es de Notchi.
+fn exe_in(line: &str, h: Helper) -> Option<String> {
     let exe = line.strip_suffix(h.id())?.strip_suffix(" --helper ")?;
     let exe = exe.strip_prefix("& ").unwrap_or(exe);
     Some(match exe.strip_prefix('\'').and_then(|e| e.strip_suffix('\'')) {
@@ -382,7 +412,7 @@ fn entry(h: Helper, exe: &str, (event, matcher): Event) -> Value {
     let grouped = match h.shape() {
         Shape::Groups => true,
         Shape::Plain => false,
-        Shape::Named => matcher.is_some(),
+        Shape::Named | Shape::Yaml => matcher.is_some(),
     };
     let mut out = if grouped { json!({ "hooks": [handler] }) } else { handler };
     if let Some(m) = matcher {
@@ -396,6 +426,12 @@ fn entry(h: Helper, exe: &str, (event, matcher): Event) -> Value {
 pub fn rewrite(h: Helper, text: &str, exe: Option<&str>) -> Option<String> {
     let body = text.trim_start_matches('\u{feff}');
     let bom = &text[..text.len() - body.len()];
+    if h.shape() == Shape::Yaml {
+        let events: Vec<&str> = h.events().iter().map(|e| e.0).collect();
+        let line = exe.map(|e| cmd_line(e, h.id()));
+        let add = line.as_deref().map(|l| (&events[..], l));
+        return Some(format!("{bom}{}", crate::agent_yaml::rewrite(body, |c| exe_in(c, h), add)?));
+    }
     let mut top: Obj = if body.trim().is_empty() {
         Obj(Vec::new())
     } else {
@@ -411,6 +447,7 @@ pub fn rewrite(h: Helper, text: &str, exe: Option<&str>) -> Option<String> {
             }
         }
         Shape::Groups | Shape::Plain => hooks(h, &mut top, exe)?,
+        Shape::Yaml => return None,
     }
     if h.shape() == Shape::Plain && exe.is_some() && !top.0.iter().any(|(k, _)| k == "version") {
         top.0.insert(0, ("version".into(), raw("1".into())?));
@@ -478,13 +515,25 @@ pub fn is_blank(text: &str) -> bool {
 /// Si lo conectó un Notchi anterior, al que le faltaban momentos (o con otra
 /// forma). El orden y los espacios dan igual.
 pub fn outdated(h: Helper, text: &str) -> bool {
+    if h.shape() == Shape::Yaml {
+        let on = yaml_links(h, text);
+        let has = |event: &str| on.iter().any(|(name, _)| name == event);
+        return !on.is_empty() && (on.len() != h.events().len() || h.events().iter().any(|e| !has(e.0)));
+    }
     let value = |t: &str| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok();
     let new = linked_exe(h, text).and_then(|exe| rewrite(h, text, Some(&exe)));
     new.is_some_and(|new| value(&new) != value(text))
 }
 
+fn yaml_links(h: Helper, text: &str) -> Vec<crate::agent_yaml::Ours> {
+    crate::agent_yaml::ours(text.trim_start_matches('\u{feff}'), |c| exe_in(c, h))
+}
+
 /// El programa de las entradas de Notchi, si `h` está conectado.
 pub fn linked_exe(h: Helper, text: &str) -> Option<String> {
+    if h.shape() == Shape::Yaml {
+        return yaml_links(h, text).into_iter().next().map(|(_, exe)| exe);
+    }
     fn find(v: &Value, h: Helper) -> Option<String> {
         match v {
             Value::Object(o) => our_exe(v, h).or_else(|| o.values().find_map(|v| find(v, h))),
@@ -624,6 +673,10 @@ mod tests {
         for h in Helper::ALL {
             let on = rewrite(h, "", Some(EXE)).unwrap();
             assert!(!outdated(h, &on), "{h:?}");
+            if h == Helper::Hermes {
+                assert!(outdated(h, &on.replace("on_tool_start", "pre_tool_call")));
+                continue;
+            }
             assert!(!outdated(h, &value(&on).to_string()), "{h:?}: solo cambian los espacios");
         }
         let mut old = value(&rewrite(Helper::Claude, MINE, Some(EXE)).unwrap());
@@ -657,6 +710,24 @@ mod tests {
             event_command(r"C:\$x\O'Neil\brimsy.exe", "t"),
             r"& 'C:\$x\O''Neil\brimsy.exe' --helper t --event done"
         );
+    }
+
+    #[test]
+    fn hermes() {
+        let theirs = "model:\n  default: x\nhooks:\n  pre_tool_call:\n    - matcher: \"terminal\"\n      command: \"~/.hermes/agent-hooks/block-rm-rf.sh\"\n      timeout: 10\nhooks_auto_accept: false\n";
+        let on = rewrite(Helper::Hermes, theirs, Some(EXE)).unwrap();
+        assert_eq!(linked_exe(Helper::Hermes, &on).as_deref(), Some(EXE));
+        assert!(linked_exe(Helper::Hermes, theirs).is_none());
+        for (event, _) in Helper::Hermes.events() {
+            assert!(
+                on.contains(&format!("  {event}:\n    - command: '{EXE} --helper hermes'\n")),
+                "{event}: {on}"
+            );
+        }
+        // Aprobarlos le toca al usuario, en Hermes.
+        assert!(on.contains("block-rm-rf.sh") && on.ends_with("hooks_auto_accept: false\n"));
+        assert_eq!(rewrite(Helper::Hermes, &on, None).as_deref(), Some(theirs));
+        assert_eq!(rewrite(Helper::Hermes, "hooks: 3", Some(EXE)), None);
     }
 
     /// Con un archivo como el de su documentación y los hooks de Notchi: al

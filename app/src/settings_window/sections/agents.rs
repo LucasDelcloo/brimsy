@@ -9,21 +9,23 @@ fn agent_links(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, links: &mut notchi_cor
     let found = crate::agent_link::found();
     let shown = |h: &Helper| *h == Helper::Claude || found.get(*h) || links.get(*h);
     let shown: Vec<Helper> = Helper::ALL.into_iter().filter(shown).collect();
-    // Codex no lanza un hook nuevo hasta que se aprueba allí.
-    let approve = |h: Helper| h == Helper::Codex && links.get(h);
+    // Estos no lanzan un hook nuevo hasta que se aprueba allí.
+    let approve = |h: Helper| {
+        let how = match h {
+            Helper::Codex => t!("Apruébelo una vez en Codex, con /hooks", "Approve it once in Codex, with /hooks"),
+            Helper::Hermes => t!(
+                "Abra Hermes una vez en un terminal y acéptelo",
+                "Open Hermes once in a terminal and accept it"
+            ),
+            _ => return None,
+        };
+        links.get(h).then_some(how)
+    };
     let kinds: Vec<RowKind> = shown
         .iter()
-        .map(|h| if approve(*h) { RowKind::TwoLine } else { RowKind::Plain })
+        .map(|h| if approve(*h).is_some() { RowKind::TwoLine } else { RowKind::Plain })
         .collect();
-    let subs: Vec<Option<&str>> = shown
-        .iter()
-        .map(|h| {
-            approve(*h).then_some(t!(
-                "Apruébelo una vez en Codex, con /hooks",
-                "Approve it once in Codex, with /hooks"
-            ))
-        })
-        .collect();
+    let subs: Vec<Option<&str>> = shown.iter().map(|h| approve(*h)).collect();
     let rows = p.card(ui, ctl, &kinds);
     for ((h, r), sub) in shown.into_iter().zip(rows).zip(subs) {
         let key = format!("set.agents.{}", h.id());
