@@ -354,6 +354,10 @@ body[data-scene="aside"] .tabs { transform: none; transition-duration: 420ms; }
   .band { grid-template-columns: 19rem minmax(0, 1fr); gap: 3rem; }
   .band.wide { grid-template-columns: minmax(0, 1fr); }
 }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1.25rem; margin: 0 0 1.5rem; }
+.shots figure { margin: 0; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 1rem; }
+.shots figcaption { margin-top: 0.5rem; color: var(--soft); font-size: 1rem; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 2rem; margin: 0 0 2rem; }
 .stats dt { font-size: 1.9rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .stats dd { margin: 0.4rem 0 0; color: var(--soft); font-size: 1rem; }

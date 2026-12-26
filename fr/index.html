@@ -208,7 +208,7 @@
     <div class="band-body">
       <dl class="stats">
         <div><dt>&lt; 1 %</dt><dd>d'un cœur du processeur quand l'encoche est fermée et qu'il ne se passe rien</dd></div>
-        <div><dt>4,8 Mo</dt><dd>un seul programme, écrit en Rust, sans moteur de navigateur</dd></div>
+        <div><dt>3,9 Mo</dt><dd>à télécharger : un seul programme, écrit en Rust, sans moteur de navigateur</dd></div>
         <div><dt>1</dt><dd>connexion à Internet d'origine : les paroles de LRCLIB, et seulement quand vous les ouvrez</dd></div>
       </dl>
       <p>Environ 50 Mo de mémoire au repos. Une mascotte occupée demande plus : autour de 5 % d'un cœur sur notre portable. Ni compte, ni télémétrie, ni droits d'administrateur pour l'installer.</p>
@@ -218,7 +218,12 @@
   <section class="band" aria-labelledby="ai">
     <h2 id="ai">Les assistants que vous pouvez connecter</h2>
     <div class="band-body">
-      <p>Connectez Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie ou Factory Droid : une mascotte montre ce que fait chacun. Vous êtes prévenu quand l'un a fini ou a besoin de vous (Cursor et Junie ne disent pas quand ils ont besoin de vous). Seuls le type d'étape et le nom du dossier sont lus, et rien n'est envoyé.</p>
+      <p>Connectez Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie ou Factory Droid : une mascotte montre ce que fait chacun. Vous êtes prévenu quand l'un a fini ou a besoin de vous (Cursor et Junie ne disent pas quand ils ont besoin de vous). Pour cela, seuls le type d'étape et le nom du dossier sont lus, et rien n'est envoyé.</p>
+      <p>Envie de savoir où ils en sont ? La page Agents les montre tous ensemble, chacun avec sa mascotte. Pour Claude Code et Codex, vous voyez aussi à quel point la conversation est remplie, les limites de votre abonnement et les tokens du jour. Un clic sur l'un d'eux donne les détails. La page est désactivée jusqu'à ce que vous l'activiez.</p>
+      <div class="shots">
+        <figure><img src="../assets/shots/agents-fr.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Tous vos assistants d'un coup d'œil</figcaption></figure>
+        <figure><img src="../assets/shots/agent-fr.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Un de près, avec ses limites</figcaption></figure>
+      </div>
       <p>Bolitas, Michi la chatte, Pixel le robot et Boo le fantôme. Donnez au vôtre une couleur et un nom.</p>
       <p>Tout ce qui peut lancer une commande fonctionne aussi :</p>
       <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
@@ -232,13 +237,13 @@
         <div><dt>Musique et vidéo</dt><dd>Pochette, barre de progression cliquable, commandes et volume pour tout lecteur présent dans les commandes multimédias de Windows.</dd></div>
         <div><dt>Paroles</dt><dd>Au rythme du morceau. Un clic sur une ligne y saute.</dd></div>
         <div><dt>Étagère</dt><dd>Déposez des fichiers sur l'encoche et faites-les glisser où vous voulez. Les retirer ne supprime jamais le fichier.</dd></div>
-        <div><dt>Presse-papiers</dt><dd>Les derniers textes, à épingler. Ce que les gestionnaires de mots de passe marquent comme privé n'est jamais gardé.</dd></div>
+        <div><dt>Presse-papiers</dt><dd>Les derniers textes, captures et images, à épingler. Ce que les gestionnaires de mots de passe marquent comme privé n'est jamais gardé.</dd></div>
         <div><dt>Tâches</dt><dd>Un agenda avec heures, notes, listes et répétitions.</dd></div>
         <div><dt>Pomodoro et eau</dt><dd>Concentration et pauses, et un objectif d'eau quotidien.</dd></div>
         <div><dt>Appareils</dt><dd>Batteries des casques, souris, claviers et manettes, en Bluetooth ou avec bon nombre de leurs propres récepteurs 2,4 GHz. Un clic en dit plus. Désactivé tant que vous ne l'activez pas.</dd></div>
         <div><dt>Barre des tâches</dt><dd>Démarrer, recherche, réseau, son, batterie, horloge et notifications en haut de l'encoche. Tout s'ouvre dedans ; glissez ou cliquez d'un panneau à l'autre. Un essai, désactivé tant que vous ne l'activez pas.</dd></div>
         <div><dt>Alertes</dt><dd>Chargeur, casque, Internet, volume, luminosité, verrouillage majuscules et langue du clavier.</dd></div>
-        <div><dt>S'écarter</dt><dd>Maintenez Maj à proximité, ou le bouton suivant de la souris dessus, et cliquez ce qui est dessous.</dd></div>
+        <div><dt>S'écarter</dt><dd>Maintenez Maj à proximité, ou le bouton suivant de la souris dessus, et cliquez ce qui est dessous. Ou gardez-la à l'écart avec le bouton précédent de la souris.</dd></div>
         <div><dt>À vous</dt><dd>Cinq styles, n'importe quel écran, de 80 à 160 %, et des réglages où l'on peut chercher.</dd></div>
       </dl>
     </div>
@@ -278,6 +283,7 @@
       <ul class="plain">
         <li>D'origine, la seule connexion de l'application va vers LRCLIB, pour les paroles : titre, artiste, album et durée, quand vous les ouvrez.</li>
         <li>Elle peut demander à GitHub, une fois par jour, s'il y a une nouvelle version. C'est désactivé jusqu'à ce que vous l'activiez, et n'envoie rien sur vous. Une nouvelle version ne s'installe que si vous cliquez sur Mettre à jour.</li>
+        <li>La page Agents lit les tokens dans les conversations que Claude Code et Codex gardent sur votre PC. Si vous la laissez aussi lire les limites de Claude, elle les demande à Claude Code lui-même, qui interroge Anthropic avec sa propre connexion. Les deux sont désactivés jusqu'à ce que vous les activiez.</li>
         <li>Elle n'enregistre jamais ce que vous tapez. Pour afficher le verrouillage majuscules et la langue du clavier, elle regarde chaque touche et la laisse passer ; ces affichages désactivés, elle ne regarde pas.</li>
         <li>Vos réglages et vos données restent dans %APPDATA%\Brimsy.</li>
         <li>Ce site n'a ni cookies, ni traceurs, ni polices externes. Quand il y aura des versions, votre navigateur demandera leurs notes à GitHub.</li>
