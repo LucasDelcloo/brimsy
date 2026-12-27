@@ -39,6 +39,7 @@ fn locale() -> PCWSTR {
         Lang::Nl => windows::core::w!("nl-NL"),
         Lang::De => windows::core::w!("de-DE"),
         Lang::Fr => windows::core::w!("fr-FR"),
+        Lang::Ko => windows::core::w!("ko-KR"),
     }
 }
 
@@ -329,7 +330,7 @@ mod tests {
             minute: 5,
             second: 0,
         };
-        for (lang, month) in [(Lang::Nl, "maart"), (Lang::De, "März"), (Lang::Fr, "mars")] {
+        for (lang, month) in [(Lang::Nl, "maart"), (Lang::De, "März"), (Lang::Fr, "mars"), (Lang::Ko, "3월")] {
             let _l = i18n::scoped(lang);
             let s = date_long(&t, DateFormat::Full);
             assert!(s.contains(month), "{lang:?}: {s}");

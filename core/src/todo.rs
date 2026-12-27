@@ -1960,5 +1960,9 @@ mod tests {
             of(Lang::Fr),
             ["Mercredi 28", "Octobre 2026", "1er oct. 2025", "ven. 1er janv. 2027"]
         );
+        assert_eq!(
+            of(Lang::Ko),
+            ["28일 수요일", "2026년 10월", "2025년 10월 1일", "2027년 1월 1일 (금)"]
+        );
     }
 }

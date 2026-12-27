@@ -142,7 +142,7 @@ Seeing things twice? The notch can show the notifications of your apps, so they 
 - **Sound.** Five sets of alert sounds, or none.
 - **Keys.** Shortcuts for every page, the timer, a drink, a new task and Do not disturb.
 - **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. Or lock it aside with the mouse's back button or a shortcut: it then moves away by itself whenever the pointer comes close. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
-- **Language.** English, Spanish, Dutch, German and French. It follows Windows until you pick one.
+- **Language.** English, Spanish, Dutch, German, French and Korean. It follows Windows until you pick one.
 
 Everything changes at once, **Ctrl+F** searches the settings, a small arrow explains more where it helps, and each section can be reset.
 

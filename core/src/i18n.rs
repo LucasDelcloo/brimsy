@@ -1,4 +1,4 @@
-//! El idioma de la interfaz: español, inglés, neerlandés, alemán o francés
+//! El idioma de la interfaz: español, inglés, neerlandés, alemán, francés o coreano
 //! (D147, spec `superpowers/specs/2026-12-21-ingles-y-espanol-design.md`).
 //!
 //! Cada texto lleva el español y el inglés donde se usa, con [`t!`] o
@@ -29,14 +29,15 @@ pub enum Lang {
     Nl,
     De,
     Fr,
+    Ko,
 }
 
 impl Lang {
     /// Todos, en el orden de la lista "Idioma" de Configuración.
-    pub const ALL: [Lang; 5] = [Lang::En, Lang::Es, Lang::Nl, Lang::De, Lang::Fr];
+    pub const ALL: [Lang; 6] = [Lang::En, Lang::Es, Lang::Nl, Lang::De, Lang::Fr, Lang::Ko];
 
     /// Los que se traducen con una tabla aparte.
-    pub const TABLED: [Lang; 3] = [Lang::Nl, Lang::De, Lang::Fr];
+    pub const TABLED: [Lang; 4] = [Lang::Nl, Lang::De, Lang::Fr, Lang::Ko];
 
     /// El nombre del idioma en su propio idioma, para la lista de Configuración.
     pub fn native_name(self) -> &'static str {
@@ -46,11 +47,12 @@ impl Lang {
             Lang::Nl => "Nederlands",
             Lang::De => "Deutsch",
             Lang::Fr => "Français",
+            Lang::Ko => "한국어",
         }
     }
 
     /// El idioma de una etiqueta BCP 47 o de un código de Rusty Files
-    /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`): el idioma
+    /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`, `"ko-KR"`): el idioma
     /// de cualquier variante que hablemos; inglés si no.
     pub fn from_tag(tag: &str) -> Lang {
         let primary = tag.trim().split(['-', '_']).next().unwrap_or("");
@@ -60,6 +62,7 @@ impl Lang {
             _ if is("nl") => Lang::Nl,
             _ if is("de") => Lang::De,
             _ if is("fr") => Lang::Fr,
+            _ if is("ko") => Lang::Ko,
             _ => Lang::En,
         }
     }
@@ -72,6 +75,7 @@ impl Lang {
             Lang::Nl => "nl-nl",
             Lang::De => "de-de",
             Lang::Fr => "fr-fr",
+            Lang::Ko => "ko-kr",
         }
     }
 
@@ -128,6 +132,7 @@ pub fn table(l: Lang) -> &'static [Entry] {
         Lang::Nl => lang::nl::TABLE,
         Lang::De => lang::de::TABLE,
         Lang::Fr => lang::fr::TABLE,
+        Lang::Ko => lang::ko::TABLE,
     }
 }
 
@@ -139,6 +144,7 @@ pub fn names(l: Lang) -> Option<Names> {
         Lang::Nl => Some(lang::nl::NAMES),
         Lang::De => Some(lang::de::NAMES),
         Lang::Fr => Some(lang::fr::NAMES),
+        Lang::Ko => Some(lang::ko::NAMES),
     }
 }
 
@@ -147,7 +153,7 @@ type Index = HashMap<(&'static str, &'static str), &'static str>;
 /// Los textos se piden en cada frame: cada tabla se indexa una sola vez, la
 /// primera que se usa, y después buscar no reserva nada.
 fn translated(l: Lang, es: &'static str, en: &'static str) -> Option<&'static str> {
-    static INDEX: [OnceLock<Index>; 5] = [const { OnceLock::new() }; 5];
+    static INDEX: [OnceLock<Index>; 6] = [const { OnceLock::new() }; 6];
     let index = INDEX[l.code() as usize].get_or_init(|| table(l).iter().map(|&(es, en, to)| ((es, en), to)).collect());
     index.get(&(es, en)).copied()
 }
@@ -163,9 +169,13 @@ impl<T: Display> Arg for T {
     fn put(&self, out: &mut String, spec: &str) {
         // Escribir en un String no falla.
         let _ = if let Some(places) = spec.strip_prefix('.').and_then(|p| p.parse::<usize>().ok()) {
-            // Los idiomas con tabla escriben los decimales con coma.
+            // Inglés y coreano escriben los decimales con punto; los demás, con coma.
             let s = format!("{self:.places$}");
-            out.write_str(&if is_en() { s } else { s.replace('.', ",") })
+            out.write_str(&if matches!(lang(), Lang::En | Lang::Ko) {
+                s
+            } else {
+                s.replace('.', ",")
+            })
         } else if let Some(width) = spec.strip_prefix('0').and_then(|w| w.parse::<usize>().ok()) {
             write!(out, "{self:0width$}")
         } else {
@@ -224,9 +234,9 @@ pub fn plural(n: usize) -> bool {
     }
 }
 
-/// El signo de los decimales: punto en inglés, coma en los demás.
+/// El signo de los decimales: punto en inglés y coreano, coma en los demás.
 pub fn point() -> &'static str {
-    if is_en() {
+    if matches!(lang(), Lang::En | Lang::Ko) {
         "."
     } else {
         ","
@@ -283,10 +293,10 @@ pub fn from_choice(i: usize, current: Lang) -> (bool, Lang) {
 }
 
 /// Un número con decimales como se escribe en el idioma activo: punto en
-/// inglés (`1.5`), coma en los demás (`1,5`).
+/// inglés y coreano (`1.5`), coma en los demás (`1,5`).
 pub fn decimal(value: f64, decimals: usize) -> String {
     let s = format!("{value:.decimals$}");
-    if is_en() {
+    if matches!(lang(), Lang::En | Lang::Ko) {
         s
     } else {
         s.replace('.', ",")
@@ -326,12 +336,12 @@ impl std::fmt::Display for Text {
     }
 }
 
-/// Un porcentaje como se escribe en el idioma activo: `"50%"` en inglés y
-/// neerlandés; `"50 %"` en español (D111), alemán y francés, con un espacio
-/// que no parte la línea en los dos últimos.
+/// Un porcentaje como se escribe en el idioma activo: `"50%"` en inglés,
+/// neerlandés y coreano; `"50 %"` en español (D111), alemán y francés, con un
+/// espacio que no parte la línea en los dos últimos.
 pub fn percent(n: impl std::fmt::Display) -> String {
     match lang() {
-        Lang::En | Lang::Nl => format!("{n}%"),
+        Lang::En | Lang::Nl | Lang::Ko => format!("{n}%"),
         Lang::Es => format!("{n} %"),
         Lang::De | Lang::Fr => format!("{n}\u{a0}%"),
     }
@@ -371,7 +381,14 @@ mod tests {
         for tag in ["en-US", "en", "tr", "pt-BR", "", "eses", "deu"] {
             assert_eq!(Lang::from_tag(tag), Lang::En, "{tag}");
         }
-        for (tag, l) in [("nl-BE", Lang::Nl), ("de-AT", Lang::De), ("FR_ca", Lang::Fr)] {
+        for (tag, l) in [
+            ("nl-BE", Lang::Nl),
+            ("de-AT", Lang::De),
+            ("FR_ca", Lang::Fr),
+            ("ko", Lang::Ko),
+            ("ko-KR", Lang::Ko),
+            ("KO_kr", Lang::Ko),
+        ] {
             assert_eq!(Lang::from_tag(tag), l, "{tag}");
         }
     }
@@ -455,7 +472,9 @@ mod tests {
     fn each_language_names_itself() {
         assert_eq!(Lang::En.native_name(), "English");
         assert_eq!(Lang::Es.native_name(), "Español");
+        assert_eq!(Lang::Ko.native_name(), "한국어");
         assert_eq!(Lang::Es.locale(), "es-es");
+        assert_eq!(Lang::Ko.locale(), "ko-kr");
         for l in Lang::ALL {
             assert_eq!(Lang::from_tag(l.locale()), l);
             assert_eq!(Lang::from_code(l.code()), l);
@@ -471,6 +490,18 @@ mod tests {
         assert_eq!(tf!("faltan {}", "{} missing", 2), "2 missing");
         assert_eq!(decimal(1.5, 1), "1,5");
         assert_eq!(percent(50), "50%");
+    }
+
+    #[test]
+    fn korean_table_and_number_formatting() {
+        let _ko = scoped(Lang::Ko);
+        let &(es, en, to) = &table(Lang::Ko)[0];
+        assert_eq!(tr(es, en), to);
+        assert_eq!(t!("no está en la tabla", "not in the table"), "not in the table");
+        assert_eq!(point(), ".");
+        assert_eq!(decimal(1.5, 1), "1.5");
+        assert_eq!(percent(50), "50%");
+        assert_eq!(fill("{:.1}시간", &[&1.25_f64]), "1.2시간");
     }
 
     #[test]

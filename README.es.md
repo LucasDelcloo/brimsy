@@ -142,7 +142,7 @@ Detrás de la flecha hay más: botones rápidos para el modo oscuro, la luz noct
 - **Sonido.** Cinco juegos de sonidos de aviso, o ninguno.
 - **Teclas.** Atajos para cada página, el temporizador, un trago, una tarea nueva y No molestar.
 - **No estorba.** Mantenga **Mayús** cerca, o el botón adelante del ratón encima, y pulse lo de debajo. O fíjelo apartado con el botón atrás del ratón o con un atajo: desde entonces se aparta solo cada vez que el puntero se acerca. Se esconde con juegos, vídeos y presentaciones a pantalla completa, y nunca coge el teclado por su cuenta.
-- **Idioma.** Español, inglés, neerlandés, alemán y francés. Sigue a Windows hasta que elija uno.
+- **Idioma.** Español, inglés, neerlandés, alemán, francés y coreano. Sigue a Windows hasta que elija uno.
 
 Todo se aplica al momento, **Ctrl+F** busca en los ajustes, una flechita explica más donde hace falta y cada sección se puede restablecer.
 
