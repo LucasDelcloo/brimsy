@@ -1,4 +1,5 @@
-//! La página Pomodoro (sección 5.6 del diseño): anillo de progreso con el
+//! El Pomodoro de su página (sección 5.6 del diseño; los botones de arriba y
+//! sus compañeros, en `stopclock.rs`): anillo de progreso con el
 //! icono de la fase, cuenta atrás, la fase y la sesión del ciclo, reiniciar,
 //! y las píldoras Short break / reproducir-pausar / Focus. Dibuja sobre el
 //! cuerpo entero (la cabecera va encima). Con la cuenta en marcha, los
@@ -19,23 +20,23 @@ use notchi_core::pomodoro::Phase;
 const OF: Text = Text::new("de", "of");
 
 /// Anillo: centro, radio y grosor.
-const RING_C: (f32, f32) = (90.0, 68.0);
-const RING_R: f32 = 26.0;
-const RING_W: f32 = 5.0;
-const PHASE_ICON: f32 = 18.0;
-/// Cuenta atrás y fase debajo.
-const COUNT: (f32, f32, f32, f32) = (136.0, 46.0, 190.0, 28.0);
-const COUNT_SIZE: f32 = 26.0;
-const LABEL: (f32, f32, f32, f32) = (136.0, 79.0, 190.0, 14.0);
-const LABEL_SIZE: f32 = 11.5;
+pub const RING_C: (f32, f32) = (90.0, 68.0);
+pub const RING_R: f32 = 26.0;
+pub const RING_W: f32 = 5.0;
+pub const PHASE_ICON: f32 = 18.0;
+/// Cuenta atrás y fase debajo, bajo los tres botones de la página.
+pub const COUNT: (f32, f32, f32, f32) = (136.0, 51.0, 190.0, 28.0);
+pub const COUNT_SIZE: f32 = 26.0;
+pub const LABEL: (f32, f32, f32, f32) = (136.0, 83.0, 190.0, 14.0);
+pub const LABEL_SIZE: f32 = 11.5;
 /// Botón reiniciar y su icono.
-const RESET: (f32, f32, f32, f32) = (334.0, 54.0, 28.0, 28.0);
-const RESET_ICON: f32 = 15.0;
+pub const RESET: (f32, f32, f32, f32) = (334.0, 54.0, 28.0, 28.0);
+pub const RESET_ICON: f32 = 15.0;
 /// Píldoras.
 /// Anchas para un nombre propio ("Descansa la vista"); uno más largo se
 /// recorta con "…".
 const SHORT_PILL: (f32, f32, f32, f32) = (70.0, 102.0, 110.0, 22.0);
-const PLAY_PILL: (f32, f32, f32, f32) = (188.0, 102.0, 44.0, 22.0);
+pub const PLAY_PILL: (f32, f32, f32, f32) = (188.0, 102.0, 44.0, 22.0);
 const FOCUS_PILL: (f32, f32, f32, f32) = (240.0, 102.0, 110.0, 22.0);
 
 /// El color de la fase: concentración o descanso.
@@ -47,7 +48,7 @@ pub fn accent(phase: Phase) -> Color {
     }
 }
 
-/// Dibuja la página sobre `body` y atiende su entrada.
+/// Dibuja el Pomodoro sobre `body` y atiende su entrada.
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let at = |(x, y, w, h): (f32, f32, f32, f32)| Rect::new(body.x + x, body.y + y, w, h);
     let p = &st.pomodoro;

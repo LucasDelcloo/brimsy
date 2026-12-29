@@ -56,6 +56,12 @@ impl Limits {
     }
 }
 
+/// Lo último que apuntó y cuándo, sin pedirle que mire otra vez.
+pub fn noted() -> (i64, Vec<notchi_core::usage::Limit>) {
+    let text = notes().and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+    cached_limits(&text).unwrap_or_default()
+}
+
 /// Donde Claude Code apunta lo suyo. Tiene más cosas: solo se miran los límites.
 fn notes() -> Option<PathBuf> {
     let var = |name| std::env::var_os(name).filter(|d| !d.is_empty()).map(PathBuf::from);

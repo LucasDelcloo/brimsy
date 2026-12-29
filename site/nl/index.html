@@ -16,17 +16,20 @@
 <link rel="icon" type="image/svg+xml" href="../assets/brimsy.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/mascots.js" defer></script>
+<script src="../assets/troupe.js" defer></script>
 <script src="../assets/world.js" defer></script>
+<script src="../assets/taskbar.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/rail.js" defer></script>
 <script src="../assets/tune.js" defer></script>
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="nl" data-download="Downloaden voor Windows" data-loading="Laden…" data-fail="De notities konden niet geladen worden." data-none="Nog geen releases.">
+<body data-scene="start" data-lang="nl" data-download="Downloaden voor Windows">
 <a class="skip" href="#main">Naar de inhoud</a>
 <header class="top">
   <a class="brand" href="../nl/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
+  <a class="new" href="whats-new.html">Nieuw</a>
   <details class="langs">
     <summary aria-label="Taal: Nederlands"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Nederlands<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
@@ -41,8 +44,9 @@
 <canvas id="world" aria-hidden="true"></canvas>
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
+<div class="taskbar" id="taskbar"></div>
 <button id="pet" type="button" aria-label="Aai het mannetje in de notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","aside":"Opzij","yours":"Maak hem van jou","film":"Film","light":"Licht en privé","faq":"Vragen","end":"Downloaden"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop de demo","again":"Speel opnieuw","mute":"Geluid uit","sound":"Geluid aan"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll om de tijd te laten lopen","focus":"Concentreren","done":"Klaar. Tijd voor pauze","play":"Afspelen","pause":"Pauzeren","think":"denkt na","read":"leest bestanden","write":"schrijft code","run":"voert tests uit","web":"zoekt op het web","wait":"wacht op je antwoord","plug":"Lader aansluiten","unplug":"Lader loskoppelen","found":"Gevonden! Laat je los, dan is de notch terug.","rail":{"label":"Op deze pagina","start":"Start","plays":"Mannetjes in actie","focus":"Focustimer","water":"Water","shelf":"Plank","music":"Muziek","code":"AI aan het werk","team":"Meerdere hulpjes","battery":"Accu","taskbar":"Taakbalk","aside":"Opzij","yours":"Maak hem van jou","film":"Film","faq":"Vragen","end":"Downloaden"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop de demo","again":"Speel opnieuw","mute":"Geluid uit","sound":"Geluid aan"},"bar":{"search":"Zoeken","volume":"Volume","bright":"Helderheid","speakers":"Luidsprekers","phones":"Koptelefoon","left":"Nog 3 u 20 min","saver":"Batterijbesparing","dnd":"Niet storen"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -55,7 +59,30 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="focus">
+  <section class="scene longer" data-scene="plays" id="part-plays">
+    <div class="inner">
+      <div>
+        <h2>Gebeurt er iets? Ze spelen het na.</h2>
+        <p>Een controller, een download, een taak die op je wacht: je mannetje laat het zien. Bij Karakter kies je hoeveel het doet: Rustig, Normaal of Speels.</p>
+      </div>
+      <div class="lines turns" id="turns" role="group" aria-label="Kies wat er gebeurt">
+        <div>
+          <button type="button" data-kind="pixel" data-moment="pad" data-tone="#bfe2ff"><b>Je sluit een controller aan</b><span>Pixel</span></button>
+          <button type="button" data-kind="kero" data-moment="charge" data-tone="#ffe7a3"><b>De lader gaat erin</b><span>Kero</span></button>
+          <button type="button" data-kind="boo" data-moment="photo" data-tone="#dccfff"><b>Je maakt een schermafbeelding</b><span>Boo</span></button>
+          <button type="button" data-kind="spike" data-moment="eat" data-tone="#d3ecc0"><b>Een download komt op de plank</b><span>Prik</span></button>
+          <button type="button" data-kind="michi" data-moment="task" data-tone="#ffc7e2"><b>Het is tijd voor een taak</b><span>Michi</span></button>
+          <button type="button" data-kind="pinchy" data-moment="loud" data-tone="#ffe3b8"><b>Het geluid gaat vol open</b><span>Pinchy</span></button>
+          <button type="button" data-kind="nimbi" data-moment="mask" data-tone="#a9d3ff"><b>Niet storen gaat aan</b><span>Nimbi</span></button>
+          <button type="button" data-kind="bolitas" data-moment="rest" data-tone="#ffc4b3"><b>Tijd voor pauze</b><span>Bolitas</span></button>
+          <button type="button" data-kind="bibi" data-moment="gift" data-tone="#c5ecd0"><b>Er is een nieuwe versie</b><span>Bibi</span></button>
+          <button type="button" data-kind="ollie" data-moment="party" data-tone="#b7e8e2"><b>Brimsy is bijgewerkt</b><span>Ollie</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="focus" id="part-focus">
     <div class="inner">
       <div>
         <h2>Jij werkt, de notch let op de tijd.</h2>
@@ -131,7 +158,7 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="team">
+  <section class="scene long" data-scene="team" id="part-team">
     <div class="inner">
       <div>
         <h2>Meer hulpjes, meer robots.</h2>
@@ -158,6 +185,22 @@
     </div>
   </section>
 
+  <section class="scene longer" data-scene="taskbar" id="part-taskbar">
+    <div class="inner">
+      <div>
+        <h2>Je taakbalk past in de notch.</h2>
+        <p>Start, zoeken en alles naast de klok zitten in de bovenste rij, en alles opent daar meteen. Veeg van het ene naar het andere. Laat Windows zijn eigen balk verbergen en je hele scherm is vrij. Uit tot je het aanzet.</p>
+      </div>
+      <div class="lines" id="panels" role="group" aria-label="Kies een paneel">
+        <button type="button">Netwerk</button>
+        <button type="button">Geluid</button>
+        <button type="button">Batterij</button>
+        <button type="button">Agenda</button>
+        <button type="button">Meldingen</button>
+      </div>
+    </div>
+  </section>
+
   <section class="scene" data-scene="aside">
     <div class="tabs" id="tabs" lang="en" role="group" aria-label="Voorbeeldtabbladen">
       <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
@@ -170,10 +213,12 @@
   </section>
 
   <section class="scene" data-scene="yours">
-    <div class="inner">
+    <div class="inner dress">
       <div>
         <h2>Maak hem van jou.</h2>
-        <p>Vier mannetjes, met hun eigen kleuren of een van zes andere, en elke grootte van 80 tot 160 %. In de instellingen geef je die van jou ook een naam.</p>
+        <p>Tien mannetjes, met hun eigen kleuren of een van zeven andere, en elke grootte van 80 tot 160 %. In de instellingen geef je die van jou ook een naam.</p>
+      </div>
+      <div>
         <div class="tints" id="tints" role="group" aria-label="Kleur">
           <button type="button" data-tint="" aria-label="Eigen kleuren" aria-pressed="true"></button>
           <button type="button" data-tint="orange" aria-label="Oranje" aria-pressed="false"></button>
@@ -182,6 +227,7 @@
           <button type="button" data-tint="blue" aria-label="Blauw" aria-pressed="false"></button>
           <button type="button" data-tint="purple" aria-label="Paars" aria-pressed="false"></button>
           <button type="button" data-tint="pink" aria-label="Roze" aria-pressed="false"></button>
+          <button type="button" data-tint="white" aria-label="Wit" aria-pressed="false"></button>
         </div>
         <label class="size">Grootte <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
       </div>
@@ -190,6 +236,12 @@
         <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
         <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
         <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Boo</span></button>
+        <button type="button" data-kind="kero" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Kero</span></button>
+        <button type="button" data-kind="ollie" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Ollie</span></button>
+        <button type="button" data-kind="nimbi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Nimbi</span></button>
+        <button type="button" data-kind="spike" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Prik</span></button>
+        <button type="button" data-kind="pinchy" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pinchy</span></button>
+        <button type="button" data-kind="bibi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Bibi</span></button>
       </div>
     </div>
   </section>
@@ -207,11 +259,10 @@
     <h2 id="light">Licht en privé</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>&lt; 1 %</dt><dd>van één processorkern als de notch dicht is en er niets gebeurt</dd></div>
-        <div><dt>3,9 MB</dt><dd>om te downloaden: één programma, geschreven in Rust, zonder browserengine</dd></div>
+        <div><dt>4 MB</dt><dd>om te downloaden: één programma, geschreven in Rust, zonder browserengine</dd></div>
         <div><dt>2</dt><dd>internetverbindingen standaard: songteksten van LRCLIB, alleen als je ze opent, en GitHub om te zien of er een nieuwe versie is</dd></div>
+        <div><dt>0</dt><dd>accounts, trackers of beheerdersrechten nodig</dd></div>
       </dl>
-      <p>Ongeveer 50 MB geheugen in rust. Een mascotte die druk bezig is, vraagt meer: rond 5 % van één kern op onze laptop. Geen account, geen telemetrie, geen beheerdersrechten om het te installeren.</p>
     </div>
   </section>
 
@@ -221,10 +272,10 @@
       <p>Koppel Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie, Factory Droid of Hermes Agent en een mascotte laat zien wat elk doet. Je krijgt een melding als er een klaar is of je nodig heeft (Cursor en Junie zeggen niet wanneer ze je nodig hebben). Klik op die melding en het venster ervan komt naar voren. Daarvoor leest Brimsy alleen het soort stap, de mapnaam en in welk venster het draait, en er wordt niets verstuurd.</p>
       <p>Wil je weten hoe ver ze zitten? De Agents-pagina toont ze allemaal samen, elk met een eigen mascotte. Van Claude Code en Codex zie je ook hoe vol het gesprek zit, de limieten van je abonnement en de tokens van vandaag. Klik op een ervan voor de details. De pagina staat uit tot je ze aanzet.</p>
       <div class="shots">
-        <figure><img src="../assets/shots/agents-nl.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Al je hulpjes in één oogopslag</figcaption></figure>
-        <figure><img src="../assets/shots/agent-nl.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Eén van dichtbij, met de limieten</figcaption></figure>
+        <figure><img src="../assets/shots/agents-nl.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>Al je hulpjes in één oogopslag</figcaption></figure>
+        <figure><img src="../assets/shots/agent-nl.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>Eén van dichtbij, met de limieten</figcaption></figure>
       </div>
-      <p>Bolitas, Michi de kat, Pixel de robot en Boo het spook. Geef de jouwe een kleur en een naam.</p>
+      <p>Er zijn tien mannetjes, dus elk hulpje kan zijn eigen krijgen, met een kleur en een naam.</p>
       <p>Alles wat een opdracht kan uitvoeren, werkt ook:</p>
       <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
     </div>
@@ -234,18 +285,19 @@
     <h2 id="more">En de rest</h2>
     <div class="band-body">
       <dl class="index">
-        <div><dt>Muziek en video</dt><dd>Hoes, klikbare voortgangsbalk, bediening en volume voor elke speler in de mediaknoppen van Windows.</dd></div>
+        <div><dt>Muziek en video</dt><dd>Hoes, klikbare voortgangsbalk, bediening en volume voor elke speler in de mediaknoppen van Windows. Staan er twee open, dan wissel je met één klik.</dd></div>
         <div><dt>Songteksten</dt><dd>In de maat van het nummer. Klik op een regel om daarheen te springen.</dd></div>
-        <div><dt>Plank</dt><dd>Sleep bestanden op de notch en sleep ze overal weer uit. Verwijderen wist nooit het bestand. Nieuwe downloads komen er vanzelf op, als je dat aanzet.</dd></div>
-        <div><dt>Klembord</dt><dd>Recente teksten, schermafbeeldingen en afbeeldingen, die je kunt vastzetten. Wat wachtwoordbeheerders als privé markeren, wordt nooit bewaard.</dd></div>
+        <div><dt>Plank</dt><dd>Sleep bestanden op de notch en sleep ze overal weer uit, of maak er daar een zip van. Verwijderen wist nooit het bestand. Installeer je Brimsy nieuw, dan komen je downloads er vanzelf op.</dd></div>
+        <div><dt>Klembord</dt><dd>Recente teksten en afbeeldingen, die je kunt vastzetten. Typ om een tekst te vinden, of kopieer de tekst uit een afbeelding. Wat wachtwoordbeheerders als privé markeren, wordt nooit bewaard.</dd></div>
+        <div><dt>Schermafbeeldingen</dt><dd>Maak een knipsel en het komt uit de notch: klik om het te openen, sleep het in een chat of kopieer de tekst eruit.</dd></div>
         <div><dt>Taken</dt><dd>Een planner met tijden, notities, lijsten en herhaling.</dd></div>
-        <div><dt>Pomodoro en water</dt><dd>Focus- en pauzetimers en een dagelijks waterdoel.</dd></div>
+        <div><dt>Timers en water</dt><dd>Pomodoro, een losse timer en een stopwatch, en een dagelijks waterdoel. Wat loopt, telt ook naast de klok.</dd></div>
         <div><dt>Apparaten</dt><dd>Batterij van koptelefoons, muizen, toetsenborden en controllers, via Bluetooth of veel van hun eigen 2,4 GHz-ontvangers. Klik erop voor meer. Uit tot je het aanzet.</dd></div>
-        <div><dt>Taakbalkrij</dt><dd>Start, zoeken, netwerk, geluid, batterij, klok en meldingen bovenaan de notch. Alles opent erin; veeg of klik van het ene paneel naar het andere. Batterijbesparing en Niet storen zet je er met één klik aan. Een proef, uit tot je het aanzet.</dd></div>
-        <div><dt>Meldingen</dt><dd>Lader, elk draadloos apparaat dat verbindt, internet, volume, helderheid, Caps Lock en toetsenbordtaal, met vijf sets geluiden om uit te kiezen.</dd></div>
-        <div><dt>Meldingen van apps</dt><dd>Ze komen uit de notch in plaats van uit de hoek van je scherm. Klik erop om die schermafbeelding, mail of chat te openen, en kies hoelang ze blijven. Uit tot je het aanzet.</dd></div>
+        <div><dt>Meldingen</dt><dd>Lader, draadloze apparaten, internet, volume, helderheid, microfoon en je volgende afspraak, met vijf sets geluiden. Niet storen houdt tegen wat jij kiest.</dd></div>
+        <div><dt>Meldingen van apps</dt><dd>Ze komen uit de notch in plaats van uit de hoek van je scherm. Klik erop om die mail of chat te openen, en kies hoelang ze blijven. Uit tot je het aanzet.</dd></div>
         <div><dt>Opzij</dt><dd>Houd Shift ingedrukt in de buurt, of de vooruitknop van de muis erop, en klik op wat eronder zit. Of zet hem opzij vast met de terugknop van de muis.</dd></div>
         <div><dt>Van jou</dt><dd>Vijf stijlen, elk scherm, elke grootte van 80 tot 160 %, en doorzoekbare instellingen.</dd></div>
+        <div><dt>Een rondleiding</dt><dd>De eerste keer leidt je mannetje je rond in de echte notch, in zo'n twee minuten. Alles wat je ziet, probeer je zelf.</dd></div>
       </dl>
     </div>
   </section>
@@ -270,14 +322,6 @@
     </div>
   </section>
 
-  <section class="band" aria-labelledby="notes">
-    <h2 id="notes">Releasenotities</h2>
-    <div class="band-body">
-      <div id="releases" aria-live="polite"><p>Nog geen releases.</p></div>
-      <p><a href="https://github.com/LucasDelcloo/brimsy/releases">Alle releases op GitHub</a></p>
-    </div>
-  </section>
-
   <section class="band" aria-labelledby="privacy">
     <h2 id="privacy">Privacy</h2>
     <div class="band-body">
@@ -286,7 +330,7 @@
         <li>De Agents-pagina leest de tokens uit de gesprekken die Claude Code en Codex op je pc bewaren. Laat je haar ook de limieten van Claude lezen, dan vraagt ze die aan Claude Code zelf, dat met zijn eigen aanmelding bij Anthropic navraagt. Allebei staan ze uit tot je ze aanzet.</li>
         <li>Het bewaart nooit wat je typt. Om Caps Lock en de toetsenbordtaal te tonen kijkt het naar elke toets en laat die door; staan die meldingen uit, dan kijkt het niet.</li>
         <li>Je instellingen en gegevens blijven in %APPDATA%\Brimsy.</li>
-        <li>Deze site heeft geen cookies, trackers of externe lettertypes. Zodra er releases zijn, vraagt je browser de notities op bij GitHub.</li>
+        <li>Deze site heeft geen cookies, trackers of externe lettertypes. Om je de nieuwste download te geven, vraagt je browser aan GitHub hoe die heet.</li>
       </ul>
     </div>
   </section>
@@ -324,7 +368,7 @@
 
 <footer>
   <p>Brimsy is gebouwd op <a href="https://github.com/NiAlCa/notchi">Notchi</a> van NiAlCa en is een apart project. MIT-licentie.</p>
-  <p><a href="https://github.com/LucasDelcloo/brimsy/issues">Een fout melden</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Beveiliging</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licentie</a></p>
+  <p><a href="whats-new.html">Nieuw</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Een fout melden</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Beveiliging</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licentie</a></p>
 </footer>
 </body>
 </html>

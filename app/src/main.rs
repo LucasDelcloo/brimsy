@@ -9,8 +9,10 @@
 
 #[macro_use]
 mod plog;
+mod acting;
 mod activities;
 mod addon;
+mod agent_doors;
 mod agent_link;
 mod agent_peek;
 mod app;
@@ -19,6 +21,8 @@ mod battery;
 mod clock;
 mod commands;
 mod crowd;
+mod demo;
+mod dim;
 mod dragdrop;
 mod events;
 mod gfx;
@@ -26,6 +30,7 @@ mod glass;
 #[cfg(test)]
 mod i18n_guard;
 mod icons;
+mod image_text;
 mod island;
 mod language;
 mod mascot;
@@ -33,6 +38,7 @@ mod move_peek;
 mod pages;
 mod paths;
 mod pc;
+mod props;
 mod rows;
 mod saver;
 mod services;
@@ -47,6 +53,7 @@ mod tray;
 mod ui;
 mod window;
 mod winfmt;
+mod work_line;
 
 use windows::core::w;
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};

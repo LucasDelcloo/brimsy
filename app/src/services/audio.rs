@@ -408,7 +408,7 @@ fn bind(device: &IMMDevice, id: String, gate: &Arc<Gate>, generation: u32) -> Re
 }
 
 /// El id del dispositivo ("" si no se puede leer).
-fn device_id(device: &IMMDevice) -> String {
+pub(super) fn device_id(device: &IMMDevice) -> String {
     match unsafe { device.GetId() } {
         Ok(p) if !p.is_null() => {
             // SAFETY: GetId devuelve una cadena terminada en NUL reservada con

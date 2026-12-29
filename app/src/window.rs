@@ -4,6 +4,7 @@
 
 use crate::clock;
 use crate::events::{SendHwnd, WM_APP_FRAME};
+use notchi_core::follow::Screen;
 use notchi_core::frametime::{period_for_hz, VsyncTimeline, OFF_RHYTHM_LIMIT};
 use notchi_core::settings::{choose_monitor, MonitorChoice};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
@@ -14,8 +15,9 @@ use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayDevicesW, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromPoint, DEVMODEW, DISPLAY_DEVICEW,
-    ENUM_CURRENT_SETTINGS, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTOPRIMARY,
+    EnumDisplayDevicesW, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, DEVMODEW,
+    DISPLAY_DEVICEW, ENUM_CURRENT_SETTINGS, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+    MONITOR_DEFAULTTOPRIMARY,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -350,6 +352,9 @@ pub fn set_reserved_top(px: i32) {
 }
 
 impl MonitorInfo {
+    pub fn screen(&self) -> Screen {
+        screen_tuple(self.rect)
+    }
     pub fn scale(&self) -> f32 {
         self.dpi as f32 / 96.0
     }
@@ -399,6 +404,12 @@ pub struct Display {
     pub primary: bool,
 }
 
+impl Display {
+    pub fn screen(&self) -> Screen {
+        screen_tuple(self.rect)
+    }
+}
+
 /// El `DeviceID` del monitor conectado a la salida `name` (`\\.\DISPLAY1`),
 /// o el nombre si Windows no lo da.
 fn monitor_id(name: &[u16]) -> Option<String> {
@@ -409,6 +420,37 @@ fn monitor_id(name: &[u16]) -> Option<String> {
     let ok = unsafe { EnumDisplayDevicesW(PCWSTR(name.as_ptr()), 0, &mut dd, EDD_GET_DEVICE_INTERFACE_NAME) }.as_bool();
     let len = dd.DeviceID.iter().position(|&c| c == 0).unwrap_or(dd.DeviceID.len());
     (ok && len > 0).then(|| String::from_utf16_lossy(&dd.DeviceID[..len]))
+}
+
+fn screen_tuple(r: RECT) -> Screen {
+    (r.left, r.top, r.right, r.bottom)
+}
+
+/// Solo pruebas: la pantalla principal cuenta como dos, partida por la mitad,
+/// y la derecha con estos ppp. 0: entera.
+static SPLIT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn split_primary(dpi: u32) {
+    SPLIT.store(dpi, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn split_dpi() -> Option<u32> {
+    Some(SPLIT.load(std::sync::atomic::Ordering::Relaxed)).filter(|d| *d > 0)
+}
+
+/// Lo añadido al identificador de la mitad derecha.
+const HALF: &str = "#2";
+
+fn split(list: &mut Vec<Display>) {
+    let Some(at) = list.iter().position(|d| d.primary) else { return };
+    let mut right = list[at].clone();
+    let mid = (right.rect.left + right.rect.right) / 2;
+    list[at].rect.right = mid;
+    right.rect.left = mid;
+    right.id += HALF;
+    right.name += HALF;
+    right.primary = false;
+    list.insert(at + 1, right);
 }
 
 /// Los monitores conectados ahora mismo.
@@ -434,27 +476,83 @@ pub fn displays() -> Vec<Display> {
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&mut out as *mut Vec<Display> as isize));
     }
+    if split_dpi().is_some() {
+        split(&mut out);
+    }
     out
 }
 
-pub fn pick_monitor(choice: &MonitorChoice) -> MonitorInfo {
+/// La pantalla en la que cae un punto del escritorio.
+pub fn screen_at(p: POINT) -> Option<Screen> {
+    if split_dpi().is_some() {
+        let inside = |r: &RECT| (r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y);
+        return displays().iter().find(|d| inside(&d.rect)).map(|d| d.screen());
+    }
+    monitor_info(unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) }).map(|m| m.screen())
+}
+
+/// La pantalla en la que está la mayor parte de una ventana.
+pub fn screen_of(hwnd: HWND) -> Option<Screen> {
+    if split_dpi().is_some() {
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;
+        return screen_at(POINT {
+            x: (r.left + r.right) / 2,
+            y: (r.top + r.bottom) / 2,
+        });
+    }
+    monitor_info(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) }).map(|m| m.screen())
+}
+
+/// El monitor de esa pantalla y su identificador, si sigue conectado.
+pub fn monitor_on(screen: Screen) -> Option<(MonitorInfo, String)> {
+    let all = displays();
+    let d = all.iter().find(|d| d.screen() == screen)?;
+    Some((info_of(Some(d)), d.id.clone()))
+}
+
+/// El monitor de quien sigue al usuario, al arrancar o al cambiar las
+/// pantallas: el suyo (`here`), o el que diga `follow::stay`.
+pub fn keep_monitor(here: &str, wanted: Option<Screen>) -> (MonitorInfo, String) {
+    let all = displays();
+    let list: Vec<(String, Screen, bool)> = all.iter().map(|d| (d.id.clone(), d.screen(), d.primary)).collect();
+    let d = notchi_core::follow::stay(here, wanted, &list).map(|i| &all[i]);
+    (info_of(d), d.map(|d| d.id.clone()).unwrap_or_default())
+}
+
+/// El monitor elegido y su identificador.
+pub fn pick_monitor(choice: &MonitorChoice) -> (MonitorInfo, String) {
     let all = displays();
     let keys: Vec<(String, String, bool)> = all.iter().map(|d| (d.id.clone(), d.name.clone(), d.primary)).collect();
     let picked = choose_monitor(choice, &keys).and_then(|(id, _, _)| all.iter().find(|d| &d.id == id));
     // El elegido no está conectado: se usa el principal y la elección se
     // conserva (vuelve sola al reconectarlo; D103).
     let found = picked.is_some_and(|d| match choice {
-        MonitorChoice::Primary => true,
+        MonitorChoice::Primary | MonitorChoice::Mouse | MonitorChoice::Work => true,
         MonitorChoice::Named(n) => &d.name == n,
         MonitorChoice::Device { id, name } => &d.id == id || &d.name == name,
     });
     if !found {
         crate::pinfo!("monitor: the chosen one is not connected; using the primary one");
     }
-    let hmon = match picked {
+    (info_of(picked), picked.map(|d| d.id.clone()).unwrap_or_default())
+}
+
+/// Las medidas de un monitor conectado; sin ninguno, las del principal.
+fn info_of(d: Option<&Display>) -> MonitorInfo {
+    let hmon = match d {
         Some(d) => HMONITOR(d.handle as *mut core::ffi::c_void),
         None => unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) },
     };
+    if let (Some(dpi), Some(d), Some(mut m)) = (split_dpi(), d, monitor_info(hmon)) {
+        m.work.left = m.work.left.max(d.rect.left);
+        m.work.right = m.work.right.min(d.rect.right);
+        m.rect = d.rect;
+        if d.id.ends_with(HALF) {
+            m.dpi = dpi;
+        }
+        return m;
+    }
     monitor_info(hmon).unwrap_or(MonitorInfo {
         handle: 0,
         rect: RECT {
@@ -882,6 +980,27 @@ mod tests {
         let t1 = std::time::Instant::now();
         assert!(!s.nap(1, std::time::Duration::from_millis(40)));
         assert!(t1.elapsed() >= std::time::Duration::from_millis(35));
+    }
+
+    #[test]
+    fn a_split_screen_is_two_side_by_side() {
+        let rect = |l, r| RECT {
+            left: l,
+            top: 0,
+            right: r,
+            bottom: 1080,
+        };
+        let d = |id: &str, rect, primary| Display {
+            handle: 1,
+            id: id.into(),
+            name: id.into(),
+            rect,
+            primary,
+        };
+        let mut list = vec![d("a", rect(0, 1920), true), d("b", rect(1920, 3840), false)];
+        split(&mut list);
+        let got: Vec<_> = list.iter().map(|d| (d.id.as_str(), d.rect.left, d.rect.right, d.primary)).collect();
+        assert_eq!(got, [("a", 0, 960, true), ("a#2", 960, 1920, false), ("b", 1920, 3840, false)]);
     }
 
     #[test]

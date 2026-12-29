@@ -50,20 +50,15 @@ fn keys(s: Section) -> &'static [&'static str] {
         ],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
-        Section::Pages => &["pages", "keep_clipboard", "clip_images", "shelf_downloads"],
-        Section::Notices => &[
-            "dnd",
-            "dnd_holds",
-            "in_use_dot",
-            "windows_notes",
-            "note_time",
-            "snip_notice",
-            "hide_windows_hud",
-            "notices",
-            "alert_sound",
-            "huds",
-            "moves",
-        ],
+        Section::Pages => &["pages"],
+        Section::Shelf => &["shelf_downloads"],
+        Section::Clipboard => &["keep_clipboard", "clip_images"],
+        Section::Notices => &["dnd", "dnd_holds"],
+        Section::AppNotices => &["windows_notes", "note_time", "snip_notice"],
+        Section::PcNotices => &["notices", "in_use_dot"],
+        Section::NoticeSound => &["alert_sound"],
+        Section::Huds => &["huds", "hide_windows_hud"],
+        Section::Breaks => &["moves"],
         Section::Agents => &["agent_sessions"],
         Section::AgentPage => &["agent_page", "claude_limits"],
         Section::AgentNotices => &["agents"],
@@ -76,11 +71,14 @@ fn keys(s: Section) -> &'static [&'static str] {
             "mascot_name",
             "agent_mascots",
             "mascot_mood",
+            "mascot_own",
         ],
         Section::Music => &["lyrics_online", "equalizer", "video_thumb"],
         Section::Pomodoro => &["pomodoro"],
         Section::Water => &["water"],
         Section::Todo => &["todo"],
+        // Los calendarios no están en los ajustes: se quitan uno a uno.
+        Section::Calendar => &["appointment_notice"],
         Section::About | Section::News => &[],
     }
 }
@@ -120,7 +118,7 @@ mod tests {
     use super::*;
 
     /// Lo que no es de ninguna sección, o no se restablece.
-    const KEPT: [&str; 11] = [
+    const KEPT: [&str; 12] = [
         "settings_version",
         "autostart",
         "autostart_asked",
@@ -131,6 +129,8 @@ mod tests {
         "claude_link",
         "agent_links",
         "links_asked",
+        // Restablecer no vuelve a dar la bienvenida.
+        "tour_offers",
         // Conecta con fuera: se apaga y se enciende a mano.
         "update_check",
         // Lo que apuntó el usuario: no es un gusto que se restablezca.

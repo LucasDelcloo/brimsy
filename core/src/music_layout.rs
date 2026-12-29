@@ -56,6 +56,9 @@ pub struct Layout {
     pub back: Rect,
     pub forward: Rect,
     pub open_btn: Rect,
+    /// Pasar a otro reproductor, si hay varios. Su sitio está siempre libre:
+    /// nada se mueve cuando sale.
+    pub player_btn: Rect,
 }
 
 /// Alto de los botones de una canción, algo mayores que las píldoras de las
@@ -85,6 +88,7 @@ pub fn song_layout(body: Rect, duration_s: f64) -> Layout {
     let play = Rect::from_center(Point::new((x + right) / 2.0, btn_y), PLAY_W, SONG_BTN);
     let volume_btn = Rect::new(right - SONG_BTN, play.y, SONG_BTN, SONG_BTN);
     let none = Rect::new(0.0, 0.0, 0.0, 0.0);
+    let lyrics_btn = Rect::new(x, play.y, SONG_BTN, SONG_BTN);
     Layout {
         art,
         title: line(48.0),
@@ -95,7 +99,8 @@ pub fn song_layout(body: Rect, duration_s: f64) -> Layout {
         prev: Rect::new(play.x - BTN_GAP - SONG_SKIP_W, play.y, SONG_SKIP_W, SONG_BTN),
         play,
         next: Rect::new(play.right() + BTN_GAP, play.y, SONG_SKIP_W, SONG_BTN),
-        lyrics_btn: Rect::new(x, play.y, SONG_BTN, SONG_BTN),
+        lyrics_btn,
+        player_btn: lyrics_btn.offset(SONG_BTN + BTN_GAP, 0.0),
         volume_btn,
         volume_slider: Rect::new(volume_btn.x - BTN_GAP - VOLUME_W, btn_y - 7.0, VOLUME_W, 14.0),
         back: none,
@@ -108,6 +113,11 @@ pub fn song_layout(body: Rect, duration_s: f64) -> Layout {
 /// retira).
 pub fn volume_covers_next(l: &Layout) -> bool {
     l.volume_btn.w > 0.0 && l.volume_slider.x < l.next.right() + BTN_GAP
+}
+
+/// Y si pisa el botón de los reproductores.
+pub fn volume_covers_player(l: &Layout) -> bool {
+    l.volume_btn.w > 0.0 && l.volume_slider.x < l.player_btn.right() + BTN_GAP && l.player_btn.x < l.volume_slider.right()
 }
 
 /// La disposición para un cuerpo `body` (420×140, o 520×140 en modo Letras,
@@ -151,6 +161,7 @@ pub fn layout(body: Rect, lyrics_mode: bool) -> Layout {
         back: Rect::new(0.0, 0.0, 0.0, 0.0),
         forward: Rect::new(0.0, 0.0, 0.0, 0.0),
         open_btn: Rect::new(0.0, 0.0, 0.0, 0.0),
+        player_btn: Rect::new(next.right() + BTN_GAP, play.y, BTN, BTN),
     }
 }
 
@@ -163,12 +174,15 @@ pub fn video_layout(body: Rect) -> Layout {
     let text = |r: Rect| Rect::new(body.x + VIDEO_TEXT_X, r.y, r.right() - body.x - VIDEO_TEXT_X, r.h);
     let back = Rect::new(l.play.x - BTN_GAP - SKIP_W, l.play.y, SKIP_W, BTN);
     let forward = Rect::new(l.play.right() + BTN_GAP, l.play.y, SKIP_W, BTN);
+    let next = Rect::new(forward.right() + BTN_GAP, forward.y, SKIP_W, BTN);
     Layout {
         art: Rect::new(l.art.x, l.art.y, VIDEO_ART_W, SMALL_ART),
         title: text(l.title),
         artist: text(l.artist),
         prev: Rect::new(back.x - BTN_GAP - SKIP_W, back.y, SKIP_W, BTN),
-        next: Rect::new(forward.right() + BTN_GAP, forward.y, SKIP_W, BTN),
+        next,
+        // En medio del hueco que queda hasta el altavoz.
+        player_btn: square_at((next.right() + l.volume_btn.x) / 2.0, next.center().y, BTN),
         back,
         forward,
         // El sitio de las letras pasa a la ventana, y las letras, a su lado.
@@ -365,6 +379,31 @@ mod tests {
         assert!(row.iter().all(|r| r.bottom() <= 120.0));
         // Sigue al origen del cuerpo, como la de música.
         assert_eq!(video_layout(Rect::new(100.0, 50.0, 420.0, 140.0)).back.x, 252.0);
+    }
+
+    #[test]
+    fn the_players_button_has_a_free_place_everywhere() {
+        let body = Rect::new(10.0, 5.0, 420.0, 140.0);
+        let wide = Rect::new(10.0, 5.0, 520.0, 140.0);
+        let all = [
+            (song_layout(body, 214.0), false),
+            (layout(body, false), true),
+            (video_layout(body), true),
+            (below_row(video_layout(body), body), true),
+            (layout(wide, true), false),
+        ];
+        for (l, covered) in all {
+            let b = l.player_btn;
+            assert_eq!((b.h, b.center().y), (l.lyrics_btn.h, l.play.center().y), "un botón más de la fila");
+            for r in [l.lyrics_btn, l.open_btn, l.prev, l.back, l.play, l.forward, l.next, l.volume_btn] {
+                assert!(
+                    r.w == 0.0 || b.right() + BTN_GAP <= r.x || r.right() + BTN_GAP <= b.x,
+                    "{b:?} junto a {r:?}"
+                );
+            }
+            assert_eq!(volume_covers_player(&l), covered);
+        }
+        assert!(layout(wide, true).player_btn.right() < wide.x + LYRICS_SPLIT_X - 12.0);
     }
 
     #[test]

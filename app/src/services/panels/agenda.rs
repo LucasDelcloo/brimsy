@@ -1,16 +1,16 @@
-//! La agenda del usuario, de la copia que el dock de Rusty Files ya guarda en
-//! este PC (`calendar*.ics`, junto a sus ajustes) y renueva cada media hora:
-//! aquí no se pide ninguna dirección ni se baja nada. Sus textos no van al log.
+//! La agenda del usuario: la copia que el dock de Rusty Files ya guarda en
+//! este PC (`calendar*.ics`, junto a sus ajustes) y renueva cada media hora, y
+//! las de los calendarios apuntados en Brimsy (`services::calendars`). Aquí no
+//! se pide ninguna dirección ni se baja nada. Sus textos no van al log.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use notchi_core::datetime::Date;
 use notchi_core::ical::{occurrences, parse, Event, Occurrence};
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
 
-/// Un calendario más grande que esto no se lee.
-const MAX_BYTES: u64 = 32 * 1024 * 1024;
+use crate::services::calendars::{self, MAX_BYTES};
 
 pub struct Agenda {
     events: Vec<Event>,
@@ -19,8 +19,10 @@ pub struct Agenda {
 
 impl Agenda {
     pub fn open() -> Self {
-        let events = crate::addon::calendar_dir().map(|d| read(&d)).unwrap_or_default();
-        Agenda { events, days: None }
+        Agenda {
+            events: everything(),
+            days: None,
+        }
     }
 
     pub fn look(&mut self, from: Date, to: Date, day: Date) {
@@ -38,17 +40,27 @@ impl Agenda {
     }
 }
 
-fn read(dir: &Path) -> Vec<Event> {
-    let Ok(all) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut out = Vec::new();
-    for f in all.flatten().filter(|f| ours(&f.file_name().to_string_lossy())) {
-        if f.metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES) {
-            if let Ok(text) = std::fs::read(f.path()) {
-                out.extend(parse(&String::from_utf8_lossy(&text)));
-            }
-        }
-    }
+/// Los de Rusty Files y los de Brimsy, juntos: lo que esté en los dos lo quita
+/// después `occurrences`.
+pub fn everything() -> Vec<Event> {
+    let mut out = calendars::rusty_dir().map(|d| read(&d)).unwrap_or_default();
+    out.extend(calendars::events());
     out
+}
+
+/// Las copias que hay en la carpeta de Rusty Files.
+pub fn files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(all) = std::fs::read_dir(dir) else { return Vec::new() };
+    all.flatten()
+        .filter(|f| ours(&f.file_name().to_string_lossy()))
+        .filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES))
+        .map(|f| f.path())
+        .collect()
+}
+
+fn read(dir: &Path) -> Vec<Event> {
+    let texts = files(dir).into_iter().filter_map(|f| std::fs::read(f).ok());
+    texts.flat_map(|t| parse(&String::from_utf8_lossy(&t))).collect()
 }
 
 /// `calendar.ics`, o `calendar-` y las dieciséis cifras de los demás.
@@ -63,7 +75,7 @@ fn ours(name: &str) -> bool {
 }
 
 /// De UTC a la hora de este PC, con el horario de verano que tocaba ese día.
-fn local(day: Date, minute: u16) -> (Date, u16) {
+pub fn local(day: Date, minute: u16) -> (Date, u16) {
     let utc = SYSTEMTIME {
         wYear: day.year.clamp(1601, 30_000) as u16,
         wMonth: day.month as u16,

@@ -14,7 +14,7 @@ use crate::winfmt;
 use notchi_core::agent::{took_text, Act, Status, Who};
 use notchi_core::agent_hooks::Helper;
 use notchi_core::cliphist::age_label;
-use notchi_core::fade::Fade;
+use notchi_core::fade::{Fade, Glide};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::{percent, Text};
 use notchi_core::mascot::{Pose, MORPH_S};
@@ -22,6 +22,7 @@ use notchi_core::seats::{Guise, Seat};
 use notchi_core::settings::DeviceView;
 use notchi_core::usage::{tokens_text, Limit, LimitsState, Usage};
 use notchi_core::visit::{Visits, STAY_FPS};
+use notchi_core::work_line::GLIDE_S;
 use notchi_core::{t, tf};
 
 const EMPTY: Text = Text::new(
@@ -41,6 +42,8 @@ const LEFT_W: f32 = 108.0;
 const LABEL_W: f32 = 68.0;
 const VALUE_W: f32 = 98.0;
 const BAR_H: f32 = 5.0;
+/// Lo que ocupa en una fila el botón de ir a su ventana.
+const DOOR_W: f32 = 22.0;
 /// Desde cuánto se pone naranja una barra, y roja.
 const HIGH: f32 = 0.75;
 const FULL: f32 = 0.92;
@@ -57,6 +60,8 @@ struct Face {
     visits: Visits,
     /// Desde cuándo descansa, y la cara que tenía.
     rest: Option<(f64, Pose)>,
+    /// La barra de por dónde va.
+    bar: Glide,
 }
 
 /// Lo que la página recuerda entre fotogramas.
@@ -91,6 +96,8 @@ struct One {
     who: Who,
     /// Con varias a la vez, cada una en su casilla.
     session: Option<u64>,
+    /// La suya, también si es la única: por ella se sabe a qué ventana ir.
+    seat: Option<u64>,
     /// Qué figura le toca.
     slot: usize,
     name: String,
@@ -100,6 +107,9 @@ struct One {
     usage: Option<Usage>,
     /// Claude Code, sin permiso para leer sus límites.
     no_limits: bool,
+    /// Por dónde va y con qué está, si es una herramienta del usuario que lo dice.
+    progress: Option<u8>,
+    detail: String,
 }
 
 impl One {
@@ -118,6 +128,15 @@ impl One {
 
     fn waits(&self) -> bool {
         self.act() == Some(Act::Wait)
+    }
+
+    /// Lo que hace, en su casilla: con sus palabras, si las dio.
+    fn brief(&self, now: f64, wall: i64) -> String {
+        if self.detail.is_empty() || self.waits() {
+            self.doing(now, wall, false)
+        } else {
+            self.detail.clone()
+        }
     }
 
     fn folder(&self) -> &str {
@@ -167,6 +186,7 @@ fn all_of(st: &AppState) -> Vec<One> {
     let one = |(who, name): (Who, String)| One {
         who,
         session: None,
+        seat: None,
         slot: 0,
         label: None,
         name,
@@ -176,23 +196,37 @@ fn all_of(st: &AppState) -> Vec<One> {
             Who::Own(_) => None,
         },
         no_limits: who == Who::Built(Helper::Claude) && !s.claude_limits,
+        progress: None,
+        detail: String::new(),
+    };
+    let told = |x: &Seat| {
+        let (progress, detail) = st.agents.progress(x.session, st.now);
+        (progress, detail.to_string())
     };
     let mut list = Vec::new();
     for all in built.map(|h| (Who::Built(h), h.name().to_string())).chain(own).map(one) {
         let seats = st.seats.of(all.who, st.now);
         match seats.as_slice() {
             [] => list.push(all),
-            [x] => list.push(One {
-                slot: st.slot_of(x.session, x.who),
-                label: label(x, &all.name),
-                ..all
-            }),
+            [x] => {
+                let (progress, detail) = told(x);
+                list.push(One {
+                    seat: Some(x.session),
+                    slot: st.slot_of(x.session, x.who),
+                    label: label(x, &all.name),
+                    progress,
+                    detail,
+                    ..all
+                })
+            }
             // Los límites y los tokens son del ayudante; lo demás, de cada una.
             many => list.extend(many.iter().map(|x| {
                 let working = st.agents.working(x.session, x.who, st.now);
+                let (progress, detail) = told(x);
                 One {
                     who: x.who,
                     session: Some(x.session),
+                    seat: Some(x.session),
                     slot: st.slot_of(x.session, x.who),
                     label: label(x, &all.name),
                     name: all.name.clone(),
@@ -203,11 +237,13 @@ fn all_of(st: &AppState) -> Vec<One> {
                         busy: 1,
                     }),
                     usage: all.usage.clone().map(|u| Usage {
-                        context: u.sessions.iter().find(|(id, _)| *id == x.session).map(|(_, c)| *c),
+                        context: u.sessions.iter().find(|(id, _, _)| *id == x.session).map(|(_, c, _)| *c),
                         folder: String::new(),
                         ..u
                     }),
                     no_limits: all.no_limits,
+                    progress,
+                    detail,
                 }
             })),
         }
@@ -289,10 +325,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 }
 
 /// Todos; devuelve el que se pulsa.
-fn all(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, area: Rect, list: &[One]) -> Option<Spot> {
+fn all(ui: &mut Ui, st: &mut AppState, au: &mut AgentsUi, area: Rect, list: &[One]) -> Option<Spot> {
     let (places, tiles) = places(list.len(), DeviceView::Tiles, area);
     let wall = crate::clock::unix_now();
-    let dy = tile_drop(list.iter().map(|o| shown_context(st, o).is_some()));
+    let dy = tile_drop(list.iter().map(|o| o.progress.is_some() || shown_context(st, o).is_some()));
     let mut picked = None;
     for (one, r) in list.iter().take(MOST).zip(places) {
         let radius = if tiles { TILE_R } else { ROW_R };
@@ -306,8 +342,28 @@ fn all(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, area: Rect, list: &[One]) 
         if resp.clicked {
             picked = Some(one.spot());
         }
+        // Después de la casilla: el clic en él es suyo.
+        let at = if tiles {
+            Rect::new(r.x + 4.0, r.y + 4.0, 20.0, 20.0)
+        } else {
+            Rect::from_center(Point::new(r.right() - DOOR_W / 2.0 - 2.0, r.center().y), 18.0, 18.0)
+        };
+        door(ui, st, one, at, 11.0);
     }
     picked
+}
+
+/// El botón que lleva a la ventana de `one`, si hay a dónde ir.
+fn door(ui: &mut Ui, st: &mut AppState, one: &One, r: Rect, icon: f32) {
+    if !st.doors.lead_from(one.who, one.seat) {
+        return;
+    }
+    let id = wid_n("agent.door", key(one.spot()));
+    let clicked = ui.icon_button(id, r, Icon::Open, palette::TEXT_DIM, icon).clicked;
+    crate::tips::tip(ui, id, r, || t!("Ir a su ventana", "Go to its window").into());
+    if clicked {
+        st.cmd(Command::GoToAgent(one.who, one.seat));
+    }
 }
 
 /// Cuánto baja lo de las casillas: un poco si ninguna lleva barra debajo. Todas
@@ -329,10 +385,15 @@ fn tile(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, r: Rect, dy: f
     let name = TextStyle::new(11.5).weight(Weight::Semibold).color(palette::TEXT).center();
     ui.c.text(one.title(), line(29.0), &name);
     let small = TextStyle::new(10.5).color(state_ink(one)).center();
-    ui.c.text(&one.doing(st.now, wall, false), line(43.5), &small);
-    if let Some(share) = shown_context(st, one) {
+    ui.c.text(&one.brief(st.now, wall), line(43.5), &small);
+    let progress = one.progress.map(|p| p as f32 / 100.0);
+    if let Some(share) = progress.or(shown_context(st, one)) {
         let bar = Rect::new(r.x + 12.0, r.bottom() - 11.0, r.w - 24.0 - 26.0, 4.0);
-        meter(ui, wid_n("agent.bar", key(one.spot())), bar, share);
+        if progress.is_some() {
+            progress_bar(ui, au, one, bar, share);
+        } else {
+            meter(ui, wid_n("agent.bar", key(one.spot())), bar, share);
+        }
         let text = percent((share * 100.0).round() as u32);
         let at = Rect::new(r.right() - 12.0 - 30.0, bar.center().y - 7.0, 30.0, 14.0);
         ui.c.text(&text, at, &TextStyle::new(10.0).color(palette::TEXT_DIM).tabular().right());
@@ -344,10 +405,16 @@ fn tile(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, r: Rect, dy: f
 /// Una fila, cuando son más: lo mismo, seguido.
 fn row(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, r: Rect, wall: i64) {
     let cy = r.center().y;
+    // El botón va al final de la fila; sin él, lo escrito llega hasta el borde.
+    let r = match st.doors.lead_from(one.who, one.seat) {
+        true => Rect::new(r.x, r.y, r.w - DOOR_W + 4.0, r.h),
+        false => r,
+    };
     face(ui, st, au, one, Point::new(r.x + 19.0, cy), 0.5);
-    let right = match shown_context(st, one) {
-        Some(share) => percent((share * 100.0).round() as u32),
-        None => one.doing(st.now, wall, false),
+    let right = match (one.progress, shown_context(st, one)) {
+        (Some(p), _) if !one.waits() => percent(p),
+        (None, Some(share)) => percent((share * 100.0).round() as u32),
+        _ => one.doing(st.now, wall, false),
     };
     let style = TextStyle::new(10.5).color(state_ink(one)).tabular().right();
     let w = ui.c.measure(&right, &style, 90.0).0 + 2.0;
@@ -381,6 +448,7 @@ fn face(ui: &mut Ui, st: &AppState, au: &mut AgentsUi, one: &One, at: Point, k: 
                 spot: one.spot(),
                 visits,
                 rest: None,
+                bar: Glide::default(),
             });
             au.faces.len() - 1
         }
@@ -431,9 +499,46 @@ fn meter(ui: &mut Ui, id: crate::ui::WidgetId, r: Rect, share: f32) {
         s if s >= HIGH => palette::ORANGE,
         _ => Color::white(0.85),
     };
+    bar(ui, r, k, ink);
+}
+
+fn bar(ui: &mut Ui, r: Rect, k: f32, ink: Color) {
     ui.c.fill_rrect(r, r.h / 2.0, palette::TRACK);
     if k > 0.0 {
         ui.c.fill_rrect(Rect::new(r.x, r.y, (r.w * k).max(r.h), r.h), r.h / 2.0, ink);
+    }
+}
+
+/// Por dónde va una herramienta del usuario: se desliza de un valor a otro, y
+/// llena no es una mala noticia. Después de `face`, que es quien la apunta.
+fn progress_bar(ui: &mut Ui, au: &mut AgentsUi, one: &One, r: Rect, share: f32) {
+    let glide = au.faces.iter_mut().find(|f| f.spot == one.spot()).map(|f| &mut f.bar);
+    let (at, moving) = glide.map_or((share, false), |g| g.toward(share, GLIDE_S, ui.now));
+    if moving && !ui.input.calm {
+        ui.request_anim();
+    }
+    bar(ui, r, if ui.input.calm { share } else { at }, Color::white(0.85));
+}
+
+/// Lo mismo de cerca, con su cifra, y debajo con qué está.
+fn progress_detail(ui: &mut Ui, au: &mut AgentsUi, one: &One, area: Rect) {
+    let words = TextStyle::new(12.0).color(palette::TEXT_DIM).wrap().center();
+    let words_h = match one.detail.as_str() {
+        "" => 0.0,
+        d => ui.c.measure(d, &words, area.w).1.min(34.0) + 2.0,
+    };
+    let bar_h = if one.progress.is_some() { 20.0 } else { 0.0 };
+    let gap = if words_h > 0.0 && bar_h > 0.0 { 6.0 } else { 0.0 };
+    let top = area.center().y - (bar_h + gap + words_h) / 2.0;
+    if let Some(p) = one.progress {
+        let r = Rect::new(area.x, top, area.w, bar_h);
+        let value = TextStyle::new(12.0).weight(Weight::Semibold).color(palette::TEXT).tabular().right();
+        ui.c.text(&percent(p), Rect::new(r.right() - 40.0, r.y, 40.0, r.h), &value);
+        let line = Rect::new(r.x, r.center().y - BAR_H / 2.0, r.w - 48.0, BAR_H);
+        progress_bar(ui, au, one, line, p as f32 / 100.0);
+    }
+    if words_h > 0.0 {
+        ui.c.text(&one.detail, Rect::new(area.x, top + bar_h + gap, area.w, words_h), &words);
     }
 }
 
@@ -448,7 +553,7 @@ enum Line {
     Off,
 }
 
-fn limit_name(l: &Limit) -> String {
+pub(crate) fn limit_name(l: &Limit) -> String {
     match l.minutes {
         300 => t!("5 horas", "5 hours").into(),
         10_080 => t!("Semana", "Week").into(),
@@ -458,7 +563,7 @@ fn limit_name(l: &Limit) -> String {
 }
 
 /// Cuándo vuelve a cero: la hora, o el día si falta más de uno.
-fn resets_text(st: &AppState, l: &Limit, wall: i64) -> String {
+pub(crate) fn resets_text(st: &AppState, l: &Limit, wall: i64) -> String {
     let left = l.resets_at - wall;
     let at = st.local.add_minutes((left + st.local.second as i64) / 60);
     if left < 86_400 {
@@ -549,8 +654,16 @@ fn detail(ui: &mut Ui, st: &mut AppState, au: &mut AgentsUi, area: Rect, one: &O
         ui.c.text(&folder, line(60.0), &faint);
     }
 
+    // A la altura de la flecha, al otro lado de la mascota.
+    let at = Rect::new(area.x + LEFT_W - 10.0, area.y + 3.0, 24.0, 24.0);
+    door(ui, st, one, at, 13.0);
+
     // A la derecha, lo que lleva gastado.
     let right = Rect::new(area.x + LEFT_W + 14.0, area.y, area.w - LEFT_W - 14.0, area.h);
+    if one.progress.is_some() || !one.detail.is_empty() {
+        progress_detail(ui, au, one, right);
+        return back;
+    }
     let lines = lines_of(st, one, wall);
     if lines.is_empty() {
         let readable = matches!(one.who, Who::Built(h) if crate::services::agent_usage::READABLE.contains(&h));

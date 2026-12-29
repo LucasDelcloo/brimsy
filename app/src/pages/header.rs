@@ -3,12 +3,12 @@
 //! derecha), puntos de página abajo que al pasar el ratón se convierten en
 //! una barra de iconos, y flechas laterales para cambiar de página.
 
-use crate::commands::Command;
+use crate::commands::{Command, TourCmd};
 use crate::gfx::TextStyle;
 use crate::icons::Icon;
 use crate::pages::PageKind;
 use crate::state::AppState;
-use crate::ui::{wid, wid_n, Ui};
+use crate::ui::{wid, wid_n, CursorKind, Ui};
 use crate::winfmt;
 use notchi_core::fade::Glide;
 use notchi_core::geom::{palette, Color, Point, Rect};
@@ -19,10 +19,10 @@ use notchi_core::wave::Wave;
 /// Fila superior: centro vertical.
 const TOP_Y: f32 = 18.0;
 /// Fila de puntos: centro vertical y centro horizontal (en dp desde el cuerpo).
-const DOTS_Y: f32 = 133.0;
+pub const DOTS_Y: f32 = 133.0;
 const DOTS_X: f32 = 210.0;
 /// Lo que tardan los puntos en bajar con el borde.
-const LOW_S: f64 = 0.24;
+pub(super) const LOW_S: f64 = 0.24;
 /// Punto inactivo, activo y hueco entre puntos.
 const DOT: f32 = 3.6;
 const DOT_ACTIVE: f32 = 15.0;
@@ -49,6 +49,8 @@ const BACK: (f32, f32) = (64.0, 20.0);
 const BACK_Y: f32 = 12.0;
 /// Lo que tardan las de los lados en bajar o subir al cambiar de panel (s).
 const ARROW_GLIDE_S: f64 = 0.24;
+/// Lo que tarda la fila de prueba en bajar en lugar de la barra de estado (s).
+const LEND_S: f64 = 0.3;
 /// Hasta dónde sienten el puntero.
 const ARROW_REACH: f32 = 30.0;
 /// Lo que la barra de estado deja libre a cada lado.
@@ -198,6 +200,12 @@ pub struct HeaderUi {
     panel_arrows_y: Glide,
     /// Y en la fila de la barra de tareas.
     row: Wave,
+    /// Dónde quedó la fila, y el botón de la red (la visita los señala).
+    pub row_at: Option<(Rect, Rect)>,
+    /// La visita enseña los iconos, aunque el puntero no esté: en este frame.
+    pub unfold: bool,
+    /// Cuánto se ve la que presta la visita guiada.
+    lent: Glide,
     /// El último número que llevó la campana.
     pub badge: Option<String>,
     /// Cuánto se aparta la barra de estado para la miniatura de un vídeo.
@@ -218,6 +226,9 @@ impl Default for HeaderUi {
             panel_arrows: [Wave::default(); 3],
             panel_arrows_y: Glide::default(),
             row: Wave::default(),
+            row_at: None,
+            unfold: false,
+            lent: Glide::default(),
             badge: None,
             shift: Spring::smooth(0.0),
             just_opened: true,
@@ -227,6 +238,11 @@ impl Default for HeaderUi {
 }
 
 impl HeaderUi {
+    /// Cuánto se han abierto los puntos en iconos, de 0 a 1.
+    pub fn unfolded(&self) -> f32 {
+        self.reveal.value.clamp(0.0, 1.0)
+    }
+
     /// Aparta la barra de estado hacia `to`. En el modo Letras (`None`) su
     /// sitio es otro y el muelle no se usa: se deja ya en su destino, o a
     /// medio camino pediría frames mientras las Letras sigan abiertas. Al
@@ -243,6 +259,28 @@ impl HeaderUi {
         self.shift.set_target(to);
         self.shift.step(dt);
     }
+}
+
+/// Lo que ocupan los puntos de `pages` páginas, con un poco de aire.
+pub fn dots_rect(body: Rect, pages: usize) -> Rect {
+    let n = pages.max(1) as f32;
+    let w = DOT_ACTIVE + (n - 1.0) * (DOT + DOT_GAP) + 16.0;
+    Rect::from_center(Point::new(body.x + dots_x(body.w), body.y + DOTS_Y), w, 12.0)
+}
+
+/// El engranaje, entre los iconos de `icon_bar_rects`.
+pub fn gear_index(pages: usize) -> usize {
+    pages
+}
+
+/// El centro de las flechas de un panel: las de los lados y la de volver.
+pub fn panel_arrow_spots(body: Rect) -> [Point; 3] {
+    let y = body.center().y;
+    [
+        Point::new(body.x + ARROW_X, y),
+        Point::new(body.right() - ARROW_X, y),
+        Point::new(body.center().x, body.bottom() - BACK_Y),
+    ]
 }
 
 /// Lo que se pulsa de cada flecha (izquierda, derecha).
@@ -351,6 +389,11 @@ pub fn page_icon(p: PageKind) -> Icon {
 /// Dibuja la cabecera, los puntos (o la barra de iconos) y las flechas, y
 /// pide el cambio de página que el usuario haya pulsado.
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
+    st.ui.header.row_at = None;
+    crate::demo::stage(st, |st| draw_header(ui, st, body, lyrics));
+}
+
+fn draw_header(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     let page = st.page;
     // Solo las páginas encendidas en los ajustes (D105).
     let pages = crate::pages::enabled_pages(&st.settings.pages);
@@ -358,7 +401,24 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     // --- barra de estado
     let cy = body.y + TOP_Y;
     // En el modo Letras no hay sitio a la izquierda (la carátula).
-    let row = st.settings.taskbar_row && !lyrics;
+    // De prueba, la barra de estado sube y la fila baja en su lugar; puesta, ya
+    // está.
+    let k = if st.settings.taskbar_row || st.row_in_bar {
+        1.0
+    } else {
+        let secs = if ui.input.calm { 0.0 } else { LEND_S };
+        let (k, moving) = st.ui.header.lent.toward(st.row_shown() as u8 as f32, secs, ui.now);
+        if moving {
+            ui.request_anim();
+        }
+        k
+    };
+    let row = k >= 0.5 && !lyrics;
+    let lift = if lyrics {
+        0.0
+    } else {
+        -2.0 * TOP_Y * (1.0 - (2.0 * k - 1.0).abs())
+    };
     let pc = pc_battery(st);
     let video = page == PageKind::Music && st.media.as_ref().is_some_and(|m| m.is_video());
     let bar = if lyrics || row { None } else { device_bar(st, video) };
@@ -383,6 +443,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
         h.step_shift(Some(to), dt);
         h.shift.value + status_shift(body.w, pc, false)
     };
+    let still = ui.c.save_transform();
+    ui.c.translate(0.0, lift);
     if row {
         if !st.row_apart {
             taskbar_row(ui, st, body, cy);
@@ -395,6 +457,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
         };
         status_bar(ui, st, Rect::new(body.x, body.y, end, body.h), cy, shift, pc, bar);
     }
+    ui.c.restore_transform(still);
 
     // --- flechas laterales
     // Dan la vuelta, como el deslizamiento: tras la última va la primera.
@@ -417,7 +480,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     let h = &mut st.ui.header;
     let hover_zone = dots_hover_zone(body, pages.len());
     let hovered = ui.hovered(hover_zone);
-    h.reveal.set_target(if hovered { 1.0 } else { 0.0 });
+    let shown = std::mem::take(&mut h.unfold);
+    h.reveal.set_target(if hovered || shown { 1.0 } else { 0.0 });
     h.reveal.step(dt);
     for (i, s) in h.dots.iter_mut().enumerate() {
         s.set_target(if i == page.index() { DOT_ACTIVE } else { DOT });
@@ -505,6 +569,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
         }
         if let Some(p) = go {
             st.cmd(Command::SetPage(p));
+            st.cmd(Command::Tour(TourCmd::Jumped));
         }
     }
 }
@@ -518,14 +583,24 @@ fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, p
     }
     let date = winfmt::date_short(&st.local);
     let time = winfmt::time_short(&st.local, st.settings.time_format);
-    let date_st = TextStyle::footnote().color(palette::TEXT_DIM);
+    let mut date_st = TextStyle::footnote().color(palette::TEXT_DIM);
     let time_st = TextStyle::footnote().weight(crate::gfx::Weight::Semibold).tabular();
     let dw = ui.c.measure(&date, &date_st, 200.0).0;
+    let tw = ui.c.measure(&time, &time_st, 80.0).0;
     let x0 = body.x + shift + date_x(pc);
+    // La fecha y la hora abren el calendario, como la hora de la fila: sin ella
+    // no habría por dónde llegar.
+    let zone = Rect::new(x0 - 4.0, cy - 12.0, dw + 6.0 + tw + 8.0, 24.0);
+    let over = ui.interact(wid("hdr.clock"), zone, CursorKind::Hand);
+    let near = ui.ease(wid("hdr.clock.near"), 0.0, over.hovered as u8 as f32, 0.12);
+    date_st = date_st.color(Color::lerp(palette::TEXT_DIM, palette::TEXT, near));
+    if over.clicked {
+        st.cmd(Command::OpenPanel(crate::services::rusty_dock::Panel::Calendar));
+    }
     ui.c.text(&date, Rect::new(x0, cy - 10.0, dw + 2.0, 20.0), &date_st);
     ui.c.text(&time, Rect::new(x0 + dw + 6.0, cy - 10.0, 80.0, 20.0), &time_st);
     // "No molestar": la luna tras la hora, y un clic lo quita.
-    let moon_x = x0 + dw + 6.0 + ui.c.measure(&time, &time_st, 80.0).0 + 5.0;
+    let moon_x = x0 + dw + 6.0 + tw + 5.0;
     if st.settings.dnd && moon_x + MOON < body.right() {
         let r = Rect::new(moon_x, cy - MOON / 2.0, MOON, MOON);
         if ui.icon_button(wid("hdr.dnd"), r, Icon::MoonFill, palette::TEXT_DIM, 12.0).clicked {
@@ -536,7 +611,7 @@ fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, p
 
 /// Solo la fila: sobre un panel, o aparte mientras se cambia.
 pub fn draw_row(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    taskbar_row(ui, st, body, body.y + TOP_Y);
+    crate::demo::stage(st, |st| taskbar_row(ui, st, body, body.y + TOP_Y));
 }
 
 /// La fila de la barra de tareas en su lugar; los dispositivos
@@ -548,6 +623,12 @@ fn taskbar_row(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
     let mut wave = st.ui.header.row;
     let l = crate::pages::taskbar::draw(ui, st, body, cy, &mut wave);
     st.ui.header.row = wave;
+    // Lo que la visita pide pulsar: la red, que todos conocen y se abre en el
+    // notch. Un dock puede no llevarla.
+    let network = l.buttons.iter().find(|b| b.0 == notchi_core::taskbar_row::Button::Network);
+    let shown = network.or(l.buttons.first()).map_or(l.clock, |b| b.1);
+    let all = Rect::new(l.start.x, cy - 13.0, l.bell.right() - l.start.x, 26.0);
+    st.ui.header.row_at = Some((all, shown));
     let mut right = l.chevron.x;
     if st.settings.dnd {
         let r = Rect::new(right - MOON, cy - MOON / 2.0, MOON, MOON);
@@ -607,7 +688,7 @@ pub fn panel_arrows(ui: &mut Ui, st: &mut AppState, body: Rect, kind: notchi_cor
 
 /// Una flecha en `c`, que se pulsa en todo `r`: apagada en reposo; al
 /// acercarse el puntero crece y se aclara, como los iconos de la barra.
-fn arrow(ui: &mut Ui, id: &str, r: Rect, c: Point, icon: Icon, wave: &mut Wave) -> bool {
+pub(super) fn arrow(ui: &mut Ui, id: &str, r: Rect, c: Point, icon: Icon, wave: &mut Wave) -> bool {
     let calm = ui.input.calm;
     // La distancia al dibujo, no al centro: en lo alto de la zona ya está encima.
     let away = |m: Point| {

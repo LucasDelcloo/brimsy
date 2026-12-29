@@ -13,10 +13,13 @@ use notchi_core::fade::Fade;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
 use notchi_core::music_layout::{
-    fmt_times, layout, mute_command, skip_target, song_layout, video_layout, volume_command, volume_covers_next, Layout, SKIP_S,
+    fmt_times, layout, mute_command, skip_target, song_layout, video_layout, volume_command, volume_covers_next, volume_covers_player,
+    Layout, SKIP_S,
 };
 use notchi_core::nowplaying::video_line;
+use notchi_core::shell_app;
 use notchi_core::spring::Spring;
+use notchi_core::tf;
 use notchi_core::timeline::Timeline;
 
 // Textos de la interfaz (en español, D111).
@@ -36,6 +39,10 @@ const SWAP_X: f32 = 14.0;
 const ART_WAIT_S: f64 = 1.5;
 /// Sin dibujarse más de esto, la página no estaba a la vista.
 const AWAY_S: f64 = 1.0;
+/// El botón de los reproductores: lo que tarda en salir (o en irse) y el lado
+/// del icono del programa.
+const PLAYER_S: f64 = 0.16;
+const PLAYER_ICON: f32 = 14.0;
 /// Radio de la carátula y escala en pausa.
 const ART_RADIUS: f32 = 10.0;
 const ART_PAUSED_SCALE: f32 = 0.94;
@@ -63,6 +70,8 @@ pub struct MusicUi {
     art_in: Fade,
     /// Hacia dónde se fue: 1 la siguiente, -1 la anterior.
     way: f32,
+    /// El botón de los reproductores, si hay varios.
+    player_in: Fade,
 }
 
 impl Default for MusicUi {
@@ -82,6 +91,7 @@ impl Default for MusicUi {
             old_color: palette::BLUE,
             art_in: Fade::still(1.0),
             way: 1.0,
+            player_in: Fade::still(0.0),
         }
     }
 }
@@ -144,7 +154,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
         Some(m) if !lyrics_mode => song_layout(body, m.timeline.duration_s),
         _ => layout(body, lyrics_mode),
     };
-    let l = if st.settings.taskbar_row && video {
+    let l = if st.row_shown() && video {
         notchi_core::music_layout::below_row(l, body)
     } else {
         l
@@ -305,12 +315,67 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
         cmds.push(Command::ToggleLyricsMode);
     }
 
+    // --- otro reproductor
+    draw_player(ui, st, &l, &mut cmds, still);
+
     // --- volumen
     if l.volume_btn.w > 0.0 {
         draw_volume(ui, st, &l, &mut cmds, dt);
     }
 
     st.cmds.extend(cmds);
+}
+
+/// Con varios reproductores, el icono del que se ve; al pulsarlo se pasa al
+/// siguiente. Donde el volumen se despliega encima, le cede el sitio.
+fn draw_player(ui: &mut Ui, st: &mut AppState, l: &Layout, cmds: &mut Vec<Command>, still: bool) {
+    let next = st.players.next().map(str::to_string);
+    let mu = &mut st.ui.music;
+    let to = if next.is_some() { 1.0 } else { 0.0 };
+    if still {
+        mu.player_in = Fade::still(to);
+    }
+    mu.player_in.aim(to, PLAYER_S, ui.now);
+    if !mu.player_in.done(ui.now) {
+        ui.request_anim();
+    }
+    let covered = if volume_covers_player(l) && st.volume.known {
+        mu.volume_reveal.value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let there = mu.player_in.at(ui.now);
+    let shown = there * (1.0 - covered);
+    let Some((key, name)) = st.media.as_ref().map(|m| (shell_app::key(&m.app_id), m.app_name.clone())) else {
+        return;
+    };
+    if shown <= 0.0 {
+        return;
+    }
+    let id = wid("music.player");
+    let r = l.player_btn;
+    let outer = ui.c.save_transform();
+    let alpha = ui.c.alpha();
+    ui.c.set_alpha(alpha * shown);
+    ui.c.scale_about(r.center(), 0.96 + 0.04 * there);
+    let icon = |ui: &mut Ui, st: &mut AppState| {
+        super::panels::app_icon(ui, st, &key, &name, r.center(), PLAYER_ICON, palette::TEXT, 1.0);
+    };
+    match next {
+        Some(next) if covered <= 0.02 => {
+            if ui.tile(id, r, r.h / 2.0, palette::SURFACE, |ui, _| icon(ui, st)).clicked {
+                cmds.push(Command::Media(MediaCmd::NextPlayer));
+            }
+            crate::tips::tip(ui, id, r, || tf!("Pasar a {}", "Switch to {}", next));
+        }
+        // Yéndose: se ve, pero ya no se pulsa.
+        _ => {
+            ui.c.fill_rrect(r, r.h / 2.0, palette::SURFACE);
+            icon(ui, st);
+        }
+    }
+    ui.c.set_alpha(alpha);
+    ui.c.restore_transform(outer);
 }
 
 /// El altavoz y, al pasar por él, el deslizador de volumen a su izquierda.

@@ -35,8 +35,18 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         s,
         &[
             (Action::Open, Icon::Expand, t!("Abrir el notch", "Open the notch"), Some(again)),
-            (Action::Close, Icon::Collapse, t!("Cerrar el notch", "Close the notch"), None),
-            (Action::Settings, Icon::Gear, t!("Configuración", "Settings"), None),
+            (
+                Action::Close,
+                Icon::Collapse,
+                t!("Cerrar el notch", "Close the notch"),
+                Some(t!("Aunque el puntero siga encima", "Even with the pointer still on it")),
+            ),
+            (
+                Action::Settings,
+                Icon::Gear,
+                t!("Configuración", "Settings"),
+                Some(t!("Abre esta ventana", "Opens this window")),
+            ),
         ],
     );
     p.header(ui, ctl, t!("Abrir en una página", "Open on a page"));
@@ -45,7 +55,12 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
         .enumerate()
         .map(|(i, k)| (Action::Page(i as u8), crate::pages::header::page_icon(*k), k.title(), None))
         .collect();
-    pages.push((Action::Planner, Icon::Calendar, t!("Calendario", "Calendar"), None));
+    pages.push((
+        Action::Planner,
+        Icon::Calendar,
+        t!("Calendario", "Calendar"),
+        Some(t!("El mes entero, con sus tareas", "The whole month, with your tasks")),
+    ));
     list(ui, ctl, p, s, &pages);
     p.header(ui, ctl, t!("Acciones", "Actions"));
     list(
@@ -72,7 +87,18 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 t!("Minimalista", "Minimal"),
                 Some(t!("Lo activa y lo desactiva", "Turns it on and off")),
             ),
-            (Action::Drink, Icon::Drop, t!("Apuntar un vaso", "Log a drink"), None),
+            (
+                Action::Mic,
+                Icon::MicOff,
+                t!("Silenciar micrófono", "Mute microphone"),
+                Some(t!("Lo desactiva y lo activa", "Turns it off and on")),
+            ),
+            (
+                Action::Drink,
+                Icon::Drop,
+                t!("Apuntar un vaso", "Log a drink"),
+                Some(t!("Suma un trago en la página Agua", "Adds a sip on the Water page")),
+            ),
             (
                 Action::NewTask,
                 Icon::ListChecks,

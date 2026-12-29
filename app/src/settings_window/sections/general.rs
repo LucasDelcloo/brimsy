@@ -3,9 +3,11 @@
 //! sea una lista larga sin orden.
 
 use super::*;
+use crate::services::settings_file::{self, Step};
 use notchi_core::i18n::{choice_index, from_choice, Lang};
 use notchi_core::panels::KeepPlace;
 use notchi_core::settings::{HoverClose, HoverOpen, RightClick};
+use notchi_core::settings_file::Refusal;
 use notchi_core::shortcuts::Action;
 use notchi_core::step_aside::{Reach, Trigger};
 
@@ -19,6 +21,7 @@ pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     opening(ui, ctl, p, s);
     input(ui, ctl, p, s);
     system(ui, ctl, p, s);
+    file(ui, ctl, p, s);
 }
 
 fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
@@ -122,7 +125,7 @@ fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.header(ui, ctl, t!("Ratón y teclado", "Mouse and keys"));
     // Qué hace el clic derecho sobre el notch (D135).
     let more = [
-        t!("Minimalista: el notch cerrado queda en una raya fina, y otro clic derecho lo devuelve. Otra pantalla: se va al monitor siguiente; con uno solo no hace nada.", "Minimal: the closed notch becomes a thin line, and another right-click brings it back. Next display: it moves to the next monitor; with only one it does nothing."),
+        t!("Minimalista: el notch cerrado queda en una raya fina, y otro clic derecho lo devuelve. Otra pantalla: se va al monitor siguiente y se queda en él, también si le seguía; con uno solo no hace nada.", "Minimal: the closed notch becomes a thin line, and another right-click brings it back. Next display: it moves to the next monitor and stays there, also if it was following you; with only one it does nothing."),
     ];
     let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
     let slot = row(
@@ -269,6 +272,46 @@ fn aside_hold(ui: &mut Ui, ctl: &mut Ctl, r: Rect, s: &mut Settings, place: &str
         ) {
             s.aside.set_hold(second, Trigger::ALL[i]);
         }
+    }
+}
+
+/// Los dos botones del archivo de ajustes: el sitio de los dos y el del
+/// segundo.
+const FILE_W: f32 = 232.0;
+const FILE_LOAD_W: f32 = 84.0;
+
+/// Guardar los ajustes en un archivo, o cargarlos de uno.
+fn file(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
+    let more = [t!("El archivo lleva cómo se ve y se comporta Brimsy. No lleva nada suyo: ni tareas, notas o portapapeles, ni los nombres que haya escrito. Al cargarlo se queda como está lo de este PC: la pantalla, iniciar con Windows, los ayudantes conectados, la barra de tareas y lo que sale a Internet. Antes se guarda una copia de sus ajustes en la carpeta de datos.", "The file holds how Brimsy looks and behaves. Nothing personal is in it: no tasks, notes or clipboard, and no names you typed. When you load one, what belongs to this PC stays as it is: the display, starting with Windows, connected helpers, the taskbar and what goes online. A copy of your settings is kept in the data folder first.")];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
+    let step = settings_file::step();
+    let sub = match step {
+        Step::Idle => t!("Para guardarlos o llevarlos a otro PC", "To keep them or move them to another PC"),
+        Step::Busy => t!("Elija un archivo…", "Choose a file…"),
+        Step::Saved => t!("Copia guardada", "Copy saved"),
+        Step::NotSaved => t!("No se pudo guardar ahí", "It could not be saved there"),
+        Step::Loaded => t!("Ajustes cargados", "Settings loaded"),
+        Step::Refused(Refusal::NotOurs) => t!("No es un archivo de ajustes de Brimsy", "That is not a Brimsy settings file"),
+        Step::Refused(Refusal::Broken) => t!("El archivo está dañado", "The file is damaged"),
+        Step::Refused(Refusal::TooLarge) => t!("El archivo es demasiado grande", "The file is too large"),
+        Step::Refused(Refusal::Newer) => t!("Es de un Brimsy más nuevo", "It comes from a newer Brimsy"),
+        Step::NotRead => t!("No se pudo leer el archivo", "The file could not be read"),
+        Step::NoCopy => t!("Nada cambió: no se pudo hacer una copia", "Nothing changed: no copy could be made"),
+    };
+    let title = t!("Archivo de ajustes", "Settings file");
+    let slot = row(ui, rows[0], None, title, Some(sub), FILE_W, ctl.c());
+    ctl.enable(ui, step != Step::Busy);
+    let keep = Rect::new(slot.x, slot.y, slot.w - FILE_LOAD_W - 8.0, slot.h);
+    if link_button(ui, ctl, wid("set.file.save"), keep, t!("Guardar copia", "Save a copy")) {
+        settings_file::save(notchi_core::settings_file::write(s));
+    }
+    let load = Rect::new(slot.right() - FILE_LOAD_W, slot.y, FILE_LOAD_W, slot.h);
+    if link_button(ui, ctl, wid("set.file.load"), load, t!("Cargar", "Load")) {
+        settings_file::load();
+    }
+    ctl.enable(ui, true);
+    if settings_file::step() != step {
+        ui.request_repaint();
     }
 }
 

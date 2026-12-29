@@ -12,4 +12,4 @@
 
 - [ ] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace --locked` pass
 - [ ] One change, no new dependency
-- [ ] READMEs updated if people can see the change
+- [ ] `docs/` and `docs/es/` updated if people can see the change

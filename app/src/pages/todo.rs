@@ -58,6 +58,8 @@ pub struct TodoUi {
     pub add_buf: String,
     pub rows: SoftRows,
     pub tools: RowTools,
+    /// El círculo de la primera sin hacer, si se ve: el que enseña la visita.
+    pub open_at: Option<Point>,
     /// El contador (hechas, total) por (revisión del almacén, hoy) (O25).
     pub counter: Memo<(u64, Date), (usize, usize)>,
 }
@@ -419,9 +421,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let edges = even(entries.len(), ROW_H);
     st.ui.todo.rows.arrange(&row_ids(&entries), &edges, ui.now);
     let view = st.ui.todo.rows.begin(ui, rows, ROW_H, &edges, |_| true);
+    st.ui.todo.open_at = None;
     for (i, e) in entries.iter().enumerate() {
         let Some(look) = view.row(i) else { continue };
         let resp = entry_row(ui, &list, i, e, &look, &mut st.ui.todo.tools, &mut cmds);
+        let circle = Point::new(look.r.x + CHECK_W / 2.0, look.r.center().y);
+        if matches!(e.state, EntryState::Open | EntryState::Overdue(_)) && rows.contains(circle) {
+            st.ui.todo.open_at.get_or_insert(circle);
+        }
         let EntrySource::Task(id) = e.source;
         // El título abre el planificador con la tarea en el editor.
         if resp.opened {

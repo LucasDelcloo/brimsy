@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 
+use notchi_core::microphone::State;
 use notchi_core::panels::{mixer, Gear, Mic, Output, Playing, Sound};
 use windows::core::{Interface, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, S_OK};
@@ -21,6 +22,7 @@ use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
 use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
 
 use super::wide;
+use crate::services::microphone;
 
 use policy::IPolicyConfig;
 
@@ -74,19 +76,13 @@ pub fn make_default(id: &str) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// El nivel del micrófono en uso, y si está callado.
-pub fn set_mic(level: Option<f32>, muted: Option<bool>) -> windows::core::Result<()> {
+/// El nivel del micrófono en uso. Callarlo es de `services::microphone`.
+pub fn set_mic(level: f32) -> windows::core::Result<()> {
     let all = enumerator()?;
     unsafe {
         let v: IAudioEndpointVolume = all.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
-        if let Some(l) = level {
-            v.SetMasterVolumeLevelScalar(l.clamp(0.0, 1.0), std::ptr::null())?;
-        }
-        if let Some(m) = muted {
-            v.SetMute(m, std::ptr::null())?;
-        }
+        v.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null())
     }
-    Ok(())
 }
 
 fn mic(all: &IMMDeviceEnumerator) -> windows::core::Result<Mic> {
@@ -94,7 +90,8 @@ fn mic(all: &IMMDeviceEnumerator) -> windows::core::Result<Mic> {
         let v: IAudioEndpointVolume = all.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
         Ok(Mic {
             level: v.GetMasterVolumeLevelScalar()?,
-            muted: v.GetMute()?.as_bool(),
+            // Como el notch: callado solo si también lo está el de las llamadas.
+            muted: microphone::look_at(all) == State::Muted,
         })
     }
 }

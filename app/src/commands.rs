@@ -13,6 +13,29 @@ pub enum MediaCmd {
     Prev,
     /// Saltar a esta posición, en segundos.
     Seek(f64),
+    /// Que el notch enseñe el reproductor siguiente; a ellos no se les dice nada.
+    NextPlayer,
+}
+
+/// Órdenes de la visita guiada.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TourCmd {
+    Begin,
+    /// Saltar o Hecho.
+    End,
+    /// Al paso siguiente, hecho o no, o a la elección anterior.
+    Turn(bool),
+    /// Se pulsó el icono de una página.
+    Jumped,
+    /// Que la mascota haga el recorte.
+    Snap,
+    /// Si la fila de la barra de tareas se queda.
+    Keep(bool),
+    Face(notchi_core::settings::MascotKind),
+    /// Conectar o desconectar un ayudante de IA.
+    Link(notchi_core::agent_hooks::Helper, bool),
+    /// Si arranca con Windows.
+    Startup(bool),
 }
 
 /// Órdenes al Pomodoro.
@@ -24,6 +47,20 @@ pub enum PomodoroCmd {
     Reset,
     /// Cambiar a esta fase, parada.
     SetPhase(Phase),
+}
+
+/// Órdenes al temporizador suelto y al cronómetro.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClockCmd {
+    /// Arrancar o pausar.
+    ToggleTimer,
+    ResetTimer,
+    /// Cuánto dura, en minutos.
+    SetMinutes(u32),
+    /// La rueda sobre su número, en muescas.
+    Turn(f32),
+    ToggleWatch,
+    ResetWatch,
 }
 
 /// Órdenes sobre las tareas (`data.json`, `store.todo`).
@@ -71,11 +108,18 @@ pub enum ShelfCmd {
     WantThumbs(Vec<String>),
     /// Sacar estas tarjetas arrastrando (un arrastre OLE modal, D85).
     DragOut(Vec<u64>),
+    /// Enseñarlas en el Explorador, marcadas en su carpeta.
+    ShowInFolder(Vec<u64>),
+    /// Copiar sus rutas, una por línea.
+    CopyPaths(Vec<u64>),
+    /// Hacer un zip con ellas, junto a la primera.
+    Zip(Vec<u64>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     SaveSettings,
+    Tour(TourCmd),
     /// Conectar o desconectar un ayudante de IA.
     SetAgentLink(notchi_core::agent_hooks::Helper, bool),
     /// Lo que llevan gastado los ayudantes de IA.
@@ -84,6 +128,8 @@ pub enum Command {
     OpenAgentSettings,
     /// Ir a la ventana del ayudante que dio el aviso que se ve.
     OpenAgent,
+    /// Ir a la ventana de un ayudante, o de una de sus sesiones.
+    GoToAgent(notchi_core::agent::Who, Option<u64>),
     /// La respuesta a "¿Iniciar Notchi con Windows?" (D148).
     AnswerAutostart(bool),
     /// La respuesta a "¿Conectar sus ayudantes de IA?".
@@ -112,18 +158,23 @@ pub enum Command {
     SetAutostart(bool),
     SetPage(PageKind),
     Pomodoro(PomodoroCmd),
+    Clock(ClockCmd),
     /// Apunta un trago de `settings.water.sip_ml` ahora.
     Drink,
     /// Enciende o apaga los recordatorios de agua y guarda los ajustes.
     SetWaterReminders(bool),
     /// "No molestar".
     SetDnd(bool),
+    /// Callar el micrófono, o que vuelva a oír.
+    PressMic,
     /// Un panel del dock de Rusty Files (o el de Windows).
     OpenPanel(crate::services::rusty_dock::Panel),
     /// Los iconos ocultos donde los tenga la barra de tareas, si nadie los cuenta.
     HiddenIcons,
     /// Un programa del panel de Inicio.
     Launch(String),
+    /// Copiar el resultado de la cuenta escrita en el buscador de Inicio.
+    CopyAnswer(String),
     ShutNotch,
     /// Los ajustes, en las novedades.
     OpenNews,
@@ -153,6 +204,8 @@ pub enum Command {
     },
     /// Abre el planificador en este día.
     PlanDay(notchi_core::datetime::Date),
+    /// Abre el panel del calendario en este día.
+    OpenCalendar(notchi_core::datetime::Date),
     Todo(TodoCmd),
     Shelf(ShelfCmd),
     /// Abre el planificador, con esta tarea en el editor si se da.
@@ -170,6 +223,8 @@ pub enum SnipCmd {
     Edit,
     Save,
     Shelve,
+    /// Copiar el texto que se lee en él.
+    Read,
 }
 
 /// Lo que pide la página Portapapeles (D142).
@@ -187,6 +242,8 @@ pub enum ClipCmd {
     CopyImages(Vec<u64>),
     /// Abrirla con su programa.
     OpenImage(u64),
+    /// Copiar el texto que se lee en ella.
+    ReadImage(u64),
     PinImage(u64, bool),
     RemoveImages(Vec<u64>),
     ClearImages,

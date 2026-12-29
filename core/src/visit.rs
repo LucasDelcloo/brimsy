@@ -3,12 +3,14 @@
 //! Cada una es una función pura del tiempo y se acaba sola: entre visitas no
 //! hay nada que mover ni temporizador en marcha.
 
+use crate::acting::Play;
 use crate::agent::Act;
 #[cfg(test)]
 use crate::agent_hooks::Helper;
+use crate::antics::{Antics, Bit};
 use crate::mascot::{ducking, hops, rising, Extra, Pose, DUCK_S, ENTER_S, MORPH_S};
 use crate::seats::Guise;
-use crate::settings::MascotMood;
+use std::f32::consts::PI;
 
 /// Lo que espera una visita a que el notch quede libre (s).
 pub const WAIT_S: f64 = 15.0;
@@ -50,6 +52,16 @@ pub enum Moment {
     /// Una caricia (un clic), y demasiadas.
     Petted,
     Dizzy,
+    /// Un programa empezó a usar la cámara, o el micrófono.
+    OnCamera,
+    OnMic,
+    /// El PC vuelve de un buen rato dormido.
+    WakeUp,
+    /// La última tarea de hoy, hecha.
+    AllDone,
+    /// El Pomodoro pasa al descanso, o a la concentración.
+    Break,
+    Focus,
     /// Lo que hace un ayudante de IA.
     Work(Act),
 }
@@ -58,7 +70,7 @@ pub enum Moment {
 const WORKS: [Act; 6] = [Act::Think, Act::Read, Act::Write, Act::Run, Act::Web, Act::Wait];
 
 impl Moment {
-    pub const ALL: [Moment; 8] = [
+    pub const ALL: [Moment; 14] = [
         Moment::Sip,
         Moment::Proud,
         Moment::Worried,
@@ -67,6 +79,12 @@ impl Moment {
         Moment::Curious,
         Moment::Petted,
         Moment::Dizzy,
+        Moment::OnCamera,
+        Moment::OnMic,
+        Moment::WakeUp,
+        Moment::AllDone,
+        Moment::Break,
+        Moment::Focus,
     ];
 
     /// Lo que dura si hay trabajo esperando: lo que contesta a un clic o a un
@@ -88,15 +106,32 @@ impl Moment {
             Moment::Curious => 2.5,
             Moment::Petted => 1.4,
             Moment::Dizzy => 1.8,
+            Moment::OnCamera | Moment::OnMic => 1.62,
+            Moment::WakeUp => 2.3,
+            Moment::AllDone => 1.98,
+            Moment::Break => Play::Break.secs(),
+            Moment::Focus => 1.4,
             Moment::Work(_) => 3.2,
         }
     }
 
-    pub fn wanted(self, mood: MascotMood) -> bool {
-        match mood {
-            MascotMood::Quiet => false,
-            MascotMood::Normal => self != Moment::Music,
-            MascotMood::Playful => true,
+    /// Si es de lo que la mascota hace.
+    pub fn wanted(self, a: Antics) -> bool {
+        match self {
+            Moment::Sip => a.does(Bit::Drinks),
+            Moment::Proud => a.does(Bit::Goals),
+            Moment::AllDone => a.does(Bit::AllDone),
+            Moment::Break | Moment::Focus => a.does(Bit::Rounds),
+            Moment::Worried | Moment::Relieved => a.does(Bit::LowBattery),
+            Moment::Music => a.music,
+            Moment::Curious => a.does(Bit::Stays),
+            Moment::WakeUp => a.does(Bit::WakesUp),
+            Moment::Petted => a.petted,
+            Moment::Dizzy => a.does(Bit::Dizzy),
+            Moment::OnCamera => a.does(Bit::Camera),
+            Moment::OnMic => a.does(Bit::Microphone),
+            // Cosa de los ayudantes, que tienen sus ajustes.
+            Moment::Work(_) => true,
         }
     }
 
@@ -182,6 +217,55 @@ impl Moment {
                 tilt: 6.0 * (t * 6.0 - 0.8).sin() * (1.0 - p),
                 ..Pose::awake()
             },
+            // Mira la luz verde y guiña: "está en pantalla".
+            Moment::OnCamera => Pose {
+                look: 0.7 * smooth((t - 0.02) / 0.15),
+                wink: smooth((t - 0.47) / 0.12) * (1.0 - smooth((t - 0.92) / 0.15)),
+                cheeks: 0.95,
+                tilt: 5.0 * smooth((t - 0.22) / 0.2),
+                lamp: Some(0x30D158),
+                ..Pose::awake()
+            },
+            // Ladea la cabeza y escucha.
+            Moment::OnMic => Pose {
+                open: blink(t - 1.0),
+                wide: 0.25,
+                look: 0.65,
+                tilt: 9.0 * smooth(t / 0.2),
+                lamp: Some(0xFF9F0A),
+                ..Pose::awake()
+            },
+            // Llega dormida, bosteza desperezándose, parpadea y sonríe.
+            Moment::WakeUp => {
+                let yawn = (PI * ((t - 0.03) / 1.0).clamp(0.0, 1.0)).sin().max(0.0);
+                let up = smooth((t - 0.93) / 0.3);
+                let smile = smooth((t - 1.48) / 0.2);
+                Pose {
+                    asleep: 1.0 - up,
+                    open: up * blink(t - 1.26),
+                    mouth: yawn,
+                    stretch: 0.16 * yawn,
+                    tilt: 8.0 * (yawn * PI * 1.4).sin(),
+                    smile,
+                    cheeks: 0.5 + 0.42 * smile,
+                    ..Pose::awake()
+                }
+            }
+            // Tres saltos entre estrellas, y un guiño al caer.
+            Moment::AllDone => {
+                let (bob, stretch) = hops(t, 0.42, 4.6, 3);
+                let wink = smooth((t - 1.33) / 0.12);
+                Pose {
+                    smile: 1.0 - 0.75 * wink,
+                    wink,
+                    bob,
+                    stretch,
+                    extra: Some((Extra::Star, (t / 1.6).min(1.0))),
+                    ..happy
+                }
+            }
+            Moment::Break => Play::Break.pose(t as f64),
+            Moment::Focus => Play::Focus.pose(t as f64),
             Moment::Work(act) => work_pose(act, t),
         }
     }
@@ -336,6 +420,7 @@ impl Visit {
             Some(p) => p,
             // Viene de saludar, sonriendo.
             None if self.moment == Moment::Curious => Pose::happy(),
+            None if self.moment == Moment::WakeUp => Moment::WakeUp.pose(0.0, look),
             None => Pose::awake(),
         };
         Pose {
@@ -346,6 +431,11 @@ impl Visit {
 
     pub fn until(&self) -> f64 {
         self.until
+    }
+
+    /// Los segundos que lleva haciendo lo suyo.
+    pub fn at(&self, now: f64) -> f64 {
+        (now - self.t0).max(0.0)
     }
 
     /// Si todavía está pasando de una cara a otra.
@@ -468,8 +558,8 @@ impl Visits {
 
     /// Pasó `m`. Con el notch libre sale ya; si no, espera un poco (la música
     /// no: es cosa del instante). `true` si sale.
-    pub fn offer(&mut self, m: Moment, mood: MascotMood, free: bool, now: f64) -> bool {
-        let comes = self.admit(m, mood, free, now);
+    pub fn offer(&mut self, m: Moment, does: impl Into<Antics>, free: bool, now: f64) -> bool {
+        let comes = self.admit(m, does.into(), free, now);
         if comes {
             self.act_out(m, now);
         }
@@ -477,8 +567,8 @@ impl Visits {
     }
 
     /// Si sale ya, sin sacarla; si el notch está ocupado, la apunta.
-    pub fn admit(&mut self, m: Moment, mood: MascotMood, free: bool, now: f64) -> bool {
-        if !m.wanted(mood) {
+    pub fn admit(&mut self, m: Moment, does: Antics, free: bool, now: f64) -> bool {
+        if !m.wanted(does) {
             return false;
         }
         if m == Moment::Music {
@@ -529,14 +619,15 @@ impl Visits {
         }
     }
 
-    /// Una caricia. Muchas seguidas marean; mareada, hay que esperar.
-    pub fn pet(&mut self, now: f64) {
+    /// Una caricia. Muchas seguidas marean, si es de las que se marean;
+    /// mareada, hay que esperar.
+    pub fn pet(&mut self, now: f64, does: Antics) {
         if self.showing.is_some_and(|v| v.moment == Moment::Dizzy && !v.done(now)) {
             return;
         }
         self.pets.retain(|t| now - t < PETS_S);
         self.pets.push(now);
-        let m = if self.pets.len() >= DIZZY_PETS {
+        let m = if self.pets.len() >= DIZZY_PETS && Moment::Dizzy.wanted(does) {
             self.pets.clear();
             Moment::Dizzy
         } else {
@@ -609,14 +700,15 @@ impl BatteryWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use MascotMood::*;
+    use crate::settings::MascotMood::*;
 
     #[test]
-    fn quiet_never_visits_and_music_is_only_for_playful() {
+    fn quiet_never_visits_and_some_things_are_only_for_playful() {
+        let playful = [Moment::Music, Moment::OnCamera, Moment::OnMic];
         for m in Moment::ALL {
             let mut v = Visits::default();
             assert!(!v.offer(m, Quiet, true, 0.0), "{m:?}");
-            assert_eq!(v.offer(m, Normal, true, 0.0), m != Moment::Music, "{m:?}");
+            assert_eq!(v.offer(m, Normal, true, 0.0), !playful.contains(&m), "{m:?}");
             assert!(Visits::default().offer(m, Playful, true, 0.0), "{m:?}");
         }
     }
@@ -672,16 +764,16 @@ mod tests {
         let mut v = Visits::default();
         let mut seen = Vec::new();
         for i in 0..5 {
-            v.pet(i as f64 * 0.3);
+            v.pet(i as f64 * 0.3, Antics::default());
             seen.push(v.showing().unwrap().moment);
         }
         use Moment::*;
         assert_eq!(seen, [Petted, Petted, Petted, Dizzy, Dizzy]);
-        v.pet(20.0);
+        v.pet(20.0, Antics::default());
         assert_eq!(v.showing().unwrap().moment, Petted, "se le pasa");
         let mut slow = Visits::default();
         for i in 0..8 {
-            slow.pet(i as f64 * 1.0);
+            slow.pet(i as f64 * 1.0, Antics::default());
             assert_eq!(slow.showing().unwrap().moment, Petted, "despacio no");
         }
     }
@@ -777,7 +869,7 @@ mod tests {
         assert!(v.stay(Act::Run, 700.0));
         assert!((0..50).all(|i| hidden(&v, 700.0 + i as f64 / 50.0) == 0.0));
         // Una caricia pasa, y luego vuelve a lo suyo.
-        v.pet(800.0);
+        v.pet(800.0, Antics::default());
         // y sin agacharse.
         assert!(v.stay(Act::Run, 800.5));
         assert_eq!(v.showing().unwrap().moment, Moment::Petted, "termina la caricia");
@@ -809,7 +901,7 @@ mod tests {
         assert_eq!((codex.who, codex.pose(11.0, (0.0, 0.0)).hidden), (Some(Helper::Codex.into()), 1.0));
         // La caricia es para la que está.
         v.who = None;
-        v.pet(12.0);
+        v.pet(12.0, Antics::default());
         assert_eq!(v.showing().unwrap().who, Some(Helper::Codex.into()));
         // Y la que esperó su turno sigue siendo de quien la mandó.
         let mut v = Visits::default();
@@ -843,7 +935,7 @@ mod tests {
         let mut v = Visits::default();
         v.offer(Moment::Worried, Normal, true, 0.0);
         let before = v.showing().unwrap().pose(1.0, (0.0, 0.0));
-        v.pet(1.0);
+        v.pet(1.0, Antics::default());
         let after = v.showing().unwrap().pose(1.0, (0.0, 0.0));
         assert!(biggest_step(&before, &after) < 1e-5 && before.brow == after.brow);
     }
@@ -854,8 +946,8 @@ mod tests {
             for i in 0..=100 {
                 let v = Visit::new(m, 0.0, false);
                 let p = v.pose(v.until() * i as f64 / 100.0, (1.0, 1.0));
-                assert!(p.bob.abs() <= 4.0 && p.sway.abs() <= 3.0, "{m:?}: {p:?}");
-                assert!(p.tilt.abs() <= 8.0 && p.stretch.abs() <= 0.16, "{m:?}: {p:?}");
+                assert!(p.bob.abs() <= 4.6 && p.sway.abs() <= 3.0, "{m:?}: {p:?}");
+                assert!(p.tilt.abs() <= 9.0 && p.stretch.abs() <= 0.161, "{m:?}: {p:?}");
                 assert!((0.0..=1.0).contains(&p.open) && (0.0..=1.0).contains(&p.mouth), "{m:?}: {p:?}");
                 assert!(p.look.abs() <= 1.0 && p.look_y.abs() <= 1.0);
                 assert!(p.extra.is_none_or(|(_, t)| (0.0..=1.0).contains(&t)), "{m:?}: {p:?}");
@@ -898,7 +990,7 @@ mod tests {
         assert!(!v.tick(10.0 + Moment::Sip.secs()));
         assert_eq!(v.showing().unwrap().moment, Moment::Work(Act::Write));
         // Acabó mientras tanto: se va.
-        v.pet(20.0);
+        v.pet(20.0, Antics::default());
         v.stay(Act::Write, 20.1);
         assert!(v.release(20.2) && v.tick(20.0 + Moment::Petted.secs() + DUCK_S));
         // Y la que se iba vuelve si hay más trabajo.

@@ -62,7 +62,7 @@ pub fn scene(t: f64, ready: Option<f64>, alone: bool) -> Scene {
     }
     let camera = smooth(((t - 0.12) / 0.26) as f32);
     let up = smooth((t / RISE_S) as f32);
-    // Entorna los ojos al apuntar; tras el disparo, sonríe.
+    // Guiña un ojo al apuntar; tras el disparo, sonríe.
     let aim = smooth(((t - 0.3) / 0.16) as f32);
     let smile = part(0.06, 0.14);
     let kick = if (0.0..0.18).contains(&after) {
@@ -71,7 +71,7 @@ pub fn scene(t: f64, ready: Option<f64>, alone: bool) -> Scene {
         0.0
     };
     let aiming = Pose {
-        open: 1.0 - 0.45 * aim,
+        wink: aim,
         look_y: 0.5 * aim,
         tilt: 4.0 * aim,
         ..Pose::awake()

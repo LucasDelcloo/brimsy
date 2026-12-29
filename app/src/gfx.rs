@@ -1463,6 +1463,11 @@ impl Gfx {
         }
     }
 
+    /// El notch cambió de pantalla: detrás hay otra cosa.
+    pub fn drop_frozen_glass(&mut self) {
+        self.frozen_glass = None;
+    }
+
     /// Hay un cristal congelado para `area` (el que `Canvas::frozen_glass`
     /// dibuja en lugar del vivo).
     pub fn has_frozen_glass(&self, area: RECT) -> bool {

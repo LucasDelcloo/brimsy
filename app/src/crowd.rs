@@ -13,7 +13,7 @@ use notchi_core::visit::STAY_FPS;
 pub fn draw(ui: &mut Ui, st: &AppState, body: Rect) {
     let now = clock::mono();
     let mut calm = !st.crowd.sliding(now);
-    for (x, visit) in st.crowd.seats(now) {
+    for (_, x, visit) in st.crowd.seats(now) {
         let pose = visit.pose(now, (0.0, 0.0));
         calm &= visit.stays() && !visit.changing(now) && pose.hidden == 0.0;
         let look = st.settings.guise_look(visit.who);

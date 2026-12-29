@@ -336,7 +336,8 @@ mod tests {
         }
 
         let _com = crate::services::http::MtaGuard::new();
-        let class = GUID::from_u128(0x5b7d0d5e_3a51_4a5c_9a3e_6d1f0b7c2e11);
+        // Una de cada vez: la ve todo Windows, y otra prueba en marcha la cogería.
+        let class = GUID::new().unwrap();
         let (tx, rx) = channel();
         let maker: IClassFactory = Maker(tx).into();
         unsafe {

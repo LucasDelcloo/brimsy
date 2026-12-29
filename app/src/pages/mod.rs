@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod clipboard;
+pub mod coach;
 pub mod devices;
 pub mod header;
 pub mod lyrics;
@@ -12,8 +13,11 @@ pub mod panels;
 pub mod planner;
 pub mod pomodoro;
 pub mod shelf;
+pub mod stage;
+pub mod stopclock;
 pub mod taskbar;
 pub mod todo;
+pub mod tour;
 pub mod water;
 
 use crate::state::AppState;
@@ -139,8 +143,9 @@ pub const PLANNER_H: f32 = 460.0;
 
 /// Lo que la página `p` alarga el notch ahora mismo.
 pub fn extra(p: PageKind, st: &AppState) -> f32 {
-    match p {
-        PageKind::Clipboard => st.ui.clipboard.extra(),
+    match (p, &st.demo) {
+        (PageKind::Clipboard, Some(d)) => d.extra(),
+        (PageKind::Clipboard, None) => st.ui.clipboard.extra(),
         _ => 0.0,
     }
 }
@@ -154,10 +159,34 @@ pub fn height(_kind: PageKind, _st: &AppState) -> f32 {
 /// Dibuja la página y atiende su entrada. Cada una dibuja sobre el cuerpo
 /// entero con su disposición en constantes: en un notch más ancho, centrada.
 pub fn draw(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
+    let dip = std::mem::replace(&mut st.page_dip, 1.0);
+    let alpha = ui.c.alpha();
+    ui.c.set_alpha(alpha * dip);
+    nudged(ui, st, body, |ui, st| crate::demo::stage(st, |st| draw_page(kind, ui, st, body)));
+    ui.c.set_alpha(alpha);
+    st.page_dip = dip;
+}
+
+/// En la visita guiada, lo de encima se deja llevar un poco por los dedos del
+/// ejemplo.
+pub fn nudged(ui: &mut Ui, st: &mut AppState, body: Rect, f: impl FnOnce(&mut Ui, &mut AppState)) {
+    let (dx, dy) = st.ui.tour.nudge();
+    if (dx, dy) == (0.0, 0.0) {
+        return f(ui, st);
+    }
+    ui.c.clip(body);
+    let still = ui.c.save_transform();
+    ui.c.translate(dx, dy);
+    f(ui, st);
+    ui.c.restore_transform(still);
+    ui.c.unclip();
+}
+
+fn draw_page(kind: PageKind, ui: &mut Ui, st: &mut AppState, body: Rect) {
     let body = Rect::new(body.center().x - PAGE_W / 2.0, body.y, PAGE_W, body.h);
     match kind {
         PageKind::Music => music::draw(ui, st, body, false),
-        PageKind::Pomodoro => pomodoro::draw(ui, st, body),
+        PageKind::Pomodoro => stopclock::draw(ui, st, body),
         PageKind::Water => water::draw(ui, st, body),
         PageKind::Todo => todo::draw(ui, st, body),
         PageKind::Shelf => shelf::draw(ui, st, body),
@@ -198,6 +227,11 @@ pub fn ordered_pages(p: &notchi_core::settings::PageToggles) -> Vec<PageKind> {
 /// Las páginas encendidas, en el orden del usuario (D104, D128).
 pub fn enabled_pages(p: &notchi_core::settings::PageToggles) -> Vec<PageKind> {
     ordered_pages(p).into_iter().filter(|k| page_on(*k, p)).collect()
+}
+
+/// Las encendidas, un bit por cada una (`PageKind::index`).
+pub fn bits(p: &notchi_core::settings::PageToggles) -> u16 {
+    enabled_pages(p).into_iter().fold(0, |all, k| all | 1 << k.index())
 }
 
 pub fn page_on(k: PageKind, p: &notchi_core::settings::PageToggles) -> bool {

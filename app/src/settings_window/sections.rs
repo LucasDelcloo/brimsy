@@ -8,12 +8,13 @@ use super::controls::{
 };
 use super::Section;
 use notchi_core::i18n::Text;
-use notchi_core::t;
+use notchi_core::{t, tf};
 
 mod about;
 mod agents;
+pub(super) mod calendar;
 mod general;
-mod news;
+pub(super) mod news;
 pub mod reset;
 pub mod shortcuts;
 mod style_controls;
@@ -33,6 +34,7 @@ use notchi_core::settings_layout::{fit_monitors, lay_out, water_hour_ranges, Car
 
 mod mascots;
 pub(super) mod own_tools;
+pub use mascots::kind_name;
 
 /// Anchos del control a la derecha de cada fila.
 const SWITCH_W: f32 = 40.0 + 12.0 + SWITCH_LABEL_W;
@@ -139,7 +141,7 @@ impl Panel {
     /// se mueven.
     fn loose_card(&mut self, n: usize) -> Vec<Rect> {
         let spec = CardSpec {
-            rows: vec![RowKind::Plain; n],
+            rows: vec![RowKind::TwoLine; n],
             footer_lines: 0,
         };
         let (mut rows, boxes, _) = lay_out(&[spec], self.w, self.y);
@@ -281,11 +283,16 @@ pub fn draw(
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
         Section::Shape => shape(ui, ctl, &mut p, &mut s),
         Section::Taskbar => taskbar::taskbar(ui, ctl, &mut p, &mut s),
-        Section::News => news::news(ui, ctl, &mut p),
+        Section::News => news::news(ui, ctl, &mut p, &s),
         Section::Clock => clock(ui, ctl, &mut p, &mut s),
         Section::Hiding => hiding(ui, ctl, &mut p, &mut s),
         Section::Pages => pages(ui, ctl, &mut p, &mut s),
         Section::Notices => notices(ui, ctl, &mut p, &mut s),
+        Section::AppNotices => app_notices(ui, ctl, &mut p, &mut s),
+        Section::PcNotices => pc_notices(ui, ctl, &mut p, &mut s),
+        Section::NoticeSound => alert_sound(ui, ctl, &mut p, &mut s),
+        Section::Huds => huds(ui, ctl, &mut p, &mut s),
+        Section::Breaks => moves(ui, ctl, &mut p, &mut s),
         Section::Agents => agents::agents(ui, ctl, &mut p, &mut s),
         Section::AgentPage => agents::agent_page(ui, ctl, &mut p, &mut s),
         Section::AgentNotices => agents::agent_notices(ui, ctl, &mut p, &mut s),
@@ -294,7 +301,10 @@ pub fn draw(
         Section::Music => music(ui, ctl, &mut p, &mut s),
         Section::Pomodoro => pomodoro(ui, ctl, &mut p, &mut s),
         Section::Water => water(ui, ctl, &mut p, &mut s),
+        Section::Shelf => shelf(ui, ctl, &mut p, &mut s),
+        Section::Clipboard => clipboard(ui, ctl, &mut p, &mut s),
         Section::Todo => todo(ui, ctl, &mut p, &mut s),
+        Section::Calendar => calendar::calendar(ui, ctl, &mut p, &mut s),
         Section::About => about::about(ui, ctl, &mut p, &mut s),
     }
     let content_h = p.y + scroll - CARD_GAP + PAD;
@@ -358,7 +368,9 @@ fn stepper_row(
 fn display(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, displays: &[Display]) {
     let c = ctl.c();
     let list: Vec<(String, String, bool)> = displays.iter().map(|d| (d.id.clone(), d.name.clone(), d.primary)).collect();
-    let chosen = choose_monitor(&s.monitor, &list).map(|d| d.0.clone());
+    // Siguiendo al usuario no hay una elegida.
+    let following = notchi_core::follow::follows(s).is_some();
+    let chosen = choose_monitor(&s.monitor, &list).filter(|_| !following).map(|d| d.0.clone());
     let area = p.free_card(ui, ctl, MONITORS_H);
     let rects: Vec<(i32, i32, i32, i32)> = displays
         .iter()
@@ -400,32 +412,54 @@ fn display(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, displays
         ),
     );
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let mut main = s.monitor == MonitorChoice::Primary;
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.monitor.main",
-        None,
-        t!("Seguir a la pantalla principal", "Follow the main display"),
-        Some(t!(
+    let at = match s.monitor {
+        MonitorChoice::Named(_) | MonitorChoice::Device { .. } => 0,
+        MonitorChoice::Primary => 1,
+        MonitorChoice::Mouse => 2,
+        MonitorChoice::Work => 3,
+    };
+    let sub = match at {
+        0 => t!("Se queda en la que pulsó arriba", "It stays on the one you clicked above"),
+        1 => t!(
             "Si cambia la principal, el notch se va con ella",
             "If the main display changes, the notch moves with it"
-        )),
-        &mut main,
+        ),
+        _ if !following => t!(
+            "En la principal mientras use la barra completa",
+            "On the main display while you use the full-width bar"
+        ),
+        2 => t!("Sigue al puntero a otra pantalla", "Follows the pointer to another display"),
+        _ => t!("Sigue a la ventana que usa", "Follows the window you use"),
+    };
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("El notch está en", "The notch is on"),
+        Some(sub),
+        SEGMENTED_W,
+        c,
     );
-    if main != (s.monitor == MonitorChoice::Primary) {
-        s.monitor = if main {
-            MonitorChoice::Primary
-        } else {
-            displays
-                .iter()
-                .find(|d| Some(d.id.as_str()) == chosen.as_deref())
-                .map_or(MonitorChoice::Primary, |d| MonitorChoice::Device {
-                    id: d.id.clone(),
-                    name: d.name.clone(),
-                })
-        };
+    let names = [
+        t!("Siempre la misma", "Always the same"),
+        t!("La principal", "The main display"),
+        t!("Donde está el ratón", "Where the mouse is"),
+        t!("Donde trabaja", "Where you work"),
+    ];
+    match dropdown(ui, ctl, wid("set.monitor.follow"), slot, &names, at) {
+        // La que está marcada, o la principal: en el mapa se elige otra.
+        Some(0) => {
+            if let Some(d) = choose_monitor(&s.monitor, &list) {
+                s.monitor = MonitorChoice::Device {
+                    id: d.0.clone(),
+                    name: d.1.clone(),
+                };
+            }
+        }
+        Some(1) => s.monitor = MonitorChoice::Primary,
+        Some(2) => s.monitor = MonitorChoice::Mouse,
+        Some(_) => s.monitor = MonitorChoice::Work,
+        None => {}
     }
 }
 
@@ -615,6 +649,16 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if let Some(i) = picked {
         s.minimal = i > 0;
         s.closed_hidden = i == 2;
+    }
+    if s.minimal && !s.hidden() {
+        p.note(
+            ui,
+            ctl,
+            t!(
+                "Solo queda una raya fina. Lleve el puntero a ella y el notch sale; los avisos salen igual.",
+                "Only a thin line stays. Move the pointer to it and the notch comes out; notices still appear."
+            ),
+        );
     }
     if s.hidden() {
         p.note(
@@ -831,6 +875,21 @@ fn style_preview(ui: &mut Ui, r: Rect, style: Style) {
     ui.c.unclip();
 }
 
+/// Para qué es cada página, en lo que cabe junto a su interruptor.
+fn page_does(p: crate::pages::PageKind) -> &'static str {
+    use crate::pages::PageKind;
+    match p {
+        PageKind::Music => t!("Controles y la letra de la canción", "Controls and the song's lyrics"),
+        PageKind::Pomodoro => t!("Concentración, reloj y cronómetro", "Focus, timer and stopwatch"),
+        PageKind::Water => t!("Lo que bebe, con avisos si quiere", "What you drink, with reminders"),
+        PageKind::Shelf => t!("Archivos a mano mientras trabaja", "Files at hand while you work"),
+        PageKind::Todo => t!("Sus tareas, con fecha y aviso", "Your tasks, with date and reminder"),
+        PageKind::Devices => t!("La batería de sus aparatos", "The battery of your devices"),
+        PageKind::Clipboard => t!("Los textos y las imágenes que copió", "The texts and images you copied"),
+        PageKind::Agents => t!("Qué hace cada ayudante de IA", "What each AI helper is doing"),
+    }
+}
+
 fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.loose_card(s.pages.order.0.len());
     let on = [
@@ -916,7 +975,9 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             7 => &mut s.pages.agents,
             _ => &mut s.pages.clipboard,
         };
-        let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, None, SWITCH_W + MOVE_W, c);
+        let kind = crate::pages::PageKind::ALL.get(page as usize).copied();
+        let sub = kind.map(page_does);
+        let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, sub, SWITCH_W + MOVE_W, c);
         let mut v = *value;
         if let Some(n) = toggle_switch(ui, ctl, wid(key), slot_r, v) {
             v = n;
@@ -948,7 +1009,10 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "Drag a page, or use the arrows, to change the order. At least one page always stays on."
         ),
     );
-    p.header(ui, ctl, t!("Estante", "Shelf"));
+}
+
+/// Lo que llega solo al Estante, y qué guarda.
+fn shelf(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     ctl.enable(ui, s.pages.shelf);
     switch_row(
@@ -958,15 +1022,30 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         "set.shelf.downloads",
         Some((Icon::Tray, Color::hex(0xFF9F0A))),
         t!("Descargas en el estante", "Downloads on the shelf"),
-        Some(t!(
-            "Cada archivo que descarga, en cuanto termina",
-            "Every file you download, as soon as it's done"
-        )),
+        Some(if s.pages.shelf {
+            t!(
+                "Cada archivo que descarga, en cuanto termina",
+                "Every file you download, as soon as it's done"
+            )
+        } else {
+            t!("Su página está apagada", "Its page is off")
+        }),
         &mut s.shelf_downloads,
     );
     ctl.enable(ui, true);
-    // El historial del portapapeles (D142): de serie, solo en memoria.
-    p.header(ui, ctl, t!("Privacidad", "Privacy"));
+    p.note(
+        ui,
+        ctl,
+        &tf!(
+            "El estante guarda dónde está cada archivo, no una copia: hasta {}. Si se llena, las descargas más antiguas dejan sitio; lo que pone usted se queda. Quitar uno de aquí no lo borra del PC.",
+            "The shelf remembers where each file is, not a copy: up to {}. When it is full, the oldest downloads make room; what you put there yourself stays. Taking one off here does not delete it from your PC.",
+            notchi_core::shelf::MAX_ITEMS
+        ),
+    );
+}
+
+/// El historial del portapapeles (D142): de serie, solo en memoria.
+fn clipboard(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
@@ -1251,24 +1330,12 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     p.under(ui, ctl, (id, head, open), INDENT, |ui, ctl, p| {
         dnd_holds(ui, ctl, p, &mut s.dnd_holds)
     });
-    p.y -= CARD_GAP - notchi_core::settings_layout::ROW_GAP;
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.in_use",
-        Some((Icon::Mic, Color::hex(0xFF9F0A))),
-        t!("Micrófono y cámara en uso", "Microphone and camera in use"),
-        Some(t!(
-            "Un punto en el notch mientras un programa los usa",
-            "A dot on the notch while a program uses them"
-        )),
-        &mut s.in_use_dot,
-    );
-    p.header(ui, ctl, t!("En lugar de los de Windows", "Instead of Windows' own"));
+}
+
+/// Los avisos de los programas, en lugar de los de Windows, y los recortes.
+fn app_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let more = [t!("Los avisos de sus programas salen en el notch y no en la esquina. Para que no salgan dos veces, Brimsy calla los de Windows con su No molestar. Al apagar esto o cerrar Brimsy, Windows queda como estaba.", "Your programs' notifications come out in the notch instead of in the corner. So they don't show twice, Brimsy silences Windows with its Do not disturb. Turn this off or close Brimsy, and Windows is back as it was.")];
-    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 4], &more);
+    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let snips = s.pages.clipboard && s.clip_images;
     ctl.enable(ui, snips);
     switch_row(
@@ -1306,24 +1373,11 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &mut s.windows_notes,
     );
     note_time(ui, ctl, rows[1], s);
-    let covered = s.huds.volume || s.huds.brightness;
-    ctl.enable(ui, covered);
-    switch_row(
-        ui,
-        ctl,
-        rows[3],
-        "set.hide_windows_hud",
-        Some((Icon::Volume, Color::hex(0x0A84FF))),
-        t!("Quitar la barra de volumen de Windows", "Hide Windows' volume bar"),
-        Some(t!(
-            "También la del brillo; las enseña el notch",
-            "The brightness one too, the notch shows them"
-        )),
-        &mut s.hide_windows_hud,
-    );
-    ctl.enable(ui, true);
-    p.header(ui, ctl, t!("Avisos", "Notifications"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+}
+
+/// Lo que le pasa al PC y a lo que se conecta a él.
+fn pc_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
     let n = &mut s.notices;
     switch_row(
         ui,
@@ -1349,9 +1403,24 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         )),
         &mut n.network,
     );
-    alert_sound(ui, ctl, p, s);
-    p.header(ui, ctl, t!("Al cambiar algo", "When you change something"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
+        "set.in_use",
+        Some((Icon::Mic, Color::hex(0xFF9F0A))),
+        t!("Micrófono y cámara en uso", "Microphone and camera in use"),
+        Some(t!(
+            "Un punto en el notch mientras un programa los usa",
+            "A dot on the notch while a program uses them"
+        )),
+        &mut s.in_use_dot,
+    );
+}
+
+/// Lo que enseña el notch al cambiar algo: el volumen, el brillo, una tecla.
+fn huds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 5]);
     let h = &mut s.huds;
     switch_row(
         ui,
@@ -1393,6 +1462,22 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Dice a cuál ha cambiado", "Says which one you switched to")),
         &mut h.language,
     );
+    let covered = s.huds.volume || s.huds.brightness;
+    ctl.enable(ui, covered);
+    switch_row(
+        ui,
+        ctl,
+        rows[4],
+        "set.hide_windows_hud",
+        Some((Icon::Volume, Color::hex(0x0A84FF))),
+        t!("Quitar la barra de volumen de Windows", "Hide Windows' volume bar"),
+        Some(t!(
+            "También la del brillo; las enseña el notch",
+            "The brightness one too, the notch shows them"
+        )),
+        &mut s.hide_windows_hud,
+    );
+    ctl.enable(ui, true);
     p.note(
         ui,
         ctl,
@@ -1401,14 +1486,12 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "With Caps Lock and Keyboard language off, Brimsy stops watching the keyboard."
         ),
     );
-    moves(ui, ctl, p, s);
 }
 
 /// Las pausas para moverse, y cada cuánto si están encendidas.
 fn moves(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::MOVE_RANGE;
     let m = &mut s.moves;
-    p.header(ui, ctl, t!("Pausas", "Breaks"));
     let more = [t!(
         "Cinco minutos sin tocar el ratón ni el teclado ya cuentan como pausa. Durante una concentración del Pomodoro, espera.",
         "Five minutes away from the mouse and keyboard already count as a break. It waits while a Pomodoro focus is running."
@@ -1485,7 +1568,6 @@ fn gear_news(ui: &mut Ui, ctl: &mut Ctl, r: Rect, n: &mut notchi_core::settings:
 fn alert_sound(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::AlertSound;
     use notchi_core::settings_layout::ROW_H2;
-    p.header(ui, ctl, t!("Sonido", "Sound"));
     let area = p.free_card(ui, ctl, ROW_H2 + LISTEN_H);
     row(
         ui,
@@ -1562,42 +1644,347 @@ fn mascot(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     }
 }
 
-/// Si la mascota viene también mientras se usa el PC; al elegirlo, saluda.
+/// Lo que hace la mascota mientras se usa el PC: un carácter ya hecho y,
+/// desplegado, cada cosa por separado, como lo que calla "No molestar".
 fn mascot_visits(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::settings::MascotMood;
     p.header(ui, ctl, t!("Visitas", "Visits"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Carácter", "Character"),
-        Some(match s.mascot_mood {
-            MascotMood::Quiet => t!("Solo sale cuando no usa el PC", "Only appears when you're away"),
-            MascotMood::Normal => t!(
-                "Viene al beber, al acabar o con poca batería",
-                "Drops by for water, focus and battery"
-            ),
-            MascotMood::Playful => t!("Viene también con la música", "Also drops by when music starts"),
-        }),
-        SEGMENTED_W,
-        ctl.c(),
-    );
+    let does = s.antics();
+    let (n, all) = does.count();
+    let sub = match does.any() {
+        false => t!("Solo sale cuando no usa el PC", "Only appears when you're away").to_string(),
+        true => tf!(
+            "Hace {} de {} animaciones; pulse para elegir",
+            "Does {} of {} animations; click to choose",
+            n,
+            all
+        ),
+    };
+    let head = p.free_card(ui, ctl, notchi_core::settings_layout::ROW_H2);
+    let id = wid("set.mascot.does");
+    let text = (t!("Carácter", "Character"), sub.as_str());
+    let (open, slot) = ctl.fold_with(ui, id, head, None, text, SEGMENTED_W);
     const MOODS: [MascotMood; 3] = [MascotMood::Quiet, MascotMood::Normal, MascotMood::Playful];
-    let at = MOODS.iter().position(|v| *v == s.mascot_mood).unwrap_or(0);
-    let labels = [t!("Tranquila", "Quiet"), t!("Normal", "Normal"), t!("Juguetona", "Playful")];
-    if let Some(i) = segmented(ui, ctl, wid("set.mascot.mood"), slot, &labels, at) {
-        s.mascot_mood = MOODS[i];
+    let own = s.mascot_own.is_some();
+    let at = MOODS
+        .iter()
+        .position(|v| *v == s.mascot_mood)
+        .filter(|_| !own)
+        .unwrap_or(MOODS.len());
+    let labels = [
+        t!("Tranquila", "Quiet"),
+        t!("Normal", "Normal"),
+        t!("Juguetona", "Playful"),
+        t!("Personalizado", "Custom"),
+    ];
+    // Lo suyo solo se nombra: para llegar a ello están los interruptores.
+    let labels = &labels[..if own { 4 } else { 3 }];
+    if let Some(m) = segmented(ui, ctl, wid("set.mascot.mood"), slot, labels, at).and_then(|i| MOODS.get(i)) {
+        (s.mascot_mood, s.mascot_own) = (*m, None);
     }
-    if s.mascot_mood != MascotMood::Quiet {
-        p.note(
-            ui,
-            ctl,
+    p.under(ui, ctl, (id, head, open), INDENT, |ui, ctl, p| mascot_does(ui, ctl, p, s));
+}
+
+/// Cada cosa que hace, con cuándo: un grupo por fila y, desplegada, cada
+/// animación suya.
+fn mascot_does(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    use notchi_core::antics::{Bit, Group};
+    use notchi_core::settings_layout::{ROW_GAP, ROW_H2};
+    let mut a = s.antics();
+    let groups = [
+        (
+            Group::Celebrates,
+            "set.does.celebrates",
+            t!("Bebe y celebra con usted", "Drinks and celebrates with you"),
             t!(
-                "Haga clic en la mascota para acariciarla. Viene también en minimalista.",
-                "Click the mascot to pet it. It drops by in minimal mode too."
+                "Agua, descansos, la última tarea, un ayudante de IA que acaba",
+                "Water, breaks, the last task of the day, an AI helper that is done"
             ),
-        );
+        ),
+        (
+            Group::Worries,
+            "set.does.worries",
+            t!("Se preocupa por la batería", "Worries about the battery"),
+            t!(
+                "La del PC y la de sus aparatos, y se alivia con el cargador",
+                "Your PC's and your devices', and is relieved once you plug in"
+            ),
+        ),
+        (
+            Group::Notices,
+            "set.does.notices",
+            t!("Actúa en los avisos", "Acts in the notices"),
+            t!(
+                "Come descargas, abre regalos y fotografía recortes",
+                "Eats downloads, unwraps updates, photographs snips"
+            ),
+        ),
+        (
+            Group::Lingers,
+            "set.does.lingers",
+            t!("Se queda al volver usted", "Stays when you come back"),
+            t!(
+                "Mira el puntero un momento, y bosteza si el PC durmió mucho",
+                "Watches the pointer, and yawns after your PC slept long"
+            ),
+        ),
+        (
+            Group::Petted,
+            "set.does.petted",
+            t!("Se deja acariciar", "Likes to be petted"),
+            t!(
+                "Un clic la hace sonreír; demasiados la marean",
+                "A click makes it smile; too many make it dizzy"
+            ),
+        ),
+        (
+            Group::Music,
+            "set.does.music",
+            t!("Se mece con la música", "Sways to your music"),
+            t!(
+                "Cuando empieza una canción, cada diez minutos como mucho",
+                "When a song starts, once every ten minutes at most"
+            ),
+        ),
+        (
+            Group::Keys,
+            "set.does.keys",
+            t!("Contesta a teclas y atajos", "Reacts to keys and shortcuts"),
+            t!(
+                "Bloq Mayús, volumen, brillo, No molestar y Pomodoro",
+                "Caps Lock, volume, brightness, Do not disturb and Pomodoro"
+            ),
+        ),
+        (
+            Group::Calls,
+            "set.does.calls",
+            t!("Se fija en la cámara y el micrófono", "Notices the camera and microphone"),
+            t!(
+                "Un guiño cuando un programa empieza a usarlos",
+                "A wink when a program starts using them"
+            ),
+        ),
+    ];
+    let ids: Vec<_> = groups.iter().map(|g| wid(g.1)).chain([wid("set.does.helpers")]).collect();
+    for (i, (g, key, title, sub)) in groups.into_iter().enumerate() {
+        match g {
+            Group::Celebrates => p.header(ui, ctl, t!("Mientras usa el PC", "While you use your PC")),
+            // Lo que añade la Juguetona, aparte: se ve qué cambia al elegirla.
+            Group::Music => p.header(ui, ctl, t!("Juguetona hace además", "Playful also does")),
+            // Seguidas, como las filas de una tarjeta.
+            _ => p.y -= CARD_GAP - ROW_GAP,
+        }
+        let mut on = a.on(g);
+        let head = p.free_card(ui, ctl, ROW_H2);
+        if Bit::of(g).next().is_none() {
+            switch_row(ui, ctl, head, key, None, title, Some(sub), &mut on);
+            a.set_group(g, on);
+        } else {
+            let open = ctl.fold_switch(ui, ids[i], &ids, head, title, Some(sub), &mut on);
+            if on != a.on(g) {
+                a.set_group(g, on);
+            }
+            if on {
+                p.under(ui, ctl, (ids[i], head, open), INDENT, |ui, ctl, p| {
+                    mascot_bits(ui, ctl, p, &mut a, g)
+                });
+            }
+        }
+    }
+    p.header(ui, ctl, t!("Siempre", "Always"));
+    p.fold(
+        ui,
+        ctl,
+        "set.does.helpers",
+        t!("En los avisos de sus ayudantes de IA", "In your AI helpers' notices"),
+        t!(
+            "Con cualquier carácter; si se apaga, da el aviso quieta",
+            "With any character; switched off, it tells you without moving"
+        ),
+        |ui, ctl, p| {
+            p.x += INDENT;
+            p.w -= INDENT;
+            mascot_bits(ui, ctl, p, &mut a, Group::Helpers);
+        },
+    );
+    if a != s.antics() {
+        s.set_antics(a);
+    }
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Abra una fila para apagar una sola animación. Pase lo que pase aquí, sale cuando no usa el PC y acompaña a sus ayudantes de IA, que tienen sus propios ajustes.",
+            "Open a row to switch off a single animation. Whatever you choose here, it still comes out when you're away and works along with your AI helpers, which have their own settings."
+        ),
+    );
+}
+
+/// Las animaciones del grupo `g`, cada una con su interruptor.
+fn mascot_bits(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, a: &mut notchi_core::antics::Antics, g: notchi_core::antics::Group) {
+    use notchi_core::antics::Bit;
+    let bits: Vec<Bit> = Bit::of(g).collect();
+    let rows = p.card(ui, ctl, &vec![RowKind::TwoLine; bits.len()]);
+    for (r, b) in rows.into_iter().zip(bits) {
+        let (title, sub) = bit_text(b);
+        let mut on = a.does(b);
+        let slot = row(ui, r, None, title, Some(sub), SWITCH_W, ctl.c());
+        if let Some(v) = toggle_switch(ui, ctl, wid_n("set.does.bit", b as u64), slot, on) {
+            on = v;
+            a.set_bit(b, on);
+        }
+    }
+}
+
+/// Cuándo sale, y qué hace.
+fn bit_text(b: notchi_core::antics::Bit) -> (&'static str, &'static str) {
+    use notchi_core::antics::Bit;
+    match b {
+        Bit::Drinks => (
+            t!("Un trago de agua", "A drink of water"),
+            t!("Bebe con usted", "Drinks along with you"),
+        ),
+        Bit::Goals => (
+            t!("Algo conseguido", "Something achieved"),
+            t!(
+                "Su objetivo de agua, o un ayudante de IA que acaba: sonríe",
+                "Your water goal, or an AI helper that is done: it beams"
+            ),
+        ),
+        Bit::AllDone => (
+            t!("La última tarea del día", "The last task of the day"),
+            t!("Salta entre estrellas", "Jumps among the stars"),
+        ),
+        Bit::Rounds => (
+            t!("Las fases del Pomodoro", "Pomodoro rounds"),
+            t!(
+                "Un café para descansar, y seria para concentrarse",
+                "A coffee for the break, a serious look for focus"
+            ),
+        ),
+        Bit::LowBattery => (
+            t!("La batería del PC", "Your PC's battery"),
+            t!(
+                "Se preocupa si queda poca, hasta que llega el cargador",
+                "Worries when it runs low, until you plug in"
+            ),
+        ),
+        Bit::Charger => (
+            t!("El cargador", "The charger"),
+            t!(
+                "Se llena de energía, y saca un escudo al llegar al límite",
+                "Lights up, and holds a shield once the limit is reached"
+            ),
+        ),
+        Bit::LowDevice => (
+            t!("Un aparato con poca batería", "A device running low"),
+            t!("Se queda sin fuerzas, como él", "Runs out of strength along with it"),
+        ),
+        Bit::Downloads => (
+            t!("Descargas y archivos", "Downloads and files"),
+            t!("Se come lo que llega al Estante", "Eats what lands on the Shelf"),
+        ),
+        Bit::Thirst => (
+            t!("Hora de beber", "Time to drink"),
+            t!("Mira con sed una gota", "Looks thirstily at a drop"),
+        ),
+        Bit::Network => (
+            t!("Internet se va y vuelve", "Internet goes and comes back"),
+            t!(
+                "Un enchufe suelto, que se vuelve a unir",
+                "A pulled plug, which clicks together again"
+            ),
+        ),
+        Bit::Headphones => (
+            t!("Auriculares conectados", "Headphones connected"),
+            t!("Se pone los suyos y sigue el ritmo", "Puts on its own and nods along"),
+        ),
+        Bit::Controller => (
+            t!("Mando conectado", "Controller connected"),
+            t!("Juega un momento con él", "Plays with it for a moment"),
+        ),
+        Bit::Updates => (
+            t!("Versiones nuevas de Brimsy", "New versions of Brimsy"),
+            t!("Un regalo, y luego un gorro de fiesta", "A present, and a party hat afterwards"),
+        ),
+        Bit::Tasks => (
+            t!("Tareas a su hora", "Tasks that are due"),
+            t!(
+                "Un despertador; un guiño si está hecha, un bostezo si espera",
+                "An alarm clock; a wink when it's done, a yawn when it's snoozed"
+            ),
+        ),
+        Bit::Questions => (
+            t!("Preguntas de Brimsy", "Questions from Brimsy"),
+            t!("Su cara sigue el ratón al Sí o al No", "Its face follows your mouse to Yes or No"),
+        ),
+        Bit::Snips => (
+            t!("Recortes de pantalla", "Screen snips"),
+            t!("Hace la foto con su cámara", "Takes the photo with its camera"),
+        ),
+        Bit::Stays => (
+            t!("Tras el saludo", "After saying hello"),
+            t!("Se queda un momento mirando el puntero", "Stays a moment and watches the pointer"),
+        ),
+        Bit::WakesUp => (
+            t!("Cuando el PC durmió mucho", "When your PC slept long"),
+            t!("Bosteza y se despereza", "Yawns and stretches"),
+        ),
+        Bit::Dizzy => (
+            t!("Muchos clics seguidos", "Many clicks in a row"),
+            t!("Se marea", "Makes it dizzy"),
+        ),
+        Bit::CapsLock => (
+            t!("Bloq Mayús", "Caps Lock"),
+            t!("Grita, y al quitarlo suelta el aire", "Shouts, and breathes out when it's off"),
+        ),
+        Bit::Loud => (
+            t!("Sonido muy alto", "Very loud sound"),
+            t!("El altavoz la echa para atrás", "The speaker blows it back"),
+        ),
+        Bit::Mute => (
+            t!("Sonido silenciado", "Sound muted"),
+            t!("Cierra los ojos y la boca", "Closes its eyes and mouth"),
+        ),
+        Bit::Bright => (
+            t!("Pantalla muy brillante", "Very bright screen"),
+            t!("Se pone gafas de sol", "Puts on sunglasses"),
+        ),
+        Bit::Dark => (
+            t!("Pantalla muy oscura", "Very dark screen"),
+            t!("Se le ponen los ojos enormes", "Its eyes grow huge"),
+        ),
+        Bit::Dnd => (
+            t!("No molestar", "Do not disturb"),
+            t!(
+                "Se pone un antifaz, y al quitarlo se despereza",
+                "Puts on a sleep mask, and stretches when it's over"
+            ),
+        ),
+        Bit::Timer => (
+            t!("El atajo del Pomodoro", "The Pomodoro shortcut"),
+            t!(
+                "Seria, con un café o en pausa, según lo que empiece",
+                "A serious look, a coffee or a rest, depending on what starts"
+            ),
+        ),
+        Bit::Camera => (t!("Cámara", "Camera"), t!("Le guiña un ojo", "Winks at it")),
+        Bit::Microphone => (
+            t!("Micrófono", "Microphone"),
+            t!("Ladea la cabeza y escucha", "Tilts its head and listens"),
+        ),
+        Bit::HelperWaits => (
+            t!("Le espera a usted", "Waiting for you"),
+            t!("Da saltitos para que la vea", "Hops to get your attention"),
+        ),
+        Bit::HelperDone => (
+            t!("Acabó su trabajo", "Finished its work"),
+            t!("Lo celebra en el aviso", "Cheers in the notice"),
+        ),
+        Bit::HelperFails => (
+            t!("Se paró por un error", "Stopped by an error"),
+            t!("Se asusta y se encoge", "Gets a fright and shrinks"),
+        ),
     }
 }
 
@@ -1877,7 +2264,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &l,
     );
     let more = [t!("El tiempo cuenta desde el último trago o el último aviso: si bebe antes, el siguiente se retrasa. Fuera de las horas de abajo no avisa.", "The time counts from your last drink or the last reminder: drink earlier and the next one moves back. It stays quiet outside the hours below.")];
-    let kinds = [RowKind::TwoLine, RowKind::Plain, RowKind::Plain, RowKind::TwoLine];
+    let kinds = [RowKind::TwoLine; 4];
     let rows = p.card_told(ui, ctl, &kinds, &more);
     switch_row(
         ui,
@@ -1901,7 +2288,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[1],
         "set.water.from",
         t!("Desde", "From"),
-        None,
+        Some(t!("Antes de esta hora no avisa", "No reminders before this time")),
         &mut from,
         (from_range.0, from_range.1, 1),
         &l,
@@ -1915,7 +2302,7 @@ fn water(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[2],
         "set.water.to",
         t!("Hasta", "Until"),
-        None,
+        Some(t!("Después de esta hora tampoco", "And none after this one")),
         &mut to,
         (to_range.0, to_range.1, 1),
         &l,

@@ -6,7 +6,7 @@
   const words = JSON.parse($("words").textContent);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const night = matchMedia("(prefers-color-scheme: dark)");
-  const { Stage, World, Spring, TINT } = Brimsy;
+  const { Stage, World, Spring, Taskbar, TINT, HIGH } = Brimsy;
   const stage = new Stage($("stage"), { still: calm.matches });
   const world = new World($("world"), $("sky"), calm.matches);
   const edge = () => {
@@ -33,6 +33,8 @@
   const ASKS = 0.7; // from here on, Codex needs you
   const STEPS = ["think", "read", "web", "write", "run"];
   const AWAKE_S = 6;
+  const UP = 0.05; // from here on, the taskbar moves into the notch
+  const OPEN = 0.16; // and here its first panel has its turn
 
   let playing = true;
   let answered = false;
@@ -61,26 +63,41 @@
   // A list whose lines light up as you scroll. Click one and it stays there
   // until you scroll on.
   class Lines {
-    constructor(box) {
+    // With `steady`, a pick stays until the scrolling gets there itself, so
+    // that it does not run past all the others first.
+    constructor(box, steady = false) {
+      this.steady = steady;
       this.items = [...box.querySelectorAll("button")];
       this.picked = null;
       box.addEventListener("click", (e) => {
         const at = this.items.indexOf(e.target.closest("button"));
-        if (at < 0) return;
-        this.picked = at;
-        this.from = scrollY;
-        update();
+        if (at >= 0) this.pick(at);
       });
     }
+    pick(at) {
+      this.picked = at;
+      this.from = scrollY;
+      update();
+    }
     at(p) {
-      if (this.picked !== null && Math.abs(scrollY - this.from) > 40) this.picked = null;
-      const at = this.picked ?? Math.min(Math.floor(p * this.items.length), this.items.length - 1);
+      const own = Math.min(Math.floor(p * this.items.length), this.items.length - 1);
+      const moved = scrollY - this.from;
+      const towards = this.steady && moved * (this.picked - own) > 0;
+      if (this.picked !== null && Math.abs(moved) > 40 && !towards) this.picked = null;
+      const at = this.picked ?? own;
       this.items.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at)));
       return at;
     }
   }
   const acts = new Lines($("acts"));
   const lyrics = new Lines($("lyrics"));
+  const turns = new Lines($("turns"));
+  // With the keyboard, the one you reach comes to the middle.
+  $("turns").addEventListener("focusin", (e) => {
+    if (e.target.matches(":focus-visible")) turns.pick(turns.items.indexOf(e.target));
+  });
+  const bars = new Lines($("panels"), true);
+  const taskbar = new Taskbar($("taskbar"), words.bar, bars.items.map((b) => b.textContent), calm.matches, (i) => bars.pick(i));
 
   // The scene in the middle of the window, and how far through it you are.
   function place() {
@@ -96,6 +113,14 @@
   const PLAY = {
     start: () => one("bolitas", "bolitas", null, "idle"),
     info: () => one("bolitas", "bolitas", null, "idle"),
+    // Ten things that happen, and who acts them out.
+    plays(p) {
+      const at = turns.at(p), { kind, moment, tone } = turns.items[at].dataset;
+      $("turns").style.setProperty("--at", at);
+      document.body.style.setProperty("--tone", tone);
+      world.show("plays", { at });
+      return { ...one(`act-${kind}`, kind, null, moment), high: HIGH };
+    },
     focus(p) {
       const left = Math.max(0, Math.round(1500 * (1 - p / 0.72)));
       const two = (n) => String(n).padStart(2, "0");
@@ -117,7 +142,7 @@
       $("back").disabled = kept === 0;
       const busy = files.some((f) => f.held || (f.kept && !f.home));
       const landed = files.filter((f) => f.kept && f.home).length;
-      return { cast: [{ id: "boo-y", kind: "boo", tint: "yellow", moment: busy ? "catch" : "idle" }], more: landed };
+      return { cast: [{ id: "kero", kind: "kero", tint: null, moment: busy ? "catch" : "idle" }], more: landed };
     },
     music(p) {
       const at = lyrics.at(p);
@@ -159,9 +184,18 @@
       const low = !plugged && charge <= 15;
       return one("bolitas", "bolitas", null, low ? "worried" : "idle");
     },
+    // First the bar, then its icons in the notch, then one panel after the other.
+    taskbar(p) {
+      const up = Math.min(Math.max(Math.ceil((p - UP) / 0.011), 0), 7);
+      const at = bars.at(Math.max(p - OPEN, 0) / (1 - OPEN));
+      taskbar.show(true, bars.picked === null ? up : 7, at);
+      world.show("taskbar", { free: taskbar.open });
+      aside();
+      return one("ollie", "ollie", null, "idle");
+    },
     aside() {
       world.show("aside", { tab });
-      return one("michi-o", "michi", "orange", "idle");
+      return one("pinchy", "pinchy", null, "idle");
     },
     yours() {
       world.show("yours", { color: TINT[mine.tint] ?? "#b9b2c6" });
@@ -177,10 +211,11 @@
   function update() {
     const [name, p] = place();
     if (name !== was.name) enter(name);
-    const { cast, more, done = false } = PLAY[name](p);
+    const { cast, more, high, done = false } = PLAY[name](p);
     if (world.scene !== name) world.show(name);
     const small = name === "info";
     const key = `${small} ${more} ${cast.map((c) => c.id + c.moment + c.tint)}`;
+    stage.tall(high);
     stage.zoomTo(name === "yours" ? mine.size / 160 : 1);
     if (key !== shown) {
       shown = key;
@@ -199,6 +234,10 @@
   function enter(name) {
     document.body.dataset.scene = name;
     $("tabs").inert = name !== "aside";
+    if (name !== "taskbar") {
+      bars.picked = null;
+      taskbar.show(false, 0, taskbar.at);
+    }
     asideUntil = 0;
     aside();
     for (const f of files) f.mine = null;
@@ -229,7 +268,7 @@
     if (!document.hidden && (was.name === "team" || was.name === "end")) update();
   }, 200);
   calm.addEventListener("change", () => {
-    for (const s of [stage, world, ...hills.map((h) => h.stage), ...picks.map((k) => k.stage)]) {
+    for (const s of [stage, world, taskbar, ...hills.map((h) => h.stage), ...picks.map((k) => k.stage)]) {
       s.still = calm.matches;
       s.dirty = true;
     }
@@ -305,7 +344,7 @@
     });
     if (landed) {
       update();
-      if (files.some((f) => f.gulp)) stage.burst("boo-y", "gulp");
+      if (files.some((f) => f.gulp)) stage.burst("kero", "gulp");
       for (const f of files) f.gulp = false;
     }
     flying = moving;
@@ -394,10 +433,11 @@
 
   // ---------- out of the way ----------
   function aside() {
-    const on = shift || performance.now() < asideUntil;
+    // With the taskbar in it, the notch is the open one of taskbar.js.
+    const on = shift || performance.now() < asideUntil || taskbar.open;
     stage.aside(on);
     pet.hidden = on;
-    if (!on && found && was.name === "aside") stage.burst("michi-o", "proud");
+    if (!on && found && was.name === "aside") stage.burst("pinchy", "proud");
     if (!on) found = false;
   }
   for (const type of ["keydown", "keyup"]) {
@@ -436,7 +476,7 @@
   // ---------- dress it up ----------
   const picks = [...$("picks").children].map((el) => {
     const { kind } = el.dataset;
-    const own = new Stage(el.firstElementChild, { still: calm.matches, shape: "pill", wide: 90 });
+    const own = new Stage(el.firstElementChild, { still: calm.matches, shape: "pill", wide: 72 });
     const wear = () => own.cast([{ id: kind, kind, tint: mine.tint, moment: "idle" }]);
     wear();
     el.addEventListener("click", () => {
@@ -445,7 +485,7 @@
       own.burst(kind, "gulp");
       update();
     });
-    return { el, stage: own, wear };
+    return { el, kind, stage: own, wear };
   });
   $("tints").addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -466,7 +506,7 @@
 
   // ---------- who peeks over the bottom edge ----------
   const hills = [...document.querySelectorAll(".hill")].map((el) => {
-    const { kind } = el.dataset;
+    let { kind } = el.dataset;
     const own = new Stage(el.firstElementChild, { still: calm.matches, shape: "hill", wide: 86 });
     const { scene } = el.closest(".scene").dataset;
     const rest = scene === "end" ? "asleep" : "idle";
@@ -490,22 +530,31 @@
         if (!on) return el.classList.remove("up");
         later = setTimeout(() => el.classList.add("up"), 120 + 110 * [...el.parentElement.children].indexOf(el));
       },
-      // Down for a moment, and up again.
-      duck() {
+      get kind() { return kind; },
+      // Down for a moment, and up comes somebody else.
+      duck(next) {
         el.classList.remove("up");
         clearTimeout(later);
-        later = setTimeout(() => el.classList.add("up"), 900);
+        later = setTimeout(() => {
+          kind = next;
+          own.actors = [];
+          be(rest);
+          later = setTimeout(() => el.classList.add("up"), 380);
+        }, 420);
       },
     };
   });
   setInterval(() => {
     if (document.hidden || calm.matches || was.name !== "start") return;
     const here = hills.filter((h) => h.scene === "start");
-    here[Math.floor(Math.random() * here.length)].duck();
-  }, 3800);
+    const any = (list) => list[Math.floor(Math.random() * list.length)];
+    // Everybody gets a turn, and nobody is there twice.
+    const free = picks.map((k) => k.kind).filter((k) => k !== "bolitas" && !here.some((h) => h.kind === k));
+    any(here).duck(any(free));
+  }, 3400);
 
   // ---------- the list of what else there is ----------
-  const HINTS = ["music", "music", "gulp", "read", "write", "sip", "worried", "relieved", "aside", "proud"];
+  const HINTS = ["music", "music", "gulp", "read", "proud", "write", "sip", "relieved", "wait", "gulp", "aside", "proud"];
   document.querySelectorAll(".index > div").forEach((el, i) => {
     el.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || was.name !== "info") return;

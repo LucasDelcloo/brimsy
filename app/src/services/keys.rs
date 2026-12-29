@@ -29,8 +29,8 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
-    VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
+    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::Shell::SHLoadIndirectString;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -50,6 +50,11 @@ const WM_LANG_BEFORE: u32 = WM_APP + 22;
 const WM_ASIDE: u32 = WM_APP + 23;
 /// Del gancho a su hilo: un toque de la tecla de Windows.
 const WM_WIN: u32 = WM_APP + 24;
+/// Del gancho a su hilo: Escape, si se espera.
+const WM_ESCAPE: u32 = WM_APP + 25;
+/// Si Escape cierra algo del notch, que no tiene el teclado: solo mientras se
+/// ve la visita guiada. La tecla sigue su camino igual.
+static WANT_ESCAPE: AtomicBool = AtomicBool::new(false);
 /// Si la tecla de Windows abre el Inicio del notch.
 static TAKE_WIN: AtomicBool = AtomicBool::new(false);
 /// Las teclas que apartan el notch (`VK_SHIFT`…), 0 si no hay.
@@ -80,6 +85,11 @@ pub fn set_aside_keys(mut keys: impl Iterator<Item = i32>) {
     for slot in &ASIDE {
         slot.store(keys.next().unwrap_or(0), Ordering::Relaxed);
     }
+}
+
+/// Si se quiere saber de Escape (`AppEvent::Escape`).
+pub fn want_escape(on: bool) {
+    WANT_ESCAPE.store(on, Ordering::Relaxed);
 }
 
 pub fn take_win_key(on: bool) {
@@ -207,6 +217,7 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
             }),
             WM_LANG_BEFORE => lang_check(&sink),
             WM_WIN => sink.send(AppEvent::WinKey),
+            WM_ESCAPE => sink.send(AppEvent::Escape),
             WM_ASIDE => sink.send(AppEvent::AsideKey(msg.wParam.0 != 0)),
             WM_TIMER => {
                 let id = msg.wParam.0;
@@ -254,6 +265,11 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 if std::mem::replace(&mut k.aside, down) != down {
                     let _ = unsafe { PostThreadMessageW(k.tid, WM_ASIDE, WPARAM(down as usize), LPARAM(0)) };
                 }
+            });
+        }
+        if vk == VK_ESCAPE.0 as u32 && down && WANT_ESCAPE.load(Ordering::Relaxed) {
+            KEYS.with(|k| {
+                let _ = unsafe { PostThreadMessageW(k.borrow().tid, WM_ESCAPE, WPARAM(0), LPARAM(0)) };
             });
         }
         if vk == VK_CAPITAL.0 as u32 && (down || up) {

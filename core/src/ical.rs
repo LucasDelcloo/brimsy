@@ -148,6 +148,25 @@ pub fn parse(text: &str) -> Vec<Event> {
     events
 }
 
+/// Si `text` es un calendario, y no la página de error de quien lo publica.
+pub fn is_calendar(text: &str) -> bool {
+    const FIRST: &str = "BEGIN:VCALENDAR";
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    text.get(..FIRST.len()).is_some_and(|t| t.eq_ignore_ascii_case(FIRST))
+}
+
+/// Cómo llama a su calendario quien lo publica (`X-WR-CALNAME`), si lo dice.
+/// Va delante del primer acontecimiento: no hace falta leer el resto.
+pub fn calendar_name(text: &str) -> Option<String> {
+    let head = text.split("BEGIN:VEVENT").next()?;
+    unfold(head)
+        .iter()
+        .filter_map(|l| split_property(l))
+        .find(|(name, _, _)| name == "X-WR-CALNAME")
+        .map(|(_, _, value)| one_line(&value).chars().take(60).collect::<String>())
+        .filter(|n| !n.trim().is_empty())
+}
+
 #[derive(Default)]
 struct Draft {
     uid: String,
@@ -230,8 +249,9 @@ pub fn occurrences(events: &[Event], from: Date, to: Date, to_local: ToLocal) ->
             }
         }
     }
-    out.sort_by_key(|o| (o.day, o.time));
-    // El mismo acontecimiento en dos calendarios se ve una vez.
+    // Por el texto también: así los iguales de dos calendarios quedan juntos,
+    // y el mismo acontecimiento se ve una vez.
+    out.sort_by(|a, b| (a.day, a.time, &a.title, &a.place).cmp(&(b.day, b.time, &b.title, &b.place)));
     out.dedup();
     out
 }
@@ -541,6 +561,27 @@ mod tests {
             "SUMMARY:Choir\nDTSTART;TZID=America/New_York:20261201T210000\nRRULE:FREQ=DAILY;UNTIL=20261206T045959Z\nEXDATE:20261203T020000Z",
         );
         assert_eq!(days(&december(&text, -300), "Choir"), [1, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_calendar_says_what_it_is_and_its_name() {
+        let text =
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Family\\, and\r\n  friends\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR";
+        assert!(is_calendar(text) && is_calendar(&format!("\u{feff}\n{text}")));
+        assert_eq!(calendar_name(text).as_deref(), Some("Family, and friends"));
+        assert!(!is_calendar("<html>BEGIN:VCALENDAR") && !is_calendar("") && !is_calendar("BEGIN:VCALENDÁR"));
+        assert_eq!(calendar_name("BEGIN:VCALENDAR\nX-WR-CALNAME: \nEND:VCALENDAR"), None);
+        // Lo que diga un acontecimiento no es el nombre del calendario.
+        assert_eq!(calendar_name("BEGIN:VCALENDAR\nBEGIN:VEVENT\nX-WR-CALNAME:No\nEND:VEVENT"), None);
+    }
+
+    #[test]
+    fn the_same_event_in_two_calendars_is_one_line() {
+        let one = |title: &str| event(&format!("SUMMARY:{title}\nDTSTART:20261210T100000"));
+        // Con otro a la misma hora por medio.
+        let text = [one("Dentist"), one("Call"), one("Dentist")].concat();
+        let titles: Vec<_> = december(&text, 0).into_iter().map(|o| o.title).collect();
+        assert_eq!(titles, ["Call", "Dentist"]);
     }
 
     #[test]

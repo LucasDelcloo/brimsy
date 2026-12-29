@@ -8,7 +8,7 @@
 //! Las llamadas son las mismas que usa el centro de control de Rusty Files
 //! (MIT, de gelenmedya), donde llevan tiempo probadas.
 
-mod agenda;
+pub(super) mod agenda;
 pub mod bt;
 mod net;
 pub mod notes;
@@ -217,8 +217,7 @@ impl Source {
             }
             (Source::Network(_), Do::Link(address, on)) => bt::link(address, *on),
             (Source::Sound(_), Do::Output(id) | Do::Input(id)) => sound::make_default(id).map_err(|e| e.to_string()),
-            (Source::Sound(_), Do::MicLevel(level)) => sound::set_mic(Some(*level), None).map_err(|e| e.to_string()),
-            (Source::Sound(_), Do::MicMute(on)) => sound::set_mic(None, Some(*on)).map_err(|e| e.to_string()),
+            (Source::Sound(_), Do::MicLevel(level)) => sound::set_mic(*level).map_err(|e| e.to_string()),
             (Source::Sound(m), Do::AppMute(name, on)) => {
                 m.mute(name, *on);
                 Ok(())
@@ -333,7 +332,7 @@ mod tests {
                         n.apps.len()
                     );
                     if let Some(m) = n.mic {
-                        println!("  same microphone again: {:?}", sound::set_mic(Some(m.level), Some(m.muted)));
+                        println!("  same microphone again: {:?}", sound::set_mic(m.level));
                     }
                     if let Some(o) = n.outputs.iter().find(|o| o.current) {
                         println!("  same output again: {:?}", sound::make_default(&o.id));

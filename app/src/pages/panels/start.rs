@@ -15,11 +15,52 @@ const GRID: f32 = 3.0 * CELL_H + 2.0 * HEAD;
 const POWER: f32 = 30.0;
 pub const MAX_CHARS: usize = 60;
 
+/// El resultado de una cuenta, encima de los programas, y cuánto dice "Copiado".
+const ANSWER: f32 = 32.0;
+const ANSWER_GAP: f32 = 6.0;
+const COPIED_S: f64 = 1.5;
+
 pub const HEIGHT: f32 = FIND + GAP + GRID + 2.0 * GAP + POWER;
 
 /// El campo del buscador, que tiene el cursor al abrirse.
 pub fn field() -> u64 {
     wid("start.find")
+}
+
+impl PanelsUi {
+    pub fn answer_copied(&mut self, now: f64) {
+        self.copied_until = now + COPIED_S;
+    }
+}
+
+/// El resultado de la cuenta escrita; `chosen`: Enter lo copia. `true` si se
+/// pulsó.
+fn answer_row(ui: &mut Ui, r: Rect, answer: &str, chosen: bool, copied: bool) -> bool {
+    let resp = ui.button(wid("start.answer"), r);
+    let fill = match resp {
+        r if r.pressed => palette::SURFACE_PRESSED,
+        r if r.hovered => palette::SURFACE_HOVER,
+        _ if chosen => palette::SURFACE_HOVER,
+        _ => palette::SURFACE,
+    };
+    ui.c.fill_rrect(r, 10.0, fill);
+    let (icon, label, ink) = match copied {
+        true => (Icon::Check, t!("Copiado", "Copied"), palette::GREEN),
+        false => (Icon::Copy, t!("Copiar", "Copy"), palette::TEXT_DIM),
+    };
+    if copied {
+        // Se quita a su hora sin que nada más se mueva.
+        ui.request_live_fps(4.0);
+    }
+    let small = line(11.0);
+    let w = ui.c.measure(label, &small, 200.0).0.ceil() + 2.0;
+    let words = Rect::new(r.right() - 12.0 - w, r.y, w, r.h);
+    ui.c.text(label, words, &small.color(ink));
+    let mark = Point::new(words.x - 12.0, r.center().y);
+    ui.c.icon(icon, Rect::from_center(mark, 12.0, 12.0), ink);
+    let text = Rect::new(r.x + 12.0, r.y, mark.x - 12.0 - r.x - 12.0, r.h);
+    ui.c.text(&format!("= {answer}"), text, &strong(14.0));
+    resp.clicked
 }
 
 /// Lo que lleva una fila de la lista.
@@ -68,8 +109,18 @@ fn body(ui: &mut Ui, st: &mut AppState, area: Rect, apps: Option<&Apps>) -> Opti
     // Las flechas mueven el elegido, también mientras se escribe.
     let mut by = 0isize;
     if ui.input.focused == Some(field()) {
+        // Sin programas entre los que ir, como en una cuenta, las de los lados
+        // son del texto.
+        let sideways = ui
+            .input
+            .keys
+            .iter()
+            .any(|k| matches!(k, KeyInput::Move(Motion::Left | Motion::Right, false)));
+        let typed = &st.ui.panels.find;
+        let in_text = sideways && !typed.trim().is_empty() && apps.is_some_and(|a| find(&a.all, typed).is_empty());
         ui.input.keys.retain(|k| {
             by += match k {
+                KeyInput::Move(..) if in_text => return true,
                 KeyInput::Down => across as isize,
                 KeyInput::Up => -(across as isize),
                 KeyInput::Move(Motion::Right, false) => 1,
@@ -102,13 +153,29 @@ fn body(ui: &mut Ui, st: &mut AppState, area: Rect, apps: Option<&Apps>) -> Opti
     if typed.changed {
         st.ui.panels.at = None;
         st.ui.panels.rows.reset();
+        st.ui.panels.copied_until = 0.0;
     }
-    let list = Rect::new(area.x, bar.bottom() + GAP, area.w, GRID);
+    let mut list = Rect::new(area.x, bar.bottom() + GAP, area.w, GRID);
+    let mut copy = None;
+    if let Some(answer) = notchi_core::calc::answer(&text) {
+        // Con programas que respondan a lo mismo, Enter sigue siendo suyo.
+        let alone = apps.is_some_and(|a| find(&a.all, &text).is_empty());
+        let copied = ui.now < st.ui.panels.copied_until;
+        let r = Rect::new(list.x, list.y, list.w, ANSWER);
+        if answer_row(ui, r, &answer, alone, copied) || (alone && typed.submitted) {
+            copy = Some(Command::CopyAnswer(answer));
+        }
+        if alone {
+            return copy;
+        }
+        list.y += ANSWER + ANSWER_GAP;
+        list.h -= ANSWER + ANSWER_GAP;
+    }
     let Some(apps) = apps else {
         let r = Rect::new(list.x, list.y, list.w, ROW);
         let wait = t!("Buscando tus programas…", "Looking for your apps…");
         ui.c.text(wait, r, &line(12.0).color(palette::TEXT_DIM).center());
-        return None;
+        return copy;
     };
     let searching = !text.trim().is_empty();
     let shown: Vec<&App> = match searching {
@@ -188,7 +255,7 @@ fn body(ui: &mut Ui, st: &mut AppState, area: Rect, apps: Option<&Apps>) -> Opti
     }
     view.end(ui);
     st.ui.panels.rows = rows;
-    launch.map(|k| Command::Launch(shown[k].key()))
+    launch.map(|k| Command::Launch(shown[k].key())).or(copy)
 }
 
 #[cfg(test)]

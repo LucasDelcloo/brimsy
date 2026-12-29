@@ -33,10 +33,12 @@ pub enum Action {
     Aside,
     /// Enciende o apaga el modo minimalista.
     Minimal,
+    /// Calla el micrófono, o deja de hacerlo.
+    Mic,
 }
 
 impl Action {
-    pub const ALL: [Action; 10 + PAGE_KEYS.len()] = [
+    pub const ALL: [Action; 11 + PAGE_KEYS.len()] = [
         Action::Open,
         Action::Close,
         Action::Settings,
@@ -55,6 +57,7 @@ impl Action {
         Action::Drink,
         Action::Aside,
         Action::Minimal,
+        Action::Mic,
     ];
 
     /// Su puesto en [`Action::ALL`]: el número con que lo conoce Windows.
@@ -76,6 +79,7 @@ impl Action {
             Action::Drink => "drink".into(),
             Action::Aside => "aside".into(),
             Action::Minimal => "minimal".into(),
+            Action::Mic => "mic".into(),
         }
     }
 }

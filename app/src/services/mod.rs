@@ -1,6 +1,7 @@
 //! Servicios: todo lo que habla con Windows fuera del hilo de UI o por
 //! mensajes. Cada uno informa a la app solo a través de `EventSink`.
 
+pub mod agent_turn;
 pub mod agent_usage;
 pub mod app_icons;
 pub mod audio;
@@ -9,11 +10,13 @@ pub mod bell;
 mod bell_signal;
 pub mod bluetooth;
 pub mod brightness;
+pub mod calendars;
 pub mod charge;
 mod claude_limits;
 pub mod clip_images;
 pub mod clipboard;
 pub mod downloads;
+pub mod follow;
 pub mod fullscreen;
 pub mod gamepad;
 pub mod hid_battery;
@@ -25,15 +28,20 @@ pub mod keys;
 pub mod look_watch;
 pub mod lyrics;
 pub mod media;
+pub mod microphone;
 pub mod network;
 pub mod note_open;
 mod note_store;
+pub mod ocr;
 pub mod panels;
 pub mod power;
 pub mod quick;
 pub mod rusty_dock;
+mod seal;
 pub mod session_names;
+pub mod settings_file;
 pub mod shelf_worker;
+pub mod shelf_zip;
 pub mod side_button;
 pub mod sound;
 pub mod touchpad;
@@ -223,10 +231,10 @@ impl Services {
     }
 
     /// Para el servicio de medios hasta que se cierre la app: lo que suena lo
-    /// dicen los eventos de prueba.
-    pub fn simulate_media(&mut self) {
+    /// dicen los eventos de prueba. `true` si estaba en marcha.
+    pub fn simulate_media(&mut self) -> bool {
         self.simulated_media = true;
-        self.media = None;
+        self.media.take().is_some()
     }
 
     /// Una orden al reproductor activo.

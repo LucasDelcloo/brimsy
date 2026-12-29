@@ -1,4 +1,4 @@
-//! En prueba: la fila de la barra de tareas a lo ancho de la pantalla, en su
+//! La fila de la barra de tareas a lo ancho de la pantalla, en su
 //! ventana, por debajo del notch. Siempre a la vista reserva su sitio, como una
 //! barra de tareas; si se esconde, queda una raya que baja al llevar el puntero
 //! al borde. Lo que abre lo abre el notch.
@@ -69,7 +69,7 @@ pub struct TopBar {
 fn what_it_shows(st: &AppState) -> String {
     let s = &st.settings;
     format!(
-        "{:?} {:?} {:?} {:?} {:?} {:?} {} {} {:?} {:?} {:?}",
+        "{:?} {:?} {:?} {:?} {:?} {:?} {} {} {:?} {:?} {:?} {:?}",
         (st.local.day, st.local.hour, st.local.minute),
         st.volume,
         st.power,
@@ -81,6 +81,7 @@ fn what_it_shows(st: &AppState) -> String {
         (s.taskbar_search, s.time_format, st.battery_style()),
         st.dock_row.as_ref().map(|r| &r.buttons),
         crate::pages::panels::in_use(st),
+        st.mic_dot(),
     )
 }
 

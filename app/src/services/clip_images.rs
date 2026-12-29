@@ -10,6 +10,7 @@ use crate::events::{AppEvent, EventSink, SendHwnd};
 use crate::gfx::{Image, ImageData};
 use crate::services::clipboard::{self, ImageBytes};
 use crate::services::imaging::{source_size, to_pbgra, wic_factory, ComInit};
+use crate::services::ocr;
 use notchi_core::cliphist::{image_hash, image_name, is_image_name};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -29,6 +30,9 @@ enum Job {
     /// Copiar una a la carpeta Capturas; `true`, para el Estante.
     Keep(String, bool, EventSink),
     Thumb(String, u32, EventSink),
+    /// Leer el texto de una. En esta cola y no en un hilo suyo: si la imagen
+    /// se acaba de copiar, el texto llega al portapapeles después de ella.
+    Read(u64, String, EventSink),
     /// Volver a copiarlas: una como imagen, varias como archivos.
     Copy(Vec<String>, SendHwnd),
     Delete(Vec<String>),
@@ -75,6 +79,11 @@ pub fn keep(name: String, shelf: bool, sink: EventSink) {
 /// Contesta `AppEvent::ShelfThumb` con la ruta (`path_of`) de `name`.
 pub fn request_thumb(name: String, px: u32, sink: EventSink) {
     send(Job::Thumb(name, px, sink));
+}
+
+/// Contesta `AppEvent::ImageRead`.
+pub fn read_text(id: u64, name: String, sink: EventSink) {
+    send(Job::Read(id, name, sink));
 }
 
 pub fn copy(names: Vec<String>, owner: SendHwnd) {
@@ -146,6 +155,14 @@ fn worker(rx: Receiver<Job>) {
                     path: path.to_string_lossy().into_owned(),
                     image,
                 });
+            }
+            Job::Read(id, name, sink) => {
+                // Primero el motor: sin él sobra abrir la imagen, que puede ser grande.
+                let got = ocr::engine().map_or(ocr::Got::NoEngine, |engine| {
+                    let image = std::fs::read(dir.join(&name)).ok().and_then(|b| decode(&b).ok());
+                    image.map_or(ocr::Got::Failed, |(w, h, px)| ocr::read(&engine, w, h, px))
+                });
+                sink.send(AppEvent::ImageRead { id, got });
             }
             Job::Copy(names, owner) => {
                 let ok = match names.as_slice() {

@@ -1,7 +1,8 @@
 //! Lee lo que los ayudantes de IA dejan escrito en este PC para la página
 //! Agentes: las conversaciones de Claude Code y las de Codex. Solo mientras se
 //! mira la página, y de cada archivo solo lo nuevo: algunos pasan de 400 MB.
-//! Lo que se entiende de cada línea está en `notchi_core::usage`.
+//! Lo que se entiende de cada línea está en `notchi_core::usage`; lo que se mira
+//! con la página cerrada, en `agent_turn`.
 
 use crate::events::{AppEvent, EventSink};
 use notchi_core::agent_hooks::Helper;
@@ -95,6 +96,8 @@ struct Talk {
     folder: Option<String>,
     session: u64,
     context: Option<Context>,
+    /// Cuándo ocupaba eso.
+    at: i64,
 }
 
 /// Lo leído de un ayudante. Se empieza de nuevo cada día.
@@ -128,8 +131,8 @@ impl Book {
             }
             self.follow(h, f, from);
         }
-        let mut sessions: Vec<_> = self.talks.values().filter_map(|t| Some((t.session, t.context?))).collect();
-        sessions.sort_unstable_by_key(|(s, _)| *s);
+        let mut sessions: Vec<_> = self.talks.values().filter_map(|t| Some((t.session, t.context?, t.at))).collect();
+        sessions.sort_unstable_by_key(|(s, _, _)| *s);
         Usage {
             today: self.tally.since(midnight),
             recent: self.tally.since(now - RECENT_S),
@@ -153,7 +156,7 @@ impl Book {
             Some(p) => (p, self.talks.remove(&f.path)),
             None => (start_of(&mut file, len, from).min(len.saturating_sub(TAIL)), None),
         };
-        let (mut folder, mut context) = old.map_or((None, None), |t| (t.folder, t.context));
+        let (mut folder, mut context, mut at) = old.map_or((None, None, 0), |t| (t.folder, t.context, t.at));
         let name = f.path.file_stem().unwrap_or_default().to_string_lossy();
         let session = notchi_core::agent::hash(&name);
         let turn = |line: &str| match h {
@@ -185,7 +188,9 @@ impl Book {
             }
             if let Some(mut t) = std::str::from_utf8(&line).ok().and_then(turn) {
                 folder = t.folder.take().or(folder);
-                context = t.context.or(context);
+                if t.context.is_some() {
+                    (context, at) = (t.context, t.at);
+                }
                 self.note(t, folder.as_deref(), from);
             }
         }
@@ -195,6 +200,7 @@ impl Book {
             folder,
             session,
             context,
+            at,
         };
         self.talks.insert(f.path.clone(), talk);
     }
@@ -322,6 +328,8 @@ mod tests {
         std::fs::write(&path, text + &half).unwrap();
         let u = book.read(Helper::Claude, &dir, midnight, now);
         assert_eq!((u.today, u.context.unwrap().used), (300, 3010));
+        let at = iso_secs("2026-12-25T19:00:00Z").unwrap();
+        assert_eq!(u.sessions.iter().map(|s| (s.1.used, s.2)).collect::<Vec<_>>(), [(3010, at)]);
         // Al día siguiente, otra cuenta; la conversación sigue ahí.
         let u = book.read(Helper::Claude, &dir, midnight + 86_400, now + 86_400);
         assert_eq!((u.today, u.context.unwrap().used), (0, 3010));

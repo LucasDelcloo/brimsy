@@ -16,11 +16,17 @@ use notchi_core::settings_layout::RowKind;
 use notchi_core::t;
 use std::cell::Cell;
 
-const KINDS: [(MascotKind, Text); 4] = [
+const KINDS: [(MascotKind, Text); MascotKind::ALL.len()] = [
     (MascotKind::Bolitas, Text::new("Bolitas", "Bolitas")),
     (MascotKind::Michi, Text::new("Michi", "Michi")),
     (MascotKind::Pixel, Text::new("Pixel", "Pixel")),
     (MascotKind::Buh, Text::new("Buh", "Boo")),
+    (MascotKind::Kero, Text::new("Kero", "Kero")),
+    (MascotKind::Ollie, Text::new("Ollie", "Ollie")),
+    (MascotKind::Nimbi, Text::new("Nimbi", "Nimbi")),
+    (MascotKind::Puas, Text::new("Púas", "Spike")),
+    (MascotKind::Pinza, Text::new("Pinza", "Pinchy")),
+    (MascotKind::Bibi, Text::new("Bibi", "Bibi")),
 ];
 
 const TINTS: [(MascotTint, Text); 8] = [
@@ -47,9 +53,17 @@ thread_local! {
 const PER_ROW: usize = 6;
 const ROW_STEP: f32 = 78.0;
 
+/// Las mascotas para elegir, en dos filas.
+const KINDS_PER_ROW: usize = KINDS.len().div_ceil(2);
+
 /// La próxima vez que se dibuje, la mascota de `who`.
 pub fn choose_for(who: Who) {
     WHOSE.set(Some(who));
+}
+
+/// Cómo se llama una mascota a la que no se ha puesto nombre.
+pub fn kind_name(kind: MascotKind) -> &'static str {
+    KINDS.iter().find(|(k, _)| *k == kind).map_or("", |(_, n)| n)
 }
 
 /// Cómo se llama un ayudante.
@@ -68,6 +82,14 @@ pub fn mascots(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let whose = WHOSE.get().filter(|w| linked.contains(w));
     if !linked.is_empty() {
         strip(ui, ctl, p, s, &linked, whose);
+        p.note(
+            ui,
+            ctl,
+            t!(
+                "Elija primero de quién es. «Todo» es la mascota de siempre; cada ayudante de IA puede tener la suya.",
+                "First pick whose it is. Everything is your usual mascot; each AI helper can have one of its own."
+            ),
+        );
     }
     if let Some(who) = whose {
         let mut on = s.own_mascot(who).is_some();
@@ -174,15 +196,19 @@ fn editor(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, whose: Op
         Some(m) => (&mut m.look.kind, &mut m.look.tint, &mut m.look.name),
         None => (&mut s.mascot_kind, &mut s.mascot_tint, &mut s.mascot_name),
     };
-    let area = p.free_card(ui, ctl, 92.0);
-    for (i, ((k, title), r)) in KINDS.iter().zip(slots(area, KINDS.len(), 14.0)).enumerate() {
+    let area = p.free_card(ui, ctl, 92.0 + ROW_STEP);
+    for (i, (k, title)) in KINDS.iter().enumerate() {
+        let Some(mut r) = slots(area, KINDS_PER_ROW, 14.0).nth(i % KINDS_PER_ROW) else {
+            continue;
+        };
+        r.y += ROW_STEP * (i / KINDS_PER_ROW) as f32;
         let chosen = *kind == *k;
         let pose = if chosen { Pose::happy() } else { Pose::awake() };
         if tile(ui, ctl, wid_n("set.mascot.kind", i as u64), r, chosen, pose, (*k, *tint), title) {
             *kind = *k;
         }
     }
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine, RowKind::Plain]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let at = TINTS.iter().position(|(t, _)| t == tint).unwrap_or(0);
     let w = DOT_STEP * TINTS.len() as f32;
     let slot = row(ui, rows[0], None, t!("Color", "Color"), Some(&TINTS[at].1), w, ctl.c());
@@ -194,9 +220,10 @@ fn editor(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, whose: Op
         }
         draw_dot(ui, dot, *t);
     }
-    let slot = row(ui, rows[1], None, t!("Nombre", "Name"), None, FIELD_W, ctl.c());
+    let sub = t!("Vacío, usa el suyo de siempre", "Leave it empty to use its own");
+    let slot = row(ui, rows[1], None, t!("Nombre", "Name"), Some(sub), FIELD_W, ctl.c());
     let field = Rect::new(slot.right() - FIELD_W, slot.center().y - 15.0, FIELD_W, 30.0);
-    let hint = KINDS.iter().find(|(k, _)| k == kind).map_or("", |(_, n)| n);
+    let hint = kind_name(*kind);
     let key = match whose {
         None => "set.mascot.name".to_string(),
         Some(Who::Built(h)) => format!("set.mascot.name.{}", h.id()),

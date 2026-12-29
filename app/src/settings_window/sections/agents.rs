@@ -174,6 +174,14 @@ fn agents_at_once(
 
 /// A qué ayudantes se conecta.
 pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    p.note(
+        ui,
+        ctl,
+        t!(
+            "Conecte uno y el notch enseña lo que hace, con una mascota que lo imita, y avisa cuando acaba o le necesita.",
+            "Connect one and the notch shows what it is doing, with a mascot acting it out, and tells you when it is done or needs you."
+        ),
+    );
     agent_links(ui, ctl, p, s);
     super::own_tools::own_tools(ui, ctl, p, s);
 }
@@ -234,12 +242,13 @@ pub(super) fn agent_page(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         ui,
         ctl,
         t!(
-            "Las cifras salen de lo que Claude Code y Codex guardan en este PC. Brimsy lo mira solo con la página abierta, no lee lo que se escribió y no envía nada. De los demás enseña lo que hacen. Con varias sesiones en la misma carpeta mira también cómo se llaman, para distinguirlas.",
-            "The figures come from what Claude Code and Codex keep on this PC. Brimsy looks only while the page is open, does not use what was written, and sends nothing. For the others it shows what they are doing. With several sessions in the same folder it also looks up their names, to tell them apart."
+            "Las cifras salen de lo que Claude Code y Codex guardan en este PC. Brimsy lo mira con la página abierta, y al acabar una respuesta si avisa de que está casi lleno. No lee lo que se escribió y no envía nada. De los demás enseña lo que hacen. Con varias sesiones en la misma carpeta mira también cómo se llaman, para distinguirlas.",
+            "The figures come from what Claude Code and Codex keep on this PC. Brimsy looks while the page is open, and after an answer if it warns you when one is nearly full. It does not use what was written, and sends nothing. For the others it shows what they are doing. With several sessions in the same folder it also looks up their names, to tell them apart."
         ),
     );
     if s.agent_links.get(Helper::Claude) {
-        ctl.enable(ui, s.pages.agents && s.agent_page.limits);
+        // El aviso de que un límite se acaba también lo usa, sin la página.
+        ctl.enable(ui, (s.pages.agents || s.agents.full) && s.agent_page.limits);
         p.header(ui, ctl, "Claude Code");
         let more = [t!("Sus límites los sabe Anthropic, no este PC. Al encenderlo, Brimsy lanza la orden /usage de Claude Code cada cinco minutos, solo con la página abierta. No gasta tokens, y Brimsy no ve su sesión. Cuentan todo lo que hace con su cuenta, también en la app de escritorio. Hace falta Claude Code para la terminal, con la sesión iniciada (claude auth login), y un plan Pro o Max.", "Anthropic knows your limits, not this PC. When you turn this on, Brimsy runs Claude Code's own /usage command every five minutes, only while the page is open. It uses no tokens, and Brimsy does not see your sign-in. They count everything you do with your account, in the desktop app too. It needs Claude Code for the terminal, signed in (claude auth login), and a Pro or Max plan.")];
         let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
@@ -266,22 +275,33 @@ pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut S
     if !any {
         none_yet(ui, ctl, p);
     }
+    // De los demás no hay cifras que mirar.
+    let counted = crate::services::agent_usage::READABLE.iter().any(|h| s.agent_links.get(*h));
     let a = &mut s.agents;
     let mut kinds = Vec::new();
+    let mut more = Vec::new();
     if any {
         kinds.push(RowKind::TwoLine);
         if a.done {
             kinds.push(RowKind::TwoLine);
         }
-        kinds.extend([RowKind::TwoLine; 2]);
+        kinds.push(RowKind::TwoLine);
+        if counted {
+            more = vec![""; kinds.len()];
+            more.push(t!("Avisa una vez cuando la conversación pasa del 85 %, y cuando un límite de su plan pasa del 90 %. Para saberlo, Brimsy mira las cifras que Claude Code y Codex guardan en este PC cada vez que acaban de contestar. No usa lo que se escribió ni envía nada. Los límites de Claude Code, solo con «Leer sus límites» encendido.", "Tells you once when the conversation passes 85%, and when a limit of your plan passes 90%. To know, Brimsy looks at the figures Claude Code and Codex keep on this PC each time they finish an answer. It does not use what was written and sends nothing. Claude Code's limits count only with Read its limits on."));
+            kinds.push(RowKind::TwoLine);
+        }
+        kinds.push(RowKind::TwoLine);
         if s.mascot {
             kinds.extend([RowKind::TwoLine; 2]);
+            more.resize(kinds.len() - 1, "");
+            more.push(t!("Pulse la mascota para ir a lo que imita. En la app de Claude y en la de Codex se abre esa misma conversación; con las demás, y en un terminal, su ventana pasa delante.", "Click the mascot to go to the work it acts out. In the Claude app and the Codex app that very conversation opens; with the others, and in a terminal, their window comes to the front."));
             if a.show == notchi_core::settings::AgentShow::Always {
                 kinds.push(RowKind::TwoLine);
             }
         }
     }
-    let rows = p.card(ui, ctl, &kinds);
+    let rows = p.card_told(ui, ctl, &kinds, &more);
     if !rows.is_empty() {
         let mut rest = rows.iter();
         let mut next = || *rest.next().unwrap_or(&rows[0]);
@@ -316,6 +336,14 @@ pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut S
             "When it waits for a permission or an answer"
         );
         switch_row(ui, ctl, next(), "set.agents.waits", None, title, Some(sub), &mut a.waits);
+        if counted {
+            let title = t!("Avisar si está casi lleno", "Nearly full");
+            let sub = t!(
+                "Su conversación, o un límite de su plan",
+                "Its conversation, or a limit of your plan"
+            );
+            switch_row(ui, ctl, next(), "set.agents.full", None, title, Some(sub), &mut a.full);
+        }
         let title = t!("Con un sonido", "With a sound");
         let sub = t!("El que eligió en Avisos", "The one you chose under Notifications");
         switch_row(ui, ctl, next(), "set.agents.sound", None, title, Some(sub), &mut a.sound);

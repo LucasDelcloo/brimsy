@@ -28,11 +28,22 @@ const GROUPS: [&[Section]; 6] = [
         Section::Music,
         Section::Pomodoro,
         Section::Water,
+        Section::Shelf,
         Section::Todo,
+        Section::Calendar,
         Section::Devices,
+        Section::Clipboard,
+        Section::AgentPage,
     ],
-    &[Section::Notices],
-    &[Section::Agents, Section::AgentPage, Section::AgentNotices],
+    &[
+        Section::Notices,
+        Section::AppNotices,
+        Section::PcNotices,
+        Section::NoticeSound,
+        Section::Huds,
+        Section::Breaks,
+    ],
+    &[Section::Agents, Section::AgentNotices],
     &[Section::About, Section::News],
 ];
 
@@ -60,6 +71,7 @@ pub fn label(s: Section) -> &'static str {
         Section::General => t!("Comportamiento", "Behavior"),
         Section::Appearance => t!("Aspecto", "Look"),
         Section::Pages => t!("Orden y visibilidad", "Order and visibility"),
+        Section::Notices => t!("No molestar", "Do not disturb"),
         Section::Agents => t!("Conexiones", "Connections"),
         Section::About => t!("Versión", "Version"),
         s => s.title(),
@@ -76,6 +88,11 @@ pub fn parent(s: Section) -> Option<&'static str> {
 /// Las secciones que comparten página con `s`, por orden.
 pub fn page_of(s: Section) -> &'static [Section] {
     GROUPS[place(s).0]
+}
+
+/// El grupo de `s`, por su orden en la lista.
+pub fn group_of(s: Section) -> usize {
+    place(s).0
 }
 
 fn counts() -> [usize; GROUPS.len()] {
@@ -303,7 +320,7 @@ mod tests {
         // En el mismo grupo no se toca nada; en uno de una sección, se recoge.
         s.enter(2, None);
         assert!(s.folds[2].is_open());
-        assert_eq!(s.step(Section::Devices, true), Section::Notices);
+        assert_eq!(s.step(Section::AgentPage, true), Section::Notices);
         assert!(s.folds.iter().all(|f| !f.is_open()));
     }
 

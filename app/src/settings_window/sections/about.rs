@@ -17,15 +17,23 @@ pub(super) fn about(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
     updates::updates(ui, ctl, p, s);
 
     p.header(ui, ctl, t!("Ayuda", "Help"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let title = t!("Visita guiada", "Take the tour");
+    let sub = t!(
+        "Practique lo básico en el notch, en dos minutos",
+        "Practise the basics in the notch, in two minutes"
+    );
+    if open_row(ui, ctl, rows[0], "set.about.tour", title, sub) {
+        crate::app::tour::ask();
+    }
     let title = t!("Informar de un problema", "Report a problem");
     let sub = t!("Abre el navegador en GitHub", "Opens GitHub in your browser");
-    if open_row(ui, ctl, rows[0], "set.about.issue", title, sub) {
+    if open_row(ui, ctl, rows[1], "set.about.issue", title, sub) {
         open_web(ISSUES_URL);
     }
     let title = t!("Página web", "Website");
     let sub = t!("El proyecto en GitHub", "The project on GitHub");
-    if open_row(ui, ctl, rows[1], "set.about.web", title, sub) {
+    if open_row(ui, ctl, rows[2], "set.about.web", title, sub) {
         open_web(REPO_URL);
     }
 

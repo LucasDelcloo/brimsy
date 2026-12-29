@@ -42,6 +42,12 @@ pub struct Store {
     pub todo: crate::todo::Todo,
     /// Lo que se ha dejado en el Shelf (D81).
     pub shelf: crate::shelf::Shelf,
+    /// De lo que se llena de los ayudantes de IA, lo que ya se dijo.
+    #[serde(deserialize_with = "crate::todo::lenient")]
+    pub nearly: crate::nearly::Told,
+    /// Las citas de las que ya se avisó: reiniciar Brimsy no lo repite.
+    #[serde(deserialize_with = "crate::todo::lenient")]
+    pub appointments_told: crate::appointments::Told,
 }
 
 impl Default for Store {
@@ -53,6 +59,8 @@ impl Default for Store {
             water_reminded: None,
             todo: crate::todo::Todo::default(),
             shelf: crate::shelf::Shelf::default(),
+            nearly: crate::nearly::Told::default(),
+            appointments_told: Default::default(),
         }
     }
 }
@@ -208,7 +216,7 @@ pub fn backup_path(path: &Path) -> PathBuf {
 /// the rename only ever replaces our own empty placeholder. If the file
 /// cannot be renamed (open elsewhere), it is copied instead.
 fn set_aside(path: &Path, unix: u64) -> io::Result<PathBuf> {
-    let aside = reserve_aside_name(path, unix)?;
+    let aside = reserve_aside_name(path, "corrupt", unix)?;
     match fs::rename(path, &aside) {
         Ok(()) => Ok(aside),
         Err(rename_err) => match fs::copy(path, &aside) {
@@ -221,12 +229,27 @@ fn set_aside(path: &Path, unix: u64) -> io::Result<PathBuf> {
     }
 }
 
-fn reserve_aside_name(path: &Path, unix: u64) -> io::Result<PathBuf> {
+/// Keep `bytes` as `<stem>.before-<unix>[-n].json` next to `path`, flushed to
+/// disk and never replacing an earlier copy: for a change the user may want to
+/// take back later than the next save, which replaces the `.bak.json`.
+pub fn keep_copy(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        fs::create_dir_all(dir)?;
+    }
+    let copy = reserve_aside_name(path, "before", unix_now())?;
+    if let Err(e) = write_synced(&copy, bytes, true) {
+        let _ = fs::remove_file(&copy);
+        return Err(e);
+    }
+    Ok(copy)
+}
+
+fn reserve_aside_name(path: &Path, what: &str, unix: u64) -> io::Result<PathBuf> {
     for n in 0..10_000u32 {
         let suffix = if n == 0 {
-            format!(".corrupt-{unix}.json")
+            format!(".{what}-{unix}.json")
         } else {
-            format!(".corrupt-{unix}-{n}.json")
+            format!(".{what}-{unix}-{n}.json")
         };
         let candidate = sibling(path, &suffix);
         match OpenOptions::new().write(true).create_new(true).open(&candidate) {
@@ -409,6 +432,21 @@ mod tests {
             last_page: format!("page {n}"),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_kept_copy_never_replaces_another() {
+        let d = tmpdir("keep-copy");
+        let p = d.join("settings.json");
+        fs::write(&p, "now").unwrap();
+        let made: Vec<PathBuf> = ["one", "two", "three"].map(|t| keep_copy(&p, t.as_bytes()).unwrap()).to_vec();
+        for (path, text) in made.iter().zip(["one", "two", "three"]) {
+            assert_eq!(fs::read_to_string(path).unwrap(), text);
+            assert!(path.file_name().unwrap().to_string_lossy().starts_with("settings.before-"));
+        }
+        assert_eq!(fs::read_to_string(&p).unwrap(), "now");
+        assert_eq!(names(&d).len(), 4);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

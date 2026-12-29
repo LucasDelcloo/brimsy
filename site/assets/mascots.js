@@ -1,5 +1,6 @@
 // Bolitas, Michi, Pixel and Boo: the same faces and poses as in the app
 // (core/src/visit.rs, core/src/mascot.rs, app/src/mascot.rs), on a canvas.
+// The other six, and what they all act out, are in troupe.js.
 // A pose is worked out from the time, so any of them can stop halfway and go
 // on as something else.
 (() => {
@@ -21,20 +22,28 @@
   // ---------- poses ----------
   const AWAKE = Object.freeze({
     open: 1, look: 0, asleep: 0, smile: 0, cheeks: 0.75, lookY: 0, mouth: 0, wide: 0, brow: 0,
-    bob: 0, sway: 0, tilt: 0, stretch: 0, spin: null, extra: null, extraAt: 0, extraOn: 1,
+    bob: 0, sway: 0, tilt: 0, stretch: 0, spin: null, wink: 0,
+    // How big it is drawn, and how far from the middle.
+    grow: 1, side: 0, rise: 0,
+    // What is beside it, what it uses and what it wears: which one, how far
+    // along it is and how much of it shows.
+    extra: null, extraAt: 0, extraOn: 1, prop: null, propAt: null, propOn: 1, wear: null, wearAt: null, wearOn: 1,
   });
   const HAPPY = Object.freeze({ ...AWAKE, smile: 1, cheeks: 0.9 });
-  const MIXED = ["open", "look", "asleep", "smile", "cheeks", "lookY", "mouth", "wide", "brow", "bob", "sway", "tilt", "stretch"];
+  const MIXED = ["open", "look", "asleep", "smile", "cheeks", "lookY", "mouth", "wide", "brow", "bob", "sway", "tilt", "stretch", "wink", "grow", "side", "rise"];
 
   // What it holds is swapped on the way: one goes, then the other comes.
   function toward(a, b, t) {
     const OUT = 0.35;
     t = clamp(t, 0, 1);
     const p = { ...b };
-    if (a.extra === b.extra) p.extraOn = mix(a.extraOn, b.extraOn, t);
-    else if (a.extra && t < OUT) Object.assign(p, { extra: a.extra, extraAt: a.extraAt, extraOn: a.extraOn * (1 - t / OUT) });
-    else if (a.extra) p.extraOn = (b.extraOn * (t - OUT)) / (1 - OUT);
-    else p.extraOn = b.extraOn * t;
+    for (const f of ["extra", "prop", "wear"]) {
+      const on = `${f}On`, at = `${f}At`;
+      if (a[f] === b[f]) p[on] = mix(a[on], b[on], t);
+      else if (a[f] && t < OUT) Object.assign(p, { [f]: a[f], [at]: a[at], [on]: a[on] * (1 - t / OUT) });
+      else if (a[f]) p[on] = (b[on] * (t - OUT)) / (1 - OUT);
+      else p[on] = b[on] * t;
+    }
     const k = smooth(t);
     for (const f of MIXED) p[f] = mix(a[f], b[f], k);
     return p;
@@ -167,10 +176,12 @@
     return { pose: (t) => ({ ...AWAKE, open: steady(t), ...f(t, smooth(t / 0.3)) }) };
   }
 
-  function lids(p) {
-    const shut = clamp(p.smile + p.asleep, 0, 1);
+  // Of the eye on that side: the one that winks closes as in a smile.
+  function lids(p, side) {
+    const smile = max(p.smile, clamp(p.wink * side, 0, 1) * (1 - p.asleep));
+    const shut = clamp(smile + p.asleep, 0, 1);
     const open = p.open * max(1 - 2 * shut, 0);
-    return [open, shut > 0.5 ? (clamp(p.smile - p.asleep, -shut, shut) / shut) * (2 * shut - 1) : 0];
+    return [open, shut > 0.5 ? (clamp(smile - p.asleep, -shut, shut) / shut) * (2 * shut - 1) : 0];
   }
 
   // ---------- drawing ----------
@@ -186,6 +197,8 @@
     drop: [new Path2D("M12 2.8s6.6 7 6.6 11.8a6.6 6.6 0 0 1-13.2 0C5.4 9.8 12 2.8 12 2.8z"), true],
     page: [new Path2D("M7.5 3H14l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3zM14 3v5h5"), false],
     star: [new Path2D("M12 2.6l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.8l-6.1 3.4 1.4-6.8L2.2 9.7l6.9-.8z"), true],
+    moon: [new Path2D("M20 14.3A8.4 8.4 0 0 1 9.7 4a8.4 8.4 0 1 0 10.3 10.3z"), true],
+    check: [new Path2D("M5 12.5l4.5 4.5L19 7.5"), false],
     heart: [new Path2D("M12 20.5C5 15.6 2.8 12.300 2.800 8.900A4.900 4.900 0 0 1 12 6.700a4.900 4.900 0 0 1 9.200 2.200C21.200 12.300 19 15.600 12 20.500z"), true],
   };
 
@@ -263,13 +276,34 @@
       this.arc(x, y, 4.8 * k, fract(turns), 0.7, color, 1.4);
       this.arc(x, y, 2.2 * k, fract(turns + 0.45), 0.6, color, 1.3);
     }
-    brow(x, y, side, color, k) {
-      this.line(x - side * 3.5 * k, y - 1.5 * k, x + side * 3.5 * k, y + 0.8 * k, color, 1.4);
+    // Worried, or the other way round: determined.
+    brow(x, y, side, color, k, cross = false) {
+      const [up, down] = cross ? [0.9, -1.9] : [-1.5, 0.8];
+      this.line(x - side * 3.5 * k, y + up * k, x + side * 3.5 * k, y + down * k, color, 1.4);
+    }
+    // What `draw` does, turned and scaled around (x, y), which is its (0, 0).
+    placed(x, y, turn, k, draw) {
+      this.c.save();
+      this.c.translate(x, y);
+      this.c.rotate(turn);
+      this.c.scale(k, k);
+      draw();
+      this.c.restore();
+    }
+    // A light that fades towards its edge. `rgb`: "48 209 88".
+    glow(x, y, r, rgb, alpha) {
+      if (alpha <= 0.003) return;
+      const shine = this.c.createRadialGradient(x, y, 0, x, y, r);
+      shine.addColorStop(0, `rgb(${rgb} / ${min(alpha, 1)})`);
+      shine.addColorStop(0.5, `rgb(${rgb} / ${min(alpha, 1) * 0.32})`);
+      shine.addColorStop(1, `rgb(${rgb} / 0)`);
+      this.c.fillStyle = shine;
+      this.c.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
   }
 
   const EXTRA_DX = 38;
-  const STAYS = new Set(["dots", "page", "pencil", "prompt", "lens", "question"]);
+  const STAYS = new Set(["dots", "page", "pencil", "prompt", "lens", "question", "moon"]);
 
   function drawExtra(g, x, y, p, hidden) {
     const t = p.extraAt, X = x + EXTRA_DX, up = y + 4 - 8 * t;
@@ -304,6 +338,7 @@
           g.arc(lx, y - 1.5, 3.8, 0, 1, WATER, 1.6);
           return g.line(lx + 2.8, y + 1.3, lx + 6, y + 4.5, WATER, 2);
         }
+        case "moon": return g.icon("moon", x + 27, y - 8, 9, "#bf5af2");
         case "question": return g.text("?", X, y, 15, 600, ORANGE);
       }
     });
@@ -311,9 +346,9 @@
 
   const FACES = {
     bolitas(g, x, cy, p, tint) {
-      const y = cy - 1, [open, bend] = lids(p), iris = TINT[tint], ink = iris || WHITE;
+      const y = cy - 1, iris = TINT[tint], ink = iris || WHITE;
       for (const s of [-1, 1]) {
-        const ex = x + s * 12;
+        const ex = x + s * 12, [open, bend] = lids(p, s);
         g.fade(p.brow, () => g.brow(ex, y - 7.3, s, ink, 1));
         if (p.spin !== null && open < 0.15) g.spiral(ex, y, p.spin, ink, 1 - open / 0.15);
         else if (open < 0.15) g.lid(ex, y, bend, ink, 1);
@@ -331,7 +366,7 @@
       if (p.mouth > 0.05) g.box(x, y + 7.5, 6 * (0.6 + 0.4 * p.mouth), 7 * p.mouth, 4, WHITE);
     },
     michi(g, x, c, p, tint) {
-      const y = c + 2.2, [open, bend] = lids(p), fur = TINT[tint] || WHITE;
+      const y = c + 2.2, fur = TINT[tint] || WHITE;
       const amber = tint === "orange" || tint === "yellow" ? "#a8e05f" : "#ffc857";
       const inner = warm(tint) ? "#ffe3d3" : CORAL;
       for (const s of [-1, 1]) {
@@ -345,7 +380,7 @@
         };
         g.shape(ear(6, 18.5, 13.8, 6.4), fur, fur, 0.8);
         g.fade(0.85, () => g.shape(ear(10, 16.6, 11, 7), inner));
-        const ex = x + s * 9.8, ey = y + 0.6;
+        const ex = x + s * 9.8, ey = y + 0.6, [open, bend] = lids(p, s);
         g.fade(p.brow, () => g.brow(ex, ey - 6.1, s, amber, 0.9));
         if (p.spin !== null && open < 0.15) g.spiral(ex, ey, p.spin, amber, 0.95 * (1 - open / 0.15));
         else if (open < 0.15) g.lid(ex, ey, bend, amber, 0.92);
@@ -370,19 +405,19 @@
       else g.fade(0.8, () => [-1, 1].forEach((s) => g.arc(nx + s * 1.7, ny + 2.2, 1.7, 0.25, 0.5, WHITE, 1)));
     },
     pixel(g, x, c, p, tint) {
-      const y = c + 1.6, [open, bend] = lids(p), shell = TINT[tint] || "#ebebeb", screen = ACCENT[tint] || "#64d2ff";
+      const y = c + 1.6, shell = TINT[tint] || "#ebebeb", screen = ACCENT[tint] || "#64d2ff";
       g.c.strokeStyle = shell;
       g.c.lineWidth = 1.6;
       g.c.beginPath();
       g.c.roundRect(x - 21, y - 9, 42, 18, 6);
       g.c.stroke();
-      const light = { question: ORANGE, heart: "#ff375f", prompt: GREEN }[p.extra] || screen;
+      const light = { question: ORANGE, heart: "#ff375f", prompt: GREEN, bolt: GREEN }[p.extra] || screen;
       const tx = x - p.look * 1.2, ty = y - 12.6;
       g.line(x, y - 9, tx, ty, shell, 1.4);
       g.fade(1 - 0.65 * p.asleep, () => g.dot(tx, ty, 1.9 + 0.5 * p.wide, light));
       const dim = 1 - 0.35 * p.asleep;
       for (const s of [-1, 1]) {
-        const ex = x + s * 9 + p.look * 2.4, ey = y - 0.8 + p.lookY * 1.6;
+        const ex = x + s * 9 + p.look * 2.4, ey = y - 0.8 + p.lookY * 1.6, [open, bend] = lids(p, s);
         g.fade(p.brow, () => g.brow(ex, y - 6.2, s, screen, 0.85));
         g.fade(dim, () => {
           if (p.spin !== null && open < 0.15) g.spiral(ex, ey, p.spin, screen, 0.9 * (1 - open / 0.15));
@@ -399,7 +434,7 @@
       g.fade(dim * (0.55 + 0.4 * p.mouth), () => g.box(x + p.look, y + 5.9, 5 + 2 * p.mouth, 1.2 + 2.2 * p.mouth, 2, screen));
     },
     boo(g, x, c, p, tint) {
-      const y = c + 0.4, [open, bend] = lids(p), sheet = TINT[tint] || WHITE;
+      const y = c + 0.4, sheet = TINT[tint] || WHITE;
       const l = x - 12, r = x + 12, bottom = y + 10.2, trail = -1.6 * p.look;
       g.shape((q) => {
         q.moveTo(l + trail, bottom);
@@ -413,7 +448,7 @@
       }, sheet, sheet, 1);
       const fx = x + p.look * 2.6, fy = y - 2.4 + p.lookY * 1.8;
       for (const s of [-1, 1]) {
-        const ex = fx + s * 4.7;
+        const ex = fx + s * 4.7, [open, bend] = lids(p, s);
         if (p.spin !== null && open < 0.15) g.spiral(ex, fy, p.spin, "#000", 0.62 * (1 - open / 0.15));
         else if (open < 0.15) g.lid(ex, fy, bend, "#000", 0.6);
         else g.box(ex, fy, 4.4 * (1 + 0.2 * p.wide), max(6.2 * (1 + 0.2 * p.wide) * open, 1.4), 3, "#000");
@@ -423,19 +458,33 @@
     },
   };
 
+  // What the mascots use and wear, and where each has its eyes, ears and mouth.
+  const PROPS = {}, WEAR = {}, FRAME = {};
+
   // Stretched and tilted from the chin: the weight stays down.
-  function drawMascot(g, x, p, kind, tint, hidden) {
-    const cy = H / 2;
+  // `high`: how high the notch is around it.
+  function drawMascot(g, x, p, kind, tint, hidden, high = H) {
+    const cy = high / 2, { c } = g;
+    c.save();
+    c.translate(x + p.side, cy + p.rise);
+    c.scale(p.grow, p.grow);
+    c.translate(-x, -cy);
+    const wears = (behind) => p.wear && g.fade(min(p.wearOn * 2.5, 1), () => WEAR[p.wear]?.(g, x + p.sway, cy + p.bob - 12 * (1 - p.wearOn), p, kind, behind));
     if (p.extra) drawExtra(g, x, cy, p, hidden);
-    const low = (kind === "bolitas" ? 0.8 : 0.95) * H * hidden;
-    const c = g.c, bx = x + p.sway, by = cy + 8;
+    const low = (kind === "bolitas" ? 0.8 : 0.95) * high * hidden;
+    const uses = (behind) => p.prop && g.fade(p.propOn * (1 - hidden), () => PROPS[p.prop](g, x, cy, p, behind, FRAME[kind], high));
+    const bx = x + p.sway, by = cy + 8;
+    uses(true);
     c.save();
     c.translate(bx, by + low);
     c.rotate((p.tilt * PI) / 180);
     c.scale(1 - 0.7 * p.stretch, 1 + p.stretch);
     c.translate(-bx, -by);
     FACES[kind](g, x + p.sway, cy + p.bob, p, tint);
-    if (p.asleep > 0.99) g.fade(0.6, () => g.text("z", x + 32, 7, 8, 400, "#fff"));
+    wears();
+    if (p.asleep > 0.99) g.fade(0.6, () => g.text("z", x + (p.extra === "moon" ? 34 : 32), cy - (p.extra === "moon" ? 15 : 8), 8, 400, "#fff"));
+    c.restore();
+    uses(false);
     c.restore();
   }
 
@@ -491,6 +540,9 @@
 
   const ALONE = 150, CELL = 80, EDGE = 14, MORE = 22;
 
+  // The canvas of the notch is this much higher than the notch usually is.
+  const ROOM = 1.45;
+
   class Stage {
     // `shape`: the notch, a "hill" that rises from below, or a loose "pill".
     constructor(canvas, { still = false, shape = "notch", wide = ALONE } = {}) {
@@ -509,6 +561,7 @@
       this.aim = [0, 0];
       this.w = { v: wide, speed: 0, to: wide };
       this.k = { v: 0, speed: 0, to: 0 };
+      this.h = { v: H, speed: 0, to: H };
       this.edge = "transparent";
       this.last = 0;
       this.onresize = null;
@@ -540,9 +593,17 @@
         return;
       }
       const alone = this.w.to <= ALONE;
-      this.k.to = min((this.size[1] - 4) / H, (this.size[0] * (alone && this.size[0] > 760 ? 0.62 : 0.98)) / (this.w.to + 24));
+      const high = this.size[1] / (this.h.to > H ? 1 : ROOM);
+      this.k.to = min((high - 4) / this.h.to, (this.size[0] * (alone && this.size[0] > 760 ? 0.62 : 0.98)) / (this.w.to + 24));
       if (this.small) this.k.to = min(this.k.to, 1.5);
       this.k.to *= this.zoom;
+    }
+    // Room above their heads, for what they act out.
+    tall(high = H) {
+      if (this.h.to === high) return;
+      this.h.to = high;
+      this.fit();
+      this.dirty = true;
     }
     // Who is on, in order: [{ id, kind, tint, moment }]. The rest duck out.
     cast(list, more = 0) {
@@ -605,7 +666,7 @@
     // Where the pointer is, from the middle of the notch.
     lookAt(x, y) {
       const r = this.canvas.getBoundingClientRect();
-      this.aim = [clamp((x - r.left - r.width / 2) / 420, -1, 1), clamp((y - r.top - min(r.height, 120) / 2) / 360, -1, 1)];
+      this.aim = [clamp((x - r.left - r.width / 2) / 420, -1, 1), clamp((y - r.top - min(r.height / ROOM, 120) / 2) / 360, -1, 1)];
     }
     frame(now) {
       const dt = min(now - this.last, 0.05);
@@ -614,7 +675,7 @@
       this.dirty = false;
       const ease = 1 - Math.exp(-dt * 11);
       for (const i of [0, 1]) this.look[i] = mix(this.look[i], this.aim[i], ease);
-      for (const s of [this.w, this.k, this.away]) {
+      for (const s of [this.w, this.k, this.h, this.away]) {
         if (this.still) { s.v = s.to; continue; }
         // A spring that keeps its speed when it is sent elsewhere.
         for (let i = 0; i < 4; i++) {
@@ -660,7 +721,7 @@
     draw(now) {
       const { c } = this.g, k = this.k.v, away = clamp(this.away.v, 0, 1);
       // Out of the way it is a thin line, as in the app.
-      const w = mix(this.w.v, 120, away), h = mix(H, 2, away);
+      const w = mix(this.w.v, 120, away), h = mix(this.h.v, 2, away);
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, this.canvas.width, this.canvas.height);
       c.setTransform(k * this.dpr, 0, 0, k * this.dpr, (this.size[0] / 2) * this.dpr, 0);
@@ -682,13 +743,16 @@
         const hidden = this.still ? 0 : a.hidden(now);
         if (hidden > 0.999) continue;
         const pose = this.still ? MOMENTS[a.moment].pose(0.9, [0, 0]) : a.pose(now, this.look);
-        drawMascot(this.g, a.x, pose, a.kind, a.tint, hidden);
+        drawMascot(this.g, a.x, pose, a.kind, a.tint, hidden, this.h.v);
       }
-      if (this.more) this.g.fade(0.65, () => this.g.text(`+${this.more}`, w / 2 - 21, H / 2, 12, 600, "#fff"));
+      if (this.more) this.g.fade(0.65, () => this.g.text(`+${this.more}`, w / 2 - 21, this.h.v / 2, 12, 600, "#fff"));
       c.restore();
       this.onresize?.(w * k, h * k);
     }
   }
 
-  window.Brimsy = { Stage, MOMENTS, toward, TINT };
+  window.Brimsy = {
+    Stage, MOMENTS, toward, TINT, FACES, PROPS, WEAR, FRAME, AWAKE, HAPPY, ACCENT, H,
+    kit: { clamp, smooth, mix, fract, mod, hops, steady, lids, warm, CORAL, ORANGE, GREEN, WHITE },
+  };
 })();

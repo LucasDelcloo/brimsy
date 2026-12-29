@@ -4,12 +4,26 @@
 //! demás ponen otra cara a la misma `Pose`, así que todas saben hacer lo
 //! mismo.
 
+mod bibi;
+mod bolitas;
+mod buh;
+mod extras;
+mod kero;
+mod michi;
+mod nimbi;
+mod ollie;
+mod pinza;
+mod pixel;
+mod puas;
+mod wear;
+
 use std::cell::Cell;
 
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::ui::Ui;
 use notchi_core::geom::{palette, Color, Point, Rect};
+use notchi_core::look;
 use notchi_core::mascot::{Extra, Pose};
 use notchi_core::settings::{MascotKind, MascotLook, MascotTint};
 use notchi_core::svgpath::Seg;
@@ -44,78 +58,6 @@ const HIDE_TALL: f32 = 0.95;
 const EXTRA_DX: f32 = 38.0;
 const EXTRA_D: f32 = 10.0;
 
-/// Lo que se ve junto a la cara, por donde va en `t` (0 a 1).
-fn draw_extra(ui: &mut Ui, c: Point, extra: Extra, t: f32, shown: f32) {
-    // Aparece y se va sin saltos; la que se queda, con la mascota.
-    let alpha = if extra.stays() {
-        shown
-    } else {
-        shown.min((t.min(1.0 - t) * 6.0).clamp(0.0, 1.0))
-    };
-    let icon = |ui: &mut Ui, icon: Icon, x: f32, y: f32, d: f32, color: Color| {
-        ui.c.icon(icon, Rect::from_center(Point::new(x, y), d, d), color.with_alpha(alpha));
-    };
-    let glyph = |ui: &mut Ui, s: &str, x: f32, y: f32, color: Color| {
-        let st = TextStyle::new(11.0).color(color.with_alpha(alpha)).center();
-        ui.c.text(s, Rect::from_center(Point::new(x, y), 16.0, 16.0), &st);
-    };
-    let up = c.y + 4.0 - 8.0 * t;
-    match extra {
-        // Cae en arco hasta la boca.
-        Extra::Drop => {
-            let y = c.y - 4.0 - 6.0 * (std::f32::consts::PI * t).sin() + 10.0 * t * t;
-            icon(ui, Icon::Drop, c.x + EXTRA_DX * (1.0 - t), y, EXTRA_D - 3.0 * t, palette::WATER);
-        }
-        Extra::Star => {
-            for side in [-1.0, 1.0] {
-                glyph(ui, "\u{2605}", c.x + side * EXTRA_DX, up, Color::hex(0xFFD60A));
-            }
-        }
-        Extra::Sweat => icon(ui, Icon::Drop, c.x + 32.0, c.y - 7.0 + 9.0 * t, 7.0, palette::WATER),
-        Extra::Bolt => icon(ui, Icon::Bolt, c.x + EXTRA_DX, c.y, EXTRA_D, Color::hex(0x30D158)),
-        Extra::Note => icon(ui, Icon::Music, c.x + EXTRA_DX, up, EXTRA_D, Color::white(0.9)),
-        Extra::Heart => glyph(ui, "\u{2665}", c.x + EXTRA_DX, up, Color::hex(0xFF375F)),
-        // Tres puntos que se encienden por turnos.
-        Extra::Dots => {
-            for i in 0..3 {
-                let lit = (1.0 - (t * 4.0 - i as f32 - 0.5).abs()).clamp(0.0, 1.0);
-                let at = Point::new(c.x + EXTRA_DX - 4.0 + 5.0 * i as f32, c.y - 1.5 * lit);
-                ui.c.fill_circle(at, 1.6, Color::white((0.35 + 0.6 * lit) * alpha));
-            }
-        }
-        Extra::Page => icon(ui, Icon::File, c.x + EXTRA_DX, c.y, 13.0, Color::white(0.9)),
-        // La raya crece debajo del lápiz.
-        Extra::Pencil => {
-            let ink = Color::hex(0xFF9F0A).with_alpha(alpha);
-            let tip = Point::new(c.x + EXTRA_DX - 3.0 + 5.0 * t, c.y + 4.5);
-            ui.c.line(tip, Point::new(tip.x + 5.0, tip.y - 8.0), ink, 2.4);
-            let line = Color::white(0.55 * alpha);
-            ui.c.line(Point::new(c.x + EXTRA_DX - 5.0, c.y + 6.5), Point::new(tip.x, c.y + 6.5), line, 1.2);
-        }
-        Extra::Prompt => {
-            let (x, ink) = (c.x + EXTRA_DX - 5.0, Color::hex(0x30D158).with_alpha(alpha));
-            ui.c.line(Point::new(x, c.y - 4.0), Point::new(x + 4.0, c.y), ink, 1.7);
-            ui.c.line(Point::new(x + 4.0, c.y), Point::new(x, c.y + 4.0), ink, 1.7);
-            if t < 0.6 {
-                ui.c.line(Point::new(x + 6.5, c.y + 4.0), Point::new(x + 12.0, c.y + 4.0), ink, 1.7);
-            }
-        }
-        Extra::Lens => {
-            let (at, ink) = (
-                Point::new(c.x + EXTRA_DX - 2.0 + 4.0 * t, c.y - 1.5),
-                palette::WATER.with_alpha(alpha),
-            );
-            ui.c.arc(at, 3.8, 0.0, 1.0, ink, 1.6);
-            ui.c.line(Point::new(at.x + 2.8, at.y + 2.8), Point::new(at.x + 6.0, at.y + 6.0), ink, 2.0);
-        }
-        Extra::Question => {
-            let st = TextStyle::new(15.0).weight(Weight::Semibold);
-            let st = st.color(palette::ORANGE.with_alpha(alpha)).center();
-            ui.c.text("?", Rect::from_center(Point::new(c.x + EXTRA_DX, c.y), 16.0, 20.0), &st);
-        }
-    }
-}
-
 /// Un ojo cerrado: una línea que se curva hasta ◠ (`bend` 1) o ‿ (-1). Los
 /// dos arcos son de un círculo de radio 6 cuyo centro queda fuera del ojo.
 /// Con `k`, todo eso a escala.
@@ -145,10 +87,84 @@ fn draw_spiral(ui: &mut Ui, eye: Point, turns: f32, ink: Color, k: f32) {
     ui.c.arc(eye, 2.2 * k, (turns + 0.45).fract(), 0.6, ink, 1.3);
 }
 
-/// Una ceja, más alta por dentro: preocupación. `side` es -1 o 1.
-fn draw_brow(ui: &mut Ui, at: Point, side: f32, ink: Color, k: f32) {
+/// La ceja que diga `pose` (`side` es -1 o 1): más alta por dentro si se
+/// preocupa, más baja si se empeña.
+fn draw_brow(ui: &mut Ui, pose: &Pose, at: Point, side: f32, ink: Color, k: f32) {
+    if pose.brow == 0.0 {
+        return;
+    }
+    let ink = ink.with_alpha(ink.a * pose.brow.abs());
     let (out, inside) = (at.x + side * 3.5 * k, at.x - side * 3.5 * k);
-    ui.c.line(Point::new(inside, at.y - 1.5 * k), Point::new(out, at.y + 0.8 * k), ink, 1.4);
+    let (up, down) = if pose.brow > 0.0 { (-1.5, 0.8) } else { (0.9, -1.9) };
+    ui.c.line(Point::new(inside, at.y + up * k), Point::new(out, at.y + down * k), ink, 1.4);
+}
+
+/// La boca cerrada: un arco de radio `r` con centro en `c`, que sonríe; cuanto
+/// más se preocupa, más se le da la vuelta.
+fn draw_smile(ui: &mut Ui, pose: &Pose, c: Point, r: f32, ink: Color, width: f32) {
+    let bend = 1.0 - 1.7 * pose.brow.max(0.0);
+    // Medio ancho, y lo que sube y baja desde su altura media.
+    let (half, sag, mid) = (0.77 * r, 0.18 * r * bend, c.y + 0.82 * r);
+    let line = [
+        Seg::MoveTo(c.x - half, mid - sag),
+        Seg::QuadTo(c.x, mid + 3.0 * sag, c.x + half, mid - sag),
+    ];
+    ui.c.path(&line, None, Some((ink, width)));
+}
+
+/// El color elegido o, si es el suyo, `own`.
+fn own_or(tint: MascotTint, own: u32) -> Color {
+    tint_color(tint).unwrap_or(Color::hex(own))
+}
+
+/// Un ojo blanco de radio `r` sobre su propia piel, con la pupila de radio
+/// `pupil` y su brillo; mareado o cerrado, en `line`.
+#[allow(clippy::too_many_arguments)]
+fn draw_white_eye(ui: &mut Ui, pose: &Pose, eye: Point, side: f32, r: f32, pupil: f32, line: Color, tint: MascotTint) {
+    let (open, bend) = pose.lids_of(side);
+    let k = r / 6.0;
+    if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
+        draw_spiral(ui, eye, turns, line, k * (1.0 - open / 0.15));
+    } else if open < 0.15 {
+        draw_lid(ui, eye, bend, line, k);
+    } else {
+        let r = r * pose.eyes(0.14);
+        let h = (2.0 * r * open).max(1.5);
+        let at = Rect::from_center(eye, 2.0 * r, h);
+        if tint == MascotTint::White {
+            // Blanco sobre blanco: que se vea dónde acaba el ojo.
+            let rim = Rect::from_center(eye, at.w + 1.4, at.h + 1.4);
+            ui.c.fill_rrect(rim, rim.w.min(rim.h) / 2.0, Color::hex(0x9AA7BA));
+        }
+        ui.c.fill_rrect(at, r.min(h / 2.0), Color::white(1.0));
+        if open > 0.55 {
+            let at = Point::new(eye.x + pose.look * 0.32 * r, eye.y + pose.look_y * 0.3 * r);
+            let pupil = pupil * pose.pupils();
+            ui.c.fill_circle(at, pupil, Color::black(1.0));
+            ui.c.fill_circle(
+                Point::new(at.x + 0.32 * pupil, at.y - 0.32 * pupil),
+                0.32 * pupil,
+                Color::white(0.96),
+            );
+        }
+    }
+}
+
+/// Un ojo oscuro de `size` sobre una cara clara, con su brillo.
+fn draw_bead(ui: &mut Ui, pose: &Pose, eye: Point, side: f32, size: (f32, f32), dark: Color) {
+    let (open, bend) = pose.lids_of(side);
+    if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
+        draw_spiral(ui, eye, turns, dark, 0.6 * (1.0 - open / 0.15));
+    } else if open < 0.15 {
+        draw_lid(ui, eye, bend, dark, 0.6);
+    } else {
+        let k = pose.beads(0.18);
+        let at = Rect::from_center(eye, size.0 * k, (size.1 * k * open).max(1.3));
+        ui.c.fill_rrect(at, at.w.min(at.h) / 2.0, dark);
+        if open > 0.55 {
+            ui.c.fill_circle(Point::new(eye.x + 0.7, eye.y - 0.8 * k), 0.8 * pose.pupils(), Color::white(0.96));
+        }
+    }
 }
 
 thread_local! {
@@ -204,6 +220,12 @@ fn blush(tint: MascotTint) -> Color {
     }
 }
 
+/// Lo alto que llega su cabeza y dónde tiene la boca, desde el centro (dp).
+pub fn crown_and_mouth() -> (f32, f32) {
+    let f = wear::frame_of(CHOSEN.get().0);
+    (f.top, f.mouth)
+}
+
 /// Dibuja a la mascota ladeada y estirada como diga `pose`. Se estira desde
 /// la barbilla: lo que pesa se queda abajo.
 pub fn draw_mascot(ui: &mut Ui, body: Rect, pose: Pose) {
@@ -215,7 +237,7 @@ pub fn draw_mascot(ui: &mut Ui, body: Rect, pose: Pose) {
 pub fn draw_look(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: MascotTint) {
     if let Some((extra, t)) = pose.extra {
         let shown = pose.extra_on * if extra.stays() { 1.0 - pose.hidden } else { 1.0 };
-        draw_extra(ui, body.center(), extra, t, shown);
+        extras::draw(ui, body.center(), extra, t, shown);
     }
     if pose.hidden > 0.0 {
         // Asomada al borde de abajo: lo que queda fuera del notch no se ve.
@@ -253,250 +275,33 @@ fn draw_turned(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: Masc
 fn draw_face(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: MascotTint) {
     let c = Point::new(body.center().x + pose.sway, body.center().y + pose.bob);
     match kind {
-        MascotKind::Bolitas => draw_bolitas(ui, c, pose, tint),
-        MascotKind::Michi => draw_michi(ui, c, pose, tint),
-        MascotKind::Pixel => draw_pixel(ui, c, pose, tint),
-        MascotKind::Buh => draw_buh(ui, c, pose, tint),
+        MascotKind::Bolitas => bolitas::draw(ui, c, pose, tint),
+        MascotKind::Michi => michi::draw(ui, c, pose, tint),
+        MascotKind::Pixel => pixel::draw(ui, c, pose, tint),
+        MascotKind::Buh => buh::draw(ui, c, pose, tint),
+        // Estas van rellenas, con sus propios colores: los mismos en un notch
+        // claro que en uno oscuro.
+        _ => {
+            let before = ui.c.swap_look(look::CLASSIC);
+            match kind {
+                MascotKind::Kero => kero::draw(ui, c, pose, tint),
+                MascotKind::Ollie => ollie::draw(ui, c, pose, tint),
+                MascotKind::Nimbi => nimbi::draw(ui, c, pose, tint, before.light),
+                MascotKind::Puas => puas::draw(ui, c, pose, tint),
+                MascotKind::Pinza => pinza::draw(ui, c, pose, tint),
+                _ => bibi::draw(ui, c, pose, tint, before.light),
+            }
+            ui.c.swap_look(before);
+        }
+    }
+    if let Some(worn) = pose.wear {
+        // De los mismos colores en un notch claro que en uno oscuro.
+        let before = ui.c.swap_look(look::CLASSIC);
+        wear::draw(ui, c, &pose, kind, worn, before.light);
+        ui.c.swap_look(before);
     }
     if pose.asleep > 0.99 {
         let st = TextStyle::new(8.0).color(Color::white(0.6));
         ui.c.text("z", Rect::new(c.x + 28.0, body.y + 1.0, 8.0, 10.0), &st);
     }
-}
-
-fn draw_bolitas(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
-    let cy = c.y - 1.0;
-    let (open, bend) = pose.lids();
-    // Con color, lo son el iris y lo que se ve con los ojos cerrados.
-    let iris = tint_color(tint);
-    let (white, line) = (Color::white(0.96), iris.unwrap_or(Color::white(0.96)));
-    for side in [-1.0f32, 1.0] {
-        let ex = c.x + side * EYE_DX;
-        if pose.brow > 0.0 {
-            let ink = line.with_alpha(line.a * pose.brow);
-            draw_brow(ui, Point::new(ex, cy - EYE_R - 2.0), side, ink, 1.0);
-        }
-        if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
-            // Los ojos se cierran y se abren ya en espiral.
-            draw_spiral(ui, Point::new(ex, cy), turns, line, 1.0 - open / 0.15);
-        } else if open < 0.15 {
-            draw_lid(ui, Point::new(ex, cy), bend, line, 1.0);
-        } else {
-            let r = EYE_R * (1.0 + 0.2 * pose.wide);
-            let h = (2.0 * r * open).max(1.6);
-            ui.c.fill_rrect(Rect::new(ex - r, cy - h / 2.0, 2.0 * r, h), r.min(h / 2.0), white);
-            if open > 0.6 {
-                let px = ex + PUPIL_DX + pose.look * LOOK_DX;
-                let py = cy + 0.5 + pose.look_y * LOOK_DY;
-                if let Some(iris) = iris {
-                    ui.c.fill_circle(Point::new(px, py), PUPIL_R + 1.5, iris);
-                }
-                ui.c.fill_circle(Point::new(px, py), PUPIL_R, Color::black(1.0));
-            }
-        }
-        let cheek = Rect::from_center(Point::new(c.x + side * CHEEK_DX, cy + CHEEK_DY), CHEEK_W, CHEEK_H);
-        ui.c.fill_rrect(cheek, CHEEK_H / 2.0, palette::FOCUS.with_alpha(pose.cheeks));
-    }
-    if pose.mouth > 0.05 {
-        let (w, h) = (MOUTH_W * (0.6 + 0.4 * pose.mouth), MOUTH_H * pose.mouth);
-        ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + MOUTH_DY), w, h), w.min(h) / 2.0, white);
-    }
-}
-
-/// Michi, la gata: ojos ámbar con la pupila en raya, que se le abre del
-/// susto, y orejas que van hacia donde mira y caen al dormir.
-fn draw_michi(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
-    const EYE: f32 = 4.9;
-    let cy = c.y + 2.2;
-    let (open, bend) = pose.lids();
-    let white = Color::white(0.96);
-    let fur = tint_color(tint).unwrap_or(white);
-    // Con el pelaje de un color cálido, los ojos ámbar no se verían.
-    let amber = match tint {
-        MascotTint::Orange | MascotTint::Yellow => Color::hex(0xA8E05F),
-        _ => Color::hex(0xFFC857),
-    };
-    // Lo de dentro de las orejas: rosa claro si el pelaje ya es cálido.
-    let inner = match tint {
-        MascotTint::Orange | MascotTint::Pink => Color::hex(0xFFE3D3),
-        _ => palette::FOCUS,
-    };
-    let turned = pose.look * 1.2;
-    for side in [-1.0f32, 1.0] {
-        let ear = |inner: f32, outer: f32, tip: f32, base: f32| {
-            let tip_x = c.x + side * (15.0 + 2.5 * pose.asleep) + turned;
-            let tip_y = cy - tip - 1.2 * pose.wide + 4.0 * pose.asleep;
-            let (inner, outer) = (c.x + side * inner, c.x + side * outer);
-            [
-                Seg::MoveTo(inner, cy - base),
-                Seg::QuadTo((inner + tip_x) / 2.0, cy - base - 3.5, tip_x, tip_y),
-                Seg::QuadTo(outer + side * 0.6, (tip_y + cy - base) / 2.0, outer, cy - base + 2.5),
-                Seg::QuadTo((inner + outer) / 2.0, cy - base - 1.0, inner, cy - base),
-                Seg::Close,
-            ]
-        };
-        ui.c.path(&ear(6.0, 18.5, 13.8, 6.4), Some(fur), Some((fur, 0.8)));
-        ui.c.path(&ear(10.0, 16.6, 11.0, 7.0), Some(inner.with_alpha(0.85)), None);
-        let ex = c.x + side * 9.8;
-        let eye = Point::new(ex, cy + 0.6);
-        if pose.brow > 0.0 {
-            let at = Point::new(ex, eye.y - EYE - 1.2);
-            draw_brow(ui, at, side, amber.with_alpha(pose.brow), 0.9);
-        }
-        if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
-            draw_spiral(ui, eye, turns, amber, 0.95 * (1.0 - open / 0.15));
-        } else if open < 0.15 {
-            draw_lid(ui, eye, bend, amber, 0.92);
-        } else {
-            let r = EYE * (1.0 + 0.16 * pose.wide);
-            let h = (2.0 * r * open).max(1.6);
-            ui.c.fill_rrect(Rect::new(ex - r, eye.y - h / 2.0, 2.0 * r, h), r.min(h / 2.0), amber);
-            if open > 0.5 {
-                let at = Point::new(ex + pose.look * 1.5, eye.y + pose.look_y * 1.2);
-                let (w, h) = (2.1 + 3.4 * pose.wide, (7.2 * open).min(h - 1.0));
-                ui.c.fill_rrect(Rect::from_center(at, w, h), w / 2.0, Color::black(1.0));
-            }
-        }
-        let hair = white.with_alpha((0.8 * pose.cheeks).min(1.0));
-        let droop = 1.5 * pose.asleep - 1.2 * pose.smile;
-        for (y, end) in [(3.6, 2.2), (5.8, 6.6)] {
-            let from = Point::new(c.x + side * 17.5, cy + y);
-            ui.c.line(from, Point::new(c.x + side * 25.0, cy + end + droop), hair, 1.0);
-        }
-    }
-    let (nx, ny) = (c.x + pose.look * 0.6, cy + 4.6);
-    let nose = [
-        Seg::MoveTo(nx - 2.0, ny),
-        Seg::QuadTo(nx, ny - 0.8, nx + 2.0, ny),
-        Seg::QuadTo(nx + 1.2, ny + 1.8, nx, ny + 2.0),
-        Seg::QuadTo(nx - 1.2, ny + 1.8, nx - 2.0, ny),
-        Seg::Close,
-    ];
-    ui.c.path(&nose, Some(palette::FOCUS), None);
-    if pose.mouth > 0.05 {
-        let (w, h) = (3.0 + 2.0 * pose.mouth, 4.4 * pose.mouth);
-        ui.c.fill_rrect(Rect::new(nx - w / 2.0, ny + 2.4, w, h), w.min(h) / 2.0, white);
-    } else {
-        for side in [-1.0, 1.0] {
-            ui.c.arc(Point::new(nx + side * 1.7, ny + 2.2), 1.7, 0.25, 0.5, white.with_alpha(0.8), 1.0);
-        }
-    }
-}
-
-/// Pixel, el robot: los ojos son la pantalla, y la luz de la antena dice lo
-/// que hay.
-fn draw_pixel(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
-    let cy = c.y + 1.6;
-    let (open, bend) = pose.lids();
-    let white = tint_color(tint).unwrap_or(Color::white(0.92));
-    let screen = accent(tint);
-    let head = Rect::from_center(Point::new(c.x, cy), 42.0, 18.0);
-    ui.c.stroke_rrect(head, 6.0, white, 1.6);
-    let light = match pose.extra {
-        Some((Extra::Question, _)) => palette::ORANGE,
-        Some((Extra::Heart, _)) => Color::hex(0xFF375F),
-        Some((Extra::Sweat, _)) => palette::RED,
-        Some((Extra::Bolt | Extra::Prompt, _)) => Color::hex(0x30D158),
-        _ => screen,
-    };
-    let tip = Point::new(c.x - pose.look * 1.2, head.y - 3.6);
-    ui.c.line(Point::new(c.x, head.y), tip, white, 1.4);
-    ui.c.fill_circle(tip, 1.9 + 0.5 * pose.wide, light.with_alpha(1.0 - 0.65 * pose.asleep));
-    let ink = screen.with_alpha(1.0 - 0.35 * pose.asleep);
-    for side in [-1.0f32, 1.0] {
-        let eye = Point::new(c.x + side * 9.0 + pose.look * 2.4, cy - 0.8 + pose.look_y * 1.6);
-        if pose.brow > 0.0 {
-            draw_brow(ui, Point::new(eye.x, cy - 6.2), side, ink.with_alpha(pose.brow), 0.85);
-        }
-        if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
-            draw_spiral(ui, eye, turns, ink, 0.9 * (1.0 - open / 0.15));
-        } else if open < 0.15 {
-            // ^ si sonríe, casi una raya si duerme.
-            let (mid, end) = if bend > 0.0 {
-                (-2.2 * bend, 1.6 * bend)
-            } else {
-                (-0.7 * bend, 0.7 * bend)
-            };
-            for s in [-1.0, 1.0] {
-                ui.c.line(Point::new(eye.x + s * 4.0, eye.y + end), Point::new(eye.x, eye.y + mid), ink, 2.0);
-            }
-        } else {
-            let k = 1.0 + 0.14 * pose.wide;
-            let at = Rect::from_center(eye, 7.6 * k, (8.6 * k * open).max(2.0));
-            ui.c.fill_rrect(at, (at.h / 2.0).min(2.2), ink);
-        }
-        let bolt = Rect::from_center(Point::new(c.x + side * 23.6, cy), 2.6, 7.0);
-        ui.c.fill_rrect(bolt, 1.3, spark(tint).with_alpha(pose.cheeks));
-    }
-    let talk = Rect::from_center(
-        Point::new(c.x + pose.look, cy + 5.9),
-        5.0 + 2.0 * pose.mouth,
-        1.2 + 2.2 * pose.mouth,
-    );
-    ui.c.fill_rrect(talk, talk.h / 2.0, ink.with_alpha(0.55 + 0.4 * pose.mouth));
-}
-
-/// Buh, el fantasma: todo él es la cara.
-fn draw_buh(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
-    const HALF: f32 = 12.0;
-    let cy = c.y + 0.4;
-    let (open, bend) = pose.lids();
-    let (left, right) = (c.x - HALF, c.x + HALF);
-    let (top, bottom) = (cy - 11.4, cy + 10.2);
-    // Tres ondas abajo, que se quedan atrás cuando mira a un lado.
-    let trail = -1.6 * pose.look;
-    let mut sheet = vec![
-        Seg::MoveTo(left + trail, bottom),
-        Seg::QuadTo(left, bottom - 5.0, left, top + HALF),
-        Seg::ArcTo(HALF, HALF, 0.0, false, true, right, top + HALF),
-        Seg::QuadTo(right, bottom - 5.0, right + trail, bottom),
-    ];
-    for i in 0..3 {
-        let from = right + trail - 8.0 * i as f32;
-        sheet.push(Seg::QuadTo(from - 4.0, bottom - 5.5, from - 8.0, bottom));
-    }
-    sheet.push(Seg::Close);
-    let white = tint_color(tint).unwrap_or(Color::white(0.96));
-    ui.c.path(&sheet, Some(white), Some((white, 1.0)));
-    let dark = Color::black(1.0);
-    if tint != MascotTint::Own {
-        // Un lazo, que se mueve menos que la cara.
-        let (x, y) = (c.x + pose.look * 1.2, cy + 6.0);
-        let mut bow = Vec::new();
-        for side in [-1.0f32, 1.0] {
-            bow.extend([
-                Seg::MoveTo(x, y),
-                Seg::LineTo(x + side * 4.6, y - 2.5),
-                Seg::QuadTo(x + side * 5.4, y, x + side * 4.6, y + 2.5),
-                Seg::Close,
-            ]);
-        }
-        let color = accent(tint);
-        ui.c.path(&bow, Some(color), Some((color, 0.6)));
-        ui.c.fill_circle(Point::new(x, y), 1.4, dark.with_alpha(0.55));
-    }
-    let face = Point::new(c.x + pose.look * 2.6, cy - 2.4 + pose.look_y * 1.8);
-    for side in [-1.0f32, 1.0] {
-        let eye = Point::new(face.x + side * 4.7, face.y);
-        if pose.brow > 0.0 {
-            draw_brow(ui, Point::new(eye.x, eye.y - 5.0), side, dark.with_alpha(pose.brow), 0.6);
-        }
-        if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
-            draw_spiral(ui, eye, turns, dark, 0.62 * (1.0 - open / 0.15));
-        } else if open < 0.15 {
-            draw_lid(ui, eye, bend, dark, 0.6);
-        } else {
-            let k = 1.0 + 0.2 * pose.wide;
-            let at = Rect::from_center(eye, 4.4 * k, (6.2 * k * open).max(1.4));
-            ui.c.fill_rrect(at, at.w.min(at.h) / 2.0, dark);
-            if tint != MascotTint::Own && open > 0.6 {
-                ui.c.fill_circle(Point::new(eye.x + 0.8, eye.y - 1.4 * k), 0.8, Color::white(0.95));
-            }
-        }
-        let cheek = Rect::from_center(Point::new(face.x + side * 7.4, face.y + 4.6), 3.6, 2.2);
-        ui.c.fill_rrect(cheek, 1.1, blush(tint).with_alpha(pose.cheeks));
-    }
-    // Siempre tiene la boca un poco abierta: es lo que hace un fantasma.
-    let (w, h) = (2.6 + 1.6 * pose.mouth, 2.0 + 3.4 * pose.mouth);
-    ui.c.fill_rrect(Rect::new(face.x - w / 2.0, face.y + 4.4, w, h), w.min(h) / 2.0, dark);
 }

@@ -72,8 +72,9 @@ pub struct Usage {
     pub folder: String,
     /// Cuándo contestó por última vez (segundos Unix); 0, no se sabe.
     pub at: i64,
-    /// Lo llena que está cada conversación, por su sesión.
-    pub sessions: Vec<(u64, Context)>,
+    /// Lo llena que está cada conversación, por su sesión, y cuándo lo estaba
+    /// (segundos Unix).
+    pub sessions: Vec<(u64, Context, i64)>,
 }
 
 /// Una respuesta de un ayudante.

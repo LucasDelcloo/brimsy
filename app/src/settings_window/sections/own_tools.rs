@@ -62,7 +62,7 @@ pub(super) fn own_tools(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let more: Vec<&'static str> = lines
         .iter()
         .map(|l| match l {
-            Line::Command(_) => t!("En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. En cmd, sin el & del principio.", "Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. In cmd, drop the leading &."),
+            Line::Command(_) => t!("En vez de done vale working, reading, writing, running, searching, waiting, failed o stopped. Con --session y --folder se distinguen varios trabajos. Con --progress 45 y --detail \"Copiando\" se ve por dónde va. En cmd, sin el & del principio.", "Instead of done you can send working, reading, writing, running, searching, waiting, failed or stopped. Use --session and --folder to tell jobs apart. Add --progress 45 and --detail \"Copying\" to show how far it is. In cmd, drop the leading &."),
             Line::Add => t!("Póngale un nombre y Brimsy le da una orden. Láncela al final de su script, y el notch avisa de que ha acabado, con su propia mascota si quiere.", "Give it a name and Brimsy gives you a command. Run it at the end of your script, and the notch tells you it is done, with a mascot of its own if you like."),
             _ => "",
         })

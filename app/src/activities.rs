@@ -6,12 +6,15 @@ use crate::battery;
 use crate::commands::{Command, TodoCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
+use crate::pages::shelf::ZipEnd;
 use crate::state::{AppState, Did, HudKind, Mode, PeekKind, PowerState};
 use crate::ui::{wid, PillStyle, Ui};
 use crate::winfmt;
 use notchi_core::equalizer;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
+use notchi_core::microphone;
+use notchi_core::stopclock::Choice;
 use notchi_core::todo::{fmt_time, Task};
 use notchi_core::water::{fmt_liters, today_ml};
 use notchi_core::{t, tf};
@@ -32,6 +35,7 @@ pub fn content_key(m: &Mode) -> u32 {
         Mode::Peek(_) => 30,
         Mode::Hud(_) => 40,
         Mode::Planner => 50,
+        Mode::Tour(s) => 100 + *s as u32,
         Mode::Panel(notchi_core::panels::Kind::Menu(p)) => 70 + *p as u32,
         Mode::Panel(k) => 60 + notchi_core::panels::Kind::ALL.iter().position(|o| o == k).unwrap_or(0) as u32,
     }
@@ -70,10 +74,16 @@ const TODAY: Text = Text::new("hoy", "today");
 /// for some water", lo bebido hoy frente al objetivo y Drink.
 pub fn draw_water_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
-    ui.c.icon(Icon::Drop, at(21.0, 19.0, 22.0, 22.0), palette::WATER);
+    // Con la mascota, el aviso es más ancho: el texto le deja sitio.
+    let x = if crate::acting::draw_actor(ui, st, body, &PeekKind::Water) {
+        crate::acting::TEXT_X
+    } else {
+        ui.c.icon(Icon::Drop, at(21.0, 19.0, 22.0, 22.0), palette::WATER);
+        56.0
+    };
     ui.c.text(
         &WATER_TITLE,
-        at(56.0, 14.0, 160.0, 18.0),
+        at(x, 14.0, 160.0, 18.0),
         &TextStyle::new(13.0).weight(Weight::Semibold),
     );
     let goal = st.settings.water.goal_ml;
@@ -82,10 +92,10 @@ pub fn draw_water_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
         fmt_liters(today_ml(&st.store.water, &st.local)),
         fmt_liters(goal)
     );
-    ui.c.text(&today, at(56.0, 32.0, 160.0, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+    ui.c.text(&today, at(x, 32.0, 160.0, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
     let drink = ui.pill(
         wid("peek.drink"),
-        at(222.0, 19.0, 72.0, 22.0),
+        at(body.w - 88.0, 19.0, 72.0, 22.0),
         &DRINK,
         None,
         PillStyle::Primary(palette::WATER),
@@ -155,6 +165,14 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
                 t!("El estante está lleno", "The shelf is full").to_string()
             },
         ),
+        PeekKind::Zip { name, end } => match end {
+            ZipEnd::Ready => (name.clone(), t!("En el estante", "On the shelf").to_string()),
+            ZipEnd::Full => (name.clone(), end.words().to_string()),
+            ZipEnd::Failed => (
+                end.words().to_string(),
+                t!("Los archivos siguen como estaban", "Your files are untouched").to_string(),
+            ),
+        },
         PeekKind::Updated => (
             tf!("Brimsy es ahora la {}", "Brimsy is now {}", env!("CARGO_PKG_VERSION")),
             t!("Un clic y verá qué hay de nuevo", "Click to see what's new").to_string(),
@@ -176,20 +194,41 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
             };
             (title.clone(), sub)
         }
-        PeekKind::Update(v) => (notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v), update_text()),
-        PeekKind::Snip | PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => {
-            (String::new(), String::new())
+        PeekKind::Appointment(a) => {
+            let title = if a.title.is_empty() { t!("Ocupado", "Busy") } else { &a.title };
+            let parts = [a.time.map(fmt_time).unwrap_or_default(), a.place.clone()];
+            let sub: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+            (title.to_string(), sub.join(" · "))
         }
+        PeekKind::Update(v) => (notchi_core::tf!("Ha salido Brimsy {}", "Brimsy {} is out", v), update_text()),
+        PeekKind::TaskTold { title, done } => {
+            let sub = if *done {
+                t!("Una menos", "One less to do")
+            } else {
+                t!("Pospuesta", "Snoozed")
+            };
+            (title.clone(), sub.to_string())
+        }
+        PeekKind::Snip
+        | PeekKind::Water
+        | PeekKind::Task(_)
+        | PeekKind::Move
+        | PeekKind::AskAutostart
+        | PeekKind::Tour
+        | PeekKind::AskLinks => (String::new(), String::new()),
     };
     (title, sub)
 }
 
 /// Lo que se dice de un ayudante de IA: quién y qué, y debajo dónde y cuánto.
 fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
-    use notchi_core::agent::{took_text, NoticeKind};
+    use notchi_core::agent::{took_text, Filling, NoticeKind};
     use notchi_core::{t, tf};
     let who = &n.who;
     match n.kind {
+        // Lo que contó una herramienta del usuario dice más que dónde y cuánto.
+        NoticeKind::Done(_) if !n.detail.is_empty() => (tf!("{} ha terminado", "{} is done", who), n.detail.clone()),
+        NoticeKind::Fail if !n.detail.is_empty() => (tf!("{} se paró por un error", "{} stopped on an error", who), n.detail.clone()),
         NoticeKind::Done(took) => {
             let parts = [n.folder.clone(), took.map(took_text).unwrap_or_default()];
             let sub: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
@@ -197,6 +236,17 @@ fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
         }
         NoticeKind::Fail => (tf!("{} se paró por un error", "{} stopped on an error", who), n.folder.clone()),
         NoticeKind::Wait => (tf!("{} te necesita", "{} needs you", who), n.folder.clone()),
+        NoticeKind::Full(Filling::Context(share)) => {
+            // Lo que se llena va delante: una carpeta larga se corta.
+            let what = tf!("Contexto {}", "Context {}", notchi_core::i18n::percent(share));
+            let sub = if n.folder.is_empty() {
+                what
+            } else {
+                format!("{what} · {}", n.folder)
+            };
+            (tf!("{} está casi lleno", "{} is nearly full", who), sub)
+        }
+        NoticeKind::Full(Filling::Limit) => (tf!("{} roza su límite", "{} is near its limit", who), n.folder.clone()),
         NoticeKind::NotFound => (
             tf!("No se encontró {}", "{} was not found", who),
             t!("Ábrelo una vez y vuelve a probar", "Open it once, then try again").to_string(),
@@ -209,7 +259,7 @@ fn agent_text(n: &notchi_core::agent::Notice) -> (String, String) {
 }
 
 /// La batería de la que habla un aviso, si habla de una y se sabe.
-fn peek_battery(kind: &PeekKind, pc: &PowerState) -> Option<PowerState> {
+pub fn peek_battery(kind: &PeekKind, pc: &PowerState) -> Option<PowerState> {
     let of = |percent: u8| PowerState {
         has_battery: true,
         percent: Some(percent),
@@ -234,6 +284,12 @@ fn peek_battery(kind: &PeekKind, pc: &PowerState) -> Option<PowerState> {
 /// 310×60: su icono, título y subtítulo, y a la derecha la batería de la que
 /// habla, como la quiera el usuario.
 pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
+    // Si la mascota ocupa el centro, el texto sale cuando ella se va.
+    let words = crate::acting::draw_stage(ui, st, body, kind);
+    crate::props::faded(ui, words, |ui| draw_told(ui, st, body, kind));
+}
+
+fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
     let icon_c = Point::new(body.x + 32.0, body.y + 30.0);
     let mut title_w = 190.0;
@@ -244,13 +300,14 @@ pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind)
             let (icon, color) = match n.kind {
                 NoticeKind::Done(_) => (Icon::CheckCircle, palette::GREEN),
                 NoticeKind::Wait => (Icon::Bell, palette::ORANGE),
+                NoticeKind::Full(_) => (Icon::Info, palette::ORANGE),
                 _ => (Icon::Info, palette::RED),
             };
             ui.c.icon(icon, Rect::from_center(icon_c, 22.0, 22.0), color);
         }
         // El icono dice de qué es la batería: el PC, los auriculares, el ratón…
         PeekKind::Charger { .. } => {
-            ui.c.icon(Icon::Monitor, Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
+            ui.c.icon(Icon::Laptop, Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
         }
         PeekKind::Network { online, .. } => {
             let (icon, color) = if *online {
@@ -269,15 +326,34 @@ pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind)
             title_w = 238.0;
             ui.c.icon(Icon::Tray, Rect::from_center(icon_c, 22.0, 22.0), Color::hex(0xFF9F0A));
         }
+        PeekKind::Zip { end, .. } => {
+            title_w = 238.0;
+            let (icon, color) = match end {
+                ZipEnd::Failed => (Icon::Info, palette::RED),
+                _ => (Icon::Zip, Color::hex(0xFF9F0A)),
+            };
+            ui.c.icon(icon, Rect::from_center(icon_c, 22.0, 22.0), color);
+        }
         PeekKind::Updated => {
             title_w = 238.0;
             ui.c.icon(Icon::Sparkle, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
+        }
+        PeekKind::Appointment(_) => {
+            title_w = 238.0;
+            ui.c.icon(Icon::Calendar, Rect::from_center(icon_c, 22.0, 22.0), crate::pages::panels::AGENDA);
         }
         PeekKind::Update(_) => {
             title_w = 238.0;
             ui.c.icon(Icon::Info, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
         }
-        PeekKind::Snip | PeekKind::Water | PeekKind::Task(_) | PeekKind::Move | PeekKind::AskAutostart | PeekKind::AskLinks => return,
+        PeekKind::Snip
+        | PeekKind::Water
+        | PeekKind::Task(_)
+        | PeekKind::TaskTold { .. }
+        | PeekKind::Move
+        | PeekKind::AskAutostart
+        | PeekKind::Tour
+        | PeekKind::AskLinks => return,
     }
     if let Some(p) = peek_battery(kind, &st.power) {
         const RIGHT: f32 = 292.0;
@@ -286,7 +362,16 @@ pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind)
         battery::draw_numbered(ui, &p, style, Point::new(body.x + RIGHT - w / 2.0, body.y + 30.0));
         title_w = RIGHT - w - 10.0 - 56.0;
     }
-    let (title, sub) = system_peek_text(kind);
+    let (title, sub) = match kind {
+        PeekKind::Charger {
+            charging: true,
+            percent: Some(p),
+        } if battery::held(&st.power, *p) => (
+            t!("Límite de carga alcanzado", "Charge limit reached").to_string(),
+            tf!("Se queda en el {} %", "Stays at {}%", p),
+        ),
+        _ => system_peek_text(kind),
+    };
     // Un título solo va a media altura.
     let title_y = if sub.is_empty() { 21.0 } else { 14.0 };
     ui.c.text(
@@ -305,7 +390,8 @@ pub fn whole_click(ui: &mut Ui, body: Rect) -> bool {
     resp.clicked
 }
 
-/// Los avisos que se pulsan enteros: el de un programa y el de la versión nueva.
+/// Los avisos que se pulsan enteros: el de un programa, el de una cita y el de
+/// la versión nueva.
 pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKind) {
     let clicked = whole_click(ui, body);
     if let PeekKind::Note(n) = kind {
@@ -322,6 +408,10 @@ pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKi
                 id: n.id,
                 app: n.app_id.clone(),
             });
+        }
+    } else if let PeekKind::Appointment(a) = kind {
+        if clicked {
+            st.cmd(Command::OpenCalendar(a.day));
         }
     } else if clicked {
         // Sin poder instalarla aquí, se abre Ajustes.
@@ -341,8 +431,13 @@ const CAPS_ON: Text = Text::new("Bloq Mayús activado", "Caps Lock on");
 const CAPS_OFF: Text = Text::new("Bloq Mayús desactivado", "Caps Lock off");
 const DND_ON: Text = Text::new("No molestar activado", "Do not disturb on");
 const DND_OFF: Text = Text::new("No molestar desactivado", "Do not disturb off");
-const TIMER_ON: Text = Text::new("Temporizador en marcha", "Timer running");
-const TIMER_OFF: Text = Text::new("Temporizador en pausa", "Timer paused");
+pub const TIMER_ON: Text = Text::new("Temporizador en marcha", "Timer running");
+pub const TIMER_OFF: Text = Text::new("Temporizador en pausa", "Timer paused");
+pub const WATCH_ON: Text = Text::new("Cronómetro en marcha", "Stopwatch running");
+pub const WATCH_OFF: Text = Text::new("Cronómetro en pausa", "Stopwatch paused");
+const MIC_ON: Text = Text::new("Micrófono activado", "Microphone on");
+const MIC_OFF: Text = Text::new("Micrófono desactivado", "Microphone off");
+const MIC_NONE: Text = Text::new("No hay micrófono", "No microphone");
 const ASIDE_ON: Text = Text::new("Se aparta solo", "Moves aside by itself");
 const ASIDE_OFF: Text = Text::new("Se queda en su sitio", "Stays in place");
 
@@ -356,15 +451,28 @@ pub fn hud_value(k: &HudKind) -> String {
         HudKind::CapsLock(false) => CAPS_OFF.to_string(),
         HudKind::Language { short, .. } => short.clone(),
         HudKind::Did(Did::Dnd(on)) => (if *on { DND_ON } else { DND_OFF }).to_string(),
-        HudKind::Did(Did::Timer(on)) => (if *on { TIMER_ON } else { TIMER_OFF }).to_string(),
+        HudKind::Did(Did::Clock(Choice::Stopwatch, on)) => (if *on { WATCH_ON } else { WATCH_OFF }).to_string(),
+        HudKind::Did(Did::Timer(on) | Did::Clock(_, on)) => (if *on { TIMER_ON } else { TIMER_OFF }).to_string(),
         HudKind::Did(Did::Aside(on)) => (if *on { ASIDE_ON } else { ASIDE_OFF }).to_string(),
+        HudKind::Did(Did::Mic(state)) => (match state.muted() {
+            Some(true) => MIC_OFF,
+            Some(false) => MIC_ON,
+            None => MIC_NONE,
+        })
+        .to_string(),
         HudKind::Did(Did::Drank(ml, goal)) => notchi_core::tf!("{} de {}", "{} of {}", fmt_liters(*ml), fmt_liters(*goal)),
     }
 }
 
 /// Un HUD compacto (spec de avisos y HUDs, 5.2) sobre el cuerpo de 220×36:
 /// icono, barra y número; Bloq Mayús e idioma, centrados.
-pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
+pub fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect, k: &HudKind) {
+    // La mascota va al final; lo demás se queda donde estaba.
+    let body = crate::acting::watch_light(ui, st, body, k);
+    if matches!(k, HudKind::Did(Did::Mic(_))) {
+        mic_button(ui, st, body);
+    }
+    let st = &*st;
     let cy = body.y + body.h / 2.0;
     let value = hud_value(k);
     match k {
@@ -373,6 +481,9 @@ pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
             let (icon, fill) = match k {
                 HudKind::Brightness(_) => (Icon::Sun, palette::YELLOW),
                 _ if muted => (Icon::VolumeMute, Color::white(0.35)),
+                _ if *level >= notchi_core::acting::LOUD && notchi_core::acting::Play::Blast.comes(&st.settings) => {
+                    (Icon::Volume, palette::ORANGE)
+                }
                 _ => (Icon::Volume, Color::white(0.96)),
             };
             ui.c.icon(icon, Rect::from_center(Point::new(body.x + 22.0, cy), 16.0, 16.0), palette::TEXT);
@@ -405,11 +516,18 @@ pub fn draw_hud(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind) {
             }
             ui.c.text(&value, Rect::new(x0 + SIP_W + SIP_GAP, body.y, tw + 2.0, body.h), &style);
         }
+        HudKind::CapsLock(_) | HudKind::Did(_) if crate::acting::draw_keys(ui, st, body, k, &value) => {}
         HudKind::CapsLock(_) | HudKind::Did(_) => {
             let (icon, lit) = match k {
                 HudKind::Did(Did::Dnd(on)) => (if *on { Icon::MoonFill } else { Icon::Moon }, on.then_some(palette::PURPLE)),
                 HudKind::Did(Did::Timer(on)) => (Icon::Timer, on.then_some(palette::FOCUS)),
+                HudKind::Did(Did::Clock(c, on)) => (Icon::Timer, on.then_some(crate::pages::stopclock::accent(*c))),
                 HudKind::Did(Did::Aside(on)) => (Icon::Lock, on.then_some(palette::GREEN)),
+                // Callado, tachado y rojo como en el notch.
+                HudKind::Did(Did::Mic(state)) => match state.muted() {
+                    Some(false) => (Icon::Mic, None),
+                    muted => (Icon::MicOff, muted.map(|_| palette::RED)),
+                },
                 HudKind::Did(Did::Drank(..)) => (Icon::Drop, Some(palette::WATER)),
                 k => (Icon::CapsLock, (*k == HudKind::CapsLock(true)).then_some(palette::GREEN)),
             };
@@ -457,18 +575,32 @@ pub fn draw_task_peek(ui: &mut Ui, st: &mut AppState, body: Rect, id: u64) {
         return;
     };
     let color = todo.list(task.list).color.color();
-    ui.c.icon(Icon::Clock, at(21.0, 20.0, 20.0, 20.0), color);
+    let x = if crate::acting::draw_side(ui, st, body, &PeekKind::Task(id), (0.0, 0.0)) {
+        crate::acting::TASK_X
+    } else {
+        ui.c.icon(Icon::Clock, at(21.0, 20.0, 20.0, 20.0), color);
+        52.0
+    };
+    // Los botones, a la derecha, mida lo que mida.
+    let (snooze_x, done_x) = (body.w - 126.0, body.w - 56.0);
+    let w = snooze_x - 4.0 - x;
     let title = TextStyle::new(13.0).weight(Weight::Semibold);
-    ui.c.text(&task.title, at(52.0, 12.0, 128.0, 18.0), &title);
+    ui.c.text(&task.title, at(x, 12.0, w, 18.0), &title);
     let sub = times_up_label(task);
-    ui.c.text(&sub, at(52.0, 31.0, 128.0, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
-    let snooze = ui.pill(wid("peek.snooze"), at(184.0, 19.0, 66.0, 22.0), &SNOOZE, None, PillStyle::Neutral);
+    ui.c.text(&sub, at(x, 31.0, w, 14.0), &TextStyle::new(11.5).color(palette::TEXT_DIM));
+    let snooze = ui.pill(
+        wid("peek.snooze"),
+        at(snooze_x, 19.0, 66.0, 22.0),
+        &SNOOZE,
+        None,
+        PillStyle::Neutral,
+    );
     if snooze.clicked {
         st.cmds.push(Command::Todo(TodoCmd::Snooze(id)));
     }
     let done = ui.pill(
         wid("peek.done"),
-        at(254.0, 19.0, 46.0, 22.0),
+        at(done_x, 19.0, 46.0, 22.0),
         &DONE,
         None,
         PillStyle::Primary(color),
@@ -476,6 +608,19 @@ pub fn draw_task_peek(ui: &mut Ui, st: &mut AppState, body: Rect, id: u64) {
     if done.clicked {
         st.cmds.push(Command::Todo(TodoCmd::Check(id)));
     }
+}
+
+/// Lo que se contestó a una tarea: ella lo celebra o bosteza, y se va sola.
+pub fn draw_task_told(ui: &mut Ui, st: &AppState, body: Rect, k: &PeekKind) {
+    crate::acting::draw_side(ui, st, body, k, (0.0, 0.0));
+    let line = |y: f32, h: f32| Rect::new(body.x + crate::acting::TASK_X, body.y + y, body.w - crate::acting::TASK_X - 18.0, h);
+    let (title, sub) = system_peek_text(k);
+    let ink = match k {
+        PeekKind::TaskTold { done: true, .. } => palette::GREEN,
+        _ => palette::TEXT_DIM,
+    };
+    ui.c.text(&title, line(12.0, 18.0), &TextStyle::new(13.0).weight(Weight::Semibold));
+    ui.c.text(&sub, line(31.0, 14.0), &TextStyle::new(11.5).color(ink));
 }
 
 const ASK_TITLE: Text = Text::new("¿Iniciar con Windows?", "Start with Windows?");
@@ -489,46 +634,52 @@ const ASK_YES: Text = Text::new("Sí", "Yes");
 /// el rayo, la pregunta y No y Sí. Nada se escribe en la clave Run hasta que
 /// el usuario pulsa Sí.
 pub fn draw_autostart_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    if let Some(yes) = draw_question(ui, body, Icon::Bolt, &ASK_TITLE, &ASK_SUB) {
+    if let Some(yes) = draw_question(ui, st, body, &PeekKind::AskAutostart, &ASK_TITLE, &ASK_SUB) {
         st.cmds.push(Command::AnswerAutostart(yes));
     }
 }
 
 /// La de los ayudantes de IA que estaban conectados a Notchi.
 pub fn draw_links_peek(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    if let Some(yes) = draw_question(ui, body, Icon::Sparkle, &LINKS_TITLE, &LINKS_SUB) {
+    if let Some(yes) = draw_question(ui, st, body, &PeekKind::AskLinks, &LINKS_TITLE, &LINKS_SUB) {
         st.cmds.push(Command::AnswerLinks(yes));
     }
 }
 
-/// Un icono, la pregunta y No y Sí; devuelve la respuesta.
-fn draw_question(ui: &mut Ui, body: Rect, icon: Icon, ask: &str, sub: &str) -> Option<bool> {
+/// La mascota, a la que se le nota en la cara a qué botón se va, o un icono; la
+/// pregunta y No y Sí. Devuelve la respuesta.
+fn draw_question(ui: &mut Ui, st: &AppState, body: Rect, k: &PeekKind, ask: &str, sub: &str) -> Option<bool> {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
-    ui.c.icon(icon, at(21.0, 20.0, 20.0, 20.0), palette::TEXT);
+    let no_at = at(body.w - 96.0, 19.0, 40.0, 22.0);
+    let yes_at = at(body.w - 52.0, 19.0, 42.0, 22.0);
+    let mut near = |key: &str, r: Rect| {
+        let to = if ui.hovered(r) { 1.0 } else { 0.0 };
+        ui.ease(wid(key), 0.0, to, 0.18)
+    };
+    let lean = (near("peek.ask_yes.near", yes_at), near("peek.ask_no.near", no_at));
+    let x = if crate::acting::draw_side(ui, st, body, k, lean) {
+        crate::acting::ASK_X
+    } else {
+        let icon = if *k == PeekKind::AskLinks { Icon::Sparkle } else { Icon::Bolt };
+        ui.c.icon(icon, at(21.0, 20.0, 20.0, 20.0), palette::TEXT);
+        50.0
+    };
     let title = TextStyle::new(12.5).weight(Weight::Semibold);
-    ui.c.text(ask, at(50.0, 12.0, 160.0, 18.0), &title);
-    ui.c.text(sub, at(50.0, 31.0, 160.0, 14.0), &TextStyle::new(11.0).color(palette::TEXT_DIM));
-    if ui
-        .pill(wid("peek.ask_no"), at(214.0, 19.0, 40.0, 22.0), &ASK_NO, None, PillStyle::Neutral)
-        .clicked
-    {
+    ui.c.text(ask, at(x, 12.0, 160.0, 18.0), &title);
+    ui.c.text(sub, at(x, 31.0, 160.0, 14.0), &TextStyle::new(11.0).color(palette::TEXT_DIM));
+    if ui.pill(wid("peek.ask_no"), no_at, &ASK_NO, None, PillStyle::Neutral).clicked {
         return Some(false);
     }
-    let yes = ui.pill(
-        wid("peek.ask_yes"),
-        at(258.0, 19.0, 42.0, 22.0),
-        &ASK_YES,
-        None,
-        PillStyle::Primary(palette::BLUE),
-    );
+    let yes = ui.pill(wid("peek.ask_yes"), yes_at, &ASK_YES, None, PillStyle::Primary(palette::BLUE));
     yes.clicked.then_some(true)
 }
 
 /// El notch cerrado (sección 5.6): la batería a la izquierda, la hora en
-/// negrita en el centro y, a la derecha, el ecualizador mientras hay una
+/// negrita en el centro (y tras ella el temporizador suelto o el cronómetro en
+/// marcha) y, a la derecha, el ecualizador mientras hay una
 /// sesión de música, y la luna de "No molestar" si está puesto. Con un vídeo, su miniatura va en el sitio de la
 /// batería (D158). En modo minimal (6 dp) no cabe nada.
-pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
+pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // En minimalista es una raya: al encoger hacia ella, tampoco sale nada.
     if st.settings.minimal || body.h < 16.0 {
         return;
@@ -557,14 +708,30 @@ pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
     let text = closed_label(st);
     let side = closed_side(st);
     let box_w = (body.w - 2.0 * side).max(0.0);
-    ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style());
+    match st.closed_count() {
+        None => ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style()),
+        Some((what, count)) => {
+            // Las dos juntas, en el centro. La cuenta va con su icono y su
+            // color: "04:59" sola se leería como otra hora.
+            let color = crate::pages::stopclock::accent(what);
+            let left = closed_style().align(crate::gfx::Align::Left);
+            let text_w = ui.c.measure(&text, &left, 10_000.0).0;
+            let count_w = ui.c.measure(&count, &left, 10_000.0).0;
+            let x = body.center().x - (text_w + COUNT_LEAD + count_w) / 2.0;
+            ui.c.text(&text, Rect::new(x, body.y, text_w + 2.0, body.h), &left);
+            let icon = Point::new(x + text_w + COUNT_LEAD - COUNT_GAP - COUNT_ICON / 2.0, cy);
+            ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
+            let at = Rect::new(x + text_w + COUNT_LEAD, body.y, count_w + 2.0, body.h);
+            ui.c.text(&count, at, &left.color(color));
+        }
+    }
     // Los puntos de micrófono y cámara van debajo del último dibujo, que sube
     // un poco; si no hay ninguno, en su sitio.
     let dots = st.settings.in_use_dot && st.in_use.any();
     let bars = closed_bars(st);
     let up = if dots && (bars.is_some() || st.settings.dnd) { 3.0 } else { 0.0 };
     if let Some(m) = bars {
-        draw_equalizer(ui, Point::new(body.right() - 19.0, cy - up), m.is_playing(), st.now);
+        draw_equalizer(ui, Point::new(body.right() - DOTS_X, cy - up), m.is_playing(), st.now);
     }
     if st.settings.dnd {
         let x = if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
@@ -572,25 +739,74 @@ pub fn draw_closed(ui: &mut Ui, st: &AppState, body: Rect) {
         ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
     }
     if dots {
-        let y = if up > 0.0 { cy + 8.5 } else { cy };
-        in_use_dots(ui, st, Point::new(body.right() - 19.0, y));
+        let y = if up > 0.0 { cy + 8.7 } else { cy };
+        let side = if up > 0.0 { MIC_OFF_LOW } else { MIC_OFF_SIDE };
+        in_use_dots(ui, st, body, y, side);
+        mic_button(ui, st, body);
+    }
+}
+
+/// Dónde se pulsa el del micrófono en un notch de cuerpo `body`. Sale de la
+/// forma del cerrado en reposo y no de `body`: ni crecer bajo el puntero ni el
+/// HUD que contesta lo mueven, y otro clic en el mismo punto lo deshace. Por
+/// arriba deja el borde de la pantalla, por donde se abre el notch.
+fn mic_zone(st: &AppState, body: Rect) -> Option<Rect> {
+    st.closed_mic_dot().filter(|_| !st.settings.minimal)?;
+    let half = closed_width(st.closed_text_w, closed_side(st)) / 2.0;
+    let lift = if st.settings.lift_on_hover {
+        crate::app::HOVER_LIFT.0 / 2.0
+    } else {
+        0.0
+    };
+    let (from, to) = microphone::hit(!st.in_use.camera.is_empty(), lift);
+    let at = body.center().x + half - DOTS_X;
+    Some(Rect::new(at + from, body.y + 6.0, to - from, 28.0))
+}
+
+/// El botón del micrófono del notch cerrado.
+pub fn mic_id() -> crate::ui::WidgetId {
+    wid("closed.mic")
+}
+
+/// Atiende al del micrófono, dibujado aparte: también debajo del HUD que dice
+/// cómo ha quedado.
+fn mic_button(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    if let Some(r) = mic_zone(st, body) {
+        if ui.button(mic_id(), r).clicked {
+            st.cmd(Command::PressMic);
+        }
     }
 }
 
 /// Los puntos de que algo usa el micrófono (naranja) y la cámara (verde), los
-/// colores que ya les dan los teléfonos. Uno va en `c`; los dos, a cada lado.
-pub fn in_use_dots(ui: &mut Ui, st: &AppState, c: Point) {
-    const R: f32 = 1.9;
-    let lit = [
-        (!st.in_use.microphone.is_empty(), palette::ORANGE),
-        (!st.in_use.camera.is_empty(), palette::GREEN),
-    ];
-    let n = lit.iter().filter(|l| l.0).count();
-    for (i, (_, color)) in lit.iter().filter(|l| l.0).enumerate() {
-        let x = c.x + (i as f32 - (n - 1) as f32 / 2.0) * 6.5;
-        ui.c.fill_circle(Point::new(x, c.y), R, *color);
+/// colores que ya les dan los teléfonos. Con el micrófono callado, él tachado:
+/// que nadie hable sin que le oigan.
+fn in_use_dots(ui: &mut Ui, st: &AppState, body: Rect, y: f32, side: f32) {
+    let c = Point::new(body.right() - DOTS_X, y);
+    let (mic, camera) = microphone::dots(st.mic_dot().is_some(), !st.in_use.camera.is_empty());
+    if let Some(x) = camera {
+        ui.c.fill_circle(Point::new(c.x + x, c.y), microphone::DOT_R, palette::GREEN);
+    }
+    let Some((x, dot)) = mic.zip(st.mic_dot()) else { return };
+    // Bajo el puntero crece un poco: se pulsa.
+    let secs = if ui.input.calm { 0.0 } else { 0.12 };
+    let over = mic_zone(st, body).is_some_and(|r| ui.hovered(r));
+    let hot = ui.ease(wid("closed.mic.hot"), 0.0, if over { 1.0 } else { 0.0 }, secs);
+    let c = Point::new(c.x + x, c.y);
+    match dot {
+        microphone::Dot::Live => ui.c.fill_circle(c, microphone::DOT_R + hot, palette::ORANGE),
+        microphone::Dot::Muted => {
+            let side = side + hot;
+            ui.c.icon(Icon::MicOff, Rect::from_center(c, side, side), palette::RED);
+        }
     }
 }
+
+/// Del borde derecho al centro del ecualizador y de los puntos.
+const DOTS_X: f32 = 19.0;
+/// El micrófono tachado: solo, y bajo el ecualizador o la luna.
+const MIC_OFF_SIDE: f32 = 13.0;
+const MIC_OFF_LOW: f32 = 11.0;
 
 /// El sitio de la mascota que bebe en el HUD de un trago.
 const SIP_W: f32 = 60.0;
@@ -650,6 +866,19 @@ pub fn closed_label(st: &AppState) -> String {
     }
 }
 
+/// La cuenta del notch cerrado: su icono, lo que hay de él a ella, y lo que
+/// hay de la hora a la cuenta con él en medio.
+const COUNT_ICON: f32 = 11.0;
+const COUNT_GAP: f32 = 3.0;
+const COUNT_LEAD: f32 = 8.0 + COUNT_ICON + COUNT_GAP;
+
+/// Lo que mide todo el texto del notch cerrado. Las cifras miden todas lo
+/// mismo: con una cuenta en marcha no cambia a cada segundo.
+pub fn closed_text_w(ui: &mut Ui, st: &AppState) -> f32 {
+    let mut w = |s: &str| ui.c.measure(s, &closed_style(), 10_000.0).0;
+    w(&closed_label(st)) + st.closed_count().map_or(0.0, |(_, c)| COUNT_LEAD + w(&c))
+}
+
 pub fn closed_style() -> TextStyle {
     TextStyle::headline().color(palette::TEXT).center().tabular()
 }
@@ -676,6 +905,24 @@ fn hud_value_layout(value_w: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_microphones_button_stays_under_the_pointer() {
+        let mut st = AppState::new(Default::default(), Default::default());
+        st.closed_text_w = 38.0;
+        let at = |w: f32, h: f32| Rect::new(500.0 - w / 2.0, 0.0, w, h);
+        let rest = at(CLOSED_W, 30.0);
+        assert_eq!(mic_zone(&st, rest), None, "nadie lo usa");
+        st.in_use.microphone = vec!["Call".into()];
+        let zone = mic_zone(&st, rest).unwrap();
+        assert!(zone.w >= 24.0 && rest.bottom() - zone.y >= 24.0);
+        // Ni crecer bajo el puntero ni el HUD que contesta lo mueven.
+        let (w, h, _) = crate::app::HOVER_LIFT;
+        assert_eq!(mic_zone(&st, at(CLOSED_W + w, 30.0 + h)), Some(zone));
+        assert_eq!(mic_zone(&st, at(220.0, 36.0)), Some(zone));
+        st.settings.in_use_dot = false;
+        assert_eq!(mic_zone(&st, rest), None, "sin punto no hay botón");
+    }
 
     #[test]
     fn the_closed_notch_makes_room_for_the_thumbnail() {
@@ -762,6 +1009,15 @@ mod tests {
     }
 
     #[test]
+    fn a_shortcut_says_which_clock_it_moved() {
+        let said = |d: Did| hud_value(&HudKind::Did(d));
+        assert_eq!(said(Did::Timer(true)), "Temporizador en marcha", "el Pomodoro, como siempre");
+        assert_eq!(said(Did::Clock(Choice::Timer, false)), "Temporizador en pausa");
+        assert_eq!(said(Did::Clock(Choice::Stopwatch, true)), "Cronómetro en marcha");
+        assert_eq!(said(Did::Clock(Choice::Stopwatch, false)), "Cronómetro en pausa");
+    }
+
+    #[test]
     fn volume_text() {
         use crate::state::HudKind;
         assert_eq!(hud_value(&HudKind::Volume { level: 45, muted: false }), "45");
@@ -798,6 +1054,24 @@ mod tests {
         assert_eq!((p.percent, p.limited), (Some(80), false), "el límite es del PC");
         assert!(of(buds(None)).is_none());
         assert!(of(PeekKind::Updated).is_none());
+    }
+
+    #[test]
+    fn an_appointment_says_when_and_where() {
+        let text = |time, title: &str, place: &str| {
+            system_peek_text(&PeekKind::Appointment(notchi_core::ical::Occurrence {
+                day: notchi_core::datetime::Date::from_days(20_000),
+                time,
+                title: title.into(),
+                place: place.into(),
+            }))
+        };
+        assert_eq!(
+            text(Some(900), "Dentist", "Main street 4"),
+            ("Dentist".into(), "15:00 · Main street 4".into())
+        );
+        assert_eq!(text(Some(545), "Call", "").1, "09:05");
+        assert_eq!(text(Some(545), "", "").0, "Ocupado", "uno privado no trae nombre");
     }
 
     #[test]

@@ -1,42 +1,414 @@
-//! Qué hay de nuevo: lo más reciente de `CHANGELOG.md`, que va dentro del
-//! programa. Está en inglés, como el archivo.
+//! Qué hay de nuevo: lo principal en cuatro casillas de color, y el resto en
+//! una lista de frases cortas (nuevo, cambiado, arreglado). Lo que tiene un
+//! ajuste lleva a él. Aquí se escribe corto y en todos los idiomas; el detalle
+//! está en `CHANGELOG.md`.
 
+use super::super::controls::{Target, ICON_STEP};
+use super::super::sidebar::label;
 use super::*;
-use notchi_core::changelog::{newest, News};
-use std::sync::OnceLock;
+use notchi_core::geom::palette;
+use notchi_core::links::CHANGELOG_URL;
+use notchi_core::mascot::Pose;
 
-const PAD_X: f32 = 18.0;
-const PAD_Y: f32 = 14.0;
-const GAP: f32 = 9.0;
-const DOT_X: f32 = 14.0;
+/// La versión de la que habla esta página. Una prueba falla si se sube la del
+/// programa sin repasarla.
+#[cfg(test)]
+const FOR: &str = "0.11.0";
 
-pub(super) fn news(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
-    static NEWS: OnceLock<Option<News>> = OnceLock::new();
-    let Some(n) = NEWS.get_or_init(|| newest(include_str!("../../../../CHANGELOG.md"))) else {
-        return;
-    };
-    let c = ctl.c();
-    if let Some(v) = n.version {
-        p.note(ui, ctl, &notchi_core::tf!("Versión {}", "Version {}", v));
+/// Una de las casillas.
+struct Tile {
+    icon: Icon,
+    tint: Color,
+    title: Text,
+    sub: Text,
+    to: To,
+}
+
+/// Una frase de la lista.
+struct Item {
+    icon: Icon,
+    text: Text,
+    to: Option<To>,
+}
+
+/// Una sección, y en ella la fila que se llama así.
+type To = (Section, Option<Text>);
+
+const TILES: [Tile; 4] = [
+    Tile {
+        icon: Icon::Face,
+        tint: palette::ORANGE,
+        title: Text::new("Su mascota lo representa", "Your mascot acts it out"),
+        sub: Text::new(
+            "Un mando, un regalo, un antifaz o un café, según lo que pase. Y hay seis mascotas nuevas.",
+            "A controller, a present, a sleep mask or a coffee, whatever happens. And six new mascots.",
+        ),
+        to: (Section::Mascot, Some(Text::new("Carácter", "Character"))),
+    },
+    Tile {
+        icon: Icon::Windows,
+        tint: palette::BLUE,
+        title: Text::new("Su barra de tareas en el notch", "Your taskbar in the notch"),
+        sub: Text::new(
+            "Wi-Fi, sonido, batería y calendario, a un gesto de distancia.",
+            "Wi-Fi, sound, battery and calendar, one swipe away.",
+        ),
+        to: (
+            Section::Taskbar,
+            Some(Text::new("Barra de tareas en el notch", "Taskbar in the notch")),
+        ),
+    },
+    Tile {
+        icon: Icon::Sparkle,
+        tint: palette::PURPLE,
+        title: Text::new("Directo a su ayudante de IA", "Straight to your AI helper"),
+        sub: Text::new(
+            "Haga clic en su mascota mientras trabaja y se abre su ventana.",
+            "Click its mascot while it works, and its window opens.",
+        ),
+        to: (Section::Agents, None),
+    },
+    Tile {
+        icon: Icon::Timer,
+        tint: palette::GREEN,
+        title: Text::new("Temporizador y cronómetro", "Timer and stopwatch"),
+        sub: Text::new(
+            "En la página Pomodoro, y junto a la hora mientras corren.",
+            "On the Pomodoro page, and beside the clock while they run.",
+        ),
+        to: (Section::Pomodoro, None),
+    },
+];
+
+const NEW: &[Item] = &[
+    Item {
+        icon: Icon::Search,
+        text: Text::new("Busque en lo que ha copiado", "Search in what you copied"),
+        to: Some((Section::Clipboard, None)),
+    },
+    Item {
+        icon: Icon::TextScan,
+        text: Text::new("Copie el texto de una imagen", "Copy the text out of a picture"),
+        to: Some((Section::AppNotices, None)),
+    },
+    Item {
+        icon: Icon::MicOff,
+        text: Text::new("Silencie el micrófono con una tecla", "Mute the microphone with a key"),
+        to: Some((Section::Shortcuts, Some(Text::new("Silenciar micrófono", "Mute microphone")))),
+    },
+    Item {
+        icon: Icon::Monitor,
+        text: Text::new("El notch le sigue a otra pantalla", "The notch follows you to another display"),
+        to: Some((Section::Display, Some(Text::new("El notch está en", "The notch is on")))),
+    },
+    Item {
+        icon: Icon::Calendar,
+        text: Text::new(
+            "Sus calendarios, también sin Rusty Files",
+            "Your own calendars, also without Rusty Files",
+        ),
+        to: Some((Section::Calendar, None)),
+    },
+    Item {
+        icon: Icon::Clock,
+        text: Text::new("Un aviso antes de una cita", "A notice before an appointment"),
+        to: Some((Section::Calendar, Some(Text::new("Antes de una cita", "Before an appointment")))),
+    },
+    Item {
+        icon: Icon::Activity,
+        text: Text::new("Un aviso si un ayudante está casi lleno", "A notice when a helper is nearly full"),
+        to: Some((Section::AgentNotices, Some(Text::new("Avisar si está casi lleno", "Nearly full")))),
+    },
+    Item {
+        icon: Icon::Zip,
+        text: Text::new("Haga un zip con archivos del estante", "Zip files on the Shelf"),
+        to: Some((Section::Shelf, None)),
+    },
+    Item {
+        icon: Icon::Next,
+        text: Text::new("Cambie de un reproductor a otro", "Switch between players"),
+        to: Some((Section::Music, None)),
+    },
+    Item {
+        icon: Icon::Terminal,
+        text: Text::new("Sus herramientas dicen cuánto llevan", "Your own tools show how far they are"),
+        to: Some((Section::Agents, Some(Text::new("Sus herramientas", "Your own tools")))),
+    },
+    Item {
+        icon: Icon::Save,
+        text: Text::new("Guarde sus ajustes en un archivo", "Save your settings to a file"),
+        to: Some((Section::General, Some(Text::new("Archivo de ajustes", "Settings file")))),
+    },
+    Item {
+        icon: Icon::Info,
+        text: Text::new("Una visita guiada en el notch de verdad", "A tour in the real notch"),
+        to: Some((Section::About, Some(Text::new("Visita guiada", "Take the tour")))),
+    },
+];
+
+const CHANGED: &[Item] = &[
+    Item {
+        icon: Icon::Tray,
+        text: Text::new("Las descargas van al estante de serie", "New installs put downloads on the Shelf"),
+        to: Some((Section::Shelf, Some(Text::new("Descargas en el estante", "Downloads on the shelf")))),
+    },
+    Item {
+        icon: Icon::Bell,
+        text: Text::new("Los avisos, en apartados propios", "Notifications have parts of their own"),
+        to: Some((Section::Notices, None)),
+    },
+    Item {
+        icon: Icon::Copy,
+        text: Text::new("Cada página tiene su apartado", "Every page has its own part"),
+        to: Some((Section::Pages, None)),
+    },
+    Item {
+        icon: Icon::Laptop,
+        text: Text::new("El aviso del cargador muestra un portátil", "The charger notice shows a laptop"),
+        to: None,
+    },
+];
+
+const FIXED: &[Item] = &[
+    Item {
+        icon: Icon::Music,
+        text: Text::new(
+            "Con dos reproductores, sale el que empezó último",
+            "With two players open, the latest one shows",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Monitor,
+        text: Text::new(
+            "El cristal vuelve tras una pantalla girada",
+            "Glass comes back after a rotated display",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Mic,
+        text: Text::new(
+            "La tecla de micrófono del teclado se ve siempre",
+            "Your keyboard's microphone key always shows",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Terminal,
+        text: Text::new(
+            "Una herramienta que acabó ya no parece ocupada",
+            "A tool that is done no longer looks busy",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Calendar,
+        text: Text::new("Una cita en dos calendarios sale una vez", "An event in two calendars shows once"),
+        to: None,
+    },
+];
+
+const TABS: [(Text, &[Item]); 3] = [
+    (Text::new("Nuevo", "New"), NEW),
+    (Text::new("Cambiado", "Changed"), CHANGED),
+    (Text::new("Arreglado", "Fixed"), FIXED),
+];
+
+const HEAD_H: f32 = 84.0;
+const FACE: (f32, f32) = (84.0, 52.0);
+const TILE_GAP: f32 = 12.0;
+const TILE_PAD: f32 = 16.0;
+const CHIP_H: f32 = 30.0;
+/// Lo que ocupa a la derecha el nombre de la sección a la que se va.
+const PLACE_W: f32 = 160.0;
+
+pub(super) fn news(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
+    head(ui, ctl, p, s);
+    tiles(ui, ctl, p);
+    let items = tabs(ui, ctl, p);
+    let rows = p.card(ui, ctl, &vec![RowKind::Plain; items.len()]);
+    for (i, (item, r)) in items.iter().zip(rows).enumerate() {
+        line(ui, ctl, wid_n("news.item", i as u64), item, r);
     }
-    let st = TextStyle::new(13.0).color(c.text).wrap().top();
-    let w = p.w - 2.0 * (PAD + PAD_X) - DOT_X;
-    for (part, items) in &n.parts {
-        let title = match part.as_str() {
-            "New" => t!("Nuevo", "New"),
-            "Better" => t!("Mejor", "Better"),
-            "Fixed" => t!("Arreglado", "Fixed"),
-            other => other,
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let title = t!("Todos los detalles", "All the details");
+    let sub = t!("Lo de cada versión, en inglés, en GitHub", "Every version, on GitHub");
+    let slot = row(ui, rows[0], None, title, Some(sub), LINK_W / 2.0, ctl.c());
+    if link_button(ui, ctl, wid("news.all"), slot, t!("Abrir", "Open")) {
+        crate::shell::open(CHANGELOG_URL);
+    }
+}
+
+/// La mascota del usuario, de fiesta, y la versión.
+fn head(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
+    let c = ctl.c();
+    let r = p.free_card(ui, ctl, HEAD_H);
+    let face = Rect::new(r.x + 16.0, r.center().y - FACE.1 / 2.0, FACE.0, FACE.1);
+    ui.c.unthemed(|c| c.fill_rrect(face, 10.0, Color::black(1.0)));
+    ui.c.clip(face);
+    if s.mascot {
+        let pose = Pose {
+            wear: Some((notchi_core::mascot::Wear::PartyHat, 1.0)),
+            ..Pose::happy()
         };
-        p.header(ui, ctl, title);
-        let tall: Vec<f32> = items.iter().map(|i| ui.c.measure(i, &st, w).1).collect();
-        let h = tall.iter().sum::<f32>() + GAP * (items.len() - 1) as f32 + 2.0 * PAD_Y;
-        let r = p.free_card(ui, ctl, h);
-        let mut y = r.y + PAD_Y;
-        for (item, h) in items.iter().zip(tall) {
-            ui.c.fill_circle(Point::new(r.x + PAD_X + 2.0, y + 9.0), 2.0, c.text2);
-            ui.c.text(item, Rect::new(r.x + PAD_X + DOT_X, y, w, h + 2.0), &st);
-            y += h + GAP;
+        // Algo más abajo, para que quepa el gorro.
+        crate::mascot::draw_look(ui, face.offset(0.0, 6.0), pose, s.mascot_kind, s.mascot_tint);
+    } else {
+        ui.c.icon(Icon::Sparkle, Rect::from_center(face.center(), 22.0, 22.0), Color::white(0.95));
+    }
+    ui.c.unclip();
+    let x = face.right() + 18.0;
+    let w = r.right() - 18.0 - x;
+    let title = TextStyle::new(18.0).weight(Weight::Semibold).color(c.text);
+    let version = format!("Brimsy {}", env!("CARGO_PKG_VERSION"));
+    ui.c.text(&version, Rect::new(x, r.center().y - 24.0, w, 26.0), &title);
+    let sub = t!(
+        "Lo nuevo de 0.10 y 0.11, lo principal primero. Un clic lleva a su ajuste.",
+        "What 0.10 and 0.11 brought, the main things first. A click takes you to the setting."
+    );
+    let st = TextStyle::new(12.0).color(c.text2).wrap().top();
+    ui.c.text(sub, Rect::new(x, r.center().y + 4.0, w, 34.0), &st);
+}
+
+/// Las casillas, de dos en dos.
+fn tiles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
+    let w = (p.w - 2.0 * PAD - TILE_GAP) / 2.0;
+    let inner = w - 2.0 * TILE_PAD;
+    let c = ctl.c();
+    let title = TextStyle::new(14.0).weight(Weight::Semibold).color(c.text).wrap().top();
+    let sub = TextStyle::new(12.0).color(c.text2).wrap().top();
+    for (n, pair) in TILES.chunks(2).enumerate() {
+        // Las dos de una fila, igual de altas.
+        let heads = pair.iter().map(|t| ui.c.measure(&t.title, &title, inner).1).fold(0.0, f32::max);
+        let subs = pair.iter().map(|t| ui.c.measure(&t.sub, &sub, inner).1).fold(0.0, f32::max);
+        let h = TILE_PAD + 24.0 + 10.0 + heads + 4.0 + subs + 10.0 + 18.0 + TILE_PAD - 2.0;
+        for (i, t) in pair.iter().enumerate() {
+            let r = Rect::new(p.x + PAD + i as f32 * (w + TILE_GAP), p.y, w, h);
+            let id = wid_n("news.tile", (n * 2 + i) as u64);
+            let over = go_on_click(ui, ctl, id, r, &t.to);
+            // En una ventana clara, el icono algo más oscuro.
+            let ink = if c.text.r < 0.5 {
+                Color::lerp(t.tint, Color::black(1.0), 0.28)
+            } else {
+                t.tint
+            };
+            ui.c.fill_rrect(r, 12.0, t.tint.with_alpha(0.14 + 0.08 * over));
+            ui.c.stroke_rrect(r.inset(0.5, 0.5), 11.5, ink.with_alpha(0.30 + 0.35 * over), 1.0);
+            let sign = Rect::new(r.x + TILE_PAD, r.y + TILE_PAD, 24.0, 24.0);
+            ui.c.icon(t.icon, sign, ink);
+            // La cara sola son dos ojos: con su cabeza pesa lo que los demás.
+            if t.icon == Icon::Face {
+                ui.c.stroke_rrect(sign.inset(1.5, 2.5), 7.0, ink, 1.8);
+            }
+            let mut y = r.y + TILE_PAD + 34.0;
+            ui.c.text(&t.title, Rect::new(r.x + TILE_PAD, y, inner, heads + 2.0), &title);
+            y += heads + 4.0;
+            ui.c.text(&t.sub, Rect::new(r.x + TILE_PAD, y, inner, subs + 2.0), &sub);
+            let at = Rect::new(r.x + TILE_PAD, r.bottom() - TILE_PAD - 16.0, inner, 18.0);
+            let st = TextStyle::new(12.0).weight(Weight::Semibold).color(c.text);
+            let place = label(t.to.0);
+            ui.c.text(place, at, &st);
+            let end = at.x + ui.c.measure(place, &st, inner).0 + 5.0 + 3.0 * over;
+            ui.c.icon(Icon::ChevronRight, Rect::new(end, at.center().y - 6.0, 12.0, 12.0), c.text);
         }
+        p.y += h + if n == 0 { TILE_GAP } else { CARD_GAP + 4.0 };
+    }
+}
+
+/// Nuevo, cambiado y arreglado, con cuántos hay; devuelve los del elegido.
+fn tabs(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) -> &'static [Item] {
+    let c = ctl.c();
+    let mut x = p.x + PAD;
+    for (i, (name, items)) in TABS.iter().enumerate() {
+        let on = ctl.news == i;
+        let st = TextStyle::new(13.0).weight(if on { Weight::Semibold } else { Weight::Regular });
+        let text = format!("{}  {}", &**name, items.len());
+        let w = ui.c.measure(&text, &st, 300.0).0 + 28.0;
+        let r = Rect::new(x, p.y, w, CHIP_H);
+        let resp = ui.interact(wid_n("news.tab", i as u64), r, CursorKind::Hand);
+        let (_, key) = ctl.focus(r, CHIP_H / 2.0);
+        if resp.clicked || key == Some(super::super::controls::CtlKey::Activate) {
+            ctl.news = i;
+            ui.request_repaint();
+        }
+        let (fill, ink) = match on {
+            true => (c.selected, c.accent_text),
+            false if resp.hovered => (c.border, c.text),
+            false => (c.hover, c.text),
+        };
+        ui.c.fill_rrect(r, CHIP_H / 2.0, fill);
+        ui.c.text(&text, r, &st.color(ink).center());
+        x += w + 8.0;
+    }
+    p.y += CHIP_H + 12.0;
+    p.after_card = false;
+    TABS[ctl.news.min(TABS.len() - 1)].1
+}
+
+/// Una frase, con la sección a la que lleva a la derecha.
+fn line(ui: &mut Ui, ctl: &mut Ctl, id: crate::ui::WidgetId, item: &Item, r: Rect) {
+    let c = ctl.c();
+    let over = item.to.as_ref().map(|to| (go_on_click(ui, ctl, id, r, to), to.0));
+    if let Some((over, _)) = over {
+        ui.c.fill_rrect(r, notchi_core::settings_layout::CARD_R, c.hover.mul_alpha(over));
+    }
+    let slot = row(
+        ui,
+        r,
+        Some((item.icon, c.text)),
+        &item.text,
+        None,
+        if over.is_some() { PLACE_W } else { 0.0 },
+        c,
+    );
+    if let Some((over, to)) = over {
+        let st = TextStyle::new(13.0).color(Color::lerp(c.text2, c.text, over));
+        let icon = Rect::new(slot.right() - 12.0, slot.center().y - 6.0, 12.0, 12.0);
+        let text = Rect::new(slot.x - ICON_STEP, slot.y, slot.w - 18.0 + ICON_STEP, slot.h);
+        ui.c.text(label(to), text, &st.right());
+        ui.c.icon(Icon::ChevronRight, icon, Color::lerp(c.text2, c.text, over));
+    }
+}
+
+/// Un clic en `r` lleva al ajuste. Devuelve cuánto está bajo el puntero.
+fn go_on_click(ui: &mut Ui, ctl: &mut Ctl, id: crate::ui::WidgetId, r: Rect, to: &To) -> f32 {
+    let resp = ui.interact(id, r, CursorKind::Hand);
+    let (_, key) = ctl.focus(r, 10.0);
+    if resp.clicked || key == Some(super::super::controls::CtlKey::Activate) {
+        ctl.find = Some(Target {
+            section: to.0,
+            row: to.1.map(Text::get),
+        });
+    }
+    ui.ease(id, 0.0, if resp.hovered { 1.0 } else { 0.0 }, 0.12)
+}
+
+/// Todas las filas a las que se lleva desde aquí.
+#[cfg(test)]
+pub(in crate::settings_window) fn targets() -> Vec<Target> {
+    let lists = TABS.iter().flat_map(|(_, items)| items.iter()).filter_map(|i| i.to.as_ref());
+    TILES
+        .iter()
+        .map(|t| &t.to)
+        .chain(lists)
+        .map(|(section, row)| Target {
+            section: *section,
+            row: row.map(Text::get),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_talks_about_this_version() {
+        assert_eq!(
+            FOR,
+            env!("CARGO_PKG_VERSION"),
+            "versión nueva: repase las casillas y la lista, y ponga aquí su número"
+        );
     }
 }

@@ -26,6 +26,38 @@
   }
 
   const LAYERS = {
+    // A light on whoever is acting, with dust in it.
+    plays(w, c, on, dt) {
+      const { at = 0 } = w.data.plays ?? {};
+      const turn = (w.beam ??= new Spring(0, 60, 9));
+      if (w.act !== at) turn.speed += (at % 2 ? 1 : -1) * 0.5;
+      w.act = at;
+      turn.step(dt);
+      const x = w.W / 2, half = min(w.W * 0.17, 200), foot = half * 1.9 + 30, lean = turn.v * w.H * 0.6;
+      const beam = c.createLinearGradient(0, 0, 0, w.H);
+      const soft = w.dark ? 0.17 : 0.62;
+      beam.addColorStop(0, `rgb(255 255 255 / ${soft})`);
+      beam.addColorStop(1, `rgb(255 255 255 / ${soft * 0.3})`);
+      c.globalAlpha = on;
+      c.fillStyle = beam;
+      c.beginPath();
+      c.moveTo(x - half, 0);
+      c.lineTo(x + half, 0);
+      c.lineTo(x + foot + lean, w.H);
+      c.lineTo(x - foot + lean, w.H);
+      c.fill();
+      c.fillStyle = "#fff";
+      for (let i = 0; i < 26; i++) {
+        const fall = (seed(i) + w.t * (0.012 + 0.02 * seed(i + 30))) % 1, y = fall * w.H;
+        const wide = half + (foot - half) * fall;
+        c.globalAlpha = on * (w.dark ? 0.5 : 0.95) * smooth(fall * 5) * smooth((1 - fall) * 5);
+        c.beginPath();
+        c.arc(x + lean * fall + (2 * seed(i + 60) - 1) * wide * 0.9 + 12 * sin(w.t * 0.5 + i), y, 1.5 + 2.4 * seed(i + 90), 0, TAU);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    },
+
     // The time left, as a disc behind the digits.
     focus(w, c, on, dt) {
       const { x = w.W * 0.75, y = w.H * 0.6, left = 1 } = w.data.focus ?? {};
@@ -240,6 +272,32 @@
           c.fill();
         }
       });
+    },
+
+    // Your windows. Without the bar, they have the whole screen.
+    taskbar(w, c, on, dt) {
+      const { free = false } = w.data.taskbar ?? {};
+      const room = (w.free ??= new Spring(0, 80, 13));
+      room.to = free ? 1 : 0;
+      room.step(dt);
+      const bar = w.W < 760 ? 118 : 62, low = w.H - (bar + 14) * (1 - room.v) - 14 * room.v;
+      const down = (1 - on) * w.H, gap = min(w.W * 0.02, 22);
+      const pane = (x, y, wide, lines) => {
+        const high = low - y;
+        c.fillStyle = w.dark ? "rgb(255 255 255 / .07)" : "rgb(255 255 255 / .42)";
+        c.beginPath();
+        c.roundRect(x, y + down, wide, high, 18);
+        c.fill();
+        c.fillStyle = w.dark ? "rgb(255 255 255 / .07)" : "rgb(70 88 190 / .1)";
+        for (let i = 0; i < lines && y + 96 + i * 34 < low; i++) {
+          c.beginPath();
+          c.roundRect(x + 26, y + 70 + i * 34 + down, (wide - 52) * (0.35 + 0.6 * seed(i + wide)), 12, 6);
+          c.fill();
+        }
+      };
+      const y = w.H * 0.34;
+      pane(gap, y, w.W * 0.62 - gap * 1.5, 0);
+      pane(w.W * 0.62 + gap * 0.5, y, w.W * 0.38 - gap * 1.5, 0);
     },
 
     // The window that the notch is in front of.

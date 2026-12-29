@@ -11,6 +11,7 @@ use crate::state::AppState;
 use crate::ui::{wid, wid_n, Ui};
 use crate::winfmt;
 use notchi_core::geom::{palette, Color, Point, Rect};
+use notchi_core::microphone::{Dot, DOT_R};
 use notchi_core::panels::Kind;
 use notchi_core::t;
 use notchi_core::taskbar_row::{badge, layout, volume_after, Button, Fit, Layout, USUAL};
@@ -40,6 +41,7 @@ const START: u64 = 0;
 const CHEVRON: u64 = 1;
 const CLOCK: u64 = 2;
 const BELL: u64 = 3;
+const MIC: u64 = 4;
 const BUTTONS: u64 = 10;
 /// Lo que tarda el número de la campana en salir o irse (s).
 const BADGE_S: f64 = 0.18;
@@ -139,6 +141,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
         body,
         cy,
         aside: if st.settings.dnd { super::header::MOON } else { 0.0 },
+        mic: st.mic_dot().is_some(),
         buttons: &buttons,
         battery_w: crate::battery::width(style),
         clock_w: w.ceil() + 2.0 * CLOCK_PAD,
@@ -217,7 +220,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             Button::Network => press(ui, id, *r, panel, &mut icon(network_icon(st))),
             Button::Volume => press(ui, id, *r, panel, &mut |ui, c, color| {
                 icon(volume_icon(st))(ui, c, color);
-                crate::activities::in_use_dots(ui, st, Point::new(c.x, c.y + 11.0));
+                // El del micrófono va aparte: se pulsa.
+                if !st.in_use.camera.is_empty() {
+                    ui.c.fill_circle(Point::new(c.x, c.y + 11.0), DOT_R, palette::GREEN);
+                }
             }),
         }
     }
@@ -247,6 +253,18 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, wave: &mut Wave
             ui.c.restore_transform(outer);
         }
     });
+    if let Some((r, dot)) = l.mic.zip(st.mic_dot()) {
+        let id = wid_n("bar.item", MIC);
+        let r = Rect::from_center(r.center(), r.w, 24.0);
+        crate::tips::tip(ui, id, r, || super::panels::mic_text(dot == Dot::Muted).into());
+        let resp = ui.tile(id, r, 7.0, Color::white(0.0), |ui, _| match dot {
+            Dot::Live => ui.c.fill_circle(r.center(), 3.0, palette::ORANGE),
+            Dot::Muted => ui.c.icon(Icon::MicOff, Rect::from_center(r.center(), ICON, ICON), palette::RED),
+        });
+        if resp.clicked {
+            st.cmd(Command::PressMic);
+        }
+    }
     if let Some(r) = l.search {
         let resp = ui.button(wid("bar.search"), r);
         let fill = if resp.hovered { palette::SURFACE_HOVER } else { palette::SURFACE };

@@ -69,7 +69,8 @@ fn codex(root: &Path, wanted: &[u64]) -> Vec<(u64, String)> {
     wanted.iter().filter_map(last).collect()
 }
 
-fn end_of(path: &Path, most: u64) -> Option<String> {
+/// Lo último de un archivo, como mucho `most` bytes.
+pub(super) fn end_of(path: &Path, most: u64) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(most))).ok()?;

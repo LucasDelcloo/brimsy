@@ -2,6 +2,67 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### Better
+- Switch off a single animation of your mascot and keep the rest. In *Settings → Mascot → Character* every row now opens a list with each animation, what brings it out and what your mascot does. A screen snip photographed by your mascot and its moves in your AI helpers' notices are in there too.
+
+### Fixed
+- The mascot's answers to *Do not disturb* and the Pomodoro shortcut now belong with Caps Lock, volume and brightness, under *Reacts to keys and shortcuts*. A *Normal* mascot leaves them out; a *Playful* one does them.
+- A *Quiet* mascot no longer comes out to photograph your screen snips.
+
+## 0.11.0
+
+### New
+- Your mascot has many more scenes, each with something in its hands or on its head. It plays with your controller when it connects, lights up when you plug in the charger, and holds a shield when the battery reaches its charge limit. After an update it wears a party hat, a new version comes as a present, and when the internet is gone it looks at a pulled plug, which clicks together again when you are back online.
+- It answers what you do. A task that is due brings an alarm clock: *Done* makes it wink with stars, *Snooze* makes it yawn. When Brimsy asks you something, its face follows your mouse to *Yes* or *No*. Files you drag to the Shelf fall into its open mouth.
+- It reacts to more keys when it is *Playful*: very loud sound blows it back, muting makes it close its eyes and mouth. *Do not disturb* puts on a sleep mask, and the timer brings a serious look for focus and a coffee for a break.
+- In the closed notch it winks at the camera and listens to the microphone when a program starts using them, yawns when your PC wakes up after more than half an hour, celebrates the last task of the day, and gets sleepy with a small moon late at night.
+- Switch these on or off per kind in *Settings → Mascot → Character*, with a new row for the camera and microphone.
+
+### Better
+- *What's new* in Settings shows the main things as four coloured tiles, and the rest as short lines under *New*, *Changed* and *Fixed*. A click takes you to the setting itself and marks it. It now speaks your language too; every detail stays in this list on GitHub.
+
+## 0.10.0
+
+### New
+- Six new mascots in *Settings → Mascot*: Kero the frog, Ollie the owl, Nimbi the cloud, Spike the hedgehog, Pinchy the crab and Bibi the bee. Each has its own colours, or the one you give it, and does everything the others do.
+- Your mascot joins in with the notices. It eats a download that goes to the Shelf, or ends up with it on its head when the Shelf is full; looks thirstily at a drop when it is time to drink; searches around when the internet is gone and jumps when it is back; puts on headphones when yours connect; and is startled when an AI helper stops on an error. For a mascot that is *Normal* or *Playful* in *Settings → Mascot*; a *Quiet* one stays out of them.
+- A *Playful* mascot also reacts to your keys: it shouts with Caps Lock, and when you turn the screen very bright or nearly dark it pops up for a moment, with sunglasses or with huge eyes.
+- You decide what your mascot does while you use your PC: click *Character* in *Settings → Mascot* and switch each thing on or off, from celebrating with you to swaying to your music. *Quiet*, *Normal* and *Playful* are still there, and now show exactly what each of them does.
+- The taskbar row is no longer an experiment. The tour lets you try it, asks whether it stays, and shows the switch in *Settings → Appearance → Taskbar*. It is off until you choose it.
+- With several sessions of the same AI helper, ten of them now get a figure of their own.
+- Go straight to the window an AI helper works in: a button on its card on the Agents page, or a click on the mascot while it works in the closed notch. In the Claude app and the Codex app each mascot opens its own conversation, not just the app. Before, only a notice could take you there.
+- A notice when an AI helper is nearly full: once when a conversation passes 85%, and once when a limit of your plan passes 90%, with the time it resets. For Claude Code and Codex; for Claude Code's limits, turn on *Read its limits*. *Nearly full* in *Settings → AI helpers* turns it off.
+- Mute the microphone from any program: give it a key in *Settings → Shortcuts*, or click the orange dot that shows while a program uses it. A muted microphone in use shows crossed out, also when Windows or another program muted it.
+- Search in what you copied: click the magnifier on the Clipboard page, or open the page with its shortcut and just type. Capitals and accents don't matter, and Enter copies the first result.
+- Copy the text out of a picture: a new button on the notice of a snip, and on a copied image you select. Windows reads the text on your PC; nothing goes online.
+- A loose timer and a stopwatch on the Pomodoro page: choose *Focus*, *Timer* or *Stopwatch* at the top. Set 1 to 180 minutes with a click, − and +, or the wheel over the number. What runs also counts beside the clock in the closed notch, and the Timer shortcut starts and pauses the one you chose.
+- Switch between players: with music and a video open at once, the Music page shows the icon of the one it controls. A click goes to the next; the others keep playing. Your choice stays until that player closes or another one starts.
+- Your own tools can show how far they are: add `--progress 45` and `--detail "Copying photos"` to the command. A thin line under the mascot and a bar on the Agents page follow along, and the notice at the end can say what came out of it.
+- Do more with files on the Shelf: select them and show them in their folder, copy their path, or make a zip of them. The zip lands next to the first one and on the Shelf; nothing is overwritten.
+- Type a sum in Start's search, like 12*7.5 or 80*15%, and the answer is there. Enter copies it.
+- Save your settings to a file and load them again, on this PC or another, in *Settings → General → Behavior*. Nothing personal is in the file, and a copy of your present settings is kept first.
+- A tour for new users in which you do everything yourself, in the real notch: turn the pages, tick off a task, take a snip and see what you can do with it, open the taskbar row, swipe between its panels and close it again, let the notch step aside, and choose your mascot and AI helpers. The screen goes dim, what you need lights up, and beside the mascot two fingers, a mouse or the keys show how it is done. The pages are filled with examples meanwhile; your own things stay as they are. It ends in Settings, where a ring goes past the styles, the pages, the taskbar row, your mascot, *Do not disturb* and the shortcuts, and you try them on the spot. *Next* always takes you on, whether you try something or not. Stop at any time, or take the tour again from *Settings → About → Take the tour*.
+- See your own calendar without Rusty Files: paste the iCal address of a Google, Outlook or iCloud calendar in *Settings → Pages → Calendar*, up to five. Brimsy renews them every half hour and keeps the last copy when it can't. The addresses and the copies are stored encrypted on your PC.
+- A notice before your next appointment, with the time and place: 5, 10, 15 or 30 minutes ahead. A click opens that day in the calendar. It is off until you choose a time in *Settings → Pages → Calendar*.
+- A click on the date and time at the top of the notch opens the calendar, also with the taskbar row off.
+- The notch can follow you to another display: choose *Where the mouse is* or *Where you work* in *Settings → Display*. It moves after a moment, up out of one display and down into the other, and never while you use it, while it shows a notice, or to a display with a full-screen game or video. With the full-width bar on, it stays on the main display.
+
+### Better
+- *Notifications and HUD* in Settings has parts of its own on the left, like the other groups: *Do not disturb*, *Apps and snips*, *PC and devices*, *Sound*, *Volume and keys* and *Breaks*.
+- Every page has its own part under *Pages* in Settings, now also the Shelf, the Clipboard and Agents.
+- What you download lands on the Shelf from the start in a new install. Nothing changes if you already use Brimsy; the switch is in *Settings → Pages → Shelf*. When the Shelf is full, the oldest of those downloads make room; what you put there yourself stays.
+- Every page, shortcut and choice in Settings says in a line what it is for.
+- The charger notice shows a laptop instead of a monitor.
+
+### Fixed
+- With two players open at once, the Music page shows the one that started last. It could stay with the other one while that kept playing.
+- On a second display that is rotated, the notch uses smoke instead of glass; back on the first one it is glass again.
+- The microphone key of your keyboard shows in the notch too, like the volume keys. Before, it only showed while a program used the microphone.
+- A step of your own tool that arrives just after its `done` no longer makes it look busy again.
+- An event that is in two calendars no longer shows twice when another one starts at the same time.
+
 ## 0.9.3
 
 ### New

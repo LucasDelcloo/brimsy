@@ -4,6 +4,33 @@
 //! dónde va cada cosa; dibujarlo y pulsarlo es de la app.
 
 use crate::geom::Rect;
+use crate::settings::{Settings, TopBar};
+
+/// Lo que la fila cambia en el PC, aparte de verse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Effects {
+    /// Sigue lo que cuenta el dock de Rusty Files.
+    pub follows_dock: bool,
+    /// El dock quita sus islas de los lados.
+    pub hides_dock: bool,
+    /// La tecla de Windows abre el Inicio del notch.
+    pub win_key: bool,
+    /// La barra a lo ancho, que guarda sitio a las ventanas.
+    pub bar: TopBar,
+}
+
+/// Solo salen de los ajustes guardados: la fila de prueba de la visita guiada
+/// no llega aquí, así que ni se queda con la tecla de Windows, ni guarda sitio,
+/// ni toca el dock.
+pub fn effects(s: &Settings) -> Effects {
+    let on = s.taskbar_row;
+    Effects {
+        follows_dock: on,
+        hides_dock: on && s.taskbar_hides_dock,
+        win_key: on && s.taskbar_win_key,
+        bar: if on { s.top_bar } else { TopBar::Off },
+    }
+}
 
 /// Un botón de estado, con el nombre que le da Rusty Files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,6 +200,8 @@ pub fn volume_after(level: f32, notches: f32) -> f32 {
 /// Lo que se pulsa: alto de la fila y ancho de cada botón.
 pub const H: f32 = 28.0;
 pub const BUTTON: f32 = 22.0;
+/// El del micrófono en uso: tiene su sitio para que se acierte.
+const MIC: f32 = 24.0;
 const CHEVRON: f32 = 18.0;
 const BELL: f32 = 24.0;
 const START: f32 = 26.0;
@@ -190,6 +219,8 @@ pub struct Layout {
     pub start: Rect,
     pub search: Option<Rect>,
     pub chevron: Rect,
+    /// El del micrófono, mientras un programa lo usa.
+    pub mic: Option<Rect>,
     pub buttons: Vec<(Button, Rect)>,
     /// La raya antes del reloj; sin botones no la hay.
     pub separator: Option<f32>,
@@ -204,6 +235,8 @@ pub struct Fit<'a> {
     pub cy: f32,
     /// Lo que se deja libre antes del chevrón (la luna).
     pub aside: f32,
+    /// Un programa usa el micrófono.
+    pub mic: bool,
     pub buttons: &'a [Button],
     pub battery_w: f32,
     pub clock_w: f32,
@@ -231,6 +264,10 @@ pub fn layout(f: Fit) -> Layout {
         buttons.push((*b, slot(x, w)));
     }
     buttons.reverse();
+    let mic = f.mic.then(|| {
+        x -= MIC;
+        slot(x, MIC)
+    });
     let chevron = slot(x - CHEVRON, CHEVRON);
     let start = slot(f.body.x + MARGIN - 4.0, START);
     let room = chevron.x - f.aside - SEARCH_GAP - (start.right() + SEARCH_GAP);
@@ -240,6 +277,7 @@ pub fn layout(f: Fit) -> Layout {
         start,
         search,
         chevron,
+        mic,
         buttons,
         separator,
         clock,
@@ -325,7 +363,12 @@ mod tests {
     }
 
     fn fit(buttons: &[Button], aside: f32, search: bool) -> Layout {
+        fit_mic(buttons, aside, search, false)
+    }
+
+    fn fit_mic(buttons: &[Button], aside: f32, search: bool, mic: bool) -> Layout {
         layout(Fit {
+            mic,
             body: Rect::new(0.0, 0.0, 420.0, 140.0),
             cy: 18.0,
             aside,
@@ -339,11 +382,20 @@ mod tests {
     #[test]
     fn nothing_overlaps() {
         let all = [Button::Eject, Button::Security, Button::Network, Button::Volume, Button::Battery];
-        for (aside, search) in [(0.0, true), (0.0, false), (18.0, true)] {
-            let l = fit(&all, aside, search);
+        for (aside, search, mic) in [
+            (0.0, true, false),
+            (0.0, false, false),
+            (18.0, true, false),
+            (0.0, true, true),
+            (18.0, false, true),
+        ] {
+            let l = fit_mic(&all, aside, search, mic);
             let mut row = vec![l.start];
             row.extend(l.search);
             row.push(l.chevron);
+            assert_eq!(l.mic.is_some(), mic);
+            assert!(l.mic.is_none_or(|m| m.w >= 24.0 && m.h >= 24.0), "se acierta");
+            row.extend(l.mic);
             row.extend(l.buttons.iter().map(|b| b.1));
             row.push(l.clock);
             row.push(l.bell);
@@ -352,6 +404,30 @@ mod tests {
             assert_eq!(l.search.is_some(), search, "cabe con todos los botones");
             assert!(l.search.is_none_or(|s| s.right() <= l.chevron.x - aside));
         }
+    }
+
+    #[test]
+    fn it_changes_the_pc_only_when_it_is_set() {
+        let mut s = Settings {
+            top_bar: TopBar::Always,
+            taskbar_row: false,
+            taskbar_win_key: true,
+            ..Settings::default()
+        };
+        // Todo encendido, pero sin la fila: ni la de prueba hace nada.
+        assert!(s.taskbar_win_key && s.taskbar_hides_dock);
+        let none = Effects {
+            follows_dock: false,
+            hides_dock: false,
+            win_key: false,
+            bar: TopBar::Off,
+        };
+        assert_eq!(effects(&s), none);
+        s.taskbar_row = true;
+        assert!(effects(&s).win_key && effects(&s).hides_dock && effects(&s).follows_dock);
+        assert_eq!(effects(&s).bar, TopBar::Always);
+        (s.taskbar_win_key, s.taskbar_hides_dock) = (false, false);
+        assert!(!effects(&s).win_key && !effects(&s).hides_dock);
     }
 
     #[test]

@@ -17,7 +17,7 @@ use windows::core::{h, RuntimeType, HSTRING};
 use windows::Foundation::{
     AsyncOperationProgressHandler, AsyncOperationWithProgressCompletedHandler, AsyncStatus, IAsyncOperationWithProgress, Uri,
 };
-use windows::Storage::Streams::{DataReader, IBuffer};
+use windows::Storage::Streams::{Buffer, DataReader, IBuffer, InputStreamOptions};
 use windows::Web::Http::Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior, HttpCookieUsageBehavior};
 use windows::Web::Http::{HttpClient, HttpCompletionOption, HttpResponseMessage, IHttpContent};
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
@@ -40,6 +40,16 @@ pub struct Response {
     pub body: String,
     /// Segundos que el servidor pidió esperar (`Retry-After`, delta o fecha HTTP).
     pub retry_after_s: Option<u64>,
+}
+
+/// Lo que contesta [`Client::get_page`].
+#[derive(Clone, PartialEq, Eq)]
+pub enum Page {
+    Body(Vec<u8>),
+    /// A dónde manda el servidor, entero: decide quien pregunta.
+    Moved(String),
+    Status(u16),
+    TooBig,
 }
 
 /// Por qué una petición no produjo respuesta.
@@ -73,6 +83,8 @@ pub struct MtaGuard {
 
 impl MtaGuard {
     pub fn new() -> Self {
+        #[cfg(test)]
+        keep_com();
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if hr == RPC_E_CHANGED_MODE {
             crate::pwarn!("http: called on a single-threaded apartment thread; requests block this thread");
@@ -81,6 +93,17 @@ impl MtaGuard {
         }
         Self { initialized: hr.is_ok() }
     }
+}
+
+/// COM en marcha hasta el final, como en la aplicación, donde lo sostiene el
+/// hilo principal. Sin él, al salir el último hilo de una prueba se descargan
+/// las DLL de WinRT, y las fábricas que `windows` guarda apuntan a la nada.
+#[cfg(test)]
+pub(crate) fn keep_com() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
+    });
 }
 
 impl Default for MtaGuard {
@@ -129,6 +152,24 @@ impl Client {
             Err(_) => HttpClient::new(),
         }
         .map_err(|e| other("could not create an HTTP client", &e))?;
+        Self::with(http, user_agent)
+    }
+
+    /// Para una dirección que es un secreto: no sigue redirecciones por su
+    /// cuenta (podrían ir sin cifrar) ni abre ventanas que pidan contraseña.
+    /// Si Windows no lo admite, no hay cliente.
+    pub fn for_secrets(user_agent: &str) -> Result<Self, FetchError> {
+        let http = filter()
+            .and_then(|f| {
+                f.SetAllowAutoRedirect(false)?;
+                f.SetAllowUI(false)?;
+                HttpClient::Create(&f)
+            })
+            .map_err(|e| other("could not create an HTTP client", &e))?;
+        Self::with(http, user_agent)
+    }
+
+    fn with(http: HttpClient, user_agent: &str) -> Result<Self, FetchError> {
         let headers = http
             .DefaultRequestHeaders()
             .map_err(|e| other("could not set request headers", &e))?;
@@ -154,6 +195,21 @@ impl Client {
         out
     }
 
+    /// GET de hasta `max` bytes de un servidor que no siempre dice cuántos
+    /// manda: se cuentan al llegar. Una redirección se devuelve sin seguirla.
+    pub fn get_page(&self, url: &str, timeout: Duration, max: u64) -> Result<Page, FetchError> {
+        let deadline = Instant::now() + timeout;
+        let uri = Uri::CreateUri(&HSTRING::from(url)).map_err(|e| other("invalid URL", &e))?;
+        let op = self
+            .http
+            .GetWithOptionAsync(&uri, HttpCompletionOption::ResponseHeadersRead)
+            .map_err(classify)?;
+        let resp = wait(&op, deadline)?;
+        let out = read_page(&resp, &uri, deadline, max);
+        let _ = resp.Close();
+        out
+    }
+
     /// GET de un archivo de hasta `max` bytes, contando por dónde va (0 a 100)
     /// desde un hilo del pool. Solo un 200 vale.
     pub fn get_bytes(
@@ -174,6 +230,37 @@ impl Client {
         let out = read_bytes(&resp, deadline, max, progress);
         let _ = resp.Close();
         out
+    }
+}
+
+fn read_page(resp: &HttpResponseMessage, from: &Uri, deadline: Instant, max: u64) -> Result<Page, FetchError> {
+    const PIECE: u32 = 64 * 1024;
+    let status = resp.StatusCode().map_err(|e| other("response without a status", &e))?;
+    let status = status.0.clamp(0, u16::MAX as i32) as u16;
+    if matches!(status, 301 | 302 | 303 | 307 | 308) {
+        // Puede venir a medias ("/otra"): se completa con la de ahora.
+        let to = header(resp, "Location")
+            .and_then(|to| Uri::CreateWithRelativeUri(&from.AbsoluteUri().ok()?, &HSTRING::from(to)).ok())
+            .and_then(|u| u.AbsoluteUri().ok());
+        return Ok(to.map_or(Page::Status(status), |u| Page::Moved(u.to_string_lossy())));
+    }
+    if status != 200 {
+        return Ok(Page::Status(status));
+    }
+    let content = resp.Content().map_err(|e| other("response without a body", &e))?;
+    let stream = wait(&content.ReadAsInputStreamAsync().map_err(classify)?, deadline)?;
+    let piece = Buffer::Create(PIECE).map_err(|e| other("no memory", &e))?;
+    let mut out = Vec::new();
+    loop {
+        let op = stream.ReadAsync(&piece, PIECE, InputStreamOptions::Partial).map_err(classify)?;
+        let got = buffer_bytes(&wait(&op, deadline)?)?;
+        if got.is_empty() {
+            return Ok(Page::Body(out));
+        }
+        if (out.len() + got.len()) as u64 > max {
+            return Ok(Page::TooBig);
+        }
+        out.extend(got);
     }
 }
 
@@ -322,6 +409,53 @@ fn other(what: &str, e: &windows::core::Error) -> FetchError {
         FetchError::Other(format!("{what} (0x{:08X})", e.code().0 as u32))
     } else {
         FetchError::Other(format!("{what}: {msg} (0x{:08X})", e.code().0 as u32))
+    }
+}
+
+/// Respuestas hechas aquí mismo: ninguna sale a la red.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Web::Http::{HttpStatusCode, HttpStringContent};
+
+    fn answer(status: HttpStatusCode, location: Option<&str>, body: &str, max: u64) -> Result<Page, FetchError> {
+        let _com = MtaGuard::new();
+        let resp = HttpResponseMessage::Create(status).unwrap();
+        if let Some(to) = location {
+            let headers = resp.Headers().unwrap();
+            headers
+                .TryAppendWithoutValidation(&HSTRING::from("Location"), &HSTRING::from(to))
+                .unwrap();
+        }
+        resp.SetContent(&HttpStringContent::CreateFromString(&HSTRING::from(body)).unwrap())
+            .unwrap();
+        let from = Uri::CreateUri(&HSTRING::from("https://example.com/a/b.ics")).unwrap();
+        read_page(&resp, &from, Instant::now() + DEFAULT_TIMEOUT, max)
+    }
+
+    #[test]
+    fn a_page_is_read_to_its_end_and_no_further() {
+        // Más que un trozo, para que haya que juntar varios.
+        let body = "BEGIN:VCALENDAR\r\n".repeat(20_000);
+        let len = body.len() as u64;
+        assert!(answer(HttpStatusCode::Ok, None, &body, len) == Ok(Page::Body(body.clone().into_bytes())));
+        assert!(answer(HttpStatusCode::Ok, None, &body, len - 1) == Ok(Page::TooBig));
+        assert!(answer(HttpStatusCode::Ok, None, "", 10) == Ok(Page::Body(Vec::new())));
+        assert!(answer(HttpStatusCode::NotFound, None, "gone", 10) == Ok(Page::Status(404)));
+    }
+
+    #[test]
+    fn a_redirect_is_told_whole_and_not_followed() {
+        let to = |l: &str| answer(HttpStatusCode::Found, Some(l), "", 10);
+        assert!(to("/c.ics?x=1") == Ok(Page::Moved("https://example.com/c.ics?x=1".into())));
+        assert!(to("http://other.example.com/") == Ok(Page::Moved("http://other.example.com/".into())));
+        assert!(answer(HttpStatusCode::Found, None, "", 10) == Ok(Page::Status(302)));
+    }
+
+    #[test]
+    fn a_client_for_secrets_can_be_made() {
+        let _com = MtaGuard::new();
+        assert!(Client::for_secrets("Test/1.0 (Windows)").is_ok());
     }
 }
 

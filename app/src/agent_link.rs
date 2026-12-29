@@ -22,7 +22,7 @@ use crate::window::HELPER_CLASS;
 
 /// "AGNT": la etiqueta del `COPYDATASTRUCT` de un ayudante.
 const TAG: usize = 0x4147_4E54;
-/// Un recado son un nombre, un número y una carpeta.
+/// Un recado son un nombre, unos números, una carpeta y un texto corto.
 const MESSAGE_MAX: usize = 1024;
 /// Lo que se lee de un hook: puede traer un archivo entero.
 const HOOK_MAX: u64 = 32 * 1024 * 1024;
@@ -42,7 +42,8 @@ pub fn run(args: &[String]) -> Option<i32> {
             // Sin `--folder`, la carpeta en la que se lanzó.
             let here = || std::env::current_dir().ok().map(|d| d.display().to_string());
             let folder = arg("--folder").map(str::to_string).or_else(here).unwrap_or_default();
-            Signal::from_event(who, event, arg("--session"), &folder)
+            let signal = Signal::from_event(who, event, arg("--session"), &folder);
+            signal.map(|s| s.with_progress(arg("--progress"), arg("--detail")))
         }
         None => {
             let mut json = Vec::new();
@@ -51,11 +52,16 @@ pub fn run(args: &[String]) -> Option<i32> {
         }
     };
     if let Some(s) = signal {
-        // Buscarla cuesta unos milisegundos: solo si puede haber un aviso.
-        let window = if s.act.may_tell() { crate::shell::window_of_parents() } else { 0 };
+        let window = if s.wants_window() { crate::shell::window_of_parents() } else { 0 };
+        let talk = if who == Helper::Claude.id() {
+            claude_talk()
+        } else {
+            s.talk.clone()
+        };
         send(&Signal {
             at: started_ms(),
             window,
+            talk,
             ..s
         });
     }
@@ -64,6 +70,16 @@ pub fn run(args: &[String]) -> Option<i32> {
         let _ = std::io::stdout().write_all(b"{}");
     }
     Some(0)
+}
+
+/// La conversación de la app de escritorio de Claude que lanzó este hook: ella
+/// se la dice a los suyos. En una terminal no hay ninguna.
+fn claude_talk() -> String {
+    let var = |name| std::env::var(name).unwrap_or_default();
+    if var("CLAUDE_CODE_ENTRYPOINT") != "claude-desktop" {
+        return String::new();
+    }
+    notchi_core::agent::talk_id(Helper::Claude.into(), &var("CLAUDE_CODE_HOST_SESSION_ID"))
 }
 
 /// Si esto es un hook que perdió sus argumentos: Cursor lanza los de Claude

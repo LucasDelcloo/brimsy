@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Neuheiten in Brimsy</title>
+<meta name="description" content="Neu in Brimsy 0.11.0: Maskottchen, die vorspielen, was passiert, deine Taskleiste im Notch, ein Klick zu deinem KI-Helfer, und Timer.">
+<link rel="canonical" href="https://lucasdelcloo.github.io/brimsy/de/whats-new.html">
+<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
+<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/whats-new.html">
+<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimsy/nl/whats-new.html">
+<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimsy/de/whats-new.html">
+<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimsy/fr/whats-new.html">
+<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
+<link rel="icon" type="image/svg+xml" href="../assets/brimsy.svg">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/mascots.js" defer></script>
+<script src="../assets/troupe.js" defer></script>
+<script src="../assets/news.js" defer></script>
+</head>
+<body class="news" data-scene="info" data-lang="de">
+<a class="skip" href="#main">Zum Inhalt</a>
+<header class="top">
+  <a class="brand" href="../de/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
+  <a class="new" href="whats-new.html" aria-current="page">Neuheiten</a>
+  <details class="langs">
+    <summary aria-label="Sprache: Deutsch"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Deutsch<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
+    <ul>
+      <li><a href="../whats-new.html" lang="en" hreflang="en">English</a></li>
+      <li><a href="../es/whats-new.html" lang="es" hreflang="es">Español</a></li>
+      <li><a href="../nl/whats-new.html" lang="nl" hreflang="nl">Nederlands</a></li>
+      <li><a href="../de/whats-new.html" lang="de" hreflang="de" aria-current="page">Deutsch</a></li>
+      <li><a href="../fr/whats-new.html" lang="fr" hreflang="fr">Français</a></li>
+    </ul>
+  </details>
+</header>
+<canvas id="stage" aria-hidden="true"></canvas>
+<main id="main">
+  <h1>Brimsy 0.11.0</h1>
+  <p class="lead">Neu in 0.10 und 0.11, das Wichtigste zuerst. Eine Kachel bringt dich dorthin, wo du es ausprobieren kannst.</p>
+  <div class="tiles">
+    <a href="./#part-plays" style="--c:#ffd3a3"><span class="show" aria-hidden="true"><canvas data-kind="bibi" data-moment="gift"></canvas><canvas data-kind="ollie" data-moment="party"></canvas></span><b>Dein Maskottchen spielt es vor</b><span>Ein Controller, ein Geschenk, eine Schlafmaske oder ein Kaffee, je nachdem, was passiert. Und sechs neue Maskottchen.</span></a>
+    <a href="./#part-taskbar" style="--c:#cdd8ff"><span class="show" aria-hidden="true"><canvas data-kind="ollie" data-moment="idle"></canvas><i><svg viewBox="0 0 24 24"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.3a3.8 3.8 0 0 1 5 0M12 19.5v.01"/></svg><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9a4 4 0 0 1 0 6M17.8 6.5a7.5 7.5 0 0 1 0 11"/></svg><svg viewBox="0 0 24 24"><path d="M4.5 7h12A1.5 1.5 0 0 1 18 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7zM21 10.5v3"/></svg><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></i></span><b>Deine Taskleiste im Notch</b><span>WLAN, Ton, Akku und Kalender, nur ein Wischen entfernt.</span></a>
+    <a href="./#part-team" style="--c:#dccfff"><span class="show" aria-hidden="true"><canvas data-kind="pixel" data-moment="write"></canvas><i class="said">Claude Code<span>schreibt Code</span></i></span><b>Direkt zu deinem KI-Helfer</b><span>Klick auf sein Maskottchen, während er arbeitet, und sein Fenster öffnet sich.</span></a>
+    <a href="./#part-focus" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="bolitas" data-moment="focus"></canvas><i><span class="time" style="color:inherit">25:00</span></i></span><b>Timer und Stoppuhr</b><span>Auf der Pomodoro-Seite, und neben der Uhr, solange sie laufen.</span></a>
+  </div>
+  <section class="group fresh">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c.9 5.3 2.7 7.1 8 8-5.3.9-7.1 2.7-8 8-.9-5.3-2.7-7.1-8-8 5.3-.9 7.1-2.7 8-8z"/></svg>Neu</h2>
+    <ul>
+      <li>In Kopiertem suchen</li>
+      <li>Text aus einem Bild kopieren</li>
+      <li>Mikrofon per Taste stummschalten</li>
+      <li>Der Notch folgt auf andere Bildschirme</li>
+      <li>Eigene Kalender, auch ohne Rusty Files</li>
+      <li>Ein Hinweis vor einem Termin</li>
+      <li>Ein Hinweis, wenn ein Helfer fast voll ist</li>
+      <li>Dateien in der Ablage zippen</li>
+      <li>Zwischen Playern wechseln</li>
+      <li>Eigene Tools zeigen ihren Fortschritt</li>
+      <li>Einstellungen in einer Datei sichern</li>
+      <li>Eine Tour im echten Notch</li>
+    </ul>
+  </section>
+  <div class="pair">
+  <section class="group changed">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/></svg>Geändert</h2>
+    <ul>
+      <li>Neu installiert: Downloads in der Ablage</li>
+      <li>Hinweise haben eigene Bereiche</li>
+      <li>Jede Seite hat ihren eigenen Bereich</li>
+      <li>Der Ladehinweis zeigt einen Laptop</li>
+    </ul>
+  </section>
+  <section class="group fixed">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Behoben</h2>
+    <ul>
+      <li>Bei zwei Playern erscheint der neueste</li>
+      <li>Glas kehrt nach gedrehtem Bildschirm zurück</li>
+      <li>Die Mikrofontaste der Tastatur erscheint immer</li>
+      <li>Ein fertiges Tool wirkt nicht mehr beschäftigt</li>
+      <li>Ein Termin in zwei Kalendern erscheint einmal</li>
+    </ul>
+  </section>
+  </div>
+  <p class="actions"><a class="button" href="./">Ganz Brimsy ansehen</a><a class="alt" href="https://github.com/LucasDelcloo/brimsy/releases">Jede Version und jedes Detail, auf Englisch bei GitHub</a></p>
+</main>
+
+<footer>
+  <p>Brimsy baut auf <a href="https://github.com/NiAlCa/notchi">Notchi</a> von NiAlCa auf und ist ein eigenes Projekt. MIT-Lizenz.</p>
+  <p><a href="whats-new.html">Neuheiten</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Fehler melden</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Sicherheit</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Lizenz</a></p>
+</footer>
+</body>
+</html>

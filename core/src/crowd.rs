@@ -3,6 +3,7 @@
 //! hacerle sitio o cerrar el hueco.
 
 use crate::agent::Act;
+use crate::antics::Antics;
 use crate::seats::Guise;
 use crate::visit::{Moment, Visit, Visits};
 
@@ -172,11 +173,20 @@ impl Crowd {
     }
 
     /// Una caricia a la que está más cerca de `x`, desde el centro.
-    pub fn pet(&mut self, x: f32, now: f64) {
+    pub fn pet(&mut self, x: f32, now: f64, does: Antics) {
         let far = |m: &Member| (m.x(now) - x).abs();
         if let Some(m) = self.members.iter_mut().min_by(|a, b| far(a).total_cmp(&far(b))) {
-            m.visits.pet(now);
+            m.visits.pet(now, does);
         }
+    }
+
+    /// La sesión para la que trabaja la que está más cerca de `x`; `None` si esa
+    /// está a otra cosa.
+    pub fn worker(&self, x: f32, now: f64) -> Option<u64> {
+        let far = |m: &&Member| (m.x(now) - x).abs();
+        let near = self.members.iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        let works = matches!(near.visits.showing()?.moment, Moment::Work(_));
+        (works && near.session != GUEST).then_some(near.session)
     }
 
     pub fn clear(&mut self) {
@@ -192,9 +202,10 @@ impl Crowd {
         self.more
     }
 
-    /// Las que se ven, y a cuánto del centro está cada una.
-    pub fn seats(&self, now: f64) -> impl Iterator<Item = (f32, Visit)> + '_ {
-        self.members.iter().filter_map(move |m| Some((m.x(now), m.visits.showing()?)))
+    /// Las que se ven: de qué sesión es cada una y a cuánto del centro está.
+    pub fn seats(&self, now: f64) -> impl Iterator<Item = (u64, f32, Visit)> + '_ {
+        let one = move |m: &Member| Some((m.session, m.x(now), m.visits.showing()?));
+        self.members.iter().filter_map(one)
     }
 
     /// Si alguna se está corriendo.
@@ -227,7 +238,7 @@ mod tests {
     const D: Doing = (4, None, Act::Web);
 
     fn seen(c: &Crowd, now: f64) -> Vec<(f32, Moment)> {
-        c.seats(now).map(|(x, v)| (x, v.moment)).collect()
+        c.seats(now).map(|(_, x, v)| (x, v.moment)).collect()
     }
 
     #[test]
@@ -237,6 +248,18 @@ mod tests {
         assert_eq!((c.width(), seen(&c, 1.0)), (ALONE_W, vec![(0.0, Moment::Work(Act::Read))]));
         assert!(!c.follow(&[A], true, false, 1.0));
         assert_eq!(c.next_change(), None);
+    }
+
+    #[test]
+    fn a_progress_line_fits_under_each() {
+        use crate::work_line::LINE_W;
+        let mut c = Crowd::default();
+        c.follow(&[A, B, C, D], true, false, 0.0);
+        let at: Vec<f32> = c.seats(9.0).map(|(_, x, _)| x).collect();
+        assert!(at.windows(2).all(|p| p[1] - p[0] >= LINE_W + 10.0));
+        // Sin llegar a las esquinas redondas.
+        assert!(at[0] - LINE_W / 2.0 >= 14.0 - c.width() / 2.0, "{at:?}");
+        assert!(at[2] + LINE_W / 2.0 <= c.width() / 2.0 - 10.0 - MORE_W);
     }
 
     #[test]
@@ -311,11 +334,28 @@ mod tests {
     }
 
     #[test]
+    fn the_one_under_the_pointer_says_which_session_it_works_for() {
+        let mut c = Crowd::default();
+        assert_eq!(c.worker(0.0, 0.0), None);
+        c.follow(&[A, B], true, false, 0.0);
+        assert_eq!((c.worker(-40.0, 1.0), c.worker(40.0, 1.0)), (Some(1), Some(2)));
+        // También mientras se va porque llegó el puntero; no si está a otra cosa.
+        c.hurry(5.0);
+        assert_eq!(c.worker(-40.0, 5.1), Some(1));
+        c.pet(40.0, 5.1, Antics::default());
+        assert_eq!(c.worker(40.0, 5.2), None);
+        // La que viene a contar algo no es de ninguna.
+        let mut c = Crowd::default();
+        c.react(None, Moment::Proud, 0.0);
+        assert_eq!(c.worker(0.0, 1.0), None);
+    }
+
+    #[test]
     fn the_pointer_pets_the_one_under_it_and_then_all_leave() {
         let mut c = Crowd::default();
         c.follow(&[A, B], true, false, 0.0);
         c.hurry(5.0);
-        c.pet(40.0, 5.1);
+        c.pet(40.0, 5.1, Antics::default());
         let moments: Vec<_> = seen(&c, 5.1).into_iter().map(|s| s.1).collect();
         assert_eq!(moments, [Moment::Work(Act::Read), Moment::Petted]);
         assert!(c.tick(6.0) && !c.is_empty());

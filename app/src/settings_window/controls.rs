@@ -124,6 +124,13 @@ pub enum Own {
     Solid(notchi_core::style_presets::SolidPrefs),
 }
 
+/// Una fila, por su sección y su título; sin título, la sección entera.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub section: super::Section,
+    pub row: Option<&'static str>,
+}
+
 #[derive(Default)]
 pub struct Ctl {
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
@@ -167,6 +174,10 @@ pub struct Ctl {
     pub preview: Option<notchi_core::settings::Settings>,
     /// La sección a la que lleva el botón que se acaba de pulsar.
     pub go: Option<super::Section>,
+    /// Lo mismo, a una de sus filas.
+    pub find: Option<Target>,
+    /// La lista elegida en Novedades.
+    pub news: usize,
     /// La melodía del sonido elegido que se oyó la última.
     pub tune: usize,
     /// La casilla que escucha, si hay.
@@ -183,6 +194,8 @@ pub struct Ctl {
     /// La sección que se dibuja: la misma explicación puede salir en dos de
     /// una página, y cada una se despliega por su cuenta.
     pub place: u64,
+    /// La fila con flecha que se acaba de desplegar (para la guía).
+    pub unfolded: Option<WidgetId>,
 }
 
 impl Ctl {
@@ -196,6 +209,7 @@ impl Ctl {
         self.focus_rect = None;
         self.popup = None;
         self.preview = None;
+        self.unfolded = None;
     }
 
     pub fn c(&self) -> &'static SettingsColors {
@@ -411,6 +425,7 @@ impl Ctl {
         let (_, key) = self.focus(r, notchi_core::settings_layout::CARD_R);
         if (resp.clicked || key == Some(CtlKey::Activate)) && !self.told.remove(&id) {
             self.told.insert(id);
+            self.unfolded = Some(id);
         }
         let open = self.slide(ui, id, if self.told.contains(&id) { 1.0 } else { 0.0 });
         if resp.hovered {
@@ -460,6 +475,7 @@ impl Ctl {
         if want && !self.told.contains(&id) {
             self.told.retain(|t| !all.contains(t));
             self.told.insert(id);
+            self.unfolded = Some(id);
             // La que se cierra más arriba ya se dibujó en este fotograma.
             ui.request_anim();
         } else if !want {
@@ -477,25 +493,43 @@ impl Ctl {
 
     /// Una fila con su interruptor que guarda otras debajo, encendida o no: un
     /// clic en la fila las abre o las cierra. Devuelve cuánto se ha desplegado.
-    pub fn fold_beside(&mut self, ui: &mut Ui, id: WidgetId, r: Rect, icon: Icon, (title, sub): (&str, &str), on: &mut bool) -> f32 {
+    pub fn fold_beside(&mut self, ui: &mut Ui, id: WidgetId, r: Rect, icon: Icon, text: (&str, &str), on: &mut bool) -> f32 {
+        let icon = Some((icon, self.c().text));
+        let (open, slot) = self.fold_with(ui, id, r, icon, text, 40.0 + 12.0 + SWITCH_LABEL_W);
+        if let Some(v) = toggle_switch(ui, self, crate::ui::wid_in(id, ".on", 0), slot, *on) {
+            *on = v;
+        }
+        open
+    }
+
+    /// Lo mismo, con el control que sea en el hueco de la derecha, de `w`.
+    /// Devuelve también ese hueco.
+    pub fn fold_with(
+        &mut self,
+        ui: &mut Ui,
+        id: WidgetId,
+        r: Rect,
+        icon: Option<(Icon, Color)>,
+        (title, sub): (&str, &str),
+        w: f32,
+    ) -> (f32, Rect) {
         let c = self.c();
         let resp = ui.interact(id, r, CursorKind::Hand);
         let (_, key) = self.focus(r, notchi_core::settings_layout::CARD_R);
         if (resp.clicked || key == Some(CtlKey::Activate)) && !self.told.remove(&id) {
             self.told.insert(id);
+            self.unfolded = Some(id);
         }
         let open = self.slide(ui, id, if self.told.contains(&id) { 1.0 } else { 0.0 });
         if resp.hovered {
             ui.c.fill_rrect(r, notchi_core::settings_layout::CARD_R, c.hover);
         }
-        let slot = row(ui, r, Some((icon, c.text)), title, Some(sub), 40.0 + 12.0 + SWITCH_LABEL_W, c);
-        if let Some(v) = toggle_switch(ui, self, crate::ui::wid_in(id, ".on", 0), slot, *on) {
-            *on = v;
-        }
+        let slot = row(ui, r, icon, title, Some(sub), w, c);
+        let left = r.x + 18.0 + if icon.is_some() { ICON_STEP } else { 0.0 };
         let w = ui.c.measure(title, &TextStyle::new(14.0), r.w).0;
         let ink = if resp.hovered { c.text } else { c.text2 };
-        chevron(ui, Point::new(r.x + 18.0 + ICON_STEP + w + 13.0, r.y + 23.0), open, ink);
-        open
+        chevron(ui, Point::new(left + w + 13.0, r.y + 23.0), open, ink);
+        (open, slot)
     }
 
     pub fn fold_height(&self, id: WidgetId) -> f32 {
@@ -529,6 +563,7 @@ impl Ctl {
             let (_, key) = self.focus(head, notchi_core::settings_layout::CARD_R);
             if (resp.clicked || key == Some(CtlKey::Activate)) && !self.told.remove(&id) {
                 self.told.insert(id);
+                self.unfolded = Some(id);
             }
             let open = self.slide(ui, id, if self.told.contains(&id) { 1.0 } else { 0.0 });
             let mut full = head;
@@ -627,6 +662,8 @@ pub fn row(ui: &mut Ui, r: Rect, icon: Option<(Icon, Color)>, title: &str, subti
     let right_w = ctl_w.min(r.w * 0.6);
     let text_w = (r.right() - right_w - 36.0 - x).max(40.0);
     let title_st = TextStyle::new(14.0).color(c.text);
+    #[cfg(test)]
+    super::search::check_room(ui, title, subtitle, text_w);
     match subtitle {
         Some(sub) => {
             ui.c.text(title, Rect::new(x, r.y + 12.0, text_w, 20.0), &title_st);

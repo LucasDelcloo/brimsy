@@ -67,6 +67,12 @@ pub fn tip(ui: &mut Ui, id: WidgetId, r: Rect, text: impl FnOnce() -> String) {
     }
 }
 
+/// Dice `text` junto a `r` ya, sin esperar al puntero: el resultado de lo que se
+/// acaba de pulsar ahí.
+pub fn say(ui: &mut Ui, r: Rect, text: &str) {
+    ui.input.tips.now = Some((r, text.to_string()));
+}
+
 /// Lo pinta, encima de todo lo demás.
 pub fn draw(ui: &mut Ui, body: Rect) {
     let Some((at, text)) = ui.input.tips.now.take().filter(|t| !t.1.is_empty()) else {

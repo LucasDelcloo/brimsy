@@ -9,6 +9,8 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const STOP = Symbol("stop");
   const start = $("demo");
+  // What the scenes sound like that have no part of their own in the music.
+  const SOUND = { plays: "water", taskbar: "aside" };
   const smooth = (k) => (1 - Math.cos(Math.PI * k)) / 2;
   const even = (k) => k;
 
@@ -65,7 +67,8 @@
       const into = scene(name) ? Math.max(r.height - innerHeight, 0) * p : -innerHeight * 0.18;
       const to = scrollY + r.top + into;
       scrollTo(0, calm.matches ? to : from + (to - from) * ease(k));
-      tune?.scene(document.body.dataset.scene);
+      const { scene: here } = document.body.dataset;
+      tune?.scene(SOUND[here] ?? here);
       each?.(k);
     }, till);
   }
@@ -116,6 +119,14 @@
       const hill = scene("start").querySelector(".hill");
       if (hill.offsetParent) await go(hill, "boop", 4, 0.8);
       await over(0.9);
+    },
+    async function plays() {
+      await glide("plays", 0.03, 1.7);
+      await over(1.1);
+      const next = Array.from({ length: 9 }, (_, i) => ((i + 1) / 10 - 0.03) / 0.94);
+      await glide("plays", 0.97, 15, { ease: even, each: marks(next, (n) => tune?.boop([4, 0, 7, 4, 9, 7, 0, 4, 12][n])) });
+      tune?.cheer();
+      await over(1.6);
     },
     async function focus() {
       // The clock stands still until it is really there, and then runs in one go.
@@ -208,6 +219,25 @@
       tune?.back();
       await over(2.3);
     },
+    async function taskbar() {
+      await glide("taskbar", 0, 1.7);
+      await over(0.9);
+      const off = Array.from({ length: 7 }, (_, i) => 0.3 + 0.05 * i);
+      await glide("taskbar", 0.2, 2.6, { ease: even, each: marks(off, (n) => tune?.toss([0, 2, 4, 7, 9, 12, 14][n])) });
+      await over(0.7);
+      const [, sound, , month, bell] = $("taskbar").querySelectorAll("button.fly");
+      await go(sound, "click", undefined, 0.9);
+      await over(0.9);
+      await go(month, "click", undefined, 0.5);
+      await over(0.9);
+      await go(bell, "click", undefined, 0.45);
+      await over(0.8);
+      const moon = $("taskbar").querySelector('[data-flip="moon"]');
+      await go(moon, "boop", 0, 0.6);
+      await over(1.3);
+      await press(moon, "boop", 4);
+      await over(0.7);
+    },
     async function aside() {
       await glide("aside", 0.5, 1.7);
       await over(0.3);
@@ -222,11 +252,11 @@
       const picks = $("picks").children;
       await go(tints[4], "boop", 0);
       await over(0.3);
-      await go(picks[2], "boop", 4);
+      await go(picks[6], "boop", 4);
       await over(0.4);
       await go(tints[6], "boop", 7);
       await over(0.3);
-      await go(picks[3], "boop", 12);
+      await go(picks[9], "boop", 12);
       await over(0.3);
       const size = $("size");
       await point(size, 0.5);

@@ -25,7 +25,9 @@ use windows::Win32::System::Threading::{
     GetCurrentProcessId, GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow, PROPERTYKEY};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{
+    Common::ITEMIDLIST, ILClone, ILCreateFromPathW, ILFindLastID, ILFree, ILRemoveLastID, SHOpenFolderAndSelectItems, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetLastActivePopup, GetWindow,
     GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
@@ -169,6 +171,28 @@ pub fn open_uri(page: Uri) {
     }
 }
 
+/// Abre la conversación de un ayudante en su app: `link` sale de
+/// `agent::talk_link`, que solo deja pasar las suyas. No se apunta cuál.
+pub fn open_link(link: String) {
+    // Ya, y no en el hilo: Windows solo lo deja mientras el clic es lo último
+    // que pasó.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    let open = move || unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let r = ShellExecuteW(None, w!("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL);
+        match r.0 as isize {
+            ..=32 => crate::pwarn!("shell: the conversation did not open ({})", r.0 as isize),
+            _ => crate::pinfo!("shell: conversation opened"),
+        }
+        if com {
+            CoUninitialize();
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("notchi-shell".into()).spawn(open) {
+        crate::pwarn!("shell: no thread: {e}");
+    }
+}
+
 /// La app Configuración de Windows.
 const WINDOWS_SETTINGS: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 /// Lo que se espera a que salga: con el disco ocupado tarda varios segundos.
@@ -257,6 +281,60 @@ pub fn open(path: &str) {
     }
 }
 
+/// Abre la carpeta de la primera con todas las suyas marcadas, sin esperar.
+pub fn show_in_folder(paths: Vec<String>) {
+    if paths.is_empty() || !paths.iter().all(|p| openable(p)) {
+        crate::pwarn!("shell: show refused (not an absolute path)");
+        return;
+    }
+    if IN_FLIGHT.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
+        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+        crate::pwarn!("shell: show refused ({MAX_IN_FLIGHT} calls still running)");
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("notchi-shell".into()).spawn(move || {
+        unsafe {
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+            if let Err(e) = select_in_folder(&notchi_core::shelf::beside_first(&paths)) {
+                crate::pwarn!("shelf: show in folder failed ({:#010x})", e.code().0);
+            }
+            if com {
+                CoUninitialize();
+            }
+        }
+        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+    });
+    if let Err(e) = spawned {
+        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+        crate::pwarn!("shell: show thread failed to start: {e}");
+    }
+}
+
+/// Todas de la misma carpeta. Las que ya no estén se quedan fuera.
+unsafe fn select_in_folder(paths: &[&str]) -> windows::core::Result<()> {
+    /// Un sitio del Shell, que se libera al soltarse.
+    struct Place(*mut ITEMIDLIST);
+    impl Drop for Place {
+        fn drop(&mut self) {
+            unsafe { ILFree(Some(self.0)) }
+        }
+    }
+    let place = |p: &str| {
+        let id = unsafe { ILCreateFromPathW(&HSTRING::from(p)) };
+        (!id.is_null()).then_some(Place(id))
+    };
+    let items: Vec<Place> = paths.iter().filter_map(|p| place(p)).collect();
+    let Some(folder) = items.first().map(|p| Place(ILClone(p.0))) else {
+        return Err(windows::Win32::Foundation::ERROR_FILE_NOT_FOUND.to_hresult().into());
+    };
+    if folder.0.is_null() || !ILRemoveLastID(Some(folder.0)).as_bool() {
+        return Err(windows::Win32::Foundation::E_FAIL.into());
+    }
+    let names: Vec<*const ITEMIDLIST> = items.iter().map(|p| ILFindLastID(p.0) as *const _).collect();
+    SHOpenFolderAndSelectItems(folder.0, Some(&names), 0)
+}
+
 /// `System.AppUserModel.ID`: la app a la que pertenece una ventana.
 const PKEY_APP_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
@@ -326,12 +404,35 @@ fn bring(root: HWND) -> bool {
 /// Trae al frente la ventana en la que trabaja un ayudante: la que dijo él
 /// (`window_of_parents`) o, si ya no está, una de su app (`exe`, sin `.exe`).
 pub fn show_agent_window(window: i64, exe: Option<&str>) -> bool {
-    let told = HWND(window as *mut core::ffi::c_void);
-    if window != 0 && unsafe { IsWindow(told).as_bool() && IsWindowVisible(told).as_bool() } {
-        bring(told);
+    if still_there(window) {
+        bring(HWND(window as *mut core::ffi::c_void));
         return true;
     }
     exe.is_some_and(|exe| show_window(exe, ""))
+}
+
+/// Si la ventana que dijo un ayudante sigue abierta. No espera a su programa.
+pub fn still_there(window: i64) -> bool {
+    let told = HWND(window as *mut core::ffi::c_void);
+    window != 0 && unsafe { IsWindow(told).as_bool() && IsWindowVisible(told).as_bool() }
+}
+
+/// Si esa ventana es de la app del paquete `package`, y no una terminal con el
+/// mismo ayudante dentro.
+pub fn is_app_window(window: i64, package: &str) -> bool {
+    let mut pid = 0;
+    if still_there(window) {
+        unsafe { GetWindowThreadProcessId(HWND(window as *mut core::ffi::c_void), Some(&mut pid)) };
+    }
+    let id = (pid != 0).then(|| process_identity(pid)).flatten().and_then(|(_, id)| id);
+    id.is_some_and(|id| id.starts_with(package))
+}
+
+/// Cuáles de esos programas (`exe`, sin `.exe`) tienen una ventana que traer.
+/// Recorre el escritorio entero: fuera del hilo de la ventana.
+pub fn with_a_window(exes: &[&str]) -> Vec<bool> {
+    let infos: Vec<WindowInfo> = desktop_windows().into_iter().map(|w| w.info).collect();
+    exes.iter().map(|exe| pick_window(&infos, exe, "").is_some()).collect()
 }
 
 /// Más padres no tiene un programa lanzado desde una terminal o una app.

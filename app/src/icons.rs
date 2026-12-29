@@ -85,6 +85,7 @@ pub enum Icon {
     /// Las secciones de la ventana de ajustes (D108): pantalla, paleta,
     /// cuatro cuadros (páginas), campana (avisos), la cara de la mascota e "i".
     Monitor,
+    Laptop,
     Palette,
     Grid,
     Bell,
@@ -119,6 +120,10 @@ pub enum Icon {
     Power,
     /// Una flecha que baja a una raya: guardar en una carpeta.
     Save,
+    /// Una letra entre cuatro esquinas: leer el texto de una imagen.
+    TextScan,
+    /// Una caja con su tapa: un zip.
+    Zip,
 }
 
 pub struct Part {
@@ -292,6 +297,10 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M12 16.5v4"),
             s("M8.5 20.5h7"),
         ],
+        Laptop => p![
+            s("M6.2 5h11.6a1.4 1.4 0 0 1 1.4 1.4V15H4.8V6.4A1.4 1.4 0 0 1 6.2 5z"),
+            s("M2.4 15h19.2v1.4a2.1 2.1 0 0 1-2.1 2.1h-15a2.1 2.1 0 0 1-2.1-2.1z"),
+        ],
         Palette => p![
             s("M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.7 1.8-1.6c0-.5-.2-.9-.5-1.2c-.3-.3-.5-.7-.5-1.2c0-.9.8-1.7 1.7-1.7h2A4.5 4.5 0 0 0 21 10.8C21 6.5 17 3 12 3z"),
             f("M6.2 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0"),
@@ -319,6 +328,11 @@ pub fn parts(icon: Icon) -> &'static [Part] {
         Activity => p![s("M3 12.5h4l3-7.5l4.5 14l2.5-6.5h4")],
         Terminal => p![s("M3.5 5h17v14h-17z"), s("M7.5 9.5l3 2.5-3 2.5"), s("M13 15h3.5")],
         Disk => p![s("M3.5 7h17v10h-17z"), s("M7 13.5h5"), f("M15.6 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0")],
+        Zip => p![
+            s("M3.5 4.5h17v4.5h-17z"),
+            s("M5 9v9.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"),
+            s("M10 13h4"),
+        ],
         Contrast => p![s("M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0"), f("M12 3.5a8.5 8.5 0 0 1 0 17z")],
         Sunset => p![
             s("M3 18.5h18"),
@@ -345,6 +359,10 @@ pub fn parts(icon: Icon) -> &'static [Part] {
         Lock => p![s("M5.5 11h13v9h-13z"), s("M8.5 11V8a3.5 3.5 0 0 1 7 0v3")],
         Power => p![s("M12 3v8.5"), s("M7 6.2a8 8 0 1 0 10 0")],
         Save => p![s("M12 4v11"), s("M7.5 10.8L12 15.3l4.5-4.5"), s("M5 19.8h14")],
+        TextScan => p![
+            s("M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"),
+            s("M8.5 9h7M12 9v6.5"),
+        ],
         Search => p![s("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0"), s("M15.3 15.3L20 20")],
         Shield => p![s("M12 3l7.5 2.8v5.7c0 4.6-3.2 7.9-7.5 9.5-4.3-1.6-7.5-4.9-7.5-9.5V5.8z")],
         Wired => p![
@@ -462,12 +480,14 @@ mod tests {
         Icon::Scales,
         Icon::CapsLock,
         Icon::Monitor,
+        Icon::Laptop,
         Icon::Palette,
         Icon::Grid,
         Icon::Bell,
         Icon::Face,
         Icon::Info,
         Icon::Sparkle,
+        Icon::TextScan,
     ];
 
     #[test]

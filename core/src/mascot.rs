@@ -21,6 +21,8 @@ pub const GREET_S: f64 = 0.9;
 pub const DOZE_S: f64 = 0.4;
 /// El bostezo de antes de dormirse.
 pub const YAWN_S: f64 = 1.8;
+/// De madrugada no bosteza: da cabezadas, se despierta a medias y se rinde.
+pub const NOD_S: f64 = 3.6;
 /// Dormida, respira hondo cada tanto; pasado un rato, ya ni eso: se queda
 /// quieta y no cuesta nada, aunque el usuario tarde horas en volver.
 const BREATH_EVERY_S: f64 = 12.0;
@@ -76,6 +78,11 @@ pub fn sleep_after_at(secs: f64, hour: u8) -> f64 {
     }
 }
 
+/// Si a la hora `hour` es tan tarde que da cabezadas.
+pub fn late_at(hour: u8) -> bool {
+    !(5..23).contains(&hour)
+}
+
 /// Lo que se ve junto a la cara.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extra {
@@ -92,14 +99,31 @@ pub enum Extra {
     Prompt,
     Lens,
     Question,
+    /// La luna de quien duerme.
+    Moon,
 }
 
 impl Extra {
     /// Si se queda mientras dure, en vez de aparecer e irse sola.
     pub fn stays(self) -> bool {
         use Extra::*;
-        matches!(self, Dots | Page | Pencil | Prompt | Lens | Question)
+        matches!(self, Dots | Page | Pencil | Prompt | Lens | Question | Moon)
     }
+}
+
+/// Lo que crecen del todo los ojos a oscuras: caben en todas las caras.
+const BIG_EYES: f32 = 0.55;
+
+/// Lo que lleva puesto.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wear {
+    /// Gafas de sol.
+    Shades,
+    Headphones,
+    /// El antifaz de dormir.
+    SleepMask,
+    /// El gorro de fiesta.
+    PartyHat,
 }
 
 /// Cómo está la mascota en un instante.
@@ -121,8 +145,14 @@ pub struct Pose {
     pub mouth: f32,
     /// Cuánto se agrandan los ojos (0 a 1): un susto.
     pub wide: f32,
-    /// Las cejas de preocupación (0 a 1).
+    /// Los ojos enormes, y las pupilas con ellos (0 a 1): a oscuras.
+    pub big: f32,
+    /// Las cejas: de preocupación (hasta 1) o de empeño, y hasta de enfado
+    /// (hasta -1).
     pub brow: f32,
+    /// El guiño: cuánto se cierra el ojo izquierdo (hasta -1) o el derecho
+    /// (hasta 1).
+    pub wink: f32,
     /// Lo que se mueve la cara entera, hacia abajo y a la derecha (dp).
     pub bob: f32,
     pub sway: f32,
@@ -140,6 +170,10 @@ pub struct Pose {
     /// Cuánto se ve lo que la acompaña: entre dos cosas, una se va y luego
     /// llega la otra.
     pub extra_on: f32,
+    /// Lo que lleva puesto, y cuánto: de encima de la cabeza (0) a su sitio (1).
+    pub wear: Option<(Wear, f32)>,
+    /// El color de la luz de Pixel, si tiene algo que decir.
+    pub lamp: Option<u32>,
 }
 
 impl Pose {
@@ -154,7 +188,9 @@ impl Pose {
             look_y: 0.0,
             mouth: 0.0,
             wide: 0.0,
+            big: 0.0,
             brow: 0.0,
+            wink: 0.0,
             bob: 0.0,
             sway: 0.0,
             tilt: 0.0,
@@ -163,6 +199,8 @@ impl Pose {
             spin: None,
             extra: None,
             extra_on: 1.0,
+            wear: None,
+            lamp: None,
         }
     }
 
@@ -188,6 +226,15 @@ impl Pose {
             Some(_) => (to.extra, to.extra_on * (t - OUT) / (1.0 - OUT)),
             None => (to.extra, to.extra_on * t),
         };
+        // Lo puesto sube y se va, o baja a su sitio; de una cosa a otra, por turnos.
+        let wear = match (self.wear, to.wear) {
+            (Some((a, k)), Some((b, to))) if a == b => Some((a, k + (to - k) * t)),
+            (Some((a, k)), None) => Some((a, k * (1.0 - t))),
+            (Some((a, k)), Some(_)) if t < 0.5 => Some((a, k * (1.0 - 2.0 * t))),
+            (Some(_), Some((b, k))) => Some((b, k * (2.0 * t - 1.0))),
+            (None, b) => b.map(|(b, k)| (b, k * t)),
+        }
+        .filter(|w| w.1 > 0.0);
         let t = smoothstep(t);
         let mix = |a: f32, b: f32| a + (b - a) * t;
         Pose {
@@ -199,7 +246,9 @@ impl Pose {
             look_y: mix(self.look_y, to.look_y),
             mouth: mix(self.mouth, to.mouth),
             wide: mix(self.wide, to.wide),
+            big: mix(self.big, to.big),
             brow: mix(self.brow, to.brow),
+            wink: mix(self.wink, to.wink),
             bob: mix(self.bob, to.bob),
             sway: mix(self.sway, to.sway),
             tilt: mix(self.tilt, to.tilt),
@@ -208,7 +257,24 @@ impl Pose {
             spin: to.spin,
             extra,
             extra_on,
+            wear,
+            lamp: to.lamp,
         }
+    }
+
+    /// Cuánto crecen los ojos, si un susto los agranda `fright`.
+    pub fn eyes(&self, fright: f32) -> f32 {
+        1.0 + fright * self.wide + BIG_EYES * self.big
+    }
+
+    /// Y las pupilas: solo a oscuras.
+    pub fn pupils(&self) -> f32 {
+        1.0 + BIG_EYES * self.big
+    }
+
+    /// Los ojos que son un punto oscuro: si no crecen más, no se nota.
+    pub fn beads(&self, fright: f32) -> f32 {
+        self.eyes(fright) + 0.4 * self.big
     }
 
     /// Los párpados: lo abiertos que están los ojos (0 a 1) y, ya cerrados,
@@ -224,6 +290,17 @@ impl Pose {
             0.0
         };
         (open, bend)
+    }
+
+    /// Los de un ojo solo (`side`: -1 el izquierdo, 1 el derecho): el que
+    /// guiña se cierra como al sonreír.
+    pub fn lids_of(&self, side: f32) -> (f32, f32) {
+        let wink = (self.wink * side).clamp(0.0, 1.0);
+        Pose {
+            smile: self.smile.max(wink * (1.0 - self.asleep)),
+            ..*self
+        }
+        .lids()
     }
 }
 
@@ -306,6 +383,8 @@ pub struct Mascot {
     greet_from: Pose,
     /// Tras saludar no se va: se queda de visita.
     stays: bool,
+    /// Es muy tarde: se duerme a cabezadas.
+    late: bool,
 }
 
 impl Mascot {
@@ -317,7 +396,13 @@ impl Mascot {
             greet_at: None,
             greet_from: Pose::awake(),
             stays: false,
+            late: false,
         }
+    }
+
+    /// La de una noche larga (`late_at`).
+    pub fn late(self, late: bool) -> Self {
+        Self { late, ..self }
     }
 
     /// Cuándo entró en reposo.
@@ -346,7 +431,7 @@ impl Mascot {
     }
 
     fn yawn_at(&self) -> f64 {
-        (self.sleep_at() - YAWN_S).max(self.entered)
+        (self.sleep_at() - if self.late { NOD_S } else { YAWN_S }).max(self.entered)
     }
 
     /// Los parpadeos hasta dormirse: cuándo empiezan y, si tras él mira a un
@@ -396,6 +481,14 @@ impl Mascot {
                     };
                     morph(self.greet_from, to, t, MORPH_S)
                 }
+            };
+        }
+        if self.late && now >= self.yawn_at() {
+            let nod = nodding((now - self.yawn_at()) as f32);
+            return Pose {
+                hidden: rising(now - self.entered),
+                stretch: self.breathing(now).map_or(0.0, breath),
+                ..nod
             };
         }
         let asleep = smoothstep(((now - self.sleep_at()) / DOZE_S) as f32);
@@ -515,6 +608,30 @@ impl Mascot {
     /// El saludo terminó.
     pub fn greeting_done(&self, now: f64) -> bool {
         self.greet_at.is_some_and(|(g, how)| now >= g + self.greet_secs(how))
+    }
+}
+
+/// Dando cabezadas a los `t` segundos: los ojos se cierran y la cabeza cae, se
+/// despierta a medias y vuelve a caer, ya dormida.
+fn nodding(t: f32) -> Pose {
+    let part = |from: f32, secs: f32| smoothstep((t - from) / secs);
+    let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+    let heavy = match t {
+        t if t < 1.45 => part(0.0, 1.45),
+        t if t < 1.65 => mix(1.0, 0.1, part(1.45, 0.2)),
+        t if t < 1.85 => mix(0.1, 0.25, part(1.65, 0.2)),
+        _ => mix(0.25, 1.0, part(1.85, 1.3)),
+    };
+    let jolt = (std::f32::consts::PI * ((t - 1.45) / 0.4).clamp(0.0, 1.0)).sin();
+    Pose {
+        open: mix(1.0, 0.65, part(0.0, 0.3)) * (1.0 - heavy),
+        asleep: smoothstep((heavy - 0.82) / 0.18),
+        bob: 2.8 * heavy - jolt,
+        tilt: -7.5 * heavy,
+        cheeks: mix(0.75, 0.45, heavy),
+        extra: Some((Extra::Moon, 0.5)),
+        extra_on: 0.85 * part(0.0, 0.4),
+        ..Pose::awake()
     }
 }
 
@@ -718,5 +835,17 @@ mod tests {
     fn rest_wait_counts_down() {
         assert_eq!(rest_wait(30.0, 90.0), 60.0);
         assert_eq!(rest_wait(120.0, 90.0), 0.0);
+    }
+
+    #[test]
+    fn a_wink_shuts_one_eye_only() {
+        let p = Pose {
+            wink: 1.0,
+            ..Pose::awake()
+        };
+        assert_eq!(p.lids_of(-1.0), Pose::awake().lids(), "el otro sigue igual");
+        assert_eq!(p.lids_of(1.0), (0.0, 1.0), "cerrado, sonriendo");
+        let slept = Pose { asleep: 1.0, ..p };
+        assert_eq!(slept.lids_of(1.0), slept.lids(), "dormida no guiña");
     }
 }

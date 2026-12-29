@@ -356,6 +356,13 @@ impl Todo {
         self.tasks.iter().filter(|t| !t.done).count()
     }
 
+    /// Si con la que se acaba de hacer, que era para `due`, no queda nada para
+    /// hoy. Las de otro día no cuentan; una sin día, solo si era la última.
+    pub fn day_is_done(&self, due: Option<Date>, today: Date) -> bool {
+        let left = self.tasks.iter().any(|t| !t.done && t.date.is_some_and(|d| d <= today));
+        !left && due.map_or(self.open_count() == 0, |d| d <= today)
+    }
+
     /// Una tarea nueva en la lista por defecto. `None` si el título queda
     /// vacío o ya hay `MAX_OPEN` abiertas.
     pub fn add(&mut self, title: &str, date: Option<Date>, now: LocalDateTime) -> Option<u64> {
@@ -1432,6 +1439,22 @@ mod tests {
         let id = t.add("r", date, at(2026, 10, 20, 8, 0)).unwrap();
         assert!(t.set_repeat(id, repeat, day(2026, 10, 28)));
         id
+    }
+
+    #[test]
+    fn the_day_is_done_with_its_last_task() {
+        let (now, today, later) = (at(2026, 10, 28, 9, 30), day(2026, 10, 28), day(2026, 10, 30));
+        let mut t = Todo::default();
+        let a = t.add("a", Some(today), now).unwrap();
+        let b = t.add("b", Some(day(2026, 10, 27)), now).unwrap();
+        let c = t.add("c", Some(later), now).unwrap();
+        t.check(a, now);
+        assert!(!t.day_is_done(Some(today), today), "queda una de ayer");
+        t.check(b, now);
+        assert!(t.day_is_done(Some(today), today), "la de pasado mañana no cuenta");
+        assert!(!t.day_is_done(None, today), "una sin día no acaba el día");
+        t.check(c, now);
+        assert!(!t.day_is_done(Some(later), today) && t.day_is_done(None, today));
     }
 
     #[test]

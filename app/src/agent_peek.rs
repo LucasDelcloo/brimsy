@@ -6,6 +6,7 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::{AppState, PeekKind};
 use crate::ui::Ui;
+use notchi_core::acting::Play;
 use notchi_core::agent::{Notice, NoticeKind};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::mascot::Pose;
@@ -40,6 +41,7 @@ fn told(n: &Notice, name: &str) -> (String, String) {
         from: n.from,
         window: n.window,
         session: n.session,
+        detail: n.detail.clone(),
     }))
 }
 
@@ -50,13 +52,24 @@ pub fn draw(ui: &mut Ui, st: &AppState, body: Rect, n: &Notice) -> bool {
         return false;
     };
     let awake = Pose::awake();
+    // Sin su escena da el aviso igual, quieta.
+    let mut act = |p: Play| {
+        if p.comes(&st.settings) {
+            crate::acting::pose(ui, st, p)
+        } else {
+            awake
+        }
+    };
     let (pose, icon, color) = match n.kind {
-        NoticeKind::Done(_) => (Pose::happy(), Icon::CheckCircle, palette::GREEN),
-        NoticeKind::Wait => (Pose { wide: 0.6, ..awake }, Icon::Bell, palette::ORANGE),
-        _ => (Pose { brow: 1.0, ..awake }, Icon::Info, palette::RED),
+        NoticeKind::Done(_) => (act(Play::Cheer), Icon::CheckCircle, palette::GREEN),
+        NoticeKind::Wait => (act(Play::Nudge), Icon::Bell, palette::ORANGE),
+        NoticeKind::Full(_) => (Pose { brow: 0.6, ..awake }, Icon::Info, palette::ORANGE),
+        _ => (act(Play::Oops), Icon::Info, palette::RED),
     };
     let cy = body.y + 30.0;
-    let face = Rect::from_center(Point::new(body.x + 42.0, cy), 60.0, 30.0);
+    // El signo de interrogación, entre ella y el texto.
+    let x = if n.kind == NoticeKind::Wait { 36.0 } else { 42.0 };
+    let face = Rect::from_center(Point::new(body.x + x, cy), 60.0, 30.0);
     crate::mascot::draw_look(ui, face, pose, look.kind, look.tint);
     ui.c.icon(icon, Rect::from_center(Point::new(body.right() - 26.0, cy), 18.0, 18.0), color);
     let (title, sub) = told(n, &look.name);
@@ -70,7 +83,7 @@ pub fn draw(ui: &mut Ui, st: &AppState, body: Rect, n: &Notice) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notchi_core::agent::Who;
+    use notchi_core::agent::{Filling, Who};
     use notchi_core::agent_hooks::Helper;
     use notchi_core::settings::MascotKind;
 
@@ -82,6 +95,7 @@ mod tests {
             from: Who::Built(Helper::Claude),
             window: 0,
             session: 0,
+            detail: String::new(),
         }
     }
 
@@ -92,6 +106,27 @@ mod tests {
         assert_eq!(sub, "Claude · notes · 1 min");
         assert_eq!(told(&notice("", NoticeKind::Wait), "Clem").1, "Claude");
         assert!(told(&notice("notes", NoticeKind::Wait), " ").0.starts_with("Claude "));
+        let _en = notchi_core::i18n::scoped(notchi_core::i18n::Lang::En);
+        let full = |what| NoticeKind::Full(what);
+        let sub = told(&notice("notes", full(Filling::Context(87))), "Clem").1;
+        assert_eq!(sub, "Context 87% · Claude · notes");
+        let (title, sub) = told(&notice("5 hours · resets 14:30", full(Filling::Limit)), "");
+        assert_eq!(
+            (title.as_str(), sub.as_str()),
+            ("Claude is near its limit", "5 hours · resets 14:30")
+        );
+    }
+
+    #[test]
+    fn what_the_tool_told_is_the_second_line() {
+        let with = |kind| Notice {
+            detail: "812 photos".into(),
+            ..notice("notes", kind)
+        };
+        for name in ["", "Clem"] {
+            assert_eq!(told(&with(NoticeKind::Done(Some(65))), name).1, "812 photos");
+            assert_eq!(told(&with(NoticeKind::Fail), name).1, "812 photos");
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 # Plantilla para winget
 
-Three manifests with placeholders (`<VERSION>`, `<SHA256_X64>`, `<SHA256_ARM64>`; the hashes are in the release's
-`SHA256SUMS.txt`). Fill them in once a release is published, check them with `winget validate`, and submit them by
-hand to `microsoft/winget-pkgs`. Nothing here is submitted automatically.
+Three manifests with placeholders. Once a release is published, `./tools/winget.ps1 -Version X.Y.Z` fills them in with
+the hashes of that release and checks them with `winget validate`. Submit the folder it names by hand to
+`microsoft/winget-pkgs`. Nothing here is submitted automatically.

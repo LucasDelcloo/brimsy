@@ -34,6 +34,8 @@ pub enum Mode {
     Planner,
     /// El panel de un botón de la fila de la barra de tareas.
     Panel(notchi_core::panels::Kind),
+    /// La visita guiada, por un paso.
+    Tour(notchi_core::tour::Step),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,11 +44,18 @@ pub enum PeekKind {
     Water,
     /// "Time's up" de una tarea (spec 6.4, D75): Snooze y Done.
     Task(u64),
+    /// Lo que se contestó a ese aviso, que la mascota celebra o bosteza
+    /// (`notchi_core::scenes`): su título, y si está hecha.
+    TaskTold { title: String, done: bool },
+    /// Una cita está al caer: un clic enseña su día en el calendario.
+    Appointment(notchi_core::ical::Occurrence),
     /// Toca moverse un poco (`notchi_core::moves`): con botón Vale.
     Move,
     /// "¿Iniciar Notchi con Windows?", una vez, como complemento de Rusty
     /// Files (D148): No y Sí.
     AskAutostart,
+    /// El saludo de la visita guiada: verla o saltarla.
+    Tour,
     /// "¿Conectar sus ayudantes de IA?", los que tenía en Notchi: No y Sí.
     AskLinks,
     /// Ha salido una versión nueva (su número).
@@ -58,6 +67,8 @@ pub enum PeekKind {
     /// Una descarga terminó y está en el Estante (`kept`), con otras `more`:
     /// un clic lo abre.
     Download { name: String, more: usize, kept: bool },
+    /// El zip que se pidió en el Estante, con su nombre (vacío si no pudo ser).
+    Zip { name: String, end: crate::pages::shelf::ZipEnd },
     /// Un recorte de pantalla recién copiado (`AppState::snip`).
     Snip,
     /// Un ayudante de IA acabó, falló o espera una respuesta.
@@ -102,10 +113,14 @@ pub enum HudKind {
 pub enum Did {
     /// "No molestar", activado o no.
     Dnd(bool),
-    /// El temporizador, en marcha o en pausa.
+    /// El temporizador (el Pomodoro), en marcha o en pausa.
     Timer(bool),
+    /// El temporizador suelto o el cronómetro, en marcha o en pausa.
+    Clock(notchi_core::stopclock::Choice, bool),
     /// Fijado apartado, o suelto.
     Aside(bool),
+    /// El micrófono, como ha quedado.
+    Mic(notchi_core::microphone::State),
     /// Un trago: lo que va hoy y el objetivo (ml).
     Drank(u32, u32),
 }
@@ -231,7 +246,8 @@ pub fn apply_media(st: &mut AppState, session: Option<MediaSession>) -> bool {
     };
     match (st.media.take(), session) {
         (Some(old), Some(mut new)) if !changed => {
-            if new.art.is_none() {
+            // La misma canción en otro programa trae su propia imagen.
+            if new.art.is_none() && old.app_id == new.app_id {
                 new.art = old.art;
                 new.art_color = old.art_color;
                 new.video_pending = old.video_pending;
@@ -286,6 +302,7 @@ pub fn apply_lyrics(st: &mut AppState, track_key: &str, result: LyricsResult) {
 pub struct PageUiState {
     pub header: crate::pages::header::HeaderUi,
     pub music: crate::pages::music::MusicUi,
+    pub clocks: crate::pages::stopclock::ClocksUi,
     pub water: crate::pages::water::WaterUi,
     pub lyrics: crate::pages::lyrics::LyricsUi,
     pub todo: crate::pages::todo::TodoUi,
@@ -295,6 +312,7 @@ pub struct PageUiState {
     pub panels: crate::pages::panels::PanelsUi,
     pub devices: crate::pages::devices::DevicesUi,
     pub agents: crate::pages::agents::AgentsUi,
+    pub tour: crate::pages::tour::TourUi,
 }
 
 pub struct AppState {
@@ -313,6 +331,8 @@ pub struct AppState {
     /// Lo que llevan gastado los ayudantes de IA, de la última vez que se miró
     /// su página.
     pub usage: Vec<(notchi_core::agent_hooks::Helper, notchi_core::usage::Usage)>,
+    /// Desde cuáles se puede ir a su ventana.
+    pub doors: crate::agent_doors::Doors,
     /// El bloque y el porcentaje de la batería del dock de Rusty Files, como los
     /// tiene allí; `None` si no está en este PC.
     pub rusty_battery: Option<(bool, bool)>,
@@ -324,10 +344,14 @@ pub struct AppState {
     pub wall: f64,
     /// El Pomodoro (no se guarda entre arranques, D43).
     pub pomodoro: Pomodoro,
+    /// Sus compañeros de página, y cuál de los tres enseña; tampoco se guardan.
+    pub clocks: notchi_core::stopclock::Clocks,
     /// Lo que dice la clave Run (None hasta que se lee).
     pub autostart: Option<bool>,
     /// La sesión multimedia activa, si hay.
     pub media: Option<MediaSession>,
+    /// Los reproductores que hay, si hay varios para elegir.
+    pub players: notchi_core::players::Players,
     pub lyrics: LyricsState,
     pub volume: VolumeState,
     /// Lo que cuenta el dock de Rusty Files para la fila de arriba.
@@ -347,6 +371,8 @@ pub struct AppState {
     pub online: Option<(bool, bool)>,
     /// Quién usa ahora el micrófono y la cámara.
     pub in_use: notchi_core::panels::InUse,
+    /// Cómo está el micrófono, mientras importa.
+    pub mic: notchi_core::microphone::State,
     /// El PC no se duerme solo: lo pidió el usuario.
     pub awake: bool,
     pub limit_ask: LimitAsk,
@@ -366,6 +392,10 @@ pub struct AppState {
     /// Un arrastre de archivos está sobre el notch: lo que pasaría al
     /// soltarlo (la página Shelf enseña la zona de soltar, D83).
     pub drop_zone: Option<notchi_core::shelf::DropVerdict>,
+    /// Desde cuándo, y cuándo se soltaron los últimos: la mascota se los traga
+    /// (`notchi_core::scenes::gulped`).
+    pub drop_since: f64,
+    pub gulp_at: Option<f64>,
     /// Los ayudantes de IA que trabajan ahora.
     pub agents: notchi_core::agent::Agents,
     /// Sus sesiones, cada una con su figura y su nombre.
@@ -376,10 +406,14 @@ pub struct AppState {
     pub visits: notchi_core::visit::Visits,
     /// La mascota que bebe dentro del HUD de un trago (el atajo).
     pub sip: Option<notchi_core::visit::Visit>,
+    /// La escena del último aviso o HUD, y cuándo empezó.
+    pub scene: Option<(notchi_core::acting::Play, f64)>,
     /// El recorte de pantalla del aviso.
     pub snip: crate::snip_peek::Snip,
     /// Las de los ayudantes de IA que trabajan ahora, cuando salen todas.
     pub crowd: notchi_core::crowd::Crowd,
+    /// Por dónde van las herramientas del usuario, bajo sus mascotas.
+    pub work_lines: notchi_core::work_line::Lines,
     pub mascot_look: (f32, f32),
     /// La batería de los dispositivos, unidas sus fuentes.
     pub devices: notchi_core::devices::DeviceBook,
@@ -393,9 +427,48 @@ pub struct AppState {
     /// El historial del portapapeles (D142): en memoria; en `clipboard.json`
     /// solo con `keep_clipboard`.
     pub clips: notchi_core::cliphist::ClipHistory,
+    /// Los datos de ejemplo de la visita guiada, mientras se practica.
+    pub demo: Option<Box<crate::demo::Demo>>,
+    /// Lo que se ve de la página mientras se cambian por los de verdad (0 a 1).
+    pub page_dip: f32,
 }
 
 impl AppState {
+    /// Si se ve la fila de la barra de tareas: puesta en los ajustes, o de
+    /// prueba en la visita guiada. Solo para dibujarla y abrir sus paneles; lo
+    /// que hace en el PC sale de `taskbar_row::effects`, que no sabe de pruebas.
+    pub fn row_shown(&self) -> bool {
+        self.settings.taskbar_row || self.ui.tour.lends_row()
+    }
+
+    /// Lo que se enseña del micrófono, si un programa lo usa.
+    pub fn mic_dot(&self) -> Option<notchi_core::microphone::Dot> {
+        notchi_core::microphone::dot(!self.in_use.microphone.is_empty(), self.mic)
+    }
+
+    /// Lo mismo en el notch cerrado, que tiene su ajuste.
+    pub fn closed_mic_dot(&self) -> Option<notchi_core::microphone::Dot> {
+        self.mic_dot().filter(|_| self.settings.in_use_dot)
+    }
+
+    /// Con qué cara sale una sesión de `who`, si no es la mascota de todo.
+    pub fn guise(&self, session: u64, who: notchi_core::agent::Who) -> Option<notchi_core::seats::Guise> {
+        let slot = self.slot_of(session, who);
+        (slot > 0 || self.settings.own_mascot(who).is_some()).then_some(notchi_core::seats::Guise { who, slot })
+    }
+
+    /// El que va por delante de los demás, si el usuario eligió uno.
+    pub fn followed_first(&self) -> Option<notchi_core::agent::Who> {
+        use notchi_core::agent::Who;
+        use notchi_core::settings::{AgentShow, Several};
+        match self.settings.agents.several {
+            _ if self.settings.agents.show != AgentShow::Always => None,
+            Several::First(h) => Some(Who::Built(h)),
+            Several::FirstOwn(key) => Some(Who::Own(key)),
+            _ => None,
+        }
+    }
+
     /// Qué figura le toca a una sesión, si cada una tiene la suya.
     pub fn slot_of(&self, session: u64, who: notchi_core::agent::Who) -> usize {
         if self.settings.agent_sessions.figures {
@@ -403,6 +476,17 @@ impl AppState {
         } else {
             0
         }
+    }
+
+    /// La página Pomodoro se abre: por lo que esté en marcha.
+    pub fn open_clocks(&mut self) {
+        self.clocks.open(self.pomodoro.is_running());
+        self.ui.clocks = Default::default();
+    }
+
+    /// La cuenta que lleva el notch cerrado junto a la hora, si lleva alguna.
+    pub fn closed_count(&self) -> Option<(notchi_core::stopclock::Choice, String)> {
+        self.clocks.closed_text(self.wall)
     }
 
     /// Olvida los dispositivos (al apagar su batería): sin anillos fantasma
@@ -428,13 +512,16 @@ impl AppState {
             store_rev: 0,
             closed_text_w: 0.0,
             usage: Vec::new(),
+            doors: Default::default(),
             rusty_battery: None,
             now: 0.0,
             local: LocalDateTime::default(),
             wall: 0.0,
             pomodoro,
+            clocks: Default::default(),
             autostart: None,
             media: None,
+            players: Default::default(),
             lyrics: LyricsState::default(),
             volume: VolumeState::default(),
             dock_row: None,
@@ -447,6 +534,7 @@ impl AppState {
             online: None,
             wifi_name: None,
             in_use: Default::default(),
+            mic: Default::default(),
             awake: false,
             limit_ask: LimitAsk::No,
             app_icons: Default::default(),
@@ -454,11 +542,15 @@ impl AppState {
             shelf_info: std::collections::HashMap::new(),
             moves: Default::default(),
             drop_zone: None,
+            drop_since: 0.0,
+            gulp_at: None,
             mascot: None,
             visits: Default::default(),
             sip: None,
+            scene: None,
             snip: Default::default(),
             crowd: Default::default(),
+            work_lines: Default::default(),
             mascot_look: (0.0, 0.0),
             devices: Default::default(),
             low_battery: Default::default(),
@@ -466,6 +558,8 @@ impl AppState {
             seats: Default::default(),
             devices_round_s: None,
             shelf_thumbs: std::collections::HashMap::new(),
+            demo: None,
+            page_dip: 1.0,
             clips: Default::default(),
         }
     }
@@ -656,6 +750,13 @@ mod tests {
         // Misma canción, informe nuevo sin carátula: la conserva.
         assert!(!apply_media(&mut st, Some(session("A", "X"))));
         assert!(st.media.as_ref().unwrap().art.is_some());
+        // En otro programa, la de aquel: esta fuera, y la letra sigue.
+        let art = st.media.as_ref().unwrap().art.clone();
+        let mut there = session("A", "X");
+        there.app_id = "otra.exe".into();
+        assert!(!apply_media(&mut st, Some(there)));
+        assert!(st.media.as_ref().unwrap().art.is_none());
+        st.media.as_mut().unwrap().art = art;
         // Otra canción: carátula y letra fuera.
         st.lyrics.status = LyricsStatus::Found;
         assert!(apply_media(&mut st, Some(session("B", "X"))));

@@ -53,6 +53,10 @@ pub(crate) fn or_bool<'de, D: serde::Deserializer<'de>, const V: bool>(d: D) -> 
     Ok(v.as_bool().unwrap_or(V))
 }
 
+fn no() -> bool {
+    false
+}
+
 fn or_u32<'de, D: serde::Deserializer<'de>, const V: u32>(d: D) -> Result<u32, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_u64().map(|n| n.min(u32::MAX as u64) as u32).unwrap_or(V))
@@ -93,6 +97,11 @@ pub enum MonitorChoice {
     /// Un monitor por su identificador de dispositivo, que no cambia al
     /// reconectarlo, y su nombre de entonces como respaldo (D103).
     Device { id: String, name: String },
+    /// La pantalla donde está el puntero (`follow`). Un Brimsy más viejo lee
+    /// esta y la siguiente como la principal (`lenient`).
+    Mouse,
+    /// La de la ventana activa.
+    Work,
 }
 
 /// El idioma de la interfaz (D147); vive en `i18n`.
@@ -109,6 +118,18 @@ pub enum MascotKind {
     Pixel,
     /// Un fantasma.
     Buh,
+    /// Una rana.
+    Kero,
+    /// Un búho.
+    Ollie,
+    /// Una nube.
+    Nimbi,
+    /// Un erizo.
+    Puas,
+    /// Un cangrejo.
+    Pinza,
+    /// Una abeja.
+    Bibi,
 }
 
 /// De qué color es.
@@ -124,6 +145,21 @@ pub enum MascotTint {
     Blue,
     Purple,
     Pink,
+}
+
+impl MascotKind {
+    pub const ALL: [MascotKind; 10] = [
+        MascotKind::Bolitas,
+        MascotKind::Michi,
+        MascotKind::Pixel,
+        MascotKind::Buh,
+        MascotKind::Kero,
+        MascotKind::Ollie,
+        MascotKind::Nimbi,
+        MascotKind::Puas,
+        MascotKind::Pinza,
+        MascotKind::Bibi,
+    ];
 }
 
 pub const MASCOT_NAME_MAX: usize = 16;
@@ -721,6 +757,9 @@ pub struct AgentSettings {
     /// Que espera una respuesta.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub waits: bool,
+    /// Que su conversación o un límite de su plan está casi lleno.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub full: bool,
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub sound: bool,
     /// Lo que ya cuenta su mascota no sale otra vez como aviso de su app.
@@ -738,6 +777,7 @@ impl Default for AgentSettings {
             done: true,
             done_after_s: 30,
             waits: true,
+            full: true,
             sound: false,
             once: true,
             show: AgentShow::Glances,
@@ -1080,6 +1120,10 @@ pub struct Settings {
     /// Contestó si quería aquí los ayudantes de IA que tenía en Notchi.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub links_asked: bool,
+    /// Las veces que aún se ofrece sola la visita guiada (`tour::OFFERS`). Lo
+    /// pone el primer arranque de una instalación nueva: sin la clave, ninguna.
+    #[serde(deserialize_with = "or_u32::<_, 0>")]
+    pub tour_offers: u32,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub mascot: bool,
     #[serde(deserialize_with = "or_bool::<_, false>")]
@@ -1157,6 +1201,9 @@ pub struct Settings {
     pub agent_mascots: AgentMascots,
     #[serde(deserialize_with = "lenient")]
     pub mascot_mood: MascotMood,
+    /// Lo que hace, elegido cosa por cosa; `None`, lo de su carácter.
+    #[serde(deserialize_with = "lenient")]
+    pub mascot_own: Option<crate::antics::Antics>,
     /// Pedir letras a LRCLIB (la única conexión de la app).
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub lyrics_online: bool,
@@ -1187,8 +1234,9 @@ pub struct Settings {
     pub closed_battery: ClosedBattery,
     #[serde(deserialize_with = "lenient")]
     pub battery_style: BatteryStyle,
-    /// En prueba: la fila de arriba hace de barra de tareas (Inicio, iconos
-    /// del sistema, reloj y avisos), y si lleva buscador.
+    /// La fila de arriba hace de barra de tareas (Inicio, iconos del sistema,
+    /// reloj y avisos), y si lleva buscador. Apagada de serie: la visita la
+    /// enseña y pregunta si se queda.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub taskbar_row: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
@@ -1196,8 +1244,9 @@ pub struct Settings {
     /// Con la fila puesta, el dock de Rusty Files quita sus islas de los lados.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub taskbar_hides_dock: bool,
-    /// Con la fila, la tecla de Windows abre el Inicio del notch.
-    #[serde(deserialize_with = "or_bool::<_, true>")]
+    /// Con la fila, la tecla de Windows abre el Inicio del notch. Es la tecla
+    /// de siempre de todos: de fábrica no se toca, y la visita lo pregunta.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
     pub taskbar_win_key: bool,
     /// Lo que abre deslizar hacia abajo en una página, la flecha que cierra un
     /// panel, y lo que se espera al puntero que queda debajo.
@@ -1250,6 +1299,10 @@ pub struct Settings {
     /// Cómo se escribe la fecha del notch cerrado (D128).
     #[serde(deserialize_with = "lenient")]
     pub date_format: DateFormat,
+    /// Cuántos minutos antes de una cita se avisa
+    /// (`appointments::LEAD_OPTIONS`); 0, nunca.
+    #[serde(deserialize_with = "or_u32::<_, 0>")]
+    pub appointment_notice: u32,
     #[serde(deserialize_with = "lenient")]
     pub todo: TodoSettings,
     /// Las pausas para moverse.
@@ -1284,9 +1337,9 @@ pub struct Settings {
     /// mascota, en vez del aviso del programa que recorta.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub snip_notice: bool,
-    /// Poner cada descarga terminada en el Estante. Apagado de serie: llena el
-    /// Estante sin que nadie se lo pida.
-    #[serde(deserialize_with = "or_bool::<_, false>")]
+    /// Poner cada descarga terminada en el Estante. De serie; quien ya usaba
+    /// Brimsy sin tenerlo escrito sigue como estaba.
+    #[serde(default = "no", deserialize_with = "or_bool::<_, false>")]
     pub shelf_downloads: bool,
     /// Avisar de versiones nuevas preguntando a GitHub al arrancar y cada seis
     /// horas. Encendido de serie; quien lo apagó lo tiene escrito y sigue así.
@@ -1316,6 +1369,7 @@ impl Default for Settings {
             language_chosen: false,
             autostart_asked: false,
             links_asked: false,
+            tour_offers: 0,
             pages: PageToggles::default(),
             notices: NoticeToggles::default(),
             alert_sound: AlertSound::Notchi,
@@ -1331,6 +1385,7 @@ impl Default for Settings {
             mascot_name: String::new(),
             agent_mascots: AgentMascots::default(),
             mascot_mood: MascotMood::Quiet,
+            mascot_own: None,
             lyrics_online: true,
             equalizer: true,
             agent_links: crate::agent_hooks::Links::default(),
@@ -1345,7 +1400,7 @@ impl Default for Settings {
             taskbar_row: false,
             taskbar_search: true,
             taskbar_hides_dock: true,
-            taskbar_win_key: true,
+            taskbar_win_key: false,
             pull_down: PullPick::default(),
             back_arrow: BackArrow::default(),
             way_up: WayUp::default(),
@@ -1363,6 +1418,7 @@ impl Default for Settings {
             clock_date: false,
             time_format: TimeFormat::System,
             date_format: DateFormat::Full,
+            appointment_notice: 0,
             todo: TodoSettings::default(),
             moves: MoveSettings::default(),
             style: Style::Classic,
@@ -1375,7 +1431,7 @@ impl Default for Settings {
             keep_clipboard: false,
             clip_images: true,
             snip_notice: true,
-            shelf_downloads: false,
+            shelf_downloads: true,
             update_check: true,
         }
     }
@@ -1436,7 +1492,8 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
 pub fn choose_monitor<'a>(choice: &MonitorChoice, connected: &'a [(String, String, bool)]) -> Option<&'a (String, String, bool)> {
     let primary = || connected.iter().find(|d| d.2).or_else(|| connected.first());
     match choice {
-        MonitorChoice::Primary => primary(),
+        // Quien sigue al usuario está donde esté; sin más, en la principal.
+        MonitorChoice::Primary | MonitorChoice::Mouse | MonitorChoice::Work => primary(),
         MonitorChoice::Named(name) => connected.iter().find(|d| &d.1 == name).or_else(primary),
         MonitorChoice::Device { id, name } => connected
             .iter()
@@ -1593,6 +1650,7 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         let short = |s: &str| short_name(s, MASCOT_NAME_MAX);
         self.mascot_name = short(&self.mascot_name);
+        self.tour_offers = self.tour_offers.min(crate::tour::OFFERS);
         // A mano puede haber `id` que no valen o repetidos.
         let mut seen: Vec<String> = Vec::new();
         self.custom_helpers.retain(|c| {
@@ -1662,6 +1720,10 @@ impl Settings {
         self.agents.done_after_s = self.agents.done_after_s.min(DONE_AFTER_MAX);
         self.todo.snooze_min = self.todo.snooze_min.clamp(1, 60);
         self.moves.every_min = self.moves.every_min.clamp(MOVE_RANGE.0, MOVE_RANGE.1);
+        // Un número que nadie pudo elegir no enciende el aviso.
+        if !crate::appointments::LEAD_OPTIONS.contains(&self.appointment_notice) {
+            self.appointment_notice = 0;
+        }
         self.mascot_after_s = *MASCOT_AFTER_OPTIONS
             .iter()
             .min_by_key(|o| o.abs_diff(self.mascot_after_s))
@@ -1779,6 +1841,10 @@ b	c"
         s.pomodoro.focus_min = 500;
         s.pomodoro.short_min = 99;
         s.todo.snooze_min = 0;
+        s.appointment_notice = 7;
+        assert_eq!(s.clone().sanitized().appointment_notice, 0, "nadie pudo elegir siete");
+        s.appointment_notice = 15;
+        assert_eq!(s.clone().sanitized().appointment_notice, 15);
         s.mascot_after_s = 100;
         s.settings_version = 99;
         let s = s.sanitized();
@@ -1979,6 +2045,9 @@ b	c"
         };
         assert_eq!(needs(&Settings::default()), all);
         let mut s = Settings::default();
+        s.taskbar_row = true;
+        assert!(needs(&s).bell);
+        s.taskbar_row = false;
         s.pages.music = false;
         assert!(needs(&s).media && !needs(&s).lyrics, "sin Música con el ecualizador");
         s.equalizer = false;
@@ -1992,7 +2061,9 @@ b	c"
         assert!(!needs(&k).keys);
         k.huds.language = true;
         assert!(needs(&k).keys);
+        // La fila enseña la red y el sonido: sin ella, cada uno a lo suyo.
         let mut o = Settings::default();
+        o.taskbar_row = false;
         o.lyrics_online = false;
         o.notices.gear = GearNews::Off;
         o.notices.network = false;
@@ -2000,6 +2071,7 @@ b	c"
         let n = needs(&o);
         assert!(!n.lyrics && !n.bluetooth && !n.network && !n.brightness && n.media);
         let mut v = Settings::default();
+        v.taskbar_row = false;
         v.huds.volume = false;
         assert!(needs(&v).audio, "la página Música tiene su volumen");
         v.pages.music = false;
@@ -2007,9 +2079,9 @@ b	c"
     }
 
     #[test]
-    fn the_taskbar_row_is_off_and_brings_what_it_shows() {
+    fn the_taskbar_row_is_off_until_asked_for_and_brings_what_it_shows() {
         let mut s = Settings::default();
-        assert!(!s.taskbar_row && s.taskbar_search);
+        assert!(!s.taskbar_row && s.taskbar_search && !s.taskbar_win_key);
         s.huds.volume = false;
         s.pages.music = false;
         s.notices.network = false;
@@ -2056,6 +2128,22 @@ b	c"
         assert_eq!(choose_monitor(&named, &both).unwrap().0, "A");
         assert_eq!(choose_monitor(&MonitorChoice::Primary, &both).unwrap().0, "B");
         assert!(choose_monitor(&MonitorChoice::Primary, &[]).is_none());
+        assert_eq!(choose_monitor(&MonitorChoice::Mouse, &both).unwrap().0, "B");
+    }
+
+    #[test]
+    fn following_is_saved_by_name_and_an_unknown_choice_is_the_main_display() {
+        for (choice, saved) in [
+            (MonitorChoice::Mouse, r#"{"monitor":"Mouse"}"#),
+            (MonitorChoice::Work, r#"{"monitor":"Work"}"#),
+        ] {
+            let s: Settings = serde_json::from_str(saved).unwrap();
+            assert_eq!(s.monitor, choice);
+            assert_eq!(serde_json::to_value(&s).unwrap()["monitor"], serde_json::to_value(&choice).unwrap());
+        }
+        // Lo que hace un Brimsy que aún no conoce una elección; lo demás, igual.
+        let s: Settings = serde_json::from_str(r#"{"monitor":"Moon","minimal":true}"#).unwrap();
+        assert!(s.monitor == MonitorChoice::Primary && s.minimal);
     }
 
     #[test]

@@ -88,6 +88,8 @@ pub enum AppEvent {
     /// La sesión multimedia cambió (None: nada suena). Cada informe trae los
     /// metadatos completos; la carátula llega aparte.
     Media(Option<MediaSession>),
+    /// Los reproductores que hay y cuál se enseña.
+    MediaPlayers(notchi_core::players::Players),
     /// Solo cambió la posición o el estado de reproducción.
     MediaTimeline {
         track_key: String,
@@ -120,6 +122,8 @@ pub enum AppEvent {
         path: String,
         image: Option<Image>,
     },
+    /// El zip que se pidió en el Estante: su ruta, o que no pudo ser.
+    Zipped(Option<String>),
     /// Se copió una imagen y ya está guardada como PNG con ese nombre.
     ClipImage {
         w: u32,
@@ -129,6 +133,11 @@ pub enum AppEvent {
     },
     /// Se copió una imagen que no se pudo guardar.
     ClipImageLost,
+    /// Lo que se leyó en esa imagen copiada.
+    ImageRead {
+        id: u64,
+        got: crate::services::ocr::Got,
+    },
     /// Un recorte guardado en Capturas (su ruta), y si era para el Estante.
     SnipKept {
         path: Option<String>,
@@ -159,12 +168,22 @@ pub enum AppEvent {
     },
     /// Quién usa ahora el micrófono y la cámara.
     InUse(notchi_core::panels::InUse),
+    /// Cómo está el micrófono; `asked` si contesta a quien lo acaba de callar
+    /// (o lo contrario).
+    /// `news`: lo cambió otro, con una tecla del teclado o desde un programa.
+    Microphone {
+        news: bool,
+        state: notchi_core::microphone::State,
+        asked: bool,
+    },
     /// Acabó el cambio del límite de carga; `ok` también si no se dio permiso.
     ChargeLimit {
         ok: bool,
     },
     /// El brillo de la pantalla (0..=100).
     Brightness(u8),
+    /// Los ajustes en un archivo: cómo va, o lo que trae el elegido.
+    SettingsFile(crate::services::settings_file::News),
     /// Se pulsó o se soltó una tecla que aparta el notch.
     /// Los avisos que guarda Windows cambiaron.
     Notes(notchi_core::panels::Notes),
@@ -191,12 +210,25 @@ pub enum AppEvent {
     },
     /// Lo que llevan gastado los ayudantes de IA.
     AgentUsage(Vec<(notchi_core::agent_hooks::Helper, notchi_core::usage::Usage)>),
+    /// Lo llena que quedó la conversación de uno al contestar, y sus límites.
+    AgentTurn(notchi_core::agent_hooks::Helper, notchi_core::usage::Usage),
+    /// Los ayudantes de IA que tienen su app abierta.
+    AgentApps(Vec<notchi_core::agent_hooks::Helper>),
     /// Cómo se llaman algunas de sus sesiones.
     SessionNames(Vec<(notchi_core::agent::Who, u64, String)>),
     /// Una ventana a pantalla completa cubre el monitor del notch (o dejó de).
     Fullscreen(bool),
     /// Otra ventana pasó a primer plano en un monitor sin pantalla completa.
     Foreground,
+    /// Con el notch siguiendo a la ventana activa: puede estar en otra pantalla.
+    WorkMoved,
+    /// Solo pruebas: la pantalla principal partida en dos, con estos ppp a la
+    /// derecha (0, entera), y en cuál está el usuario (1 o 2; sin decir, donde
+    /// esté de verdad).
+    SimScreens {
+        dpi: u32,
+        on: Option<usize>,
+    },
     /// El PC volvió de suspensión.
     Resumed,
     /// Cuántos segundos faltan para preguntar por una versión nueva.
@@ -214,13 +246,43 @@ pub enum AppEvent {
     },
     /// Solo pruebas: ha salido una versión, y cuánto se lleva bajado.
     SimUpdate(notchi_core::update::Version, Option<u8>),
+    /// Los calendarios apuntados cambiaron, o cómo les va.
+    Calendars,
+    /// Las citas que vienen, para el aviso de antes.
+    Upcoming(Vec<notchi_core::appointments::Upcoming>),
+    /// Solo pruebas: el aviso de una cita.
+    SimAppointment(notchi_core::ical::Occurrence),
     /// Solo pruebas: el aviso de moverse.
     SimMove,
+    /// Una descarga que llegó al Estante, o que no cupo (solo su aviso).
+    SimDownload {
+        name: String,
+        kept: bool,
+    },
+    /// El aviso de beber agua.
+    SimWater,
+    /// (Simulado) El aviso de una tarea (su id).
+    SimTask(u64),
+    /// (Simulado) Archivos sobre el notch, o recién soltados.
+    SimDrop(bool),
     /// Solo pruebas: un recorte de pantalla, de este archivo.
     SimSnip(std::path::PathBuf),
     /// Solo en pruebas (`STABAR_SIMULATE`): la pregunta de arranque con
     /// Windows de un complemento (D148), sin mirar la clave Run.
     SimAskAutostart,
+    /// La visita guiada, pedida en Ajustes.
+    TakeTour,
+    /// La guía de la ventana de ajustes acabó, o se dejó.
+    GuideDone,
+    /// Solo pruebas: esa guía, en este paso (del 1 al 4).
+    SimGuide(usize),
+    /// Escape, mientras se ve la visita (el notch no tiene el teclado).
+    Escape,
+    /// Solo pruebas: que también oscurezcan la pantalla.
+    SimDim(bool),
+    /// Solo pruebas: la visita en este paso (1, el saludo), con estos
+    /// ayudantes de IA fingidos y por esta parte del paso (1, el principio).
+    SimTour(usize, notchi_core::agent_hooks::Links, usize),
     /// Los que Notchi tenía conectados, están en este PC y aquí no lo están.
     NotchiLinks(notchi_core::agent_hooks::Links),
     /// Solo pruebas: una visita de la mascota.

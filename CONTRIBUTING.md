@@ -45,7 +45,7 @@ cargo test --workspace --locked
 - `core` is logic without Windows calls, with tests; `app` is everything Windows.
 - Comments are in Spanish and say why. Interface texts are `t!("español", "English")`. If you do not
   write Spanish, say so in the pull request and we will help.
-- If people can see the change, update `README.md` and `README.es.md`.
+- If people can see the change, update the page in `docs/` and the one in `docs/es/`. The READMEs stay short.
 - Say what you tried on a real window and what you did not.
 
 The rules for motion, settings and weight are in [AGENTS.md](AGENTS.md). They are for people too.

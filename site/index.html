@@ -16,17 +16,20 @@
 <link rel="icon" type="image/svg+xml" href="assets/brimsy.svg">
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/mascots.js" defer></script>
+<script src="assets/troupe.js" defer></script>
 <script src="assets/world.js" defer></script>
+<script src="assets/taskbar.js" defer></script>
 <script src="assets/story.js" defer></script>
 <script src="assets/rail.js" defer></script>
 <script src="assets/tune.js" defer></script>
 <script src="assets/demo.js" defer></script>
 <script src="assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="en" data-download="Download for Windows" data-loading="Loading…" data-fail="The notes could not be loaded." data-none="No releases yet.">
+<body data-scene="start" data-lang="en" data-download="Download for Windows">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="./"><img src="assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
+  <a class="new" href="whats-new.html">What's new</a>
   <details class="langs">
     <summary aria-label="Language: English"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>English<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
@@ -41,8 +44,9 @@
 <canvas id="world" aria-hidden="true"></canvas>
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
+<div class="taskbar" id="taskbar"></div>
 <button id="pet" type="button" aria-label="Pet the mascot in the notch"></button>
-<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","aside":"Step aside","yours":"Make it yours","film":"Film","light":"Light and private","faq":"Questions","end":"Download"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop the demo","again":"Play again","mute":"Sound off","sound":"Sound on"}}</script>
+<script type="application/json" id="words">{"scroll":"Scroll to let the time run","focus":"Focus","done":"Done. Time for a break","play":"Play","pause":"Pause","think":"is thinking","read":"is reading files","write":"is writing code","run":"is running tests","web":"is searching the web","wait":"is waiting for you","plug":"Plug in the charger","unplug":"Unplug","found":"Got it! And the notch is back when you let go.","rail":{"label":"On this page","start":"Start","plays":"Mascots at play","focus":"Focus timer","water":"Water","shelf":"Shelf","music":"Music","code":"AI at work","team":"Several helpers","battery":"Battery","taskbar":"Taskbar","aside":"Step aside","yours":"Make it yours","film":"Film","faq":"Questions","end":"Download"},"demo":{"label":"Demo","volume":"Volume","stop":"Stop the demo","again":"Play again","mute":"Sound off","sound":"Sound on"},"bar":{"search":"Search","volume":"Volume","bright":"Brightness","speakers":"Speakers","phones":"Headphones","left":"3 h 20 min left","saver":"Battery saver","dnd":"Do not disturb"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -55,7 +59,30 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="focus">
+  <section class="scene longer" data-scene="plays" id="part-plays">
+    <div class="inner">
+      <div>
+        <h2>Something happens? They act it out.</h2>
+        <p>A controller, a download, a task that is due: your mascot shows it. Under Character you choose how much it does: Quiet, Normal or Playful.</p>
+      </div>
+      <div class="lines turns" id="turns" role="group" aria-label="Choose what happens">
+        <div>
+          <button type="button" data-kind="pixel" data-moment="pad" data-tone="#bfe2ff"><b>A controller connects</b><span>Pixel</span></button>
+          <button type="button" data-kind="kero" data-moment="charge" data-tone="#ffe7a3"><b>The charger goes in</b><span>Kero</span></button>
+          <button type="button" data-kind="boo" data-moment="photo" data-tone="#dccfff"><b>You take a screenshot</b><span>Boo</span></button>
+          <button type="button" data-kind="spike" data-moment="eat" data-tone="#d3ecc0"><b>A download lands on the shelf</b><span>Spike</span></button>
+          <button type="button" data-kind="michi" data-moment="task" data-tone="#ffc7e2"><b>A task is due</b><span>Michi</span></button>
+          <button type="button" data-kind="pinchy" data-moment="loud" data-tone="#ffe3b8"><b>The volume goes way up</b><span>Pinchy</span></button>
+          <button type="button" data-kind="nimbi" data-moment="mask" data-tone="#a9d3ff"><b>Do not disturb goes on</b><span>Nimbi</span></button>
+          <button type="button" data-kind="bolitas" data-moment="rest" data-tone="#ffc4b3"><b>Time for a break</b><span>Bolitas</span></button>
+          <button type="button" data-kind="bibi" data-moment="gift" data-tone="#c5ecd0"><b>A new version is out</b><span>Bibi</span></button>
+          <button type="button" data-kind="ollie" data-moment="party" data-tone="#b7e8e2"><b>Brimsy is up to date</b><span>Ollie</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="focus" id="part-focus">
     <div class="inner">
       <div>
         <h2>You work, the notch minds the time.</h2>
@@ -131,7 +158,7 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="team">
+  <section class="scene long" data-scene="team" id="part-team">
     <div class="inner">
       <div>
         <h2>More helpers, more robots.</h2>
@@ -158,6 +185,22 @@
     </div>
   </section>
 
+  <section class="scene longer" data-scene="taskbar" id="part-taskbar">
+    <div class="inner">
+      <div>
+        <h2>Your taskbar fits in the notch.</h2>
+        <p>Start, search and everything beside the clock sit in its top row, and each opens right there. Swipe from one to the next. Let Windows hide its own bar and the whole screen is yours. It is off until you turn it on.</p>
+      </div>
+      <div class="lines" id="panels" role="group" aria-label="Choose a panel">
+        <button type="button">Network</button>
+        <button type="button">Sound</button>
+        <button type="button">Battery</button>
+        <button type="button">Calendar</button>
+        <button type="button">Notifications</button>
+      </div>
+    </div>
+  </section>
+
   <section class="scene" data-scene="aside">
     <div class="tabs" id="tabs" lang="en" role="group" aria-label="Example tabs">
       <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
@@ -170,10 +213,12 @@
   </section>
 
   <section class="scene" data-scene="yours">
-    <div class="inner">
+    <div class="inner dress">
       <div>
         <h2>Make it yours.</h2>
-        <p>Four characters, their own look or six colours, and any size from 80 to 160 %. In the settings you can give yours a name too.</p>
+        <p>Ten characters, in their own colours or one of seven others, and any size from 80 to 160 %. In the settings you can give yours a name too.</p>
+      </div>
+      <div>
         <div class="tints" id="tints" role="group" aria-label="Colour">
           <button type="button" data-tint="" aria-label="Own colours" aria-pressed="true"></button>
           <button type="button" data-tint="orange" aria-label="Orange" aria-pressed="false"></button>
@@ -182,6 +227,7 @@
           <button type="button" data-tint="blue" aria-label="Blue" aria-pressed="false"></button>
           <button type="button" data-tint="purple" aria-label="Purple" aria-pressed="false"></button>
           <button type="button" data-tint="pink" aria-label="Pink" aria-pressed="false"></button>
+          <button type="button" data-tint="white" aria-label="White" aria-pressed="false"></button>
         </div>
         <label class="size">Size <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
       </div>
@@ -190,6 +236,12 @@
         <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
         <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
         <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Boo</span></button>
+        <button type="button" data-kind="kero" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Kero</span></button>
+        <button type="button" data-kind="ollie" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Ollie</span></button>
+        <button type="button" data-kind="nimbi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Nimbi</span></button>
+        <button type="button" data-kind="spike" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Spike</span></button>
+        <button type="button" data-kind="pinchy" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pinchy</span></button>
+        <button type="button" data-kind="bibi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Bibi</span></button>
       </div>
     </div>
   </section>
@@ -207,11 +259,10 @@
     <h2 id="light">Light and private</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>&lt; 1 %</dt><dd>of one processor core while the notch is closed and nothing happens</dd></div>
-        <div><dt>3.9 MB</dt><dd>to download: one program, written in Rust, with no browser engine inside</dd></div>
+        <div><dt>4 MB</dt><dd>to download: one program, written in Rust, with no browser engine inside</dd></div>
         <div><dt>2</dt><dd>connections to the Internet by default: song lyrics from LRCLIB, only when you open them, and GitHub to see if there is a new version</dd></div>
+        <div><dt>0</dt><dd>accounts, trackers or administrator rights needed</dd></div>
       </dl>
-      <p>About 50 MB of memory at rest. A mascot that is busy takes more: around 5 % of one core on our laptop. No account, no telemetry, no administrator rights to install it.</p>
     </div>
   </section>
 
@@ -221,10 +272,10 @@
       <p>Connect Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie, Factory Droid or Hermes Agent and a mascot shows what each one is doing. You are told when one finishes or needs you (Cursor and Junie don't say when they need you). Click that notice and its window comes to the front. For all this, Brimsy reads only the kind of step, the folder's name and which window it runs in, and nothing is sent anywhere.</p>
       <p>Want to know how far along they are? The Agents page shows them all together, each with its own mascot. For Claude Code and Codex you also see how full the conversation is, the limits of your plan and the tokens of today. Click one for the details. It is off until you turn it on.</p>
       <div class="shots">
-        <figure><img src="assets/shots/agents-en.webp" width="795" height="300" loading="lazy" alt=""><figcaption>All your helpers at a glance</figcaption></figure>
-        <figure><img src="assets/shots/agent-en.webp" width="795" height="300" loading="lazy" alt=""><figcaption>One up close, with its limits</figcaption></figure>
+        <figure><img src="assets/shots/agents-en.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>All your helpers at a glance</figcaption></figure>
+        <figure><img src="assets/shots/agent-en.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>One up close, with its limits</figcaption></figure>
       </div>
-      <p>Bolitas, Michi the cat, Pixel the robot and Boo the ghost. Give yours a colour and a name.</p>
+      <p>There are ten mascots, so every helper can have its own, with a colour and a name.</p>
       <p>Anything else that can run a command works too:</p>
       <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
     </div>
@@ -234,18 +285,19 @@
     <h2 id="more">And the rest</h2>
     <div class="band-body">
       <dl class="index">
-        <div><dt>Music and video</dt><dd>Cover, clickable progress bar, playback and volume for any player in Windows' media controls.</dd></div>
+        <div><dt>Music and video</dt><dd>Cover, clickable progress bar, playback and volume for any player in Windows' media controls. With two open, one click takes you to the other.</dd></div>
         <div><dt>Lyrics</dt><dd>In time with the song. Click a line to jump there.</dd></div>
-        <div><dt>Shelf</dt><dd>Drop files on the notch and drag them out anywhere. Removing one never deletes the file. New downloads can land there by themselves, once you turn that on.</dd></div>
-        <div><dt>Clipboard</dt><dd>Recent texts, screenshots and images, with pins. What password managers mark as private is never saved.</dd></div>
+        <div><dt>Shelf</dt><dd>Drop files on the notch and drag them out anywhere, or zip them there. Removing one never deletes the file. In a new install, your downloads land there by themselves.</dd></div>
+        <div><dt>Clipboard</dt><dd>Recent texts and images, with pins. Type to find a text, or copy the text out of a picture. What password managers mark as private is never saved.</dd></div>
+        <div><dt>Screenshots</dt><dd>Take a snip and it comes out of the notch: click to open it, drag it into a chat or copy its text.</dd></div>
         <div><dt>Tasks</dt><dd>A planner with times, notes, lists and repeats.</dd></div>
-        <div><dt>Pomodoro and water</dt><dd>Focus and break timers, and a daily water goal.</dd></div>
+        <div><dt>Timers and water</dt><dd>Pomodoro, a loose timer and a stopwatch, and a daily water goal. What runs also counts beside the clock.</dd></div>
         <div><dt>Devices</dt><dd>Batteries of headphones, mice, keyboards and controllers, over Bluetooth or many of their own 2.4 GHz receivers. Click one for more. Off until you turn it on.</dd></div>
-        <div><dt>Taskbar row</dt><dd>Start, search, network, sound, battery, clock and notifications along the top of the notch. Everything opens inside it; swipe or click from one panel to the next. Battery saver and Do not disturb are one click there. An experiment, off until you turn it on.</dd></div>
-        <div><dt>Notices</dt><dd>Charger, any wireless device that connects, Internet, volume, brightness, Caps Lock and keyboard language, with five sets of sounds to choose from.</dd></div>
-        <div><dt>App notifications</dt><dd>They come out of the notch instead of the corner of the screen. Click one to open that screenshot, mail or chat, and choose how long they stay. Off until you turn it on.</dd></div>
+        <div><dt>Notices</dt><dd>Charger, wireless devices, Internet, volume, brightness, microphone and your next appointment, with five sets of sounds. Do not disturb holds back the ones you choose.</dd></div>
+        <div><dt>App notifications</dt><dd>They come out of the notch instead of the corner of the screen. Click one to open that mail or chat, and choose how long they stay. Off until you turn it on.</dd></div>
         <div><dt>Step aside</dt><dd>Hold Shift near it, or the mouse's forward button on it, and click what is underneath. Or lock it aside with the mouse's back button.</dd></div>
         <div><dt>Yours</dt><dd>Five styles, any display, any size from 80 to 160 %, and settings you can search.</dd></div>
+        <div><dt>A tour</dt><dd>The first time, your mascot shows you round in the real notch, in about two minutes. Everything you see, you try yourself.</dd></div>
       </dl>
     </div>
   </section>
@@ -270,14 +322,6 @@
     </div>
   </section>
 
-  <section class="band" aria-labelledby="notes">
-    <h2 id="notes">Release notes</h2>
-    <div class="band-body">
-      <div id="releases" aria-live="polite"><p>No releases yet.</p></div>
-      <p><a href="https://github.com/LucasDelcloo/brimsy/releases">All releases on GitHub</a></p>
-    </div>
-  </section>
-
   <section class="band" aria-labelledby="privacy">
     <h2 id="privacy">Privacy</h2>
     <div class="band-body">
@@ -286,7 +330,7 @@
         <li>The Agents page reads the token counts from the conversations Claude Code and Codex keep on your PC. If you also let it read Claude's limits, it asks Claude Code itself, which asks Anthropic with its own sign-in. Both are off until you turn them on.</li>
         <li>It never records what you type. To show Caps Lock and the keyboard language it looks at each key and lets it through; with those displays off, it does not look at all.</li>
         <li>Your settings and data stay in %APPDATA%\Brimsy.</li>
-        <li>This site has no cookies, trackers or outside fonts. Once there are releases, your browser asks GitHub for their notes.</li>
+        <li>This site has no cookies, trackers or outside fonts. To give you the newest download, your browser asks GitHub for its name.</li>
       </ul>
     </div>
   </section>
@@ -324,7 +368,7 @@
 
 <footer>
   <p>Brimsy is built on <a href="https://github.com/NiAlCa/notchi">Notchi</a> by NiAlCa and is a separate project. MIT licence.</p>
-  <p><a href="https://github.com/LucasDelcloo/brimsy/issues">Report a bug</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Security</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licence</a></p>
+  <p><a href="whats-new.html">What's new</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Report a bug</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Security</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licence</a></p>
 </footer>
 </body>
 </html>

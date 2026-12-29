@@ -49,6 +49,12 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(m) = v.get("media") {
         return if m.is_null() { Some(AppEvent::Media(None)) } else { media(m) };
     }
+    // {"players":{"names":["Spotify","Edge"],"shown":0}}: los que hay y cuál se ve.
+    if let Some(p) = v.get("players") {
+        let names = serde_json::from_value(p.get("names")?.clone()).ok()?;
+        let shown = p.get("shown").and_then(Value::as_u64).unwrap_or(0) as usize;
+        return Some(AppEvent::MediaPlayers(notchi_core::players::Players { names, shown }));
+    }
     if let Some(d) = v.get("device_gone") {
         return Some(AppEvent::DeviceGone {
             id: DeviceId(d.get("id")?.as_str()?.to_string()),
@@ -89,6 +95,18 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(p) = v.get("in_use") {
         return serde_json::from_value(p.clone()).ok().map(AppEvent::InUse);
     }
+    // {"mic":"muted"}, "live" o "none": lo que diría Windows del micrófono.
+    if let Some(m) = v.get("mic") {
+        use notchi_core::microphone::State;
+        let state = match m.as_str()? {
+            "live" => State::Live,
+            "muted" => State::Muted,
+            "none" => State::Missing,
+            _ => return None,
+        };
+        let news = v.get("news").and_then(|n| n.as_bool()) == Some(true);
+        return Some(AppEvent::Microphone { news, state, asked: false });
+    }
     if let Some(k) = v.get("show_panel") {
         return serde_json::from_value(k.clone()).ok().map(AppEvent::SimPanel);
     }
@@ -98,8 +116,60 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if v.get("move").is_some() {
         return Some(AppEvent::SimMove);
     }
+    // {"appointment":{"day":"2026-12-28","time":900,"title":"Dentist","place":"Main street 4"}}
+    if let Some(a) = v.get("appointment") {
+        return serde_json::from_value(a.clone()).ok().map(AppEvent::SimAppointment);
+    }
+    if let Some(on) = v.get("caps") {
+        return on.as_bool().map(AppEvent::CapsLock);
+    }
+    if v.get("water").is_some() {
+        return Some(AppEvent::SimWater);
+    }
+    // {"task":1}: el aviso de esa tarea.
+    if let Some(id) = v.get("task") {
+        return id.as_u64().map(AppEvent::SimTask);
+    }
+    // {"drop":true}: archivos encima del notch; {"drop":false}, recién soltados.
+    if let Some(d) = v.get("drop") {
+        return d.as_bool().map(AppEvent::SimDrop);
+    }
+    // {"volume":95,"muted":false}, como si lo cambiara el usuario.
+    if let Some(n) = v.get("volume") {
+        return Some(AppEvent::Volume {
+            level: f32::from(byte(n)?) / 100.0,
+            muted: v.get("muted").and_then(Value::as_bool).unwrap_or(false),
+            user: true,
+        });
+    }
+    if let Some(d) = v.get("download") {
+        return Some(AppEvent::SimDownload {
+            name: d.get("name")?.as_str()?.to_string(),
+            kept: d.get("kept").and_then(Value::as_bool).unwrap_or(true),
+        });
+    }
     if let Some(p) = v.get("snip").and_then(Value::as_str) {
         return Some(AppEvent::SimSnip(p.into()));
+    }
+    if let Some(on) = v.get("dim") {
+        return on.as_bool().map(AppEvent::SimDim);
+    }
+    if let Some(n) = v.get("tour") {
+        use notchi_core::agent_hooks::{Helper, Links};
+        let mut found = Links::default();
+        let ids = v.get("helpers").and_then(Value::as_array);
+        for id in ids.into_iter().flatten().filter_map(Value::as_str) {
+            *found.at(Helper::ALL.into_iter().find(|h| h.id() == id)?) = true;
+        }
+        let part = v.get("part").and_then(Value::as_u64).unwrap_or(1);
+        return Some(AppEvent::SimTour(n.as_u64()? as usize, found, part as usize));
+    }
+    if v.get("guide_done").is_some() {
+        return Some(AppEvent::GuideDone);
+    }
+    // {"guide":2}: la ventana de ajustes con su guía, en ese paso.
+    if let Some(n) = v.get("guide") {
+        return Some(AppEvent::SimGuide(n.as_u64()? as usize));
     }
     if v.get("ask_autostart").is_some() {
         return Some(AppEvent::SimAskAutostart);
@@ -114,10 +184,46 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if v.get("resume").is_some() {
         return Some(AppEvent::Resumed);
     }
+    // {"screens":{"dpi":144,"on":2}}: la principal partida en dos y el usuario
+    // en la segunda; {"screens":{}}, como estaba.
+    if let Some(s) = v.get("screens") {
+        let number = |k: &str| s.get(k).and_then(Value::as_u64);
+        return Some(AppEvent::SimScreens {
+            dpi: number("dpi").map_or(0, |d| d.clamp(96, 480) as u32),
+            on: number("on").filter(|n| *n > 0).map(|n| n as usize),
+        });
+    }
+    if let Some(f) = v.get("agent_full") {
+        return agent_full(f);
+    }
     if let Some(s) = v.get("settings") {
         return Some(AppEvent::SimSettings(s.clone()));
     }
     None
+}
+
+/// `{"who":"claude","session":1,"context":90,"minutes":300,"limit":92,"left":90}`:
+/// lo que se sabe de un ayudante al acabar una respuesta, en tantos por ciento.
+/// `left`, los minutos que le faltan a ese límite para volver a cero. Sin
+/// `context` o sin `limit`, solo lo otro.
+fn agent_full(f: &Value) -> Option<AppEvent> {
+    use notchi_core::usage::{Context, Limit, Usage};
+    let who = notchi_core::agent_hooks::Helper::of(f.get("who")?.as_str()?)?;
+    let now = crate::clock::unix_now();
+    let number = |k: &str| f.get(k).and_then(Value::as_u64).filter(|n| *n <= 1_000_000);
+    let context = number("context").and_then(|used| Some((f.get("session")?.as_u64()?, Context { used, size: 100 }, now)));
+    let limit = number("limit").map(|used| Limit {
+        minutes: number("minutes").unwrap_or(300) as u32,
+        used: used as f32,
+        resets_at: now + number("left").unwrap_or(60) as i64 * 60,
+    });
+    let usage = Usage {
+        sessions: context.into_iter().collect(),
+        limits: limit.into_iter().collect(),
+        limits_at: now,
+        ..Usage::default()
+    };
+    Some(AppEvent::AgentTurn(who, usage))
 }
 
 /// `{"title","artist","app","duration","position","playing","video","art"}`;
@@ -224,16 +330,30 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::AsideButton(_) => "aside",
         AppEvent::AsideLock => "aside_lock",
         AppEvent::Brightness(_) => "brightness",
+        AppEvent::Microphone { .. } => "mic",
         AppEvent::Resumed => "resume",
         AppEvent::SimMove => "move",
+        AppEvent::SimAppointment(_) => "appointment",
+        AppEvent::CapsLock(_) => "caps",
+        AppEvent::SimWater => "water",
+        AppEvent::SimTask(_) => "task",
+        AppEvent::SimDrop(_) => "drop",
+        AppEvent::SimDownload { .. } => "download",
         AppEvent::SimSnip(_) => "snip",
         AppEvent::SimAskAutostart => "ask_autostart",
+        AppEvent::SimDim(_) => "dim",
+        AppEvent::SimTour(..) => "tour",
+        AppEvent::SimGuide(_) => "guide",
+        AppEvent::GuideDone => "guide_done",
         AppEvent::NotchiLinks(_) => "notchi_links",
         AppEvent::SimVisit(_) => "visit",
         AppEvent::SimSettings(_) => "settings",
         AppEvent::Device(_) => "device",
         AppEvent::Media(_) => "media",
+        AppEvent::MediaPlayers(_) => "players",
+        AppEvent::AgentTurn(..) => "agent_full",
         AppEvent::DeviceGone { .. } => "device_gone",
+        AppEvent::SimScreens { .. } => "screens",
         _ => "other",
     }
 }
@@ -285,7 +405,19 @@ mod tests {
         }
         assert!(matches!(parse(r#"{"brightness":70}"#), Some(AppEvent::Brightness(70))));
         assert!(matches!(parse(r#"{"resume":true}"#), Some(AppEvent::Resumed)));
+        match parse(r#"{"appointment":{"day":"2026-12-28","time":900,"title":"Dentist"}}"#) {
+            Some(AppEvent::SimAppointment(a)) => assert_eq!((a.time, a.title.as_str(), a.place.as_str()), (Some(900), "Dentist", "")),
+            other => panic!("{other:?}"),
+        }
         assert!(matches!(parse(r#"{"ask_autostart":true}"#), Some(AppEvent::SimAskAutostart)));
+        let Some(AppEvent::SimTour(7, found, 1)) = parse(r#"{"tour":7,"helpers":["claude","codex"]}"#) else {
+            panic!("no es la visita")
+        };
+        assert!(found.get(notchi_core::agent_hooks::Helper::Codex) && !found.get(notchi_core::agent_hooks::Helper::Cursor));
+        assert!(matches!(parse(r#"{"guide":3}"#), Some(AppEvent::SimGuide(3))));
+        assert!(parse(r#"{"tour":7,"helpers":["nobody"]}"#).is_none());
+        assert!(matches!(parse(r#"{"tour":4,"part":3}"#), Some(AppEvent::SimTour(4, _, 3))));
+        assert!(matches!(parse(r#"{"guide_done":true}"#), Some(AppEvent::GuideDone)));
         assert!(parse(r#"{"nada":1}"#).is_none());
         assert!(parse("no es json").is_none());
     }
@@ -364,6 +496,48 @@ mod tests {
     }
 
     #[test]
+    fn sim_parses_the_players() {
+        match parse(r#"{"players":{"names":["Spotify","Edge"],"shown":1}}"#) {
+            Some(AppEvent::MediaPlayers(p)) => assert_eq!((p.names.len(), p.next()), (2, Some("Spotify"))),
+            other => panic!("{other:?}"),
+        }
+        assert!(parse(r#"{"players":{"names":"Spotify"}}"#).is_none());
+    }
+
+    #[test]
+    fn sim_parses_the_microphone() {
+        use notchi_core::microphone::State;
+        for (word, is) in [("live", State::Live), ("muted", State::Muted), ("none", State::Missing)] {
+            match parse(&format!(r#"{{"mic":"{word}"}}"#)) {
+                Some(AppEvent::Microphone {
+                    state,
+                    asked: false,
+                    news: false,
+                }) => assert_eq!(state, is),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert!(parse(r#"{"mic":true}"#).is_none());
+    }
+
+    #[test]
+    fn parses_how_full_a_helper_is() {
+        match parse(r#"{"agent_full":{"who":"claude","session":7,"context":90,"limit":92,"left":90}}"#) {
+            Some(AppEvent::AgentTurn(who, u)) => {
+                assert_eq!(who.id(), "claude");
+                assert_eq!((u.sessions[0].0, u.sessions[0].1.share()), (7, 0.9));
+                assert_eq!((u.limits[0].minutes, u.limits[0].resets_at - u.limits_at), (300, 90 * 60));
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse(r#"{"agent_full":{"who":"codex","limit":95,"minutes":10080}}"#) {
+            Some(AppEvent::AgentTurn(_, u)) => assert!(u.sessions.is_empty() && u.limits[0].minutes == 10_080),
+            other => panic!("{other:?}"),
+        }
+        assert!(parse(r#"{"agent_full":{"who":"nobody","limit":95}}"#).is_none());
+    }
+
+    #[test]
     fn sim_kind_names_the_event() {
         assert_eq!(kind(&parse(r#"{"brightness":70}"#).unwrap()), "brightness");
         assert_eq!(kind(&AppEvent::Resumed), "resume");
@@ -371,6 +545,17 @@ mod tests {
             kind(&parse(r#"{"device_gone":{"id":"a","source":"gamepad"}}"#).unwrap()),
             "device_gone"
         );
+    }
+
+    #[test]
+    fn sim_parses_the_screens() {
+        let got = |j: &str| match parse(j) {
+            Some(AppEvent::SimScreens { dpi, on }) => (dpi, on),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(got(r#"{"screens":{"dpi":144,"on":2}}"#), (144, Some(2)));
+        assert_eq!(got(r#"{"screens":{"dpi":96}}"#), (96, None));
+        assert_eq!(got(r#"{"screens":{}}"#), (0, None));
     }
 
     #[test]

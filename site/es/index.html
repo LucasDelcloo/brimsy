@@ -16,17 +16,20 @@
 <link rel="icon" type="image/svg+xml" href="../assets/brimsy.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/mascots.js" defer></script>
+<script src="../assets/troupe.js" defer></script>
 <script src="../assets/world.js" defer></script>
+<script src="../assets/taskbar.js" defer></script>
 <script src="../assets/story.js" defer></script>
 <script src="../assets/rail.js" defer></script>
 <script src="../assets/tune.js" defer></script>
 <script src="../assets/demo.js" defer></script>
 <script src="../assets/site.js" defer></script>
 </head>
-<body data-scene="start" data-lang="es" data-download="Descargar para Windows" data-loading="Cargando…" data-fail="No se han podido cargar las notas." data-none="Aún no hay versiones.">
+<body data-scene="start" data-lang="es" data-download="Descargar para Windows">
 <a class="skip" href="#main">Ir al contenido</a>
 <header class="top">
   <a class="brand" href="../es/"><img src="../assets/brimsy.svg" width="28" height="28" alt=""><span>Brimsy</span></a>
+  <a class="new" href="whats-new.html">Novedades</a>
   <details class="langs">
     <summary aria-label="Idioma: Español"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Español<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
@@ -41,8 +44,9 @@
 <canvas id="world" aria-hidden="true"></canvas>
 <div class="shade" aria-hidden="true"><canvas id="sky"></canvas></div>
 <canvas id="stage" aria-hidden="true"></canvas>
+<div class="taskbar" id="taskbar"></div>
 <button id="pet" type="button" aria-label="Acariciar a la mascota del notch"></button>
-<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","aside":"Hacerse a un lado","yours":"A su gusto","film":"Vídeo","light":"Ligero y privado","faq":"Preguntas","end":"Descargar"},"demo":{"label":"Demo","volume":"Volumen","stop":"Parar la demo","again":"Ver otra vez","mute":"Quitar el sonido","sound":"Poner el sonido"}}</script>
+<script type="application/json" id="words">{"scroll":"Desplácese para que corra el tiempo","focus":"Concentración","done":"Listo. Hora de descansar","play":"Reproducir","pause":"Pausar","think":"piensa","read":"lee archivos","write":"escribe código","run":"ejecuta pruebas","web":"busca en la web","wait":"espera su respuesta","plug":"Enchufar el cargador","unplug":"Desenchufar","found":"¡Encontrada! Suelte y el notch vuelve.","rail":{"label":"En esta página","start":"Inicio","plays":"Mascotas en escena","focus":"Temporizador","water":"Agua","shelf":"Estante","music":"Música","code":"La IA trabajando","team":"Varios ayudantes","battery":"Batería","taskbar":"Barra de tareas","aside":"Hacerse a un lado","yours":"A su gusto","film":"Vídeo","faq":"Preguntas","end":"Descargar"},"demo":{"label":"Demo","volume":"Volumen","stop":"Parar la demo","again":"Ver otra vez","mute":"Quitar el sonido","sound":"Poner el sonido"},"bar":{"search":"Buscar","volume":"Volumen","bright":"Brillo","speakers":"Altavoces","phones":"Auriculares","left":"Quedan 3 h 20 min","saver":"Ahorro de batería","dnd":"No molestar"}}</script>
 
 <main id="main">
   <section class="scene" data-scene="start">
@@ -55,7 +59,30 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="focus">
+  <section class="scene longer" data-scene="plays" id="part-plays">
+    <div class="inner">
+      <div>
+        <h2>¿Pasa algo? Ellas lo representan.</h2>
+        <p>Un mando, una descarga, una tarea pendiente: su mascota lo muestra. En Carácter elige cuánto hace: Tranquila, Normal o Juguetona.</p>
+      </div>
+      <div class="lines turns" id="turns" role="group" aria-label="Elija qué pasa">
+        <div>
+          <button type="button" data-kind="pixel" data-moment="pad" data-tone="#bfe2ff"><b>Se conecta un mando</b><span>Pixel</span></button>
+          <button type="button" data-kind="kero" data-moment="charge" data-tone="#ffe7a3"><b>Enchufa el cargador</b><span>Kero</span></button>
+          <button type="button" data-kind="boo" data-moment="photo" data-tone="#dccfff"><b>Hace una captura</b><span>Buh</span></button>
+          <button type="button" data-kind="spike" data-moment="eat" data-tone="#d3ecc0"><b>Una descarga llega al estante</b><span>Púas</span></button>
+          <button type="button" data-kind="michi" data-moment="task" data-tone="#ffc7e2"><b>Es la hora de una tarea</b><span>Michi</span></button>
+          <button type="button" data-kind="pinchy" data-moment="loud" data-tone="#ffe3b8"><b>El volumen sube a tope</b><span>Pinza</span></button>
+          <button type="button" data-kind="nimbi" data-moment="mask" data-tone="#a9d3ff"><b>Se activa No molestar</b><span>Nimbi</span></button>
+          <button type="button" data-kind="bolitas" data-moment="rest" data-tone="#ffc4b3"><b>Hora de descansar</b><span>Bolitas</span></button>
+          <button type="button" data-kind="bibi" data-moment="gift" data-tone="#c5ecd0"><b>Hay una versión nueva</b><span>Bibi</span></button>
+          <button type="button" data-kind="ollie" data-moment="party" data-tone="#b7e8e2"><b>Brimsy está al día</b><span>Ollie</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene long" data-scene="focus" id="part-focus">
     <div class="inner">
       <div>
         <h2>Usted trabaja, el notch vigila el tiempo.</h2>
@@ -131,7 +158,7 @@
     </div>
   </section>
 
-  <section class="scene long" data-scene="team">
+  <section class="scene long" data-scene="team" id="part-team">
     <div class="inner">
       <div>
         <h2>Más ayudantes, más robots.</h2>
@@ -158,6 +185,22 @@
     </div>
   </section>
 
+  <section class="scene longer" data-scene="taskbar" id="part-taskbar">
+    <div class="inner">
+      <div>
+        <h2>Su barra de tareas cabe en el notch.</h2>
+        <p>Inicio, buscar y todo lo que rodea al reloj están en su fila de arriba, y todo se abre ahí mismo. Deslice de uno a otro. Deje que Windows oculte su propia barra y tendrá la pantalla entera. Apagado hasta que lo encienda.</p>
+      </div>
+      <div class="lines" id="panels" role="group" aria-label="Elija un panel">
+        <button type="button">Red</button>
+        <button type="button">Sonido</button>
+        <button type="button">Batería</button>
+        <button type="button">Calendario</button>
+        <button type="button">Notificaciones</button>
+      </div>
+    </div>
+  </section>
+
   <section class="scene" data-scene="aside">
     <div class="tabs" id="tabs" lang="en" role="group" aria-label="Pestañas de ejemplo">
       <button type="button">Mail</button><button type="button">Maps</button><button type="button">Tickets</button><button type="button">Recipes</button><button type="button">News</button>
@@ -170,10 +213,12 @@
   </section>
 
   <section class="scene" data-scene="yours">
-    <div class="inner">
+    <div class="inner dress">
       <div>
         <h2>Hágalo suyo.</h2>
-        <p>Cuatro personajes, con sus propios colores o uno de otros seis, y cualquier tamaño del 80 al 160 %. En los ajustes también puede ponerle nombre.</p>
+        <p>Diez personajes, con sus propios colores o uno de otros siete, y cualquier tamaño del 80 al 160 %. En los ajustes también puede ponerle nombre.</p>
+      </div>
+      <div>
         <div class="tints" id="tints" role="group" aria-label="Color">
           <button type="button" data-tint="" aria-label="Colores propios" aria-pressed="true"></button>
           <button type="button" data-tint="orange" aria-label="Naranja" aria-pressed="false"></button>
@@ -182,6 +227,7 @@
           <button type="button" data-tint="blue" aria-label="Azul" aria-pressed="false"></button>
           <button type="button" data-tint="purple" aria-label="Morado" aria-pressed="false"></button>
           <button type="button" data-tint="pink" aria-label="Rosa" aria-pressed="false"></button>
+          <button type="button" data-tint="white" aria-label="Blanco" aria-pressed="false"></button>
         </div>
         <label class="size">Tamaño <input id="size" type="range" min="80" max="160" step="5" value="120"><output id="size-now" for="size">120 %</output></label>
       </div>
@@ -190,6 +236,12 @@
         <button type="button" data-kind="michi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Michi</span></button>
         <button type="button" data-kind="pixel" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pixel</span></button>
         <button type="button" data-kind="boo" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Buh</span></button>
+        <button type="button" data-kind="kero" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Kero</span></button>
+        <button type="button" data-kind="ollie" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Ollie</span></button>
+        <button type="button" data-kind="nimbi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Nimbi</span></button>
+        <button type="button" data-kind="spike" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Púas</span></button>
+        <button type="button" data-kind="pinchy" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Pinza</span></button>
+        <button type="button" data-kind="bibi" aria-pressed="false"><canvas aria-hidden="true"></canvas><span>Bibi</span></button>
       </div>
     </div>
   </section>
@@ -207,11 +259,10 @@
     <h2 id="light">Ligero y privado</h2>
     <div class="band-body">
       <dl class="stats">
-        <div><dt>&lt; 1 %</dt><dd>de un núcleo del procesador con el notch cerrado y sin que pase nada</dd></div>
-        <div><dt>3,9 MB</dt><dd>de descarga: un solo programa, escrito en Rust y sin motor web dentro</dd></div>
+        <div><dt>4 MB</dt><dd>de descarga: un solo programa, escrito en Rust y sin motor web dentro</dd></div>
         <div><dt>2</dt><dd>conexiones a Internet de serie: las letras de LRCLIB, solo cuando las abre, y GitHub para ver si hay una versión nueva</dd></div>
+        <div><dt>0</dt><dd>cuentas, rastreadores o permisos de administrador necesarios</dd></div>
       </dl>
-      <p>Unos 50 MB de memoria en reposo. Una mascota ocupada gasta más: alrededor del 5 % de un núcleo en nuestro portátil. Sin cuenta, sin telemetría, sin permisos de administrador para instalarlo.</p>
     </div>
   </section>
 
@@ -221,10 +272,10 @@
       <p>Conecte Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie, Factory Droid o Hermes Agent y una mascota enseña qué hace cada uno. Se le avisa cuando uno acaba o le necesita (Cursor y Junie no dicen cuándo le necesitan). Pulse ese aviso y su ventana pasa delante. Para eso Brimsy solo lee la clase de paso, el nombre de la carpeta y en qué ventana trabaja, y nada se envía a ningún sitio.</p>
       <p>¿Quiere saber cuánto llevan? La página Agentes los enseña todos juntos, cada uno con su mascota. De Claude Code y Codex se ve también lo llena que está la conversación, los límites de su plan y los tokens de hoy. Un clic en uno enseña los detalles. Está apagada hasta que la encienda.</p>
       <div class="shots">
-        <figure><img src="../assets/shots/agents-es.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Todos sus ayudantes de un vistazo</figcaption></figure>
-        <figure><img src="../assets/shots/agent-es.webp" width="795" height="300" loading="lazy" alt=""><figcaption>Uno de cerca, con sus límites</figcaption></figure>
+        <figure><img src="../assets/shots/agents-es.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>Todos sus ayudantes de un vistazo</figcaption></figure>
+        <figure><img src="../assets/shots/agent-es.webp" width="1060" height="400" loading="lazy" alt=""><figcaption>Uno de cerca, con sus límites</figcaption></figure>
       </div>
-      <p>Bolitas, Michi la gata, Pixel el robot y Buh el fantasma. Póngale color y nombre.</p>
+      <p>Hay diez mascotas, así que cada ayudante puede tener la suya, con color y nombre.</p>
       <p>Cualquier otro que pueda ejecutar un comando también vale:</p>
       <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
     </div>
@@ -234,18 +285,19 @@
     <h2 id="more">Y lo demás</h2>
     <div class="band-body">
       <dl class="index">
-        <div><dt>Música y vídeo</dt><dd>Carátula, barra de progreso, controles y volumen para cualquier reproductor de los controles multimedia de Windows.</dd></div>
+        <div><dt>Música y vídeo</dt><dd>Carátula, barra de progreso, controles y volumen para cualquier reproductor de los controles multimedia de Windows. Con dos abiertos, un clic pasa al otro.</dd></div>
         <div><dt>Letras</dt><dd>Al ritmo de la canción. Un clic en una línea salta allí.</dd></div>
-        <div><dt>Estante</dt><dd>Suelte archivos en el notch y sáquelos arrastrando. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas, si lo enciende.</dd></div>
-        <div><dt>Portapapeles</dt><dd>Los últimos textos, capturas e imágenes, y puede fijarlos. Lo que un gestor de contraseñas marca como privado no se guarda.</dd></div>
+        <div><dt>Estante</dt><dd>Suelte archivos en el notch y sáquelos arrastrando, o haga un zip allí mismo. Quitar uno nunca borra el archivo. En una instalación nueva, las descargas llegan solas.</dd></div>
+        <div><dt>Portapapeles</dt><dd>Los últimos textos e imágenes, y puede fijarlos. Escriba para encontrar un texto, o copie el texto de una imagen. Lo que un gestor de contraseñas marca como privado no se guarda.</dd></div>
+        <div><dt>Capturas</dt><dd>Haga un recorte y sale del notch: un clic lo abre, y puede arrastrarlo a un chat o copiar su texto.</dd></div>
         <div><dt>Tareas</dt><dd>Un planificador con horas, notas, listas y repeticiones.</dd></div>
-        <div><dt>Pomodoro y agua</dt><dd>Concentración y descansos, y un objetivo diario de agua.</dd></div>
+        <div><dt>Tiempos y agua</dt><dd>Pomodoro, un temporizador suelto y un cronómetro, y un objetivo diario de agua. Lo que corre cuenta también junto al reloj.</dd></div>
         <div><dt>Dispositivos</dt><dd>Baterías de auriculares, ratones, teclados y mandos, por Bluetooth o con muchos de sus propios receptores de 2,4 GHz. Un clic dice más. Apagado hasta que lo encienda.</dd></div>
-        <div><dt>Fila de la barra de tareas</dt><dd>Inicio, buscar, red, sonido, batería, reloj y notificaciones en lo alto del notch. Todo se abre dentro; deslice o pulse para pasar de un panel a otro. El ahorro de batería y No molestar están ahí a un clic. Un experimento, apagado hasta que lo encienda.</dd></div>
-        <div><dt>Avisos</dt><dd>Cargador, cualquier dispositivo inalámbrico que se conecte, Internet, volumen, brillo, Bloq Mayús e idioma del teclado, con cinco juegos de sonidos para elegir.</dd></div>
-        <div><dt>Notificaciones de programas</dt><dd>Salen del notch y no de la esquina de la pantalla. Pulse una para abrir esa captura, ese correo o ese chat, y elija cuánto se quedan. Apagado hasta que lo encienda.</dd></div>
+        <div><dt>Avisos</dt><dd>Cargador, dispositivos inalámbricos, Internet, volumen, brillo, micrófono y su próxima cita, con cinco juegos de sonidos. No molestar retiene los que usted elija.</dd></div>
+        <div><dt>Notificaciones de programas</dt><dd>Salen del notch y no de la esquina de la pantalla. Pulse una para abrir ese correo o ese chat, y elija cuánto se quedan. Apagado hasta que lo encienda.</dd></div>
         <div><dt>Se aparta</dt><dd>Mantenga Mayús cerca, o el botón adelante del ratón encima, y pulse lo de debajo. O déjelo apartado con el botón atrás del ratón.</dd></div>
         <div><dt>A su gusto</dt><dd>Cinco estilos, cualquier pantalla, del 80 al 160 %, y ajustes en los que se puede buscar.</dd></div>
+        <div><dt>Una visita guiada</dt><dd>La primera vez, su mascota le enseña el notch de verdad, en unos dos minutos. Todo lo que ve, lo prueba usted.</dd></div>
       </dl>
     </div>
   </section>
@@ -270,14 +322,6 @@
     </div>
   </section>
 
-  <section class="band" aria-labelledby="notes">
-    <h2 id="notes">Notas de las versiones</h2>
-    <div class="band-body">
-      <div id="releases" aria-live="polite"><p>Aún no hay versiones.</p></div>
-      <p><a href="https://github.com/LucasDelcloo/brimsy/releases">Todas las versiones en GitHub</a></p>
-    </div>
-  </section>
-
   <section class="band" aria-labelledby="privacy">
     <h2 id="privacy">Privacidad</h2>
     <div class="band-body">
@@ -286,7 +330,7 @@
         <li>La página Agentes lee los tokens de las conversaciones que Claude Code y Codex guardan en su PC. Si además le deja leer los límites de Claude, se los pide al propio Claude Code, que pregunta a Anthropic con su propia sesión. Las dos cosas están apagadas hasta que las encienda.</li>
         <li>Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado mira cada tecla y la deja pasar; con esos avisos apagados, no mira.</li>
         <li>Sus ajustes y datos se quedan en %APPDATA%\Brimsy.</li>
-        <li>Este sitio no tiene cookies, rastreadores ni fuentes externas. Cuando haya versiones, su navegador pedirá las notas a GitHub.</li>
+        <li>Este sitio no tiene cookies, rastreadores ni fuentes externas. Para darle la última descarga, su navegador pregunta su nombre a GitHub.</li>
       </ul>
     </div>
   </section>
@@ -324,7 +368,7 @@
 
 <footer>
   <p>Brimsy parte de <a href="https://github.com/NiAlCa/notchi">Notchi</a>, de NiAlCa, y es un proyecto aparte. Licencia MIT.</p>
-  <p><a href="https://github.com/LucasDelcloo/brimsy/issues">Informar de un fallo</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Seguridad</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licencia</a></p>
+  <p><a href="whats-new.html">Novedades</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Informar de un fallo</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Seguridad</a> <a href="https://github.com/LucasDelcloo/brimsy/blob/HEAD/LICENSE">Licencia</a></p>
 </footer>
 </body>
 </html>

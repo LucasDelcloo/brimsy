@@ -3,6 +3,7 @@ PackageIdentifier: LucasDelcloo.Brimsy
 PackageVersion: <VERSION>
 InstallerType: inno
 Scope: user
+ProductCode: '{6B1F0C52-9C1E-4F0B-A7F4-2D8E5B7C1A93}_is1'
 MinimumOSVersion: 10.0.0.0
 UpgradeBehavior: install
 Installers:

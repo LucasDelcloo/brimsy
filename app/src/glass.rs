@@ -761,6 +761,8 @@ pub struct Glass {
     /// Por qué se dejó de copiar para siempre (ahumado desde entonces, hasta
     /// que el cristal se apague y se vuelva a encender).
     stopped: Option<String>,
+    /// No se pudo en esa pantalla (girada, por ejemplo); en otra, quizá sí.
+    stopped_on: Option<isize>,
     probe_hits: u32,
     /// Dónde dibuja la sonda esta ventana (se pone en cada frame).
     probe_px: i32,
@@ -800,6 +802,7 @@ impl Glass {
             under: None,
             under_px: RECT::default(),
             stopped: None,
+            stopped_on: None,
             probe_hits: 0,
             probe_px: 0,
             capture_test,
@@ -863,6 +866,10 @@ impl Glass {
                 self.under = None;
             }
             self.rect = rect;
+        }
+        if self.stopped_on.is_some_and(|m| m != monitor) {
+            self.stopped = None;
+            self.stopped_on = None;
         }
         if self.copy.is_some() || self.stopped.is_some() {
             return;
@@ -946,6 +953,7 @@ impl Glass {
         let Some(c) = self.copy.as_mut() else { return false };
         if let Status::Failed(why) = c.status() {
             self.stop_for(hwnd, gfx, why);
+            self.stopped_on = Some(self.monitor);
             return true;
         }
         let Some(f) = c.take_new() else { return false };
@@ -1134,6 +1142,7 @@ impl Glass {
         // La próxima vez empieza de cero, aunque se hubiera rendido; y toma
         // el lado de lo de detrás de golpe (también al volver del reposo).
         self.stopped = None;
+        self.stopped_on = None;
         self.probe_hits = 0;
         self.frozen = false;
         self.again = false;
