@@ -11,6 +11,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Switch off a single animation of your mascot and keep the rest. In *Settings → Mascot → Character* every row now opens a list with each animation, what brings it out and what your mascot does. A screen snip photographed by your mascot and its moves in your AI helpers' notices are in there too.
 
 ### Fixed
+- Lyrics a song's length hid: when LRCLIB's exact match misses because the recording is a slightly different length, Brimsy asks without the duration, searches by free text, and no longer drops what it found when a late search times out. Synced lyrics now stay synced when the recording differs by up to 20 s.
 - The button on the Agents page that takes you to a session is there as soon as the session starts. It could come a few seconds late.
 - The mascot's answers to *Do not disturb* and the Pomodoro shortcut now belong with Caps Lock, volume and brightness, under *Reacts to keys and shortcuts*. A *Normal* mascot leaves them out; a *Playful* one does them.
 - A *Quiet* mascot no longer comes out to photograph your screen snips.

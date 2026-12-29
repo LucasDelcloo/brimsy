@@ -18,7 +18,7 @@ pub const MIN_LINES: usize = 4;
 /// Synced lyrics stay in sync only when the record is about as long as what
 /// plays; a music video with an intro or a radio edit would otherwise light
 /// up the wrong lines.
-pub const MAX_SYNC_DRIFT_S: f64 = 6.0;
+pub const MAX_SYNC_DRIFT_S: f64 = 20.0;
 
 /// Lowest [`match_score`] that counts as the same song.
 pub const MIN_SCORE: i32 = 40;
@@ -111,6 +111,12 @@ pub fn search_url(q: &TrackQuery) -> String {
         &format!("{API_BASE}/search"),
         &[("track_name", &q.title), ("artist_name", &q.artist)],
     )
+}
+
+/// `/api/search?q=` — búsqueda libre con las dos palabras, como la de la web.
+pub fn search_q_url(q: &TrackQuery) -> String {
+    let text = format!("{} {}", q.artist.trim(), q.title.trim());
+    with_query(&format!("{API_BASE}/search"), &[("q", &text)])
 }
 
 pub fn parse_get(json: &str) -> Result<LrclibRecord, String> {

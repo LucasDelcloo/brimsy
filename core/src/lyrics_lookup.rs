@@ -9,10 +9,14 @@ use crate::lrclib::{title_guesses, TrackQuery};
 pub enum Step {
     /// La caché en disco de la consulta normalizada.
     Cache,
-    /// `GET /api/get` con título, artista y duración; con álbum o sin él.
-    Get { with_album: bool },
+    /// `GET /api/get` con título, artista y duración; con álbum o sin él. La
+    /// última variante va sin duración: una grabación de distinta longitud
+    /// (radio, en vivo) sigue valiendo, y LRCLIB la encuentra.
+    Get { with_album: bool, with_duration: bool },
     /// `GET /api/search` por título y artista, y la mejor coincidencia.
     Search,
+    /// `GET /api/search?q=artista título` — la búsqueda libre de la web.
+    SearchQ,
     /// `GET /api/search` solo por título; vale una coincidencia que acredite
     /// a alguno de los artistas (`lrclib::best_title_match`, D119).
     SearchTitle,
@@ -27,11 +31,25 @@ pub enum Step {
 pub fn lookup_plan(query: &TrackQuery, browser: bool) -> Vec<Step> {
     let mut plan = vec![Step::Cache];
     if !query.album.trim().is_empty() {
-        plan.push(Step::Get { with_album: true });
+        plan.push(Step::Get {
+            with_album: true,
+            with_duration: true,
+        });
     }
-    plan.push(Step::Get { with_album: false });
+    plan.push(Step::Get {
+        with_album: false,
+        with_duration: true,
+    });
+    if query.duration_s > 0 {
+        // Sin duración: cualquier grabación con ese título y artista.
+        plan.push(Step::Get {
+            with_album: false,
+            with_duration: false,
+        });
+    }
     plan.push(Step::Search);
     if !query.artist.trim().is_empty() {
+        plan.push(Step::SearchQ);
         plan.push(Step::SearchTitle);
     }
     if browser {
@@ -85,7 +103,20 @@ mod tests {
     fn plan_skips_the_album_step_without_an_album_and_guesses_only_for_browsers() {
         assert_eq!(
             lookup_plan(&q("Song", "Band", ""), false),
-            vec![Step::Cache, Step::Get { with_album: false }, Step::Search, Step::SearchTitle]
+            vec![
+                Step::Cache,
+                Step::Get {
+                    with_album: false,
+                    with_duration: true
+                },
+                Step::Get {
+                    with_album: false,
+                    with_duration: false
+                },
+                Step::Search,
+                Step::SearchQ,
+                Step::SearchTitle
+            ]
         );
         // Sin artista no hay con qué comprobar una búsqueda solo por título.
         assert!(!lookup_plan(&q("Song", "", ""), false).contains(&Step::SearchTitle));
@@ -94,9 +125,20 @@ mod tests {
             with_album,
             vec![
                 Step::Cache,
-                Step::Get { with_album: true },
-                Step::Get { with_album: false },
+                Step::Get {
+                    with_album: true,
+                    with_duration: true
+                },
+                Step::Get {
+                    with_album: false,
+                    with_duration: true
+                },
+                Step::Get {
+                    with_album: false,
+                    with_duration: false
+                },
                 Step::Search,
+                Step::SearchQ,
                 Step::SearchTitle
             ]
         );
@@ -110,7 +152,20 @@ mod tests {
         // Sin guion en el título no hay lecturas alternativas, ni en un navegador.
         assert_eq!(
             lookup_plan(&q("Song", "Channel", ""), true),
-            vec![Step::Cache, Step::Get { with_album: false }, Step::Search, Step::SearchTitle]
+            vec![
+                Step::Cache,
+                Step::Get {
+                    with_album: false,
+                    with_duration: true
+                },
+                Step::Get {
+                    with_album: false,
+                    with_duration: false
+                },
+                Step::Search,
+                Step::SearchQ,
+                Step::SearchTitle
+            ]
         );
     }
 }

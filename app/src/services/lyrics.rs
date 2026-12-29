@@ -366,32 +366,44 @@ impl Worker {
         let mut plain: Option<LrclibRecord> = None;
         let guesses = lrclib::title_guesses(q);
         for step in lookup_plan(q, job.browser) {
-            let found = match step {
+            // Cada paso se aguanta su propio fallo: que el último se quede sin
+            // tiempo no tira lo que ya se encontró (una letra sin sincronizar,
+            // por ejemplo). Abandoned sí corta: hay otra canción.
+            let found: Result<Option<LrclibRecord>, Halt> = match step {
                 Step::Cache => continue,
                 // `/api/get` necesita artista.
                 Step::Get { .. } if q.artist.is_empty() => continue,
-                Step::Get { with_album } => {
-                    let gq = if with_album {
-                        q.clone()
-                    } else {
-                        TrackQuery {
-                            album: String::new(),
-                            ..q.clone()
-                        }
+                Step::Get { with_album, with_duration } => {
+                    let gq = TrackQuery {
+                        album: if with_album { q.album.clone() } else { String::new() },
+                        duration_s: if with_duration { q.duration_s } else { 0 },
+                        ..q.clone()
                     };
-                    match self.get(job, &gq, &mut server_failed)? {
-                        GetOutcome::Record(r) => Some(r),
-                        GetOutcome::Missing => None,
-                        // LRCLIB rechazó la forma de la consulta: el get sin álbum también fallaría.
-                        GetOutcome::Rejected => None,
+                    match self.get(job, &gq, &mut server_failed) {
+                        Ok(GetOutcome::Record(r)) => Ok(Some(r)),
+                        Ok(GetOutcome::Missing | GetOutcome::Rejected) => Ok(None),
+                        Err(h) => Err(h),
                     }
                 }
-                Step::Search => self.search(job, q, false, &mut server_failed)?,
-                Step::SearchTitle => self.search(job, q, true, &mut server_failed)?,
+                Step::Search => self.search(job, q, false, &mut server_failed),
+                Step::SearchQ => self.search_q(job, q, &mut server_failed),
+                Step::SearchTitle => self.search(job, q, true, &mut server_failed),
                 Step::Guess(n) => match guesses.get(n) {
-                    Some(gq) => self.search(job, gq, false, &mut server_failed)?,
-                    None => None,
+                    Some(gq) => self.search(job, gq, false, &mut server_failed),
+                    None => Ok(None),
                 },
+            };
+            let found = match found {
+                Ok(v) => v,
+                Err(Halt::Abandoned) => return Err(Halt::Abandoned),
+                Err(h) => {
+                    // Buscar solo por título es un extra que a veces tarda mucho:
+                    // si se queda sin tiempo, no es un fallo de la búsqueda.
+                    if !matches!(step, Step::SearchTitle) && server_failed.is_none() {
+                        server_failed = Some(h);
+                    }
+                    None
+                }
             };
             if let Some(record) = found {
                 if complete(&record) {
@@ -405,7 +417,6 @@ impl Worker {
             None => server_failed.map_or(Ok(Fetched::Missing), Err),
         }
     }
-
     fn get(&mut self, job: &Job, q: &TrackQuery, server_failed: &mut Option<Halt>) -> Result<GetOutcome, Halt> {
         let resp = self.call(job, &lrclib::get_url(q))?;
         match resp.status {
@@ -471,6 +482,24 @@ impl Worker {
         }
     }
 
+    /// `/api/search?q=artista título` — la búsqueda libre de la web. Un paso
+    /// más para artistas con otro nombre o títulos con paréntesis.
+    fn search_q(&mut self, job: &Job, q: &TrackQuery, server_failed: &mut Option<Halt>) -> Result<Option<LrclibRecord>, Halt> {
+        let resp = self.call(job, &lrclib::search_q_url(q))?;
+        match resp.status {
+            200 => match lrclib::parse_search(&resp.body) {
+                Ok(records) => Ok(lrclib::best_match(&records, q).filter(|r| usable(r)).cloned()),
+                Err(e) => Err(self.bad_reply(job, "/api/search", &e)),
+            },
+            400 | 404 => Ok(None),
+            s if s >= 500 => {
+                let failed = self.http_error(job, s);
+                server_failed.get_or_insert(failed);
+                Ok(None)
+            }
+            s => Err(self.http_error(job, s)),
+        }
+    }
     /// Una petición con su espera de cortesía. Un 429 fija la espera
     /// compartida; si es corta se aguanta y se repite la petición una vez.
     fn call(&mut self, job: &Job, url: &str) -> Result<http::Response, Halt> {
