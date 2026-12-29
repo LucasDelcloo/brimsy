@@ -104,7 +104,7 @@ It is off until you turn it on, in the tour or in Settings → Appearance → Ta
 - **Look.** Five styles, from solid black to liquid glass, in any size from 80 to 160 %.
 - **Out of the way.** Hold **Shift** near it and click what is underneath. It hides during full-screen games, videos and presentations.
 - **Keys.** Shortcuts for every page, the timer, a drink, the microphone and Do not disturb.
-- **Language.** English, Spanish, Dutch, German and French.
+- **Language.** English, Spanish, Dutch, German, French and Simplified Chinese.
 - **With [Rusty Files](https://github.com/gelenmedya/rustyfiles).** It can take over the look, the calendars and the battery of that file manager. It [works just as well without](docs/features.md#with-rusty-files).
 
 ## See it in 46 seconds

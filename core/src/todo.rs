@@ -874,7 +874,7 @@ pub fn fmt_due(date: Date, today: Date) -> String {
     if ago == 1 {
         crate::t!("ayer", "yesterday").into()
     } else if (-6..=6).contains(&ago) {
-        format!("{} {d}", weekday_short(date))
+        crate::tf!("{0} {1}", "{0} {1}", weekday_short(date), d)
     } else if date.year == today.year {
         crate::tf!("{0} {1}", "{1} {0}", d, m)
     } else {
@@ -1983,5 +1983,18 @@ mod tests {
             of(Lang::Fr),
             ["Mercredi 28", "Octobre 2026", "1er oct. 2025", "ven. 1er janv. 2027"]
         );
+    }
+
+    #[test]
+    fn dates_read_naturally_in_chinese() {
+        let _zh = crate::i18n::scoped(Lang::Zh);
+        let t = today();
+        assert_eq!(fmt_heading(t), "星期三 28日");
+        assert_eq!(fmt_month(2026, 10), "2026年10月");
+        assert_eq!(fmt_due(day(2026, 10, 27), t), "昨天");
+        assert_eq!(fmt_due(day(2026, 10, 26), t), "周一 26日");
+        assert_eq!(fmt_due(day(2025, 10, 1), t), "2025年10月1日");
+        assert_eq!(fmt_day(day(2026, 10, 30), t), "10月30日 周五");
+        assert_eq!(fmt_day(day(2027, 1, 1), t), "2027年1月1日 周五");
     }
 }

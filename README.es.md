@@ -104,7 +104,7 @@ Está apagada hasta que la encienda, en la visita o en Configuración → Aparie
 - **Aspecto.** Cinco estilos, del negro liso al cristal líquido, en cualquier tamaño del 80 al 160 %.
 - **No estorba.** Mantenga **Mayús** cerca y pulse lo de debajo. Se esconde con juegos, vídeos y presentaciones a pantalla completa.
 - **Teclas.** Atajos para cada página, el temporizador, un trago, el micrófono y No molestar.
-- **Idioma.** Español, inglés, neerlandés, alemán y francés.
+- **Idioma.** Español, inglés, neerlandés, alemán, francés y chino simplificado.
 - **Con [Rusty Files](https://github.com/gelenmedya/rustyfiles).** Puede tomar el aspecto, los calendarios y la batería de ese gestor de archivos. [Sin él funciona igual de bien](docs/es/funciones.md#con-rusty-files).
 
 ## Véalo en 46 segundos

@@ -1,5 +1,5 @@
-//! El idioma de la interfaz: español, inglés, neerlandés, alemán o francés
-//! (D147, spec `superpowers/specs/2026-12-21-ingles-y-espanol-design.md`).
+//! El idioma de la interfaz: español, inglés, neerlandés, alemán, francés o
+//! chino simplificado (D147, spec `superpowers/specs/2026-12-21-ingles-y-espanol-design.md`).
 //!
 //! Cada texto lleva el español y el inglés donde se usa, con [`t!`] o
 //! [`tf!`]: el compilador no deja escribir uno sin el otro. Los demás idiomas
@@ -29,14 +29,15 @@ pub enum Lang {
     Nl,
     De,
     Fr,
+    Zh,
 }
 
 impl Lang {
     /// Todos, en el orden de la lista "Idioma" de Configuración.
-    pub const ALL: [Lang; 5] = [Lang::En, Lang::Es, Lang::Nl, Lang::De, Lang::Fr];
+    pub const ALL: [Lang; 6] = [Lang::En, Lang::Es, Lang::Nl, Lang::De, Lang::Fr, Lang::Zh];
 
     /// Los que se traducen con una tabla aparte.
-    pub const TABLED: [Lang; 3] = [Lang::Nl, Lang::De, Lang::Fr];
+    pub const TABLED: [Lang; 4] = [Lang::Nl, Lang::De, Lang::Fr, Lang::Zh];
 
     /// El nombre del idioma en su propio idioma, para la lista de Configuración.
     pub fn native_name(self) -> &'static str {
@@ -46,12 +47,13 @@ impl Lang {
             Lang::Nl => "Nederlands",
             Lang::De => "Deutsch",
             Lang::Fr => "Français",
+            Lang::Zh => "简体中文",
         }
     }
 
     /// El idioma de una etiqueta BCP 47 o de un código de Rusty Files
-    /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`): el idioma
-    /// de cualquier variante que hablemos; inglés si no.
+    /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`, `"zh-CN"`,
+    /// `"zh-Hans"`): el idioma de cualquier variante que hablemos; inglés si no.
     pub fn from_tag(tag: &str) -> Lang {
         let primary = tag.trim().split(['-', '_']).next().unwrap_or("");
         let is = |code: &str| primary.eq_ignore_ascii_case(code);
@@ -60,6 +62,7 @@ impl Lang {
             _ if is("nl") => Lang::Nl,
             _ if is("de") => Lang::De,
             _ if is("fr") => Lang::Fr,
+            _ if is("zh") => Lang::Zh,
             _ => Lang::En,
         }
     }
@@ -72,6 +75,7 @@ impl Lang {
             Lang::Nl => "nl-nl",
             Lang::De => "de-de",
             Lang::Fr => "fr-fr",
+            Lang::Zh => "zh-cn",
         }
     }
 
@@ -128,6 +132,7 @@ pub fn table(l: Lang) -> &'static [Entry] {
         Lang::Nl => lang::nl::TABLE,
         Lang::De => lang::de::TABLE,
         Lang::Fr => lang::fr::TABLE,
+        Lang::Zh => lang::zh::TABLE,
     }
 }
 
@@ -139,6 +144,7 @@ pub fn names(l: Lang) -> Option<Names> {
         Lang::Nl => Some(lang::nl::NAMES),
         Lang::De => Some(lang::de::NAMES),
         Lang::Fr => Some(lang::fr::NAMES),
+        Lang::Zh => Some(lang::zh::NAMES),
     }
 }
 
@@ -147,7 +153,7 @@ type Index = HashMap<(&'static str, &'static str), &'static str>;
 /// Los textos se piden en cada frame: cada tabla se indexa una sola vez, la
 /// primera que se usa, y después buscar no reserva nada.
 fn translated(l: Lang, es: &'static str, en: &'static str) -> Option<&'static str> {
-    static INDEX: [OnceLock<Index>; 5] = [const { OnceLock::new() }; 5];
+    static INDEX: [OnceLock<Index>; 6] = [const { OnceLock::new() }; 6];
     let index = INDEX[l.code() as usize].get_or_init(|| table(l).iter().map(|&(es, en, to)| ((es, en), to)).collect());
     index.get(&(es, en)).copied()
 }
@@ -163,9 +169,9 @@ impl<T: Display> Arg for T {
     fn put(&self, out: &mut String, spec: &str) {
         // Escribir en un String no falla.
         let _ = if let Some(places) = spec.strip_prefix('.').and_then(|p| p.parse::<usize>().ok()) {
-            // Los idiomas con tabla escriben los decimales con coma.
+            // El inglés y el chino escriben los decimales con punto; los demás, con coma.
             let s = format!("{self:.places$}");
-            out.write_str(&if is_en() { s } else { s.replace('.', ",") })
+            out.write_str(&if point() == "." { s } else { s.replace('.', ",") })
         } else if let Some(width) = spec.strip_prefix('0').and_then(|w| w.parse::<usize>().ok()) {
             write!(out, "{self:0width$}")
         } else {
@@ -224,12 +230,11 @@ pub fn plural(n: usize) -> bool {
     }
 }
 
-/// El signo de los decimales: punto en inglés, coma en los demás.
+/// El signo de los decimales: punto en inglés y chino, coma en los demás.
 pub fn point() -> &'static str {
-    if is_en() {
-        "."
-    } else {
-        ","
+    match lang() {
+        Lang::En | Lang::Zh => ".",
+        _ => ",",
     }
 }
 
@@ -286,7 +291,7 @@ pub fn from_choice(i: usize, current: Lang) -> (bool, Lang) {
 /// inglés (`1.5`), coma en los demás (`1,5`).
 pub fn decimal(value: f64, decimals: usize) -> String {
     let s = format!("{value:.decimals$}");
-    if is_en() {
+    if point() == "." {
         s
     } else {
         s.replace('.', ",")
@@ -326,12 +331,12 @@ impl std::fmt::Display for Text {
     }
 }
 
-/// Un porcentaje como se escribe en el idioma activo: `"50%"` en inglés y
-/// neerlandés; `"50 %"` en español (D111), alemán y francés, con un espacio
-/// que no parte la línea en los dos últimos.
+/// Un porcentaje como se escribe en el idioma activo: `"50%"` en inglés,
+/// neerlandés y chino; `"50 %"` en español (D111), alemán y francés, con un
+/// espacio que no parte la línea en los dos últimos.
 pub fn percent(n: impl std::fmt::Display) -> String {
     match lang() {
-        Lang::En | Lang::Nl => format!("{n}%"),
+        Lang::En | Lang::Nl | Lang::Zh => format!("{n}%"),
         Lang::Es => format!("{n} %"),
         Lang::De | Lang::Fr => format!("{n}\u{a0}%"),
     }
@@ -371,7 +376,15 @@ mod tests {
         for tag in ["en-US", "en", "tr", "pt-BR", "", "eses", "deu"] {
             assert_eq!(Lang::from_tag(tag), Lang::En, "{tag}");
         }
-        for (tag, l) in [("nl-BE", Lang::Nl), ("de-AT", Lang::De), ("FR_ca", Lang::Fr)] {
+        for (tag, l) in [
+            ("nl-BE", Lang::Nl),
+            ("de-AT", Lang::De),
+            ("FR_ca", Lang::Fr),
+            ("zh", Lang::Zh),
+            ("zh-CN", Lang::Zh),
+            ("zh-Hans", Lang::Zh),
+            ("ZH_cn", Lang::Zh),
+        ] {
             assert_eq!(Lang::from_tag(tag), l, "{tag}");
         }
     }
@@ -435,6 +448,10 @@ mod tests {
         assert_eq!(percent(50), "50%");
         drop(_en);
         assert_eq!(percent(50), "50 %");
+        let _zh = scoped(Lang::Zh);
+        assert_eq!(decimal(1.5, 1), "1.5");
+        assert_eq!(percent(50), "50%");
+        assert_eq!(fill("{:.1} h", &[&1.25_f64]), "1.2 h");
     }
 
     #[test]
@@ -455,7 +472,9 @@ mod tests {
     fn each_language_names_itself() {
         assert_eq!(Lang::En.native_name(), "English");
         assert_eq!(Lang::Es.native_name(), "Español");
+        assert_eq!(Lang::Zh.native_name(), "简体中文");
         assert_eq!(Lang::Es.locale(), "es-es");
+        assert_eq!(Lang::Zh.locale(), "zh-cn");
         for l in Lang::ALL {
             assert_eq!(Lang::from_tag(l.locale()), l);
             assert_eq!(Lang::from_code(l.code()), l);
