@@ -6129,6 +6129,11 @@ impl App {
         let notice = self.st.agents.on(s, now, &self.st.settings.agents);
         self.st.seats.on(s, now);
         self.name_sessions(now);
+        // Con la página a la vista, el botón de ir a la sesión sale con ella y no
+        // cuando la página vuelva a pedir sus cifras.
+        if self.expanded && self.st.page == PageKind::Agents {
+            self.look_at_doors();
+        }
         self.play_along();
         if s.act == notchi_core::agent::Act::Done {
             self.look_how_full(from, s.session);
