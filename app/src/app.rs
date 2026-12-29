@@ -3481,7 +3481,10 @@ impl App {
             self.st.media.is_some(),
             self.peek.as_ref(),
             self.hud.as_ref(),
-            self.st.mascot.is_some() || self.st.visits.showing().is_some() || !self.st.crowd.is_empty(),
+            // Con la canción en el notch cerrado, los ayudantes van a su lado: no
+            // se le pone delante la mascota sola ni el modo de reposo.
+            (self.st.mascot.is_some() || self.st.visits.showing().is_some() || !self.st.crowd.is_empty())
+                && (self.st.media.is_none() || !(self.st.settings.closed_music || self.st.settings.closed_cover)),
         )
     }
 
@@ -7127,7 +7130,13 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             } else if matches!(m, Mode::Closed) {
                 // Un texto largo (la fecha completa, la hora en 12 h) ensancha
                 // el cerrado (D126, D128); la mascota no.
-                Geom::new(activities::closed_width(st.closed_text_w, activities::closed_side(st)), 30.0, 14.0)
+                // Con ayudantes trabajando, su fila va a la derecha de la canción:
+                // el notch crece lo que ocupan.
+                Geom::new(
+                    activities::closed_width(st.closed_text_w, activities::closed_side(st)) + activities::closed_agents_w(st),
+                    30.0,
+                    14.0,
+                )
             } else {
                 // Con una mascota por ayudante, lo que ocupen.
                 let w = if st.visits.showing().is_some() { 150.0 } else { st.crowd.width() };
@@ -8789,7 +8798,15 @@ mod tests {
         let mut new = Settings::default();
         new.pages.music = false;
         new.equalizer = false;
+        new.closed_cover = false;
+        new.closed_music = false;
         assert!(settings_effects(&old, &new, PageKind::Pomodoro).media_off);
+        new.closed_music = true;
+        assert!(
+            !settings_effects(&old, &new, PageKind::Pomodoro).media_off,
+            "el título de la canción sigue necesitando los medios"
+        );
+        new.closed_music = false;
         new.equalizer = true;
         assert!(
             !settings_effects(&old, &new, PageKind::Pomodoro).media_off,
