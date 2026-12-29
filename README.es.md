@@ -107,7 +107,7 @@ Está apagada hasta que la encienda, en la visita o en Configuración → Aparie
 - **Idioma.** Español, inglés, neerlandés, alemán, francés y chino simplificado.
 - **Con [Rusty Files](https://github.com/gelenmedya/rustyfiles).** Puede tomar el aspecto, los calendarios y la batería de ese gestor de archivos. [Sin él funciona igual de bien](docs/es/funciones.md#con-rusty-files).
 
-## Véalo en 40 segundos
+## Véalo en 50 segundos
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/es/#film"><picture>

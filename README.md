@@ -107,7 +107,7 @@ It is off until you turn it on, in the tour or in Settings → Appearance → Ta
 - **Language.** English, Spanish, Dutch, German, French and Simplified Chinese.
 - **With [Rusty Files](https://github.com/gelenmedya/rustyfiles).** It can take over the look, the calendars and the battery of that file manager. It [works just as well without](docs/features.md#with-rusty-files).
 
-## See it in 40 seconds
+## See it in 50 seconds
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/#film"><picture>
