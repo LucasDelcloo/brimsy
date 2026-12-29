@@ -7,6 +7,7 @@ pub mod de;
 pub mod fr;
 pub mod ko;
 pub mod nl;
+pub mod zh;
 
 /// Una línea de una tabla: (español, inglés, traducción).
 pub type Entry = (&'static str, &'static str, &'static str);

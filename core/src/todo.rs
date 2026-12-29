@@ -886,7 +886,7 @@ pub fn fmt_due(date: Date, today: Date) -> String {
     if ago == 1 {
         crate::t!("ayer", "yesterday").into()
     } else if (-6..=6).contains(&ago) {
-        format!("{} {d}", weekday_short(date))
+        crate::tf!("{0} {1}", "{0} {1}", weekday_short(date), d)
     } else if date.year == today.year {
         crate::tf!("{0} {1}", "{1} {0}", d, m)
     } else {
@@ -2011,5 +2011,25 @@ mod tests {
             of(Lang::Ko),
             ["28일 수요일", "2026년 10월", "2025년 10월 1일", "2027년 1월 1일 (금)"]
         );
+    }
+
+    #[test]
+    fn short_due_date_reads_naturally_in_korean() {
+        let _ko = crate::i18n::scoped(Lang::Ko);
+        let t = today();
+        assert_eq!(fmt_due(day(2026, 10, 26), t), "26일 월");
+    }
+
+    #[test]
+    fn dates_read_naturally_in_chinese() {
+        let _zh = crate::i18n::scoped(Lang::Zh);
+        let t = today();
+        assert_eq!(fmt_heading(t), "星期三 28日");
+        assert_eq!(fmt_month(2026, 10), "2026年10月");
+        assert_eq!(fmt_due(day(2026, 10, 27), t), "昨天");
+        assert_eq!(fmt_due(day(2026, 10, 26), t), "周一 26日");
+        assert_eq!(fmt_due(day(2025, 10, 1), t), "2025年10月1日");
+        assert_eq!(fmt_day(day(2026, 10, 30), t), "10月30日 周五");
+        assert_eq!(fmt_day(day(2027, 1, 1), t), "2027年1月1日 周五");
     }
 }

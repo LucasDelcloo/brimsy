@@ -13,20 +13,9 @@ document.addEventListener("click", (e) => {
   if (!langs.contains(e.target)) langs.open = false;
 });
 
-// The film: upright on a phone, and nothing of it is fetched before the press.
+// The film: nothing of it is fetched before the press.
 const film = document.querySelector(".film video");
 const play = document.querySelector(".film button");
-// the same width as in style.css
-const upright = matchMedia("(max-width: 760px)");
-const fit = () => {
-  // Not under somebody who is watching.
-  if (film.currentTime) return;
-  const name = upright.matches ? film.dataset.tall : film.dataset.tall.replace("-tall", "");
-  film.poster = `${name}.webp`;
-  film.src = `${name}.mp4`;
-};
-fit();
-upright.addEventListener("change", fit);
 film.controls = false;
 play.hidden = false;
 play.addEventListener("click", () => film.play());

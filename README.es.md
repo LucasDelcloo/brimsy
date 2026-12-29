@@ -104,15 +104,15 @@ Está apagada hasta que la encienda, en la visita o en Configuración → Aparie
 - **Aspecto.** Cinco estilos, del negro liso al cristal líquido, en cualquier tamaño del 80 al 160 %.
 - **No estorba.** Mantenga **Mayús** cerca y pulse lo de debajo. Se esconde con juegos, vídeos y presentaciones a pantalla completa.
 - **Teclas.** Atajos para cada página, el temporizador, un trago, el micrófono y No molestar.
-- **Idioma.** Español, inglés, neerlandés, alemán, francés y coreano.
+- **Idioma.** Español, inglés, neerlandés, alemán, francés, chino simplificado y coreano.
 - **Con [Rusty Files](https://github.com/gelenmedya/rustyfiles).** Puede tomar el aspecto, los calendarios y la batería de ese gestor de archivos. [Sin él funciona igual de bien](docs/es/funciones.md#con-rusty-files).
 
-## Véalo en 46 segundos
+## Véalo en 40 segundos
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/es/#film"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/film-still.webp">
-<img src=".github/readme/film.webp" width="100%" alt="El vídeo en corto: música y letras, tres ayudantes de IA trabajando, tareas hechas, un temporizador que acaba en fiesta, la batería cargándose y un paseo por los ajustes">
+<img src=".github/readme/film.webp" width="100%" alt="El vídeo en corto: Bloq Mayús, una descarga, una captura, lo copiado, la letra de una canción, tres tareas hechas, tres ayudantes de IA trabajando, los paneles de la barra de tareas, las mascotas y buenas noches">
 </picture></a><br>
 Púlselo para verlo con sonido.
 </p>
