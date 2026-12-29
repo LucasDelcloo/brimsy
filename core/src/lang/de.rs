@@ -476,6 +476,7 @@ pub static TABLE: &[Entry] = &[
     ("Suelte para guardar {} elementos", "Drop to keep {} items", "Loslassen: {} Elemente ablegen"),
     ("Caben {} más", "Only {} more fit", "Nur {} passen noch"),
     // todo.rs
+    ("Personal", "Personal", "Privat"),
     ("Cada día", "Every day", "Täglich"),
     ("Entre semana", "Weekdays", "Werktags"),
     ("Cada semana", "Every week", "Wöchentlich"),

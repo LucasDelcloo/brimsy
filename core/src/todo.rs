@@ -111,6 +111,18 @@ pub struct TodoList {
     pub color: ListColor,
 }
 
+impl TodoList {
+    /// El nombre de serie se traduce al mostrarlo, no al guardarlo. Los nombres
+    /// de las listas del usuario, y sus identificadores, se conservan.
+    pub fn display_name(&self) -> &str {
+        if self.id == 1 && self.name == "Personal" {
+            crate::t!("Personal", "Personal")
+        } else {
+            &self.name
+        }
+    }
+}
+
 /// Una tarea. Sin día va a "No date"; con hora avisará (plan B).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -998,6 +1010,18 @@ mod tests {
         assert_eq!(t.lists[0].color, ListColor::Violet);
         assert_eq!(t.default_list(), 1);
         assert_eq!(t.next_id, 1);
+    }
+
+    #[test]
+    fn default_list_name_is_translated_without_rewriting_user_data() {
+        let mut todo = Todo::default();
+        let _ko = crate::i18n::scoped(Lang::Ko);
+        assert_eq!(todo.list(1).display_name(), "개인");
+        assert_eq!(serde_json::to_value(todo.list(1)).unwrap()["name"], "Personal");
+        let custom = todo.add_list("Personal", ListColor::Violet).unwrap();
+        assert_eq!(todo.list(custom).display_name(), "Personal");
+        assert!(todo.rename_list(1, "My notes"));
+        assert_eq!(todo.list(1).display_name(), "My notes");
     }
 
     #[test]

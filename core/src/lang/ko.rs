@@ -465,6 +465,7 @@ pub static TABLE: &[Entry] = &[
     ("Suelte para guardar {} elementos", "Drop to keep {} items", "놓아서 항목 {}개 보관"),
     ("Caben {} más", "Only {} more fit", "{}개 더 보관 가능"),
     // todo.rs
+    ("Personal", "Personal", "개인"),
     ("Cada día", "Every day", "매일"),
     ("Entre semana", "Weekdays", "평일"),
     ("Cada semana", "Every week", "매주"),

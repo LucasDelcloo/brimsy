@@ -476,6 +476,7 @@ pub static TABLE: &[Entry] = &[
     ("Suelte para guardar {} elementos", "Drop to keep {} items", "Déposer pour garder {} éléments"),
     ("Caben {} más", "Only {} more fit", "Encore {} places seulement"),
     // todo.rs
+    ("Personal", "Personal", "Personnel"),
     ("Cada día", "Every day", "Chaque jour"),
     ("Entre semana", "Weekdays", "En semaine"),
     ("Cada semana", "Every week", "Chaque semaine"),
