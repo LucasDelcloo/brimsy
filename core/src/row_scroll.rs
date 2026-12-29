@@ -32,6 +32,13 @@ impl RowScroll {
         self.to = self.to.clamp(least, most);
     }
 
+    /// Arrastrando la barra: ahí mismo, y sin cuadrar la fila hasta soltarla.
+    pub fn hold(&mut self, y: f32, max: f32, now: f64) {
+        self.to = y.clamp(0.0, max);
+        self.at = self.to;
+        self.wheel_t = now;
+    }
+
     pub fn back_up(&mut self) {
         self.to = 0.0;
     }
@@ -116,6 +123,18 @@ mod tests {
         assert_eq!(s.at(), 7.0 * ROW);
         rest(&mut s, 2.0 * ROW, &mut t);
         assert_eq!(s.at(), 2.0 * ROW);
+    }
+
+    #[test]
+    fn dragging_the_bar_is_followed_and_ends_on_a_whole_row() {
+        let (mut s, mut t) = (RowScroll::default(), 5.0);
+        s.hold(50.0, 200.0, t);
+        assert!(s.step(200.0, t, false, whole), "aún falta cuadrar la fila");
+        assert_eq!(s.at(), 50.0);
+        rest(&mut s, 200.0, &mut t);
+        assert_eq!(s.at(), 2.0 * ROW);
+        s.hold(900.0, 200.0, t);
+        assert_eq!(s.at(), 200.0);
     }
 
     #[test]

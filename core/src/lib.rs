@@ -61,6 +61,7 @@ pub mod row_scroll;
 pub mod rusty_look;
 pub mod rusty_skin;
 pub mod scenes;
+pub mod scroll_bar;
 pub mod seats;
 pub mod settings;
 pub mod settings_file;

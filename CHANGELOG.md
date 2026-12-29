@@ -9,6 +9,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ### Better
 - Switch off a single animation of your mascot and keep the rest. In *Settings → Mascot → Character* every row now opens a list with each animation, what brings it out and what your mascot does. A screen snip photographed by your mascot and its moves in your AI helpers' notices are in there too.
+- Settings has a scrollbar, and so does the list of apps in Start: you see that there is more, and you can drag it. Thank you, cundallini on Reddit!
 
 ### Fixed
 - The button on the Agents page that takes you to a session is there as soon as the session starts. It could come a few seconds late.

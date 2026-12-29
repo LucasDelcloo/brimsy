@@ -13,6 +13,8 @@ const CELL_W: f32 = 62.0;
 const CELL_H: f32 = 60.0;
 const GRID: f32 = 3.0 * CELL_H + 2.0 * HEAD;
 const POWER: f32 = 30.0;
+/// Lo ancho que es donde se coge la barra de desplazamiento.
+const BAR_W: f32 = 12.0;
 pub const MAX_CHARS: usize = 60;
 
 /// El resultado de una cuenta, encima de los programas, y cuánto dice "Copiado".
@@ -217,6 +219,11 @@ fn body(ui: &mut Ui, st: &mut AppState, area: Rect, apps: Option<&Apps>) -> Opti
     let mut launch = at.filter(|_| typed.submitted);
 
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
+    // Dentro de la lista: el margen es de la flecha que lleva al panel de al lado.
+    let track = Rect::new(list.right() - BAR_W, list.y, BAR_W, list.h);
+    if rows.bar(ui, wid("start.bar"), track, &edges, list.h) {
+        list.w -= BAR_W;
+    }
     let view = rows.begin(ui, list, CELL_H, &edges, |_| false);
     let w = list.w / across as f32;
     for (i, l) in lines.iter().enumerate() {

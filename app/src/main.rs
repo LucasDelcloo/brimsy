@@ -41,6 +41,7 @@ mod pc;
 mod props;
 mod rows;
 mod saver;
+mod scroll_bar;
 mod services;
 mod settings_window;
 mod shell;

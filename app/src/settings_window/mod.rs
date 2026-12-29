@@ -16,6 +16,7 @@ mod sidebar;
 
 use crate::gfx::{Gfx, TextStyle, Weight};
 use crate::icons::Icon;
+use crate::scroll_bar::ScrollBar;
 use crate::ui::{CursorKind, Hit, Input, MouseButton, Ui};
 use crate::window::{displays, Display, MonitorInfo, SETTINGS_CLASS};
 pub use sections::kind_name;
@@ -24,6 +25,7 @@ use controls::{Ctl, CtlKey};
 use notchi_core::geom::{Point, Rect};
 use notchi_core::i18n::Text;
 use notchi_core::rusty_skin::{Material, Skin};
+use notchi_core::scroll_bar::Extent;
 use notchi_core::settings::Settings;
 use notchi_core::settings_layout::clamp_scroll;
 use notchi_core::settings_page::{reading, stack, Glide};
@@ -55,6 +57,8 @@ const SIDEBAR_W: f32 = notchi_core::settings_layout::SIDEBAR_W;
 const PANEL_R: f32 = 8.0;
 /// Lo que baja el panel por cada paso de la rueda (dp).
 const WHEEL_STEP: f32 = 48.0;
+/// Lo ancho que es donde se coge la barra de desplazamiento, en el margen.
+const BAR_W: f32 = 16.0;
 /// Temporizador de las animaciones (interruptores, cambio de sección).
 const TIMER_ANIM: usize = 1;
 /// El de esperar al cristal de Rusty Files, mientras arranca.
@@ -317,6 +321,7 @@ pub struct SettingsWindow {
     /// El alto de la página en el último frame: la rueda se acota con él
     /// antes de dibujar (D117).
     content_h: f32,
+    bar: ScrollBar,
     /// Hacia dónde se desliza: la sección, y cuánto más abajo de su título.
     going: Option<(Section, f32, Glide)>,
     /// El primer control de `section`, por su orden en la página.
@@ -386,6 +391,7 @@ impl SettingsWindow {
             preview: None,
             scroll: 0.0,
             content_h: 0.0,
+            bar: Default::default(),
             going: None,
             first: 0,
             reset: Default::default(),
@@ -1115,6 +1121,14 @@ impl SettingsWindow {
                 }
                 let (tops, content_h) = stack(&heights);
                 let top_of = |s: Section| shown.iter().position(|x| *x == s).map(|i| tops[i]);
+                let track = Rect::new(panel.right() - BAR_W, 6.0, BAR_W, view - 12.0);
+                let of = Extent { content: content_h, view };
+                if let Some(to) = self.bar.draw(&mut ui, crate::ui::wid("set.bar"), track, of, self.scroll, c.text) {
+                    self.scroll = to;
+                    self.going = None;
+                    scrolled = true;
+                    ui.request_repaint();
+                }
                 ui.c.unclip();
                 ui.input.mouse = mouse;
                 self.search.draw_lit(&mut ui, c, |s| top_of(s).map(|top| scroll - top));

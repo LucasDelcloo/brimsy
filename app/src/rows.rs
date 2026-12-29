@@ -2,10 +2,12 @@
 //! la que está bajo el puntero crece un poco. Las usan el portapapeles, la
 //! página To-do y el planificador, para que las tres se sientan igual.
 
-use crate::ui::Ui;
+use crate::scroll_bar::ScrollBar;
+use crate::ui::{Ui, WidgetId};
 use notchi_core::geom::{Color, Point, Rect};
 use notchi_core::planner_layout::is_drag;
 use notchi_core::row_scroll::RowScroll;
+use notchi_core::scroll_bar::Extent;
 use notchi_core::shuffle::Shuffle;
 use notchi_core::wave::Wave;
 
@@ -26,6 +28,7 @@ pub struct SoftRows {
     shuffle: Shuffle,
     /// Lo alto que es el resalte: con filas desiguales, lo de la suya.
     tall: f32,
+    bar: ScrollBar,
 }
 
 /// La lista en este frame.
@@ -102,6 +105,17 @@ impl SoftRows {
     /// sitio se deslizan hasta el suyo.
     pub fn arrange(&mut self, ids: &[u64], edges: &[f32], now: f64) {
         self.shuffle.place(ids, edges, now);
+    }
+
+    /// Antes de [`SoftRows::begin`]: una barra en `track` que dice cuánto más
+    /// hay y se arrastra. Devuelve si la hay: no, si caben todas en el alto `h`.
+    pub fn bar(&mut self, ui: &mut Ui, id: WidgetId, track: Rect, edges: &[f32], h: f32) -> bool {
+        let max = furthest(edges, h);
+        let of = Extent { content: max + h, view: h };
+        if let Some(to) = self.bar.draw(ui, id, track, of, self.scroll.at(), Color::white(1.0)) {
+            self.scroll.hold(to, max, ui.now);
+        }
+        of.thumb(track.h, 0.0).is_some()
     }
 
     /// Atiende la rueda, avanza y empieza a dibujar en `list`: recorta y pinta
