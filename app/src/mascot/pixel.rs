@@ -7,8 +7,19 @@ use super::*;
 pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     let cy = c.y + 1.6;
     let white = on_ground(ui, tint_color(tint).unwrap_or(Color::white(0.92)));
-    let screen = on_ground(ui, accent(tint));
+    // Sobre claro la cabeza va llena, del mismo gris frío que los cuerpos
+    // blancos (hueca se pierde), y los ojos se oscurecen contra ella.
+    let pale = ui.c.look().light;
+    let screen = if pale {
+        readable_on(accent(tint), Color::hex(FAIR))
+    } else {
+        accent(tint)
+    };
     let head = Rect::from_center(Point::new(c.x, cy), 42.0, 18.0);
+    if pale {
+        // Hasta la mitad del trazo, para no asomar por fuera.
+        ui.c.fill_rrect(head.inset(0.8, 0.8), 6.0, Color::hex(FAIR));
+    }
     ui.c.stroke_rrect(head, 6.0, white, 1.6);
     let light = match pose.extra.filter(|_| pose.lamp.is_none()) {
         Some((Extra::Question, _)) => palette::ORANGE,

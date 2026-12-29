@@ -109,6 +109,11 @@ pub fn contrast(fg: Color, bg: Color) -> f32 {
 pub fn readable(c: Color) -> Color {
     // El Claro de fábrica con negro detrás, su peor caso: deja pasar algo.
     let ground = Color::lerp(Color::black(1.0), look::LIGHT.ground.with_alpha(1.0), look::LIGHT.ground.a);
+    readable_on(c, ground)
+}
+
+/// Lo mismo contra otro fondo: la cara de Pixel, que es algo más oscura.
+pub fn readable_on(c: Color, ground: Color) -> Color {
     if contrast(c.with_alpha(1.0), ground) >= 3.0 {
         return c;
     }
@@ -140,6 +145,11 @@ mod tests {
         }
         let dark = Color::hex(0x231D16);
         assert!(readable(dark) == dark);
+        // Los ojos de Pixel van sobre su cara, no sobre el fondo.
+        let face = Color::hex(0xDCE3EE);
+        for hex in [0x64D2FF, 0x6FE8B7, 0xB28DFF, 0xFFD24A, 0x8FE3FF] {
+            assert!(contrast(readable_on(Color::hex(hex), face), face) >= 3.0, "{hex:06X}");
+        }
     }
 
     #[test]

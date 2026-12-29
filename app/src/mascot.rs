@@ -26,7 +26,7 @@ use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::look;
 use notchi_core::mascot::{Extra, Pose};
 use notchi_core::settings::{MascotKind, MascotLook, MascotTint};
-use notchi_core::settings_theme::readable;
+use notchi_core::settings_theme::{readable, readable_on};
 use notchi_core::svgpath::Seg;
 use windows::Foundation::Numerics::Matrix3x2;
 
@@ -223,7 +223,8 @@ fn on_ground(ui: &Ui, c: Color) -> Color {
     readable(c)
 }
 
-/// El cuerpo blanco sobre claro: un gris claro y frío, para que no se pierda.
+/// El cuerpo blanco sobre claro (y la cara de Pixel): un gris claro y frío,
+/// para que no se pierda.
 const FAIR: u32 = 0xDCE3EE;
 
 /// Por dónde va una figura que lleva contorno.
