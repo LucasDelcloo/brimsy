@@ -510,10 +510,9 @@ pre { overflow-x: auto; margin: 0; padding: 0.9rem 1.1rem; border-radius: 0.8rem
 .film button { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: none; cursor: pointer; }
 .film button[hidden] { display: none; }
 /* where the picture is empty, not over its words */
-.film svg { position: absolute; top: 76%; left: 50%; box-sizing: border-box; width: clamp(3.6rem, 9%, 5.5rem); aspect-ratio: 1; margin: 0; padding: clamp(1.05rem, 2.6%, 1.6rem); translate: -50% -50%; border-radius: 50%; background: #000; fill: #fff; transition: transform 200ms var(--out); }
+.film svg { position: absolute; top: 87%; left: 50%; box-sizing: border-box; width: clamp(2.5rem, 9%, 5.5rem); aspect-ratio: 1; margin: 0; padding: clamp(0.72rem, 2.6%, 1.6rem); translate: -50% -50%; border-radius: 50%; background: #000; fill: #fff; transition: transform 200ms var(--out); }
 .film button:active svg { transform: scale(0.95); }
 @media (hover: hover) and (pointer: fine) { .film button:hover svg { transform: scale(1.06); } .film button:active svg { transform: scale(0.97); } }
-@media (max-width: 760px) { .film { aspect-ratio: 9 / 16; max-width: 24rem; margin-inline: auto; } .film svg { top: 43%; width: 4rem; padding: 1.15rem; } }
 
 /* ---------- the page with what is new ---------- */
 .news main { width: min(74rem, 100% - 2 * clamp(1.25rem, 5vw, 4rem)); margin-inline: auto; padding: 9.5rem 0 5rem; }
