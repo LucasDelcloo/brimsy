@@ -107,12 +107,12 @@ It is off until you turn it on, in the tour or in Settings → Appearance → Ta
 - **Language.** English, Spanish, Dutch, German, French and Simplified Chinese.
 - **With [Rusty Files](https://github.com/gelenmedya/rustyfiles).** It can take over the look, the calendars and the battery of that file manager. It [works just as well without](docs/features.md#with-rusty-files).
 
-## See it in 46 seconds
+## See it in 40 seconds
 
 <p align="center">
 <a href="https://lucasdelcloo.github.io/brimsy/#film"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/film-still.webp">
-<img src=".github/readme/film.webp" width="100%" alt="The film in short: music and lyrics, three AI helpers at work, tasks ticked off, a timer that ends in cheers, the battery charging and a scroll through the settings">
+<img src=".github/readme/film.webp" width="100%" alt="The film in short: Caps Lock, a download, a screenshot, copied things, lyrics, three tasks ticked off, three AI helpers at work, the taskbar panels, the mascots and good night">
 </picture></a><br>
 Press it to watch with sound.
 </p>
