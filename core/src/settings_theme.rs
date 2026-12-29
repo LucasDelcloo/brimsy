@@ -4,6 +4,7 @@
 //! Windows (`#60CDFF` en oscuro, `#005FB8` en claro).
 
 use crate::geom::Color;
+use crate::look;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SettingsColors {
@@ -103,9 +104,43 @@ pub fn contrast(fg: Color, bg: Color) -> f32 {
     (lf.max(lb) + 0.05) / (lf.min(lb) + 0.05)
 }
 
+/// El mismo tono, tan oscuro como haga falta para leerse (3:1) sobre el Claro.
+/// Para lo que la mascota pinta con sus propios colores, que el `Look` no toca.
+pub fn readable(c: Color) -> Color {
+    // El Claro de fábrica con negro detrás, su peor caso: deja pasar algo.
+    let ground = Color::lerp(Color::black(1.0), look::LIGHT.ground.with_alpha(1.0), look::LIGHT.ground.a);
+    if contrast(c.with_alpha(1.0), ground) >= 3.0 {
+        return c;
+    }
+    let mut k = 1.0;
+    // Algo más saturado al bajar: un ámbar solo oscurecido queda verdoso.
+    let deep = |v: f32, k: f32| v.powf(1.5) * k;
+    let shade = |k: f32| Color {
+        r: deep(c.r, k),
+        g: deep(c.g, k),
+        b: deep(c.b, k),
+        a: 1.0,
+    };
+    while k > 0.05 && contrast(shade(k), ground) < 3.0 {
+        k -= 0.01;
+    }
+    shade(k).with_alpha(c.a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pale_colors_are_darkened_until_they_read_on_light() {
+        let ground = Color::lerp(Color::black(1.0), look::LIGHT.ground.with_alpha(1.0), look::LIGHT.ground.a);
+        for hex in [0xFF8A3D, 0xFFD24A, 0x4FD582, 0x5AAEFF, 0x58D678, 0xDCE3EE] {
+            let deep = readable(Color::hex(hex));
+            assert!(contrast(deep, ground) >= 3.0, "{hex:06X} {deep:?}");
+        }
+        let dark = Color::hex(0x231D16);
+        assert!(readable(dark) == dark);
+    }
 
     #[test]
     fn secondary_text_reads_in_both_modes() {

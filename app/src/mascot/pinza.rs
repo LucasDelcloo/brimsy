@@ -14,23 +14,15 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     let gape = (1.0 - pose.asleep) * (0.37 + 0.26 * beat + 0.34 * pose.wide);
     for side in [-1.0f32, 1.0] {
         for ((x0, y0), (x1, y1)) in [((10.5, 4.4), (14.8, 7.2)), ((12.2, 2.2), (16.5, 4.6))] {
-            ui.c.line(
-                Point::new(c.x + side * x0, cy + y0),
-                Point::new(c.x + side * x1, cy + y1),
-                shell,
-                1.8,
-            );
+            let (a, b) = (Point::new(c.x + side * x0, cy + y0), Point::new(c.x + side * x1, cy + y1));
+            silhouette(ui, Shape::Line(a, b, 1.8), shell);
         }
         const R: f32 = 4.7;
         let claw = Point::new(c.x + side * (18.8 + 0.6 * pose.asleep), cy - 2.6 + 3.8 * pose.asleep - pose.wide);
-        ui.c.line(
-            Point::new(c.x + side * 11.8, cy + 0.4),
-            Point::new(claw.x, claw.y + 1.8),
-            shell,
-            2.4,
-        );
+        let arm = (Point::new(c.x + side * 11.8, cy + 0.4), Point::new(claw.x, claw.y + 1.8));
+        silhouette(ui, Shape::Line(arm.0, arm.1, 2.4), shell);
         if gape < 0.02 {
-            ui.c.fill_circle(claw, R, shell);
+            silhouette(ui, Shape::Circle(claw, R), shell);
         } else {
             // Un círculo al que le falta un gajo.
             let aim = -std::f32::consts::FRAC_PI_2 - side * (0.35 - 0.45 * pose.asleep);
@@ -42,7 +34,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
                 Seg::ArcTo(R, R, 0.0, true, true, bx, by),
                 Seg::Close,
             ];
-            ui.c.path(&pincer, Some(shell), None);
+            silhouette(ui, Shape::Path(&pincer, true, None), shell);
         }
     }
     let line = if matches!(tint, MascotTint::White | MascotTint::Yellow) {
@@ -55,12 +47,16 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             c.x + side * 6.6 + pose.look * 1.4,
             cy - 7.8 - 0.9 * pose.wide - 1.4 * pose.big + 0.8 * pose.asleep,
         );
-        ui.c.line(Point::new(c.x + side * 5.6, cy - 3.0), eye, shell, 2.4);
-        ui.c.fill_circle(eye, 4.3 * pose.eyes(0.0), shell);
+        silhouette(ui, Shape::Line(Point::new(c.x + side * 5.6, cy - 3.0), eye, 2.4), shell);
+        silhouette(ui, Shape::Circle(eye, 4.3 * pose.eyes(0.0)), shell);
         draw_white_eye(ui, &pose, eye, side, 3.2, 1.6, line, tint);
         draw_brow(ui, &pose, Point::new(eye.x, eye.y - 5.6), side, shell, 0.65);
     }
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 1.2), 26.2, 13.6), 6.8, shell);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 1.2), 26.2, 13.6), 6.8),
+        shell,
+    );
     let x = c.x + pose.look * 0.9;
     for side in [-1.0f32, 1.0] {
         let cheek = Rect::from_center(Point::new(x + side * 7.8, cy + 1.6), 3.8, 2.0);

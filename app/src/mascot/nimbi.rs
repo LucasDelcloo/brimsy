@@ -29,10 +29,16 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint, light: bool) {
             Seg::LineTo(c.x + 0.6, cy + 8.6),
             Seg::Close,
         ];
-        let gold = Color::hex(0xFFD24A).with_alpha((gloom - 0.25) / 0.75);
+        let gold = Color::hex(0xFFD24A);
+        let gold = if light { readable(gold) } else { gold };
+        let gold = gold.with_alpha((gloom - 0.25) / 0.75);
         ui.c.path(&bolt, Some(gold), None);
     }
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 3.0), 32.0, 10.2), 5.1, cloud);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 3.0), 32.0, 10.2), 5.1),
+        cloud,
+    );
     for (x, y, r) in [
         (-11.6, 0.8, 7.2),
         (11.6, 0.8, 7.2),
@@ -40,7 +46,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint, light: bool) {
         (5.6, -2.8, 7.0),
         (0.4, -4.6, 7.4),
     ] {
-        ui.c.fill_circle(Point::new(c.x + x, cy + y), r, cloud);
+        silhouette(ui, Shape::Circle(Point::new(c.x + x, cy + y), r), cloud);
     }
     let face = Point::new(c.x + pose.look * 2.4, cy + 0.2 + pose.look_y * 1.2);
     for side in [-1.0f32, 1.0] {

@@ -6,8 +6,8 @@ use super::*;
 /// que hay.
 pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     let cy = c.y + 1.6;
-    let white = tint_color(tint).unwrap_or(Color::white(0.92));
-    let screen = accent(tint);
+    let white = on_ground(ui, tint_color(tint).unwrap_or(Color::white(0.92)));
+    let screen = on_ground(ui, accent(tint));
     let head = Rect::from_center(Point::new(c.x, cy), 42.0, 18.0);
     ui.c.stroke_rrect(head, 6.0, white, 1.6);
     let light = match pose.extra.filter(|_| pose.lamp.is_none()) {
@@ -15,11 +15,15 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
         Some((Extra::Heart, _)) => Color::hex(0xFF375F),
         Some((Extra::Sweat, _)) => palette::RED,
         Some((Extra::Bolt | Extra::Prompt, _)) => Color::hex(0x30D158),
-        _ => pose.lamp.map_or(screen, Color::hex),
+        _ => pose.lamp.map_or(accent(tint), Color::hex),
     };
     let tip = Point::new(c.x - pose.look * 1.2, head.y - 3.6);
     ui.c.line(Point::new(c.x, head.y), tip, white, 1.4);
-    ui.c.fill_circle(tip, 1.9 + 0.5 * pose.wide, light.with_alpha(1.0 - 0.65 * pose.asleep));
+    ui.c.fill_circle(
+        tip,
+        1.9 + 0.5 * pose.wide,
+        on_ground(ui, light).with_alpha(1.0 - 0.65 * pose.asleep),
+    );
     let ink = screen.with_alpha(1.0 - 0.35 * pose.asleep);
     for side in [-1.0f32, 1.0] {
         let eye = Point::new(c.x + side * 9.0 + pose.look * 2.4, cy - 0.8 + pose.look_y * 1.6);
@@ -43,7 +47,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             ui.c.fill_rrect(at, (at.h / 2.0).min(2.2 * pose.pupils()), ink);
         }
         let bolt = Rect::from_center(Point::new(c.x + side * 23.6, cy), 2.6, 7.0);
-        ui.c.fill_rrect(bolt, 1.3, spark(tint).with_alpha(pose.cheeks));
+        ui.c.fill_rrect(bolt, 1.3, on_ground(ui, spark(tint)).with_alpha(pose.cheeks));
     }
     let talk = Rect::from_center(
         Point::new(c.x + pose.look, cy + 5.9),

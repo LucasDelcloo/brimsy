@@ -6,12 +6,16 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     let dark = Color::hex(0x0D1A12);
     let cy = c.y + 3.2;
     let skin = own_or(tint, 0x58D678);
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 1.4), 34.0, 15.2), 7.6, skin);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 1.4), 34.0, 15.2), 7.6),
+        skin,
+    );
     // La barbilla, más clara.
     ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 5.6), 20.0, 4.6), 2.3, Color::white(0.28));
     for side in [-1.0f32, 1.0] {
         let eye = Point::new(c.x + side * 10.2, cy - 6.0 - 0.8 * pose.wide - 1.4 * pose.big + 1.1 * pose.asleep);
-        ui.c.fill_circle(eye, 6.2 * pose.eyes(0.0), skin);
+        silhouette(ui, Shape::Circle(eye, 6.2 * pose.eyes(0.0)), skin);
         draw_white_eye(ui, &pose, eye, side, 4.3, 2.2, dark, tint);
         draw_brow(ui, &pose, Point::new(eye.x, eye.y - 7.6), side, skin, 0.8);
         let cheek = Rect::from_center(Point::new(c.x + side * 11.8, cy + 2.4), 5.0, 2.6);
