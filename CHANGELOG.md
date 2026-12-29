@@ -4,6 +4,9 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ## Unreleased
 
+### New
+- Brimsy speaks Simplified Chinese (简体中文). Choose it in *Settings → General*, or keep *System* on a Chinese Windows. Thank you, @LiangDongXing-cn!
+
 ### Better
 - Switch off a single animation of your mascot and keep the rest. In *Settings → Mascot → Character* every row now opens a list with each animation, what brings it out and what your mascot does. A screen snip photographed by your mascot and its moves in your AI helpers' notices are in there too.
 
