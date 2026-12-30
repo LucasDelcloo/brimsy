@@ -554,8 +554,10 @@
   }, 3400);
 
   // ---------- the list of what else there is ----------
-  const HINTS = ["music", "music", "gulp", "read", "proud", "write", "sip", "relieved", "wait", "gulp", "aside", "proud"];
+  // Those of the first list, in its order; the list of Rusty Files has none.
+  const HINTS = ["music", "music", "gulp", "read", "proud", "write", "sip", "relieved", "wait", "gulp", "aside", "proud", "music"];
   document.querySelectorAll(".index > div").forEach((el, i) => {
+    if (!HINTS[i]) return;
     el.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || was.name !== "info") return;
       if (HINTS[i] !== "aside") return stage.burst("bolitas", HINTS[i], 1.8);
