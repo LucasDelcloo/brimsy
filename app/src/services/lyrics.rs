@@ -20,7 +20,7 @@ use crate::services::http::{self, Client, FetchError};
 use crate::state::MediaSession;
 use notchi_core::lrclib::{self, LrclibRecord, TrackQuery, API_BASE};
 use notchi_core::lyrics_cache::{breaker_wait, duration_secs, is_fresh, lyrics_for, prune_victims, retry_delay, usable, CacheEntry};
-use notchi_core::lyrics_lookup::{lookup_plan, Step};
+use notchi_core::lyrics_lookup::{lookup_plan, miss_can_be_cached, Step};
 use notchi_core::nowplaying;
 use std::fs;
 use std::io;
@@ -161,7 +161,11 @@ enum Halt {
 
 enum Fetched {
     Found(LrclibRecord),
-    Missing,
+    /// No hay letra, y todas las búsquedas contestaron. `sure`: se puede
+    /// guardar el "no está" (una búsqueda que se quedó sin tiempo no lo prueba).
+    Missing {
+        sure: bool,
+    },
 }
 
 fn worker_main(shared: Arc<Shared>, sink: EventSink) {
@@ -335,9 +339,16 @@ impl Worker {
                 self.store(&path, &CacheEntry::new(Some(record.clone()), crate::clock::unix_now()));
                 Ok(to_result(Some(&record), job))
             }
-            Ok(Fetched::Missing) => {
-                crate::pinfo!("lyrics {key}: not on LRCLIB");
-                self.store(&path, &CacheEntry::new(None, crate::clock::unix_now()));
+            Ok(Fetched::Missing { sure }) => {
+                if sure {
+                    crate::pinfo!("lyrics {key}: not on LRCLIB");
+                    self.store(&path, &CacheEntry::new(None, crate::clock::unix_now()));
+                } else {
+                    // Sin tiempo en la búsqueda por título: puede tener letra.
+                    // No se guarda el "no" (escondería la letra tres días), pero
+                    // tampoco se enseña un error.
+                    crate::pinfo!("lyrics {key}: not found (a search ran out of time; not cached)");
+                }
                 Ok(LyricsResult::NotFound)
             }
             Err(Halt::Failed { msg, retry_at }) => match cached.as_ref().and_then(|e| e.record.as_ref()) {
@@ -363,35 +374,53 @@ impl Worker {
     /// final no hay nada, se devuelve como error (no se cachea el fallo).
     fn fetch(&mut self, job: &Job, q: &TrackQuery) -> Result<Fetched, Halt> {
         let mut server_failed = None;
+        // Una búsqueda por título que se quedó sin tiempo: no es un fallo que
+        // enseñar, pero tampoco prueba que no haya letra.
+        let mut timed_out = false;
         let mut plain: Option<LrclibRecord> = None;
         let guesses = lrclib::title_guesses(q);
         for step in lookup_plan(q, job.browser) {
-            let found = match step {
+            // Cada paso se aguanta su propio fallo: que el último se quede sin
+            // tiempo no tira lo que ya se encontró (una letra sin sincronizar,
+            // por ejemplo). Abandoned sí corta: hay otra canción.
+            let found: Result<Option<LrclibRecord>, Halt> = match step {
                 Step::Cache => continue,
                 // `/api/get` necesita artista.
                 Step::Get { .. } if q.artist.is_empty() => continue,
-                Step::Get { with_album } => {
-                    let gq = if with_album {
-                        q.clone()
-                    } else {
-                        TrackQuery {
-                            album: String::new(),
-                            ..q.clone()
-                        }
+                Step::Get { with_album, with_duration } => {
+                    let gq = TrackQuery {
+                        album: if with_album { q.album.clone() } else { String::new() },
+                        duration_s: if with_duration { q.duration_s } else { 0 },
+                        ..q.clone()
                     };
-                    match self.get(job, &gq, &mut server_failed)? {
-                        GetOutcome::Record(r) => Some(r),
-                        GetOutcome::Missing => None,
-                        // LRCLIB rechazó la forma de la consulta: el get sin álbum también fallaría.
-                        GetOutcome::Rejected => None,
+                    match self.get(job, &gq, &mut server_failed) {
+                        Ok(GetOutcome::Record(r)) => Ok(Some(r)),
+                        Ok(GetOutcome::Missing | GetOutcome::Rejected) => Ok(None),
+                        Err(h) => Err(h),
                     }
                 }
-                Step::Search => self.search(job, q, false, &mut server_failed)?,
-                Step::SearchTitle => self.search(job, q, true, &mut server_failed)?,
+                Step::Search => self.search(job, q, false, &mut server_failed),
+                Step::SearchQ => self.search_q(job, q, &mut server_failed),
+                Step::SearchTitle => self.search(job, q, true, &mut server_failed),
                 Step::Guess(n) => match guesses.get(n) {
-                    Some(gq) => self.search(job, gq, false, &mut server_failed)?,
-                    None => None,
+                    Some(gq) => self.search(job, gq, false, &mut server_failed),
+                    None => Ok(None),
                 },
+            };
+            let found = match found {
+                Ok(v) => v,
+                Err(Halt::Abandoned) => return Err(Halt::Abandoned),
+                Err(h) => {
+                    // Buscar solo por título es un extra que a veces tarda mucho:
+                    // si se queda sin tiempo, no es un fallo que enseñar, pero
+                    // deja la búsqueda en duda.
+                    if matches!(step, Step::SearchTitle) {
+                        timed_out = true;
+                    } else if server_failed.is_none() {
+                        server_failed = Some(h);
+                    }
+                    None
+                }
             };
             if let Some(record) = found {
                 if complete(&record) {
@@ -402,10 +431,14 @@ impl Worker {
         }
         match plain {
             Some(record) => Ok(Fetched::Found(record)),
-            None => server_failed.map_or(Ok(Fetched::Missing), Err),
+            None => match server_failed {
+                Some(h) => Err(h),
+                None => Ok(Fetched::Missing {
+                    sure: miss_can_be_cached(timed_out),
+                }),
+            },
         }
     }
-
     fn get(&mut self, job: &Job, q: &TrackQuery, server_failed: &mut Option<Halt>) -> Result<GetOutcome, Halt> {
         let resp = self.call(job, &lrclib::get_url(q))?;
         match resp.status {
@@ -471,6 +504,24 @@ impl Worker {
         }
     }
 
+    /// `/api/search?q=artista título` — la búsqueda libre de la web. Un paso
+    /// más para artistas con otro nombre o títulos con paréntesis.
+    fn search_q(&mut self, job: &Job, q: &TrackQuery, server_failed: &mut Option<Halt>) -> Result<Option<LrclibRecord>, Halt> {
+        let resp = self.call(job, &lrclib::search_q_url(q))?;
+        match resp.status {
+            200 => match lrclib::parse_search(&resp.body) {
+                Ok(records) => Ok(lrclib::best_match(&records, q).filter(|r| usable(r)).cloned()),
+                Err(e) => Err(self.bad_reply(job, "/api/search", &e)),
+            },
+            400 | 404 => Ok(None),
+            s if s >= 500 => {
+                let failed = self.http_error(job, s);
+                server_failed.get_or_insert(failed);
+                Ok(None)
+            }
+            s => Err(self.http_error(job, s)),
+        }
+    }
     /// Una petición con su espera de cortesía. Un 429 fija la espera
     /// compartida; si es corta se aguanta y se repite la petición una vez.
     fn call(&mut self, job: &Job, url: &str) -> Result<http::Response, Halt> {
@@ -606,7 +657,7 @@ fn to_result(record: Option<&LrclibRecord>, job: &Job) -> LyricsResult {
     if record.is_some_and(|r| r.instrumental) {
         return LyricsResult::Instrumental;
     }
-    match record.and_then(|r| lyrics_for(r, job.query.duration_s)) {
+    match record.and_then(|r| lyrics_for(r, job.query.duration_s, job.browser)) {
         Some(lyrics) => LyricsResult::Found {
             lyrics,
             source: SOURCE.into(),

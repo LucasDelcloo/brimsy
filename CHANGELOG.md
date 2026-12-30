@@ -12,6 +12,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Settings has a scrollbar, and so does the list of apps in Start: you see that there is more, and you can drag it. Thank you, cundallini on Reddit!
 
 ### Fixed
+- Lyrics a song's length hid: when LRCLIB's exact match misses because the recording is a slightly different length, Brimsy asks without the duration, searches by free text, and no longer drops what it found when a late search times out. Synced lyrics now stay synced when a desktop player's recording differs by up to 10 s (browser tabs keep the tighter 6 s limit).
 - The button on the Agents page that takes you to a session is there as soon as the session starts. It could come a few seconds late.
 - The mascot's answers to *Do not disturb* and the Pomodoro shortcut now belong with Caps Lock, volume and brightness, under *Reacts to keys and shortcuts*. A *Normal* mascot leaves them out; a *Playful* one does them.
 - A *Quiet* mascot no longer comes out to photograph your screen snips.

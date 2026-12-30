@@ -16,9 +16,13 @@ pub const API_BASE: &str = "https://lrclib.net/api";
 pub const MIN_LINES: usize = 4;
 
 /// Synced lyrics stay in sync only when the record is about as long as what
-/// plays; a music video with an intro or a radio edit would otherwise light
-/// up the wrong lines.
+/// plays. A browser tab is often a music video, whose intro makes the lines
+/// slip: it keeps the tight limit.
 pub const MAX_SYNC_DRIFT_S: f64 = 6.0;
+
+/// The same for a desktop player: Spotify can call a track 203 s where the
+/// record says 193 (a remaster, a radio edit), and the lines still line up.
+pub const MAX_PLAYER_SYNC_DRIFT_S: f64 = 10.0;
 
 /// Lowest [`match_score`] that counts as the same song.
 pub const MIN_SCORE: i32 = 40;
@@ -79,10 +83,12 @@ impl LrclibRecord {
 }
 
 /// Whether lyrics timed for a `record_s`-second recording line up with a
-/// `playing_s`-second track. Unknown lengths pass.
-pub fn timing_fits(record_s: Option<f64>, playing_s: u32) -> bool {
+/// `playing_s`-second track. `browser`: the player is a browser tab (often a
+/// video with its own intro), so the tight limit applies. Unknown lengths pass.
+pub fn timing_fits(record_s: Option<f64>, playing_s: u32, browser: bool) -> bool {
+    let max = if browser { MAX_SYNC_DRIFT_S } else { MAX_PLAYER_SYNC_DRIFT_S };
     match record_s {
-        Some(d) if d > 0.0 && playing_s > 0 => (d - playing_s as f64).abs() <= MAX_SYNC_DRIFT_S,
+        Some(d) if d > 0.0 && playing_s > 0 => (d - playing_s as f64).abs() <= max,
         _ => true,
     }
 }
@@ -111,6 +117,12 @@ pub fn search_url(q: &TrackQuery) -> String {
         &format!("{API_BASE}/search"),
         &[("track_name", &q.title), ("artist_name", &q.artist)],
     )
+}
+
+/// `/api/search?q=` — búsqueda libre con las dos palabras, como la de la web.
+pub fn search_q_url(q: &TrackQuery) -> String {
+    let text = format!("{} {}", q.artist.trim(), q.title.trim());
+    with_query(&format!("{API_BASE}/search"), &[("q", &text)])
 }
 
 pub fn parse_get(json: &str) -> Result<LrclibRecord, String> {
@@ -832,14 +844,21 @@ mod tests {
 
     #[test]
     fn timing_fits_close_lengths_only() {
-        assert!(timing_fits(Some(201.0), 205));
-        assert!(timing_fits(Some(201.0), 195));
-        assert!(!timing_fits(Some(201.0), 230));
-        assert!(!timing_fits(Some(201.0), 180));
+        // Un navegador (a menudo un vídeo con su intro): 6 s.
+        assert!(timing_fits(Some(201.0), 205, true));
+        assert!(timing_fits(Some(201.0), 195, true));
+        assert!(!timing_fits(Some(201.0), 230, true));
+        assert!(!timing_fits(Some(201.0), 180, true));
+        // Un reproductor de escritorio: 10 s; 203 contra 193 entra.
+        assert!(timing_fits(Some(203.0), 193, false), "Spotify 203, LRCLIB 193");
+        assert!(timing_fits(Some(201.0), 205, false));
+        assert!(timing_fits(Some(201.0), 195, false));
+        assert!(!timing_fits(Some(201.0), 230, false));
+        assert!(!timing_fits(Some(201.0), 180, false));
         // Unknown on either side: nothing to compare.
-        assert!(timing_fits(None, 230));
-        assert!(timing_fits(Some(201.0), 0));
-        assert!(timing_fits(Some(0.0), 230));
+        assert!(timing_fits(None, 230, false));
+        assert!(timing_fits(Some(201.0), 0, false));
+        assert!(timing_fits(Some(0.0), 230, false));
     }
 
     #[test]
