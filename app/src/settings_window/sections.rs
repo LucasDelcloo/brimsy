@@ -2011,7 +2011,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     // Con la carátula, el título, la miniatura o el ecualizador, Brimsy mira lo
     // que suena (D161).
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     switch_row(
         ui,
         ctl,
@@ -2035,32 +2035,30 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         )),
         &mut s.video_thumb,
     );
-    switch_row(
+    // Los dos en una lista: cuatro formas de verla, y una sola fila.
+    let slot = row(
         ui,
-        ctl,
         rows[2],
-        "set.closed_cover",
         None,
-        t!("Carátula de la canción", "Song cover"),
+        t!("Canción", "Song"),
         Some(t!(
-            "La portada de lo que suena, en el sitio de la batería",
-            "The cover of what is playing, in the battery's place"
+            "Mientras suena, en vez de la batería y la hora",
+            "While it plays, instead of the battery and the clock"
         )),
-        &mut s.closed_cover,
+        SEGMENTED_W,
+        ctl.c(),
     );
-    switch_row(
-        ui,
-        ctl,
-        rows[3],
-        "set.closed_music",
-        None,
-        t!("Título de la canción", "Song title"),
-        Some(t!(
-            "Lo que suena, en vez de la hora o la fecha",
-            "What is playing, instead of the time or date"
-        )),
-        &mut s.closed_music,
-    );
+    const SONG: [(bool, bool); 4] = [(true, true), (true, false), (false, true), (false, false)];
+    let labels = [
+        t!("Carátula y título", "Cover and title"),
+        t!("Solo la carátula", "Cover only"),
+        t!("Solo el título", "Title only"),
+        t!("Nada", "Off"),
+    ];
+    let at = SONG.iter().position(|v| *v == (s.closed_cover, s.closed_music)).unwrap_or(0);
+    if let Some(i) = segmented(ui, ctl, wid("set.closed_song"), slot, &labels, at) {
+        (s.closed_cover, s.closed_music) = SONG[i];
+    }
 }
 
 fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {

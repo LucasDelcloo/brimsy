@@ -36,6 +36,16 @@ type To = (Section, Option<Text>);
 
 const TILES: [Tile; 4] = [
     Tile {
+        icon: Icon::Music,
+        tint: palette::GREEN,
+        title: Text::new("Su canción en el notch cerrado", "Your song in the closed notch"),
+        sub: Text::new(
+            "La carátula, el título y el artista mientras suena, con sus ayudantes de IA al lado.",
+            "The cover, the title and the artist while it plays, with your AI helpers beside it.",
+        ),
+        to: (Section::Music, Some(Text::new("Canción", "Song"))),
+    },
+    Tile {
         icon: Icon::Face,
         tint: palette::ORANGE,
         title: Text::new("Su mascota lo representa", "Your mascot acts it out"),
@@ -68,19 +78,14 @@ const TILES: [Tile; 4] = [
         ),
         to: (Section::Agents, None),
     },
-    Tile {
-        icon: Icon::Timer,
-        tint: palette::GREEN,
-        title: Text::new("Temporizador y cronómetro", "Timer and stopwatch"),
-        sub: Text::new(
-            "En la página Pomodoro, y junto a la hora mientras corren.",
-            "On the Pomodoro page, and beside the clock while they run.",
-        ),
-        to: (Section::Pomodoro, None),
-    },
 ];
 
 const NEW: &[Item] = &[
+    Item {
+        icon: Icon::Timer,
+        text: Text::new("Temporizador y cronómetro", "Timer and stopwatch"),
+        to: Some((Section::Pomodoro, None)),
+    },
     Item {
         icon: Icon::Search,
         text: Text::new("Busque en lo que ha copiado", "Search in what you copied"),

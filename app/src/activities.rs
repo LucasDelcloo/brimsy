@@ -829,9 +829,9 @@ fn closed_crowd_w(st: &AppState) -> f32 {
 }
 
 /// El hueco de una sola mascota de ayudante en el notch cerrado.
-const CLOSED_VISIT_W: f32 = 80.0;
+const CLOSED_VISIT_W: f32 = 100.0;
 /// El de una sola en la fila (`Crowd`), que no necesita tanto como `ALONE_W`.
-const CLOSED_ONE_HELPER_W: f32 = 90.0;
+const CLOSED_ONE_HELPER_W: f32 = 100.0;
 /// Lo que se deja entre las mascotas y lo que tienen a su izquierda.
 const CLOSED_CROWD_GAP: f32 = 10.0;
 /// Dónde se pulsa el del micrófono en un notch de cuerpo `body`. Sale de la
@@ -953,6 +953,11 @@ fn closed_song_active(st: &AppState) -> bool {
 /// mientras suena, y solo con alguno de sus dos ajustes encendido.
 pub fn closed_song_area(st: &AppState) -> bool {
     (st.settings.closed_cover || st.settings.closed_music) && closed_song_active(st)
+}
+
+/// Si los ayudantes dejan sitio a la canción: vienen a ratos y no se quedan.
+pub fn helpers_aside(st: &AppState) -> bool {
+    st.settings.agents.show == notchi_core::settings::AgentShow::AlwaysButMusic && closed_song_active(st)
 }
 
 /// Si hay ayudantes de IA que enseñar al lado de la canción.
@@ -1135,6 +1140,7 @@ mod tests {
         play(r#"{"media":{"title":"Un vídeo","video":true}}"#, &mut st);
         assert_eq!(closed_side(&st), CLOSED_SIDE, "sin miniatura, la pila");
         play(r#"{"media":{"title":"Canción","art":"square","playing":true}}"#, &mut st);
+        st.settings.closed_cover = false;
         assert_eq!(closed_side(&st), CLOSED_SIDE, "apagada, la pila");
         st.settings.closed_cover = true;
         assert_eq!(closed_side(&st), CLOSED_COVER_SIDE, "la carátula de la canción");
@@ -1196,6 +1202,30 @@ mod tests {
         let long = closed_label(&st);
         assert!(long.chars().count() <= CLOSED_SONG_MAX, "{long}");
         assert!(long.ends_with('…'), "{long}");
+    }
+
+    #[test]
+    fn helpers_step_aside_for_a_song_only_when_asked_to() {
+        use notchi_core::settings::AgentShow::*;
+        let mut st = AppState::new(Default::default(), Default::default());
+        let play = |json: &str, st: &mut AppState| match crate::sim::parse(json) {
+            Some(crate::events::AppEvent::Media(m)) => st.media = m,
+            other => panic!("{other:?}"),
+        };
+        st.settings.agents.show = AlwaysButMusic;
+        assert!(st.settings.agents.show.stays() && !helpers_aside(&st), "sin canción se quedan");
+        play(r#"{"media":{"title":"Canción","playing":true}}"#, &mut st);
+        assert!(helpers_aside(&st));
+        // También si el notch no enseña la canción.
+        (st.settings.closed_cover, st.settings.closed_music) = (false, false);
+        assert!(helpers_aside(&st));
+        for show in [Never, Glances, Always] {
+            st.settings.agents.show = show;
+            assert!(!helpers_aside(&st));
+        }
+        st.settings.agents.show = AlwaysButMusic;
+        play(r#"{"media":{"title":"Un vídeo","video":true,"playing":true}}"#, &mut st);
+        assert!(!helpers_aside(&st), "un vídeo no es una canción");
     }
 
     #[test]

@@ -464,9 +464,9 @@ impl AppState {
     /// El que va por delante de los demás, si el usuario eligió uno.
     pub fn followed_first(&self) -> Option<notchi_core::agent::Who> {
         use notchi_core::agent::Who;
-        use notchi_core::settings::{AgentShow, Several};
+        use notchi_core::settings::Several;
         match self.settings.agents.several {
-            _ if self.settings.agents.show != AgentShow::Always => None,
+            _ if !self.settings.agents.show.stays() => None,
             Several::First(h) => Some(Who::Built(h)),
             Several::FirstOwn(key) => Some(Who::Own(key)),
             _ => None,

@@ -9,7 +9,7 @@ The [README](../README.md) has the short version. This page has the details.
 Change page with the wheel or by swiping sideways with two fingers. Choose which ones you want, and their order, in Settings → Pages.
 
 - **Music and video.** Cover, clickable progress bar, playback and volume, for any player in Windows' media controls. With two players open at once, click the icon to go to the other. Lyrics run in time with the song; click a line to jump there.
-  In the closed notch, switch on *Song cover* and *Song title* (Settings → Music) to see the cover and the title and artist in two lines instead of the battery and the clock.
+  While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Music).
 - **Pomodoro.** Focus and breaks with your own lengths, plus a loose timer of 1 to 180 minutes and a stopwatch. What runs also counts beside the clock in the closed notch.
 - **Water.** A daily goal, one button per glass, and reminders if you want them.
 - **Shelf.** Drop files on the notch and drag them out anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.

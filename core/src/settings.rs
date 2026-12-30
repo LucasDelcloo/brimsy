@@ -683,6 +683,15 @@ pub enum AgentShow {
     Glances,
     /// Mientras trabaja, en vez del reloj.
     Always,
+    /// Igual, pero con una canción sonando solo un vistazo.
+    AlwaysButMusic,
+}
+
+impl AgentShow {
+    /// Se queda mientras el ayudante trabaja.
+    pub fn stays(self) -> bool {
+        matches!(self, AgentShow::Always | AgentShow::AlwaysButMusic)
+    }
 }
 
 /// Con varios ayudantes trabajando a la vez, a cuál imita la mascota.
@@ -1231,11 +1240,11 @@ pub struct Settings {
     pub video_thumb: bool,
     /// La carátula de la canción que suena, en el sitio de la batería del
     /// notch cerrado, como la miniatura de un vídeo.
-    #[serde(deserialize_with = "or_bool::<_, false>")]
+    #[serde(deserialize_with = "or_bool::<_, true>")]
     pub closed_cover: bool,
     /// El título y el artista de lo que suena en el centro del notch cerrado,
     /// en vez de la hora o la fecha.
-    #[serde(deserialize_with = "or_bool::<_, false>")]
+    #[serde(deserialize_with = "or_bool::<_, true>")]
     pub closed_music: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
@@ -1403,8 +1412,8 @@ impl Default for Settings {
             claude_limits: false,
             custom_helpers: Vec::new(),
             video_thumb: true,
-            closed_cover: false,
-            closed_music: false,
+            closed_cover: true,
+            closed_music: true,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Block,
             taskbar_row: false,
@@ -2061,6 +2070,7 @@ b	c"
         s.pages.music = false;
         assert!(needs(&s).media && !needs(&s).lyrics, "sin Música con el ecualizador");
         s.equalizer = false;
+        (s.closed_cover, s.closed_music) = (false, false);
         assert!(!needs(&s).media, "la miniatura sola no arranca los medios");
         s.closed_music = true;
         assert!(needs(&s).media, "el título de la canción arranca los medios");

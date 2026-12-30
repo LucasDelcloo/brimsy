@@ -670,6 +670,8 @@ pub struct App {
     on_mic: bool,
     /// Arranca con el primer icono que se pide.
     app_icons: Option<services::app_icons::AppIcons>,
+    /// Los ayudantes han dejado sitio a la canción (`helpers_make_room`).
+    helpers_aside: bool,
     /// Lo último que se le dijo al dock de sus islas, y a cuál.
     sides_told: Option<(u32, String)>,
     /// El dock al que se le dijo que la tecla de Windows es de aquí.
@@ -874,6 +876,7 @@ impl App {
             snip_until: 0.0,
             on_mic: false,
             app_icons: None,
+            helpers_aside: false,
             sides_told: None,
             start_told: None,
             menu_until: 0.0,
@@ -2136,6 +2139,7 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
                 }
                 // La canción ya no se enseña: vuelve la hora (o la mascota).
+                self.helpers_make_room();
                 self.check_rest();
                 self.request_frame();
             }
@@ -2355,6 +2359,7 @@ impl App {
                 let was_playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
                 let changed = state::apply_media(&mut self.st, session);
                 self.note_song_play(was_playing);
+                self.helpers_make_room();
                 self.check_rest();
                 // El GPU no se despierta aquí: el ecualizador se dibuja igual en
                 // software y abrir el notch ya lo despierta (D25).
@@ -2374,6 +2379,7 @@ impl App {
                     m.timeline = timeline;
                 }
                 self.note_song_play(was_playing);
+                self.helpers_make_room();
                 // Los navegadores a veces dan la duración un momento después:
                 // con ella LRCLIB encuentra la letra exacta (y sincronizada).
                 let synced = self.st.lyrics.lyrics.as_ref().is_some_and(|l| l.synced);
@@ -5845,6 +5851,17 @@ impl App {
         }
     }
 
+    /// Empieza o se acaba la canción a la que los ayudantes dejan sitio: los
+    /// que se quedaban se van, o vuelven.
+    fn helpers_make_room(&mut self) {
+        let aside = activities::helpers_aside(&self.st);
+        if std::mem::replace(&mut self.helpers_aside, aside) != aside {
+            self.st.visits.release(clock::mono());
+            self.play_along();
+            self.arm_visit();
+        }
+    }
+
     /// Pone `TIMER_REST` a lo que falta para los 90 s sin entrada, o lo
     /// quita si no se puede entrar en reposo. Un solo temporizador: mientras
     /// el usuario usa el PC despierta como mucho una vez cada 90 s (D101).
@@ -6360,7 +6377,7 @@ impl App {
         let first = self.followed_first();
         let s = &self.st.settings;
         let show = if s.mascot { s.agents.show } else { AgentShow::Never };
-        let stays = show == AgentShow::Always;
+        let stays = show.stays() && !activities::helpers_aside(&self.st);
         let free = self.free_for_visit() && !s.hushes(Caller::Helpers);
         if let Some(at) = self.st.agents.next_change(now) {
             unsafe {

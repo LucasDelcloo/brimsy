@@ -296,7 +296,7 @@ pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut S
             kinds.extend([RowKind::TwoLine; 2]);
             more.resize(kinds.len() - 1, "");
             more.push(t!("Pulse la mascota para ir a lo que imita. En la app de Claude y en la de Codex se abre esa misma conversación; con las demás, y en un terminal, su ventana pasa delante.", "Click the mascot to go to the work it acts out. In the Claude app and the Codex app that very conversation opens; with the others, and in a terminal, their window comes to the front."));
-            if a.show == notchi_core::settings::AgentShow::Always {
+            if a.show.stays() {
                 kinds.push(RowKind::TwoLine);
             }
         }
@@ -355,7 +355,7 @@ pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut S
                 "With a mascot of its own, that tells you and not its app"
             );
             switch_row(ui, ctl, next(), "set.agents.once", None, title, Some(sub), &mut a.once);
-            let always = a.show == Always;
+            let stays = a.show.stays();
             let slot = row(
                 ui,
                 next(),
@@ -365,17 +365,23 @@ pub(super) fn agent_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut S
                     Never => t!("Sigue a lo suyo", "It minds its own business"),
                     Glances => t!("Un vistazo cuando cambia de tarea", "A glimpse when the work changes"),
                     Always => t!("En vez del reloj, mientras trabaja", "Instead of the clock, while it works"),
+                    AlwaysButMusic => t!("Con una canción, solo un vistazo", "While a song plays, just a glimpse"),
                 }),
                 SEGMENTED_W,
                 ctl.c(),
             );
-            const SHOW: [AgentShow; 3] = [Never, Glances, Always];
+            const SHOW: [AgentShow; 4] = [Never, Glances, Always, AlwaysButMusic];
             let at = SHOW.iter().position(|v| *v == a.show).unwrap_or(1);
-            let labels = [t!("Nunca", "Never"), t!("A ratos", "At times"), t!("Siempre", "Always")];
+            let labels = [
+                t!("Nunca", "Never"),
+                t!("A ratos", "At times"),
+                t!("Siempre", "Always"),
+                t!("Siempre, salvo con música", "Always, less with music"),
+            ];
             if let Some(i) = segmented(ui, ctl, wid("set.agents.show"), slot, &labels, at) {
                 a.show = SHOW[i];
             }
-            if always {
+            if stays {
                 agents_at_once(ui, ctl, next(), &mut a.several, &s.agent_links, &s.custom_helpers);
             }
         }
