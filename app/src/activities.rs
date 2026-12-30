@@ -840,7 +840,7 @@ const CLOSED_CROWD_GAP: f32 = 10.0;
 /// arriba deja el borde de la pantalla, por donde se abre el notch.
 fn mic_zone(st: &AppState, body: Rect) -> Option<Rect> {
     st.closed_mic_dot().filter(|_| !st.settings.minimal)?;
-    let base_w = closed_width(st.closed_text_w, closed_side(st));
+    let base_w = closed_base_w(st);
     let lift = if st.settings.lift_on_hover {
         crate::app::HOVER_LIFT.0 / 2.0
     } else {
@@ -913,6 +913,8 @@ const CLOSED_COVER: (f32, f32) = (20.0, 20.0);
 const CLOSED_COVER_RADIUS: f32 = 4.0;
 /// Lo que ocupa la carátula a la izquierda (10 de margen + 20 de imagen + 4 de hueco).
 const CLOSED_COVER_SIDE: f32 = 34.0;
+/// Lo que se deja entre lo de la izquierda y el ecualizador sin título.
+const CLOSED_NO_TITLE_GAP: f32 = 6.0;
 /// Dónde empieza la batería, y lo que hay de ella al texto.
 const CLOSED_BATTERY_X: f32 = 12.5;
 const CLOSED_BATTERY_GAP: f32 = 2.5;
@@ -1072,6 +1074,18 @@ pub fn closed_width(text_w: f32, side: f32) -> f32 {
     }
 }
 
+/// El ancho del notch cerrado sin sus ayudantes. Con el título apartado no hay
+/// nada en medio: la carátula y el ecualizador van juntos, sin el hueco del
+/// texto.
+pub fn closed_base_w(st: &AppState) -> f32 {
+    let left = closed_side(st);
+    if !closed_title_hidden(st) {
+        return closed_width(st.closed_text_w, left);
+    }
+    let moon = st.settings.dnd && closed_bars(st).is_some();
+    left + CLOSED_NO_TITLE_GAP + CLOSED_SIDE + if moon { CLOSED_MOON } else { 0.0 }
+}
+
 /// La barra y la caja del valor del HUD de volumen o brillo, según lo
 /// que mide el valor: la caja crece con él ("Silencio") y la barra se
 /// acorta lo mismo, para que el HUD siga midiendo 220.
@@ -1200,10 +1214,27 @@ mod tests {
         play(r#"{"media":{"title":"Canción","artist":"Artista","playing":true}}"#, &mut st);
         assert_eq!(closed_agents_w(&st), CLOSED_ONE_HELPER_W + CLOSED_CROWD_GAP);
         assert!(closed_title_hidden(&st), "el título se aparta");
+        st.settings.closed_cover = true;
+        play(
+            r#"{"media":{"title":"Canción","artist":"Artista","art":"square","playing":true}}"#,
+            &mut st,
+        );
+        assert_eq!(
+            closed_base_w(&st),
+            CLOSED_COVER_SIDE + CLOSED_NO_TITLE_GAP + CLOSED_SIDE,
+            "sin su hueco"
+        );
+        st.settings.dnd = true;
+        assert_eq!(
+            closed_base_w(&st),
+            CLOSED_SIDE + CLOSED_MOON + CLOSED_NO_TITLE_GAP + CLOSED_SIDE + CLOSED_MOON
+        );
+        st.settings.dnd = false;
         // En pausa no hay canción ni hueco para los ayudantes.
         play(r#"{"media":{"title":"Canción","artist":"Artista"}}"#, &mut st);
         assert_eq!(closed_agents_w(&st), 0.0);
         assert!(!closed_title_hidden(&st));
+        assert_eq!(closed_base_w(&st), closed_width(st.closed_text_w, closed_side(&st)));
         // Un vídeo no retiene a los ayudantes.
         play(r#"{"media":{"title":"Un vídeo","video":true,"playing":true}}"#, &mut st);
         assert_eq!(closed_agents_w(&st), 0.0);

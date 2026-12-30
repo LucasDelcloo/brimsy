@@ -7171,11 +7171,7 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
                 // el cerrado (D126, D128); la mascota no.
                 // Con ayudantes trabajando, su fila va a la derecha de la canción:
                 // el notch crece lo que ocupan.
-                Geom::new(
-                    activities::closed_width(st.closed_text_w, activities::closed_side(st)) + activities::closed_agents_w(st),
-                    30.0,
-                    14.0,
-                )
+                Geom::new(activities::closed_base_w(st) + activities::closed_agents_w(st), 30.0, 14.0)
             } else {
                 // Con una mascota por ayudante, lo que ocupen.
                 let w = if st.visits.showing().is_some() { 150.0 } else { st.crowd.width() };
