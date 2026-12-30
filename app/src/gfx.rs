@@ -515,11 +515,18 @@ unsafe fn create_d3d_device() -> Result<(ID3D11Device, ID3D11DeviceContext, bool
 /// missing or a stub on some systems, and must never load from the app folder).
 unsafe fn dcomp_create_device(dxgi: &IDXGIDevice) -> Result<IDCompositionDevice> {
     type Create = unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT;
-    let lib = LoadLibraryExW(w!("dcomp.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)?;
-    let Some(f) = GetProcAddress(lib, windows::core::s!("DCompositionCreateDevice")) else {
-        return Err(E_NOTIMPL.into());
+    // Looked up once: every load would add one to the DLL's count.
+    static CREATE: std::sync::OnceLock<Create> = std::sync::OnceLock::new();
+    let create = match CREATE.get() {
+        Some(f) => *f,
+        None => {
+            let lib = LoadLibraryExW(w!("dcomp.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)?;
+            let Some(f) = GetProcAddress(lib, windows::core::s!("DCompositionCreateDevice")) else {
+                return Err(E_NOTIMPL.into());
+            };
+            *CREATE.get_or_init(|| std::mem::transmute::<unsafe extern "system" fn() -> isize, Create>(f))
+        }
     };
-    let create: Create = std::mem::transmute(f);
     let mut out = std::ptr::null_mut();
     create(dxgi.as_raw(), &IDCompositionDevice::IID, &mut out).ok()?;
     if out.is_null() {
@@ -845,6 +852,8 @@ struct LayoutKey {
     line: u32,
     w: u32,
     h: u32,
+    /// The same characters look different in Chinese and in Japanese.
+    lang: notchi_core::i18n::Lang,
 }
 
 const PREMUL_BGRA: D2D1_PIXEL_FORMAT = D2D1_PIXEL_FORMAT {
@@ -1801,6 +1810,7 @@ impl Gfx {
             line: st.line.to_bits(),
             w: w.to_bits(),
             h: h.to_bits(),
+            lang: notchi_core::i18n::lang(),
         };
         let frame = self.frame_no;
         if let Some((l, used)) = self.layouts.get_mut(&key).and_then(|t| t.get_mut(s)) {

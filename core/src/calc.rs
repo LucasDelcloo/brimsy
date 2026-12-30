@@ -160,9 +160,14 @@ impl Parser<'_> {
     }
 }
 
-/// Si sus comas separan miles: "1,000" o "12,345,678.9", no "0,125".
+/// Si sus comas separan miles: "1,000" o "12,345,678.9", no "0,125" ni una
+/// detrás del punto, "1,000.5,2".
 fn has_thousands(number: &str) -> bool {
-    let mut groups = number.split('.').next().unwrap_or_default().split(',');
+    let (whole, decimals) = number.split_once('.').unwrap_or((number, ""));
+    if decimals.contains(',') {
+        return false;
+    }
+    let mut groups = whole.split(',');
     let first = groups.next().unwrap_or_default();
     let mut rest = groups.peekable();
     (1..=3).contains(&first.len()) && !first.starts_with('0') && rest.peek().is_some() && rest.all(|g| g.len() == 3)
@@ -331,6 +336,7 @@ mod tests {
     #[test]
     fn a_comma_groups_thousands_in_english_only() {
         is("1,000+500", "1500");
+        assert_eq!(answer("1,000.5,2+1"), None);
         is("1,234,567.5*2", "2469135");
         is("0,125*8", "1");
         is("1,5*2", "3");

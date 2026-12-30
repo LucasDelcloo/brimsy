@@ -53,7 +53,8 @@ pub fn engine() -> Option<OcrEngine> {
     }
     let all: Vec<_> = OcrEngine::AvailableRecognizerLanguages().ok()?.into_iter().collect();
     let tag = |l: &windows::Globalization::Language| l.LanguageTag().map(|t| t.to_string_lossy()).unwrap_or_default();
-    let other = all.iter().find(|l| tag(l).starts_with("en"))?;
+    let latin = |l: &&windows::Globalization::Language| l.Script().is_ok_and(|s| s == "Latn");
+    let other = all.iter().find(|l| tag(l).starts_with("en")).or_else(|| all.iter().find(latin))?;
     OcrEngine::TryCreateFromLanguage(other).ok()
 }
 

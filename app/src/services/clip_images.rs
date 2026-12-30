@@ -22,6 +22,9 @@ use windows::Win32::System::Com::COINIT_MULTITHREADED;
 
 /// El lado más largo que se guarda.
 const MAX_SIDE: u32 = 16_384;
+/// Ni más píxeles: abierta son cuatro bytes por cada uno, y un PNG de pocos KB
+/// puede decir que mide lo que quiera. Tres pantallas 4K son 25 millones.
+const MAX_PIXELS: u64 = 64_000_000;
 
 enum Job {
     /// Leer la imagen que hay en el portapapeles (o, en una prueba, en este
@@ -318,7 +321,7 @@ unsafe fn first_frame(factory: &IWICImagingFactory, bytes: &[u8]) -> WinResult<(
     let decoder = factory.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
     let source: IWICBitmapSource = decoder.GetFrame(0)?.cast()?;
     let (w, h) = source_size(&source)?;
-    if w.max(h) > MAX_SIDE {
+    if w.max(h) > MAX_SIDE || w as u64 * h as u64 > MAX_PIXELS {
         return Err(E_INVALIDARG.into());
     }
     Ok((source, w, h))

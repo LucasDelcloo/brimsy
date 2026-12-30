@@ -9,6 +9,8 @@ const RISE_S: f64 = 0.24;
 pub const SHUTTER_S: f64 = 0.62;
 /// Lo que dura el flash, y del disparo a que asoma la foto.
 const FLASH_S: f64 = 0.28;
+/// Cuándo ha terminado de apuntar.
+const AIMED_S: f64 = 0.46;
 const PRINT_S: f64 = 0.08;
 /// Lo que tarda la foto en llegar a su sitio, y en revelarse.
 const FLY_S: f64 = 0.38;
@@ -57,13 +59,13 @@ pub fn scene(t: f64, ready: Option<f64>, alone: bool) -> Scene {
             photo: (after >= 0.0).then_some(1.0),
             blank: 0.0,
             words,
-            moving: after < words_at + WORDS_S,
+            moving: shot.is_some() && after < words_at + WORDS_S,
         };
     }
     let camera = smooth(((t - 0.12) / 0.26) as f32);
     let up = smooth((t / RISE_S) as f32);
     // Guiña un ojo al apuntar; tras el disparo, sonríe.
-    let aim = smooth(((t - 0.3) / 0.16) as f32);
+    let aim = smooth(((t - 0.3) / (AIMED_S - 0.3)) as f32);
     let smile = part(0.06, 0.14);
     let kick = if (0.0..0.18).contains(&after) {
         (std::f64::consts::PI * after / 0.18).sin() as f32
@@ -91,7 +93,11 @@ pub fn scene(t: f64, ready: Option<f64>, alone: bool) -> Scene {
         photo: (after >= PRINT_S).then(|| part(PRINT_S, FLY_S)),
         blank: 1.0 - part(PRINT_S + 0.1, DEVELOP_S),
         words,
-        moving: after < PRINT_S + 0.1 + DEVELOP_S,
+        // Esperando a la imagen se queda quieta: si no llega, no gasta nada.
+        moving: match shot {
+            Some(_) => after < PRINT_S + 0.1 + DEVELOP_S,
+            None => t < AIMED_S,
+        },
     }
 }
 
@@ -128,7 +134,10 @@ mod tests {
     #[test]
     fn it_keeps_aiming_until_the_picture_is_there() {
         let waiting = scene(1.5, None, false);
-        assert!(waiting.photo.is_none() && waiting.flash == 0.0 && waiting.moving);
+        assert!(waiting.photo.is_none() && waiting.flash == 0.0);
+        assert!(scene(0.3, None, false).moving && !waiting.moving, "apuntando ya no se mueve");
+        assert!(scene(0.5, Some(0.4), false).moving, "falta el disparo");
+        assert!(!scene(0.1, None, true).moving);
         assert!(waiting.pose.hidden < 0.01 && waiting.camera > 0.99);
         assert!(scene(1.52, Some(1.5), false).flash > 0.9);
     }

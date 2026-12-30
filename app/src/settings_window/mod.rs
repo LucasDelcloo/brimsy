@@ -1261,6 +1261,7 @@ impl SettingsWindow {
         if let Some(t) = self.input.copy_out.take() {
             crate::services::clipboard::set_text(self.hwnd, &t);
         }
+        self.ime_caret = self.input.caret_rect.take();
         self.input.end_frame();
         if let Some((to, below)) = go {
             self.go_to(to, below);

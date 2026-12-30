@@ -8,7 +8,7 @@
 use crate::gfx::Gfx;
 use crate::pages::taskbar;
 use crate::state::AppState;
-use crate::ui::{Hit, Input, MouseButton, Ui};
+use crate::ui::{CursorKind, Hit, Input, MouseButton, Ui};
 use crate::window::{self, MonitorInfo};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::look::Look;
@@ -213,6 +213,14 @@ impl TopBar {
         }
     }
 
+    /// Explorer empezó de nuevo y ya no sabe de la barra: se le pide otra vez
+    /// su sitio.
+    pub fn explorer_back(&mut self) {
+        if self.reserved {
+            self.reserve(true);
+        }
+    }
+
     /// Un frame dentro de un momento, uno por muchos que se pidan.
     fn soon(&self) {
         unsafe {
@@ -388,6 +396,20 @@ impl TopBar {
                 self.input.wheel += ((wp.0 >> 16) & 0xffff) as u16 as i16 as f32 / WHEEL_DELTA as f32;
                 self.paint(st, calm);
                 done
+            }
+            WM_SETCURSOR => {
+                let over = self.input.mouse.and_then(|p| self.hits.iter().rev().find(|h| h.rect.contains(p)));
+                let id = match over.map(|h| h.cursor) {
+                    Some(CursorKind::Hand) => IDC_HAND,
+                    Some(CursorKind::Text) => IDC_IBEAM,
+                    _ => IDC_ARROW,
+                };
+                unsafe {
+                    if let Ok(c) = LoadCursorW(None, id) {
+                        SetCursor(c);
+                    }
+                }
+                Some(LRESULT(1))
             }
             WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
             _ => None,

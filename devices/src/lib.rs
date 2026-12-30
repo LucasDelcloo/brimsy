@@ -140,6 +140,8 @@ mod poller {
         /// they are written as in [`Reading::container`]. Empty when it was stopped.
         pub fn poll(&mut self, leave: &HashSet<String>) -> Vec<Reading> {
             let mut hid = hid_util::enumerate_hid_devices();
+            // Also those in `leave`: whoever reads them wants to know when they wake up.
+            self.devices.watch(&hid);
             hid.retain(|d| d.container_id.as_ref().is_none_or(|c| !leave.contains(c)));
             let devices = self
                 .devices

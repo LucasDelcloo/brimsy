@@ -157,7 +157,9 @@ fn best_of<'a>(records: impl Iterator<Item = &'a LrclibRecord>, q: &TrackQuery) 
             if !(synced || r.has_full_plain() || r.instrumental) {
                 return None;
             }
-            Some((base + if synced { SYNCED_BONUS } else { 0 }, r))
+            // De otra grabación, sus tiempos no sirven y no la hacen mejor.
+            let timed = synced && timing_fits(r.duration, q.duration_s, false);
+            Some((base + if timed { SYNCED_BONUS } else { 0 }, r))
         })
         .max_by_key(|(s, _)| *s)
         .filter(|(s, _)| *s >= MIN_SCORE)
@@ -938,6 +940,22 @@ mod tests {
         assert!(shares_artist("Lucho RK y La Pantera", "Lucho RK • La Pantera"));
         assert!(!shares_artist("WE$T DUBAI y John Pollon", "Juan Luis Guerra"));
         assert!(!shares_artist("", "Juan Luis Guerra"));
+    }
+
+    #[test]
+    fn lyrics_timed_for_another_recording_are_no_better() {
+        let plain = "a\\nb\\nc\\nd\\ne\\nf";
+        let synced = "[00:01.00]a\\n[00:02.00]b\\n[00:03.00]c\\n[00:04.00]d\\n[00:05.00]e\\n[00:06.00]f";
+        let recs = |live: u32| {
+            parse_search(&format!(
+                r#"[{{"id":1,"trackName":"Paper Boats","artistName":"The Lanterns","albumName":"","duration":{live},"instrumental":false,"plainLyrics":null,"syncedLyrics":"{synced}"}},
+                {{"id":2,"trackName":"Paper Boats","artistName":"The Lanterns","albumName":"","duration":215,"instrumental":false,"plainLyrics":"{plain}","syncedLyrics":null}}]"#
+            ))
+            .unwrap()
+        };
+        let want = q("Paper Boats", "The Lanterns", "", 201);
+        assert_eq!(best_match(&recs(219), &want).unwrap().id, 2);
+        assert_eq!(best_match(&recs(208), &want).unwrap().id, 1);
     }
 
     #[test]

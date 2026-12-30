@@ -11,11 +11,13 @@ pub fn is_shell_app(path: &str) -> bool {
     path.len() > APPS_FOLDER.len() && path.get(..APPS_FOLDER.len()).is_some_and(|p| p.eq_ignore_ascii_case(APPS_FOLDER))
 }
 
-/// Con qué se pide el icono de la app `id`; nada si no se sabe cuál es.
+/// Con qué se pide el icono de la app `id`, y con qué se abre; nada si no se
+/// sabe cuál es. Algunos programas dan como id la ruta de su `.exe`.
 pub fn key(id: &str) -> String {
-    match id.is_empty() {
-        true => String::new(),
-        false => format!("{APPS_FOLDER}{id}"),
+    match id {
+        "" => String::new(),
+        id if id.get(1..3) == Some(":\\") => id.to_string(),
+        id => format!("{APPS_FOLDER}{id}"),
     }
 }
 
@@ -27,6 +29,7 @@ mod tests {
     fn the_icon_of_an_app_is_asked_by_its_folder_and_id() {
         assert_eq!(key("Chrome"), r"shell:AppsFolder\Chrome");
         assert_eq!(key(""), "");
+        assert_eq!(key(r"C:\Music\player.exe"), r"C:\Music\player.exe");
     }
 
     #[test]

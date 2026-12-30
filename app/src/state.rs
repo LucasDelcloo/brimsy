@@ -328,6 +328,8 @@ pub struct AppState {
     /// Lo que mide el texto del notch cerrado con la fecha (D126): lo apunta
     /// el dibujo y lo usa la geometría del frame siguiente.
     pub closed_text_w: f32,
+    /// Lo que pide el HUD de un atajo para que quepa lo que dice, igual.
+    pub hud_text_w: f32,
     /// Hasta cuándo se sigue enseñando la canción en el notch cerrado aunque se
     /// haya pausado (segundos de `clock::mono`): así no parpadea entre temas.
     pub closed_play_until: f64,
@@ -515,6 +517,7 @@ impl AppState {
             cmds: Vec::new(),
             store_rev: 0,
             closed_text_w: 0.0,
+            hud_text_w: 0.0,
             closed_play_until: 0.0,
             usage: Vec::new(),
             doors: Default::default(),
@@ -617,6 +620,14 @@ impl AppState {
         }
         // Mientras llega, el que ya se vio en otro sitio.
         self.app_icons.values().find_map(|m| m.get(key).cloned().flatten())
+    }
+
+    /// De la bandeja, solo los iconos que hay `now`: uno que se mueve trae un
+    /// dibujo nuevo cada vez.
+    pub fn keep_tray_icons(&mut self, now: &[notchi_core::panels::Tray]) {
+        if let Some(icons) = self.app_icons.get_mut(&0) {
+            icons.retain(|k, _| !k.starts_with("tray:") || now.iter().any(|t| t.icon == *k));
+        }
     }
 
     pub fn cmd(&mut self, c: Command) {

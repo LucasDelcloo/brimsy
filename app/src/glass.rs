@@ -938,6 +938,14 @@ impl Glass {
         }
     }
 
+    /// Cambió algo de las pantallas: donde la copia falló puede ir otra vez,
+    /// también en la misma.
+    pub fn screens_changed(&mut self) {
+        if self.stopped_on.take().is_some() {
+            self.stopped = None;
+        }
+    }
+
     fn stop_for(&mut self, hwnd: HWND, gfx: &mut Gfx, why: String) {
         pinfo!("glass: smoke instead ({why})");
         self.stopped = Some(why);

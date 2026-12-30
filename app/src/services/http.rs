@@ -186,10 +186,16 @@ impl Client {
     /// GET `url`. Cualquier estado HTTP cuenta como respuesta; solo la falta
     /// de respuesta es un error.
     pub fn get(&self, url: &str, timeout: Duration) -> Result<Response, FetchError> {
+        self.get_while(url, timeout, &|| true)
+    }
+
+    /// [`Client::get`], que se deja a medias en cuanto `wanted` dice que ya no
+    /// hace falta.
+    pub fn get_while(&self, url: &str, timeout: Duration, wanted: &dyn Fn() -> bool) -> Result<Response, FetchError> {
         let deadline = Instant::now() + timeout;
         let uri = Uri::CreateUri(&HSTRING::from(url)).map_err(|e| other("invalid URL", &e))?;
         let op = self.http.GetAsync(&uri).map_err(classify)?;
-        let resp = wait(&op, deadline)?;
+        let resp = wait_while(&op, deadline, Some(wanted))?;
         let out = read_response(&resp, deadline);
         let _ = resp.Close();
         out
@@ -365,6 +371,17 @@ where
     T: RuntimeType + 'static,
     P: RuntimeType + 'static,
 {
+    wait_while(op, deadline, None)
+}
+
+/// Cada cuánto se mira si aún hace falta lo que se pidió.
+const LOOK: Duration = Duration::from_millis(100);
+
+fn wait_while<T, P>(op: &IAsyncOperationWithProgress<T, P>, deadline: Instant, wanted: Option<&dyn Fn() -> bool>) -> Result<T, FetchError>
+where
+    T: RuntimeType + 'static,
+    P: RuntimeType + 'static,
+{
     if op.Status().map_err(classify)? == AsyncStatus::Started {
         let (tx, rx) = mpsc::channel::<()>();
         // Corre en un hilo del pool, o al momento si `op` ya terminó.
@@ -373,10 +390,21 @@ where
             Ok(())
         });
         op.SetCompleted(&done).map_err(classify)?;
-        let left = deadline.saturating_duration_since(Instant::now());
-        if let Err(RecvTimeoutError::Timeout) = rx.recv_timeout(left) {
-            let _ = op.Cancel();
-            return Err(FetchError::Timeout);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let step = if wanted.is_some() { left.min(LOOK) } else { left };
+            match rx.recv_timeout(step) {
+                Err(RecvTimeoutError::Timeout) if step == left => {
+                    let _ = op.Cancel();
+                    return Err(FetchError::Timeout);
+                }
+                Err(RecvTimeoutError::Timeout) if wanted.is_some_and(|w| !w()) => {
+                    let _ = op.Cancel();
+                    return Err(FetchError::Other("no longer wanted".into()));
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                _ => break,
+            }
         }
     }
     match op.Status().map_err(classify)? {

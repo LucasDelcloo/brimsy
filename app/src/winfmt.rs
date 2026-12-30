@@ -180,6 +180,8 @@ fn format_date_long(t: &LocalDateTime, f: DateFormat) -> String {
             (Some(w), Some(m)) => Some(format!("{w}, {m}")),
             (_, m) => m,
         },
+        // En chino, el mes delante: "11月3日 周二".
+        DateFormat::Short if i18n::lang() == Lang::Zh => get(windows::core::w!("M'月'd'日' ddd")),
         DateFormat::Short => get(windows::core::w!("ddd d MMM")),
         DateFormat::DayMonth => month_day(),
         DateFormat::Numeric => None,
@@ -252,6 +254,10 @@ mod tests {
         let s = date_long(&t, DateFormat::Full);
         assert!(s.contains('3') && s.contains(", "), "{s}");
         assert!(!s.contains("2026"), "sin año: {s}");
+        {
+            let _zh = i18n::scoped(Lang::Zh);
+            assert!(format_date_long(&t, DateFormat::Short).starts_with("11月3日 "));
+        }
         let short = date_long(&t, DateFormat::Short);
         assert!(short.contains('3') && short.len() < s.len(), "{short}");
         let day_month = date_long(&t, DateFormat::DayMonth);

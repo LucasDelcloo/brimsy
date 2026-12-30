@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::GUID;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::System::Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Power::{
+    GetSystemPowerStatus, RegisterPowerSettingNotification, RegisterSuspendResumeNotification, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS,
+};
 use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, GUID_POWER_SAVING_STATUS};
 use windows::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, PBT_POWERSETTINGCHANGE};
@@ -79,9 +81,13 @@ pub fn from_status(flag: u8, percent: u8, ac_line: u8) -> PowerState {
 }
 
 /// Pide a Windows que envíe `WM_POWERBROADCAST` a `hwnd` cuando cambie la
-/// fuente de energía o el porcentaje de batería.
+/// fuente de energía o el porcentaje de batería, y al dormirse y despertar: con
+/// el modo de espera moderno solo lo dice a quien lo pide.
 pub fn register(hwnd: HWND) {
     unsafe {
+        if let Err(e) = RegisterSuspendResumeNotification(HANDLE(hwnd.0), DEVICE_NOTIFY_WINDOW_HANDLE) {
+            crate::pwarn!("RegisterSuspendResumeNotification failed: {e}");
+        }
         for guid in [
             &GUID_ACDC_POWER_SOURCE,
             &GUID_BATTERY_PERCENTAGE_REMAINING,

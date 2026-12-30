@@ -295,6 +295,7 @@ pub fn draw_parcel(ui: &mut Ui, body: Rect, face: Point, pose: &Pose, play: Play
     let (w, h) = (SIZE.0 * p.size, SIZE.1 * p.size);
     let r = Rect::from_center(c, w, h);
     // Un borde oscuro la separa de la cara.
+    let before = ui.c.swap_look(notchi_core::look::CLASSIC);
     ui.c.fill_rrect(r.inset(-1.2, -1.2), 2.8, Color::black(1.0));
     ui.c.fill_rrect(r, 1.8 * p.size, Color::hex(0xFF9F0A));
     for i in 0..3 {
@@ -307,6 +308,7 @@ pub fn draw_parcel(ui: &mut Ui, body: Rect, face: Point, pose: &Pose, play: Play
             p.size,
         );
     }
+    ui.c.swap_look(before);
 }
 
 /// Un aviso del sistema que da la mascota: ella, lo que pasó y, a la derecha,
@@ -347,28 +349,15 @@ const BREAK_ON: Text = Text::new("Hora de descansar", "Time for a break");
 
 /// Lo que contesta la mascota a un atajo: grita con Bloq Mayús, se pone el
 /// antifaz con "No molestar", se toma un café en el descanso. Al lado, lo que
-/// hay. `false` si no sale, o si con ella no cabe el texto.
+/// hay. `false` si no sale.
 pub fn draw_keys(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind, value: &str) -> bool {
-    const GAP: f32 = 8.0;
-    const EDGE: f32 = 6.0;
     let Some(play) = of_hud(k, st.pomodoro.phase).filter(|p| p.comes(&st.settings)) else {
         return false;
     };
-    // Lo que se dice en su color, y lo que ocupa ella: con la taza, más.
-    let (value, ink, k, room) = match play {
-        Play::Shout | Play::Calm => (value, palette::TEXT, 1.0, ROOM.0),
-        Play::Mask => (value, palette::PURPLE, KEY_K, KEY_ROOM),
-        Play::Focus => (&*FOCUS_ON, palette::FOCUS, KEY_K, KEY_ROOM),
-        Play::Break => (&*BREAK_ON, palette::GREEN, KEY_K, KEY_ROOM + CUP_W),
-        Play::Pause => (value, palette::TEXT_DIM, KEY_K, KEY_ROOM),
-        _ => (value, palette::TEXT, KEY_K, KEY_ROOM),
-    };
+    let (value, ink, k, room) = key_words(play, value);
     let style = TextStyle::new(13.0).weight(Weight::Semibold).color(ink);
-    let (tw, _) = ui.c.measure(value, &style, body.w);
-    let w = room + GAP + tw;
-    if w > body.w - 2.0 * EDGE {
-        return false;
-    }
+    let (tw, _) = ui.c.measure(value, &style, KEYS_MAX);
+    let w = room + KEY_GAP + tw;
     let x = body.x + (body.w - w) / 2.0;
     let t = since(ui, st, play);
     let pose = play.pose(t);
@@ -383,8 +372,44 @@ pub fn draw_keys(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind, value: &st
             props::draw(ui, at, cup, &pose, body.h);
         }
     }
-    ui.c.text(value, Rect::new(x + room + GAP, body.y, tw + 2.0, body.h), &style);
+    ui.c.text(value, Rect::new(x + room + KEY_GAP, body.y, tw + 2.0, body.h), &style);
     true
+}
+
+/// Entre ella y el texto, a cada lado, y lo más ancho que se hace el HUD.
+const KEY_GAP: f32 = 8.0;
+const KEY_EDGE: f32 = 6.0;
+const KEYS_MAX: f32 = 320.0;
+
+/// Lo que pide el HUD para que quepan ella y lo que dice, en cualquier idioma.
+pub fn keys_width(ui: &mut Ui, st: &AppState, k: &HudKind) -> f32 {
+    let Some(play) = of_hud(k, st.pomodoro.phase).filter(|p| p.comes(&st.settings)) else {
+        return 0.0;
+    };
+    let value = crate::activities::hud_value(k);
+    let (value, _, _, room) = key_words(play, &value);
+    let (tw, _) = ui.c.measure(value, &TextStyle::new(13.0).weight(Weight::Semibold), KEYS_MAX);
+    room + KEY_GAP + tw + 2.0 * KEY_EDGE
+}
+
+/// Lo que ensancha el HUD lo que dice; los de una barra miden lo suyo.
+pub fn said_width(k: &HudKind, st: &AppState) -> f32 {
+    match k {
+        HudKind::CapsLock(_) | HudKind::Did(_) => st.hud_text_w,
+        _ => 0.0,
+    }
+}
+
+/// Lo que se dice en su color, y lo que mide y ocupa ella: con la taza, más.
+fn key_words(play: Play, value: &str) -> (&str, Color, f32, f32) {
+    match play {
+        Play::Shout | Play::Calm => (value, palette::TEXT, 1.0, ROOM.0),
+        Play::Mask => (value, palette::PURPLE, KEY_K, KEY_ROOM),
+        Play::Focus => (&*FOCUS_ON, palette::FOCUS, KEY_K, KEY_ROOM),
+        Play::Break => (&*BREAK_ON, palette::GREEN, KEY_K, KEY_ROOM + CUP_W),
+        Play::Pause => (value, palette::TEXT_DIM, KEY_K, KEY_ROOM),
+        _ => (value, palette::TEXT, KEY_K, KEY_ROOM),
+    }
 }
 
 /// En un HUD es más pequeña: lo que mide y lo que ocupan ella y la taza.

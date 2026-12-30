@@ -284,6 +284,11 @@ impl ClipUi {
         });
     }
 
+    /// Si se espera el texto de la imagen `id`.
+    pub fn is_reading(&self, id: u64) -> bool {
+        self.read.as_ref().is_some_and(|r| r.id == id && r.state == Reading::Busy)
+    }
+
     /// Lo que se leyó en la imagen `id`. Si entretanto se pidió otra, no se dice.
     pub fn read_done(&mut self, id: u64, state: Reading, now: f64) {
         if let Some(r) = self.read.as_mut().filter(|r| r.id == id) {
@@ -341,7 +346,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.restore_transform(outer);
     // Lo que se dice un momento se quita solo, también sin mover el puntero.
     let c = &st.ui.clipboard;
-    if now < c.copied_until || c.clear_armed_until > 0.0 || c.read.is_some() {
+    if now < c.copied_until || c.clear_armed_until > 0.0 || c.read.as_ref().is_some_and(|r| r.state != Reading::Busy) {
         ui.request_live_fps(4.0);
     }
 }

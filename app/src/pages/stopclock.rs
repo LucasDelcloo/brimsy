@@ -45,6 +45,15 @@ const TIMER_PLAY_X: f32 = 310.0;
 /// Lo que tarda la página en pasar de elegir a contar.
 const START_S: f64 = 0.22;
 
+/// Lo que tarda algo en llegar a su sitio: sin animaciones, nada.
+fn pace(ui: &Ui, secs: f64) -> f64 {
+    if ui.input.calm {
+        0.0
+    } else {
+        secs
+    }
+}
+
 /// Lo que se mueve en la página.
 #[derive(Debug, Default)]
 pub struct ClocksUi {
@@ -56,8 +65,9 @@ pub struct ClocksUi {
     preset: Glide,
     preset_seen: Glide,
     preset_last: usize,
-    /// El botón de reiniciar.
+    /// El botón de reiniciar, y de cuál de los tres es.
     reset: Glide,
+    reset_of: WidgetId,
     /// Lo anchas que son las píldoras de las fases.
     phases: Glide,
 }
@@ -66,7 +76,10 @@ impl ClocksUi {
     /// El botón de reiniciar, solo si hay algo que reiniciar. Devuelve si se
     /// ha pulsado.
     pub fn reset(&mut self, ui: &mut Ui, id: WidgetId, body: Rect, any: bool) -> bool {
-        let (seen, moving) = self.reset.toward(if any { 1.0 } else { 0.0 }, STEP_S, ui.now);
+        // El de otra página no se va ni entra: está o no está.
+        let same = std::mem::replace(&mut self.reset_of, id) == id;
+        let secs = if same { pace(ui, STEP_S) } else { 0.0 };
+        let (seen, moving) = self.reset.toward(if any { 1.0 } else { 0.0 }, secs, ui.now);
         if moving {
             ui.request_anim();
         }
@@ -76,14 +89,19 @@ impl ClocksUi {
         let r = Rect::new(body.x + RESET.0, body.y + RESET.1, RESET.2, RESET.3);
         let alpha = ui.c.alpha();
         ui.c.set_alpha(alpha * seen);
+        let hits = ui.hits.len();
         let clicked = ui.icon_button(id, r, Icon::Reset, palette::TEXT_DIM, RESET_ICON).clicked;
+        // Yéndose ya no se pulsa.
+        if !any {
+            ui.hits.truncate(hits);
+        }
         ui.c.set_alpha(alpha);
         clicked && any
     }
 
     /// Lo anchas que van las píldoras de las fases, camino de `to`.
     pub fn phase_width(&mut self, ui: &mut Ui, to: f32) -> f32 {
-        let (wide, moving) = self.phases.toward(to, TAB_S, ui.now);
+        let (wide, moving) = self.phases.toward(to, pace(ui, TAB_S), ui.now);
         if moving {
             ui.request_anim();
         }
@@ -140,7 +158,7 @@ fn tabs(ui: &mut Ui, st: &mut AppState, body: Rect) -> f32 {
         crate::tips::tip(ui, id, r, || name.to_string());
     }
     // El resalte va de uno a otro, y de un color al otro.
-    let (t, moving) = st.ui.clocks.tab.toward(st.clocks.chosen.index() as f32, TAB_S, ui.now);
+    let (t, moving) = st.ui.clocks.tab.toward(st.clocks.chosen.index() as f32, pace(ui, TAB_S), ui.now);
     if moving {
         ui.request_anim();
     }
@@ -178,12 +196,12 @@ fn draw_timer(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     // Empezada la cuenta, la duración ya no se toca: los de quitar y poner y la
     // tira se van, y el de pausar se queda solo en el centro.
-    let (seen, moving) = st.ui.clocks.setting.toward(if free { 1.0 } else { 0.0 }, START_S, ui.now);
+    let (seen, moving) = st.ui.clocks.setting.toward(if free { 1.0 } else { 0.0 }, pace(ui, START_S), ui.now);
     if moving {
         ui.request_anim();
     }
     if seen > 0.0 {
-        let alpha = ui.c.alpha();
+        let (alpha, hits) = (ui.c.alpha(), ui.hits.len());
         ui.c.set_alpha(alpha * seen);
         for (id, r, icon, to) in [
             ("clocks.timer.less", LESS, Icon::Minus, minutes - 1),
@@ -201,6 +219,9 @@ fn draw_timer(ui: &mut Ui, st: &mut AppState, body: Rect) {
             }
         }
         ui.c.set_alpha(alpha);
+        if !free {
+            ui.hits.truncate(hits);
+        }
     }
     if free {
         let notches = ui.wheel_in(at(COUNT));
@@ -228,8 +249,10 @@ fn strip(ui: &mut Ui, s: &mut ClocksUi, r: Rect, minutes: u32, color: Color) -> 
     let chosen = PRESETS.iter().position(|m| *m == minutes);
     // Con otra duración el resalte se apaga donde estaba.
     s.preset_last = chosen.unwrap_or(s.preset_last);
-    let (t, sliding) = s.preset.toward(s.preset_last as f32, TAB_S, ui.now);
-    let (lit, fading) = s.preset_seen.toward(if chosen.is_some() { 1.0 } else { 0.0 }, STEP_S, ui.now);
+    let (t, sliding) = s.preset.toward(s.preset_last as f32, pace(ui, TAB_S), ui.now);
+    let (lit, fading) = s
+        .preset_seen
+        .toward(if chosen.is_some() { 1.0 } else { 0.0 }, pace(ui, STEP_S), ui.now);
     if sliding || fading {
         ui.request_anim();
     }

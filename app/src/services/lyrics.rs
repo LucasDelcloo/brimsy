@@ -550,7 +550,7 @@ impl Worker {
                     }
                 })?,
             };
-            let res = client.get(&url, http::DEFAULT_TIMEOUT);
+            let res = client.get_while(&url, http::DEFAULT_TIMEOUT, &|| self.is_current(job));
             self.client = Some(client);
             self.last_request = Some(Instant::now());
             match res {
@@ -568,6 +568,8 @@ impl Worker {
                     }
                     return Ok(r);
                 }
+                // La dejamos nosotros al pasar de canción: no es un fallo.
+                Err(_) if !self.is_current(job) => return Err(Halt::Abandoned),
                 Err(e) => {
                     crate::pwarn!("lyrics: request failed: {e}");
                     self.server_failed(None);

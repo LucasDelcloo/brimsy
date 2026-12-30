@@ -136,9 +136,11 @@ impl Choice {
             })
             .collect();
         // Los que se acaban de ir, por si vuelven.
+        // Otra ventana del mismo navegador, que ya estaba, no es él.
+        let back = |app: &str| players.iter().any(|p| p.app == app && !known.iter().any(|k| k.id == p.id));
         for s in known.iter().filter(|s| !there(s.id)) {
             let at = s.quiet.unwrap_or(now);
-            if recent(at) && !players.iter().any(|p| p.app == s.app) {
+            if recent(at) && !back(&s.app) {
                 seen.push(Seen {
                     quiet: Some(at),
                     ..s.clone()
@@ -220,6 +222,20 @@ mod tests {
         look(&mut c, &both(true, false), 70.0);
         assert_eq!(look(&mut c, &both(false, false), 80.0), None);
         assert_eq!(look(&mut c, &both(true, false), 90.0), Some(1));
+    }
+
+    #[test]
+    fn a_window_of_the_same_browser_may_come_back_with_another_session() {
+        let mut c = Choice::default();
+        let two = [p(1, "edge", true), p(2, "edge", true), p(3, "spotify", true)];
+        c.hold(&two, 0.0);
+        c.next(Some(2), &two);
+        assert_eq!(c.hold(&two, 0.1), Some(3));
+        // La primera quita su sesión entre dos canciones: no es otra que empieza.
+        c.hold(&two[1..], 1.0);
+        let back = [p(2, "edge", true), p(3, "spotify", true), p(4, "edge", true)];
+        assert_eq!(c.hold(&back, 1.5), Some(3));
+        assert_eq!(c.latest(&back), None);
     }
 
     #[test]

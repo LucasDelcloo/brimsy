@@ -43,7 +43,11 @@ impl Programs {
             }
             read()
         })?;
-        Some(all.into_iter().map(|i| self.shown(i)).collect())
+        let now: Vec<Tray> = all.into_iter().map(|i| self.shown(i)).collect();
+        // La app olvida los que ya no están (`keep_tray_icons`): si uno vuelve,
+        // se le manda de nuevo.
+        self.sent.retain(|k| now.iter().any(|t| t.icon == *k));
+        Some(now)
     }
 
     fn shown(&mut self, i: TrayIcon) -> Tray {

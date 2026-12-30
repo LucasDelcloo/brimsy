@@ -348,7 +348,7 @@ const PKEY_APP_ID: PROPERTYKEY = PROPERTYKEY {
 /// guardado junto al reloj) se abre la app.
 pub fn show_media_window(app_id: &str, media_title: &str, or_open: bool) {
     if !show_window(app_id, media_title) && or_open && !app_id.is_empty() {
-        open(&format!("{}{app_id}", notchi_core::shell_app::APPS_FOLDER));
+        open(&notchi_core::shell_app::key(app_id));
     }
 }
 
@@ -356,7 +356,7 @@ pub fn show_media_window(app_id: &str, media_title: &str, or_open: bool) {
 /// abre: un aviso de un programa abierto no abre otro.
 pub fn show_or_open(app_id: &str) {
     if !show_window(app_id, "") {
-        open(&format!("{}{app_id}", notchi_core::shell_app::APPS_FOLDER));
+        open(&notchi_core::shell_app::key(app_id));
     }
 }
 

@@ -549,6 +549,10 @@ pub struct App {
     /// anuncia no sube arriba, o las tarjetas cambiarían de sitio bajo el
     /// puntero mientras se eligen.
     own_copy: Option<u64>,
+    /// Las veces que cambió el portapapeles, y cuántas iban al pedir el texto
+    /// de una imagen.
+    copies: u64,
+    read_after: u64,
     /// Una pulsación fuera de un campo quitó el cursor: el teclado vuelve a
     /// la otra ventana al terminar el clic, no al pulsar (D79).
     blur_on_release: bool,
@@ -819,6 +823,8 @@ impl App {
             dbl_press: false,
             last_click: None,
             own_copy: None,
+            copies: 0,
+            read_after: 0,
             blur_on_release: false,
             peek_held: false,
             peek_end_at: None,
@@ -1695,6 +1701,10 @@ impl App {
                 self.refresh_monitor();
                 self.refresh_skin();
                 self.refresh_motion();
+                if msg == WM_DISPLAYCHANGE {
+                    self.glass.screens_changed();
+                    self.request_frame();
+                }
                 Some(LRESULT(0))
             }
             WM_APP_GPU_READY => {
@@ -1723,6 +1733,9 @@ impl App {
             }
             self.tray_retries = 0;
             self.try_add_tray();
+            if let Some(b) = &mut self.bar {
+                b.explorer_back();
+            }
             return Some(LRESULT(0));
         }
         if self.follow.watch.as_ref().is_some_and(|w| w.is_monitor_change(msg, wp)) {
@@ -2127,6 +2140,15 @@ impl App {
             }
             TIMER_VISIT => self.arm_visit(),
             TIMER_SONG_HOLD => {
+                // Windows puede dar la hora un poco antes: aún se enseñaría, y
+                // nadie más avisaría.
+                let left = self.st.closed_play_until - clock::mono();
+                if left > 0.0 && !self.st.media.as_ref().is_some_and(|m| m.is_playing()) {
+                    unsafe {
+                        SetTimer(self.hwnd, TIMER_SONG_HOLD, (left * 1000.0).ceil() as u32 + 1, None);
+                    }
+                    return;
+                }
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
                 }
@@ -2247,6 +2269,9 @@ impl App {
                 if self.simulate || self.panel_service.as_ref().is_some_and(|s| s.is_current(done)) {
                     if let notchi_core::panels::News::Notes { notes, .. } = &news {
                         self.st.count_notes(notes);
+                    }
+                    if let notchi_core::panels::News::More { tray: Some(now), .. } = &news {
+                        self.st.keep_tray_icons(now);
                     }
                     self.st.panels.take(news);
                     self.mic_in_panel();
@@ -5182,6 +5207,7 @@ impl App {
     /// Alguien copió algo: al historial, salvo lo privado (D142). El log no
     /// dice el texto.
     fn on_clipboard_update(&mut self) {
+        self.copies += 1;
         if !self.clip_listening {
             return;
         }
@@ -5296,6 +5322,7 @@ impl App {
                 if let Some(id) = self.st.snip.clip {
                     self.st.snip.read = Some(Reading::Busy);
                     self.st.snip.read_last = true;
+                    self.read_after = self.copies;
                     clip_images::read_text(id, name, self.sink.clone());
                 }
             }
@@ -5307,8 +5334,13 @@ impl App {
     /// pidió. El log solo dice cómo fue.
     fn image_read(&mut self, id: u64, got: services::ocr::Got) {
         use services::ocr::Got;
+        // Tarda lo suyo: si ya nadie lo espera, o entretanto se copió otra
+        // cosa, lo que hay en el portapapeles se queda.
+        let snip = &self.st.snip;
+        let waited = (snip.clip == Some(id) && snip.read == Some(Reading::Busy)) || self.st.ui.clipboard.is_reading(id);
+        let wanted = waited && self.read_after == self.copies;
         let state = match got {
-            Got::Text(text) if self.copy_text(&text) => Reading::Done,
+            Got::Text(text) if wanted && self.copy_text(&text) => Reading::Done,
             Got::Text(_) | Got::Failed => Reading::Failed,
             Got::Nothing => Reading::Nothing,
             Got::NoEngine => Reading::NoEngine,
@@ -5402,6 +5434,7 @@ impl App {
                 if let Some(c) = clips.image(id) {
                     clip_images::read_text(id, c.name.clone(), self.sink.clone());
                     self.st.ui.clipboard.read_started(id);
+                    self.read_after = self.copies;
                 }
             }
             ClipCmd::PinImage(id, on) => {
@@ -5687,6 +5720,8 @@ impl App {
             state::apply_media(&mut self.st, None);
             self.st.players = Default::default();
         }
+        // Sin canción, o con otros ayudantes, el sitio que dejan cambia.
+        self.helpers_make_room();
         self.set_pace();
         self.watch_row();
         self.tell_sides();
@@ -6677,7 +6712,7 @@ impl App {
     /// su modo objetivo con las orejas (D78).
     fn target_hover_rect(&self) -> Rect {
         let g = self.geom_for(&self.target_mode());
-        Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h + 2.0).inset(-shoulder_for(g.r) - 2.0, 0.0)
+        Rect::new(self.cx - g.w / 2.0, 0.0, g.w, (g.h + 2.0).max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0)
     }
 
     /// Pide `WM_MOUSELEAVE` cuando el puntero deje la ventana.
@@ -7221,7 +7256,11 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         ),
         Mode::Peek(PeekKind::Snip) => Geom::new(crate::snip_peek::W, 60.0, 19.0),
         Mode::Peek(k) => Geom::new(crate::acting::peek_width(k, &st.settings), 60.0, 19.0),
-        Mode::Hud(k) => Geom::new(crate::acting::hud_width(k, st.scene), 36.0, 16.0),
+        Mode::Hud(k) => Geom::new(
+            crate::acting::hud_width(k, st.scene).max(crate::acting::said_width(k, st)),
+            36.0,
+            16.0,
+        ),
         Mode::Planner => Geom::new(st.planner_size.0, st.planner_size.1, 32.0),
         Mode::Panel(k) => Geom::new(
             st.settings.notch_width.dp(),
@@ -7239,7 +7278,9 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
 
 /// El contenido de un modo, abierto (una página) o cerrado.
 fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
-    let who = st.visits.showing().and_then(|v| v.who).filter(|_| *m == Mode::Rest);
+    // En reposo, o al lado de la canción: ahí también sale con la suya.
+    let on_show = *m == Mode::Rest || (*m == Mode::Closed && activities::closed_song_area(st));
+    let who = st.visits.showing().and_then(|v| v.who).filter(|_| on_show);
     crate::mascot::choose(&st.settings.guise_look(who));
     match m {
         Mode::Open(page) => pages::draw_open(ui, st, body, *page),
@@ -7281,7 +7322,15 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                 activities::draw_system_peek(ui, st, body, k);
             }
         }
-        Mode::Hud(k) => activities::draw_hud(ui, st, body, k),
+        Mode::Hud(k) => {
+            // Un texto largo ensancha el HUD: el frame siguiente lo sigue.
+            let w = crate::acting::keys_width(ui, st, k);
+            if (w - st.hud_text_w).abs() > 0.5 {
+                st.hud_text_w = w;
+                ui.request_repaint();
+            }
+            activities::draw_hud(ui, st, body, k)
+        }
         Mode::Rest => {
             if let Some(v) = st.visits.showing() {
                 let now = clock::mono();

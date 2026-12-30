@@ -6,7 +6,7 @@
 use notchi_core::panels::{Power, PowerMode};
 use windows::core::{s, w, GUID, PCSTR};
 use windows::Win32::Devices::Display::{DISPLAY_BRIGHTNESS, IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS, IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, HMODULE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows::Win32::System::Power::{
@@ -32,7 +32,10 @@ type Call = unsafe extern "system" fn(*mut GUID) -> u32;
 
 fn call(name: PCSTR) -> Option<Call> {
     unsafe {
-        let lib = LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+        // Una vez: cada carga suma una al contador de la DLL.
+        static LIB: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+        let load = || Some(LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?.0 as usize);
+        let lib = HMODULE((*LIB.get_or_init(load))? as *mut _);
         let f = GetProcAddress(lib, name)?;
         // SAFETY: las dos toman un puntero a un GUID y devuelven un código Win32.
         Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, Call>(f))

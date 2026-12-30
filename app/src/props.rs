@@ -73,7 +73,7 @@ pub fn draw(ui: &mut Ui, c: Point, prop: Prop, pose: &Pose, room_h: f32) {
         Prop::Confetti(t) => confetti(ui, c, t),
         Prop::Alarm { swing, ring } => placed(ui, c, 0.16 * swing, 1.0, |ui| alarm(ui, ring)),
         Prop::Wind { at, shown } => wind(ui, c, at, shown),
-        Prop::Coffee { at, steam } => placed(ui, c, 0.0, 1.0, |ui| coffee(ui, at, steam)),
+        Prop::Coffee { at, steam } => placed(ui, c, 0.0, 1.0, |ui| coffee(ui, at, steam, before.light)),
     }
     ui.c.swap_look(before);
 }
@@ -182,16 +182,24 @@ fn wind(ui: &mut Ui, c: Point, at: f32, shown: f32) {
     }
 }
 
-fn coffee(ui: &mut Ui, at: f32, steam: f32) {
+fn coffee(ui: &mut Ui, at: f32, steam: f32, light: bool) {
     let c = &mut *ui.c;
     let cup = Color::hex(0xF5F5F5);
+    // En un notch claro, la taza blanca necesita un borde y el vapor, sombra.
+    let air = if light { Color::black(1.0) } else { Color::white(1.0) };
+    if light {
+        let edge = Color::hex(0x8E8E93);
+        block(c, 0.0, 2.0, 13.6, 11.6, 3.3, edge);
+        c.arc(p(6.0, 2.0), 2.8, 0.05, 0.45, edge, 3.2);
+    }
     block(c, 0.0, 2.0, 12.0, 10.0, 2.5, cup);
     c.arc(p(6.0, 2.0), 2.8, 0.05, 0.45, cup, 1.6);
     c.fill_rrect(Rect::new(-4.5, -1.5, 9.0, 2.2), 1.0, Color::hex(0x8D5524));
     for i in 0..2 {
         let t = puff(at, i, 2);
         let x = -2.2 + 4.4 * i as f32 + 1.4 * curl(t);
-        let ink = Color::white(0.7 * steam * (std::f32::consts::PI * t).sin().max(0.0));
+        let most = if light { 0.35 } else { 0.7 };
+        let ink = air.with_alpha(most * steam * (std::f32::consts::PI * t).sin().max(0.0));
         c.fill_circle(p(x, -4.5 - 6.5 * t), 1.3, ink);
     }
 }

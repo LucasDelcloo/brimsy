@@ -187,7 +187,10 @@ fn draw_photographer(ui: &mut Ui, body: Rect, s: &Scene, scale: f32) {
     ui.c.clip(room);
     crate::mascot::draw_mascot(ui, room.offset(0.0, -3.0), s.pose);
     let y = CAM_LOW + (CAM_UP - CAM_LOW) * s.camera + s.pose.bob + 0.95 * room.h * s.pose.hidden;
+    // Con sus colores en cualquier notch: su borde negro no se vuelve blanco.
+    let before = ui.c.swap_look(notchi_core::look::CLASSIC);
     draw_camera(ui, Point::new(c.x, c.y + y), s.flash);
+    ui.c.swap_look(before);
     ui.c.unclip();
     ui.c.restore_transform(prev);
 }

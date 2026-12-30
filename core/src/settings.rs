@@ -1497,7 +1497,8 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         lyrics: s.pages.music && s.lyrics_online,
         bluetooth: s.notices.gear != GearNews::Off || s.devices.enabled,
         network: s.notices.network || s.taskbar_row,
-        in_use: s.in_use_dot || s.taskbar_row,
+        // La mascota también lo mira, para salir en una llamada.
+        in_use: s.in_use_dot || s.taskbar_row || (s.mascot && s.antics().calls),
         bell: s.taskbar_row || s.windows_notes,
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some() || (s.taskbar_row && s.taskbar_win_key),
@@ -1748,7 +1749,7 @@ impl Settings {
             .min_by_key(|o| o.abs_diff(self.mascot_after_s))
             .unwrap_or(&90);
         let pg = &self.pages;
-        if !(pg.music || pg.pomodoro || pg.water || pg.shelf || pg.todo || pg.devices || pg.clipboard) {
+        if !(pg.music || pg.pomodoro || pg.water || pg.shelf || pg.todo || pg.devices || pg.clipboard || pg.agents) {
             self.pages.music = true;
         }
         self
@@ -2044,7 +2045,9 @@ b	c"
             agents: false,
             order: PageOrder::default(),
         };
-        assert!(s.sanitized().pages.music);
+        assert!(s.clone().sanitized().pages.music);
+        s.pages.agents = true;
+        assert!(!s.sanitized().pages.music, "la de los agentes basta");
     }
 
     #[test]
@@ -2079,6 +2082,14 @@ b	c"
         assert!(needs(&s).media, "la carátula arranca los medios");
         s.closed_cover = false;
         assert!(s.video_thumb);
+        let mut c = Settings::default();
+        (c.in_use_dot, c.taskbar_row, c.mascot) = (false, false, true);
+        let own = c.antics();
+        let calls = |on| crate::antics::Antics { calls: on, ..own };
+        c.mascot_own = Some(calls(true));
+        assert!(needs(&c).in_use, "la mascota sale en una llamada");
+        c.mascot_own = Some(calls(false));
+        assert!(!needs(&c).in_use);
         let mut k = Settings::default();
         k.huds.caps_lock = false;
         k.huds.language = false;

@@ -35,6 +35,9 @@ fn at(px: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
 
 /// Sin el borde transparente, y cuadrada. `None` si no hay nada que ver.
 pub fn trimmed(px: &[u8], w: u32, h: u32) -> Option<Square> {
+    if (px.len() as u64) < w as u64 * h as u64 * 4 {
+        return None;
+    }
     let (x0, y0, cw, ch) = bounds(w, h, |x, y| at(px, w, x, y)[3] > SEEN)?;
     let side = cw.max(ch);
     let (ox, oy) = ((side - cw) / 2, (side - ch) / 2);
@@ -85,7 +88,8 @@ fn round_plate(side: u32, px: &[u8]) -> Option<Square> {
         .filter(|&(x, y)| ink(x, y))
         .fold(0.0f32, |far, (x, y)| far.max(from(x, y, c)));
     let to = (reach * 2.0 * AIR).ceil();
-    if to >= side as f32 {
+    // Una mota no es un dibujo: de cerca sería una mancha, o nada.
+    if to >= side as f32 || to < side as f32 / 10.0 {
         return None;
     }
     let (n, r) = (to as u32, to / 2.0);

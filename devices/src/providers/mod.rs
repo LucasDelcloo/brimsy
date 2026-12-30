@@ -269,6 +269,18 @@ impl DevicePoller {
         self.notify = Some(notify);
     }
 
+    /// Brimsy: listens to the devices that announce themselves, apart from the poll.
+    pub fn watch(&mut self, hid_devices: &[HidDeviceEntry]) {
+        if let Some(notify) = &self.notify {
+            let inventory = hid_devices
+                .iter()
+                .filter(|d| wake_events::supported(d))
+                .cloned()
+                .collect();
+            self.watchers.reconcile(inventory, Arc::clone(notify));
+        }
+    }
+
     pub fn poll(
         &mut self,
         hid_devices: &[HidDeviceEntry],
@@ -279,14 +291,6 @@ impl DevicePoller {
         let blocked = &HashSet::new();
         self.stinger2.retain_connected(hid_devices);
         self.viper_v3_pro.retain_connected(hid_devices);
-        if let Some(notify) = &self.notify {
-            let inventory = hid_devices
-                .iter()
-                .filter(|d| wake_events::supported(d))
-                .cloned()
-                .collect();
-            self.watchers.reconcile(inventory, Arc::clone(notify));
-        }
         let mut devices = Vec::new();
         // Specific HID hardware providers first (richer telemetry: charging state, DualSense BT report, etc.)
         devices.extend(poll_provider(|| {

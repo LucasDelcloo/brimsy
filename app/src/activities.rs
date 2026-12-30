@@ -780,7 +780,9 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if closed_song_area(st) {
         if !st.crowd.is_empty() {
             let w = closed_crowd_w(st);
-            crate::crowd::draw(ui, st, body.offset(body.w / 2.0 - w / 2.0 - CLOSED_CROWD_GAP / 2.0, 0.0));
+            let place = body.offset(body.w / 2.0 - w / 2.0 - CLOSED_CROWD_GAP / 2.0, 0.0);
+            crate::crowd::draw(ui, st, place);
+            crate::work_line::draw(ui, st, place);
         } else if let Some(v) = st.visits.showing() {
             // Una sola mascota (cuando no van todas juntas): en su hueco, a la
             // derecha, con lo que esté haciendo.
@@ -794,6 +796,7 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
             );
             crate::mascot::draw_mascot(ui, r, pose);
             crate::acting::draw_visit_prop(ui, st, r, &v, &pose);
+            crate::work_line::draw(ui, st, r);
             if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
                 ui.request_live_fps(notchi_core::visit::STAY_FPS);
             } else {
