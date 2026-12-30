@@ -13,12 +13,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Brimsy contributors\0"
       VALUE "FileDescription", "Brimsy - a live notch for Windows\0"
-      VALUE "FileVersion", "0.11.0\0"
+      VALUE "FileVersion", "0.11.1\0"
       VALUE "InternalName", "brimsy\0"
       VALUE "LegalCopyright", "Copyright (C) 2026 NiAlCa (Notchi) and Brimsy contributors\0"
       VALUE "OriginalFilename", "brimsy.exe\0"
       VALUE "ProductName", "Brimsy\0"
-      VALUE "ProductVersion", "0.11.0\0"
+      VALUE "ProductVersion", "0.11.1\0"
     END
   END
   BLOCK "VarFileInfo"

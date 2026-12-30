@@ -13,7 +13,7 @@ use notchi_core::mascot::Pose;
 /// La versión de la que habla esta página. Una prueba falla si se sube la del
 /// programa sin repasarla.
 #[cfg(test)]
-const FOR: &str = "0.11.0";
+const FOR: &str = "0.11.1";
 
 /// Una de las casillas.
 struct Tile {
@@ -81,6 +81,16 @@ const TILES: [Tile; 4] = [
 ];
 
 const NEW: &[Item] = &[
+    Item {
+        icon: Icon::Lyrics,
+        text: Text::new("Brimsy habla chino simplificado", "Brimsy speaks Simplified Chinese"),
+        to: Some((Section::General, Some(Text::new("Idioma", "Language")))),
+    },
+    Item {
+        icon: Icon::Face,
+        text: Text::new("Apague una sola animación de su mascota", "Switch off one animation of your mascot"),
+        to: Some((Section::Mascot, Some(Text::new("Carácter", "Character")))),
+    },
     Item {
         icon: Icon::Timer,
         text: Text::new("Temporizador y cronómetro", "Timer and stopwatch"),
@@ -163,18 +173,23 @@ const CHANGED: &[Item] = &[
         to: Some((Section::Notices, None)),
     },
     Item {
-        icon: Icon::Copy,
-        text: Text::new("Cada página tiene su apartado", "Every page has its own part"),
-        to: Some((Section::Pages, None)),
+        icon: Icon::Timer,
+        text: Text::new("Una página Pomodoro más tranquila", "A calmer Pomodoro page"),
+        to: Some((Section::Pomodoro, None)),
     },
     Item {
-        icon: Icon::Laptop,
-        text: Text::new("El aviso del cargador muestra un portátil", "The charger notice shows a laptop"),
+        icon: Icon::Music,
+        text: Text::new("La página Música abre el reproductor", "The Music page opens your player"),
         to: None,
     },
 ];
 
 const FIXED: &[Item] = &[
+    Item {
+        icon: Icon::Sparkle,
+        text: Text::new("Los iconos de las apps se ven nítidos", "The icons of apps are sharp"),
+        to: None,
+    },
     Item {
         icon: Icon::Music,
         text: Text::new(

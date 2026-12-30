@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.11.1
 
 ### New
 - **The closed notch shows your song, with the AI helpers beside it.** While music plays, the cover takes the battery's place, and the title and artist take the clock's. Your AI helpers stand to the right of it while they work. Under *Settings → Music → Song* you choose cover, title, both or off. Would you rather keep the song in view? Set *The mascot plays along* to *Always, less with music*, and they only look in now and then. Thank you, @madsinner!

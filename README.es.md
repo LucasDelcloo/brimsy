@@ -37,7 +37,11 @@ Cerrado, Brimsy es un reloj pequeño. Lleve el puntero encima y se abre; con la 
 <td width="50%" valign="top"><img src=".github/readme/lyrics-es.webp" width="100%" alt="La letra junto al reproductor, con la línea actual resaltada"><br><b>Letras</b><br>Al ritmo de la canción. Un clic en una línea salta allí.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src=".github/readme/focus-es.webp" width="100%" alt="La página Pomodoro: Enfoque, Temporizador y Cronómetro, un anillo y una cuenta atrás"><br><b>Concentración y tiempos</b><br>Pomodoro con las duraciones que quiera, un temporizador suelto y un cronómetro.</td>
+<td width="50%" valign="top"><img src=".github/readme/song-es.webp" width="100%" alt="El notch cerrado con la carátula, el título y el artista de una canción, y unas barras que se mueven"><br><b>Lo que suena</b><br>Carátula, título y artista, sin abrir nada.</td>
+<td width="50%" valign="top"><img src=".github/readme/songai-es.webp" width="100%" alt="El notch cerrado con la carátula de una canción y, al lado, un robot que escribe y una gata que ejecuta un comando"><br><b>Y quién trabaja</b><br>Sus ayudantes de IA están al lado. ¿Prefiere el título? Entonces solo se asoman de vez en cuando.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/focus-es.webp" width="100%" alt="La página Pomodoro: un anillo, iconos para concentración, temporizador y cronómetro, y una cuenta atrás grande"><br><b>Concentración y tiempos</b><br>Pomodoro con las duraciones que quiera, un temporizador suelto y un cronómetro.</td>
 <td width="50%" valign="top"><img src=".github/readme/tasks-es.webp" width="100%" alt="La página Tareas con tres tareas para hoy y el botón del calendario"><br><b>Tareas y planificador</b><br>Escriba una y pulse Enter. Arrástrelas entre días, con hora, nota o repetición.</td>
 </tr>
 <tr>

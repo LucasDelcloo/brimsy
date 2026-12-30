@@ -33,11 +33,15 @@ Closed, Brimsy is a small clock. Point at it and it opens; turn the wheel or swi
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src=".github/readme/music-en.webp" width="100%" alt="The music page: cover, title, progress bar and playback buttons"><br><b>Music and video</b><br>Any player Windows knows, with its cover, a progress bar you can click and the volume.</td>
+<td width="50%" valign="top"><img src=".github/readme/music-en.webp" width="100%" alt="The music page: cover, title, progress bar and buttons for the player, lyrics, playback and volume"><br><b>Music and video</b><br>Any player Windows knows, with its cover, a progress bar you can click and the volume.</td>
 <td width="50%" valign="top"><img src=".github/readme/lyrics-en.webp" width="100%" alt="Lyrics next to the player, with the current line highlighted"><br><b>Lyrics</b><br>In time with the song. Click a line to jump there.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src=".github/readme/focus-en.webp" width="100%" alt="The Pomodoro page: Focus, Timer and Stopwatch, a ring and a countdown"><br><b>Focus and timers</b><br>Pomodoro with your own lengths, a loose timer and a stopwatch.</td>
+<td width="50%" valign="top"><img src=".github/readme/song-en.webp" width="100%" alt="The closed notch with the cover, the title and the artist of a song, and moving bars"><br><b>What's playing</b><br>Cover, title and artist, without opening anything.</td>
+<td width="50%" valign="top"><img src=".github/readme/songai-en.webp" width="100%" alt="The closed notch with the cover of a song and beside it a robot that writes and a cat that runs a command"><br><b>And who is working</b><br>Your AI helpers stand beside it. Prefer the title? Then they only look in now and then.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src=".github/readme/focus-en.webp" width="100%" alt="The Pomodoro page: a ring, icons for focus, timer and stopwatch, and a large countdown"><br><b>Focus and timers</b><br>Pomodoro with your own lengths, a loose timer and a stopwatch.</td>
 <td width="50%" valign="top"><img src=".github/readme/tasks-en.webp" width="100%" alt="The tasks page with three tasks for today and the button to the calendar"><br><b>Tasks and planner</b><br>Type one and press Enter. Drag them between days, with a time, a note or a repeat.</td>
 </tr>
 <tr>
