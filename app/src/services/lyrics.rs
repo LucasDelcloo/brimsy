@@ -192,6 +192,7 @@ fn worker_main(shared: Arc<Shared>, sink: EventSink) {
         last_request: None,
         blocked_until: None,
         server_fails: 0,
+        no_network: false,
         writes: PRUNE_EVERY_WRITES - 1,
     };
     while let Some(job) = w.next_job() {
@@ -213,6 +214,9 @@ struct Worker {
     /// Fallos seguidos del servidor o de la red, sin una respuesta buena en
     /// medio: abren el disyuntor (`breaker_wait`, O4).
     server_fails: u32,
+    /// La última petición no llegó a LRCLIB: no hay red. Un servidor lento no
+    /// cuenta: `/api/get` pregunta fuera y se demora, y la búsqueda suele ir.
+    no_network: bool,
     /// Escrituras en la caché desde la última poda.
     writes: u32,
 }
@@ -419,13 +423,14 @@ impl Worker {
                     // Buscar solo por título es un extra que a veces tarda mucho:
                     // si se queda sin tiempo, no es un fallo que enseñar, pero
                     // deja la búsqueda en duda.
-                    if matches!(step, Step::SearchTitle) {
+                    if matches!(step, Step::SearchTitle) && !self.no_network {
                         timed_out = true;
                     } else if server_failed.is_none() {
                         server_failed = Some(h);
                     }
-                    if self.blocked() {
-                        // Ya no se le pide nada: los demás pasos solo fallarían.
+                    if self.blocked() || self.no_network {
+                        // Los demás pasos solo fallarían, y sin red contarían
+                        // como fallos del servidor también para otras canciones.
                         break;
                     }
                     None
@@ -498,9 +503,9 @@ impl Worker {
             200 => match lrclib::parse_search(&resp.body) {
                 Ok(records) => {
                     let best = if title_only {
-                        lrclib::best_title_match(&records, q)
+                        lrclib::best_title_match(&records, q, job.browser)
                     } else {
-                        lrclib::best_match(&records, q)
+                        lrclib::best_match(&records, q, job.browser)
                     };
                     Ok(best.filter(|r| usable(r)).cloned())
                 }
@@ -522,7 +527,7 @@ impl Worker {
         let resp = self.call(job, &lrclib::search_q_url(q))?;
         match resp.status {
             200 => match lrclib::parse_search(&resp.body) {
-                Ok(records) => Ok(lrclib::best_match(&records, q).filter(|r| usable(r)).cloned()),
+                Ok(records) => Ok(lrclib::best_match(&records, q, job.browser).filter(|r| usable(r)).cloned()),
                 Err(e) => Err(self.bad_reply(job, "/api/search", &e)),
             },
             400 | 404 => Ok(None),
@@ -553,6 +558,7 @@ impl Worker {
             let res = client.get_while(&url, http::DEFAULT_TIMEOUT, &|| self.is_current(job));
             self.client = Some(client);
             self.last_request = Some(Instant::now());
+            self.no_network = matches!(res, Err(FetchError::Network(_)));
             match res {
                 Ok(r) if r.status == 429 => {
                     let wait = r.retry_after_s.map(Duration::from_secs).unwrap_or(DEFAULT_BACKOFF).min(MAX_BACKOFF);
@@ -755,6 +761,43 @@ mod tests {
         assert_eq!(client_left(Some(CLIENT_IDLE)), None);
         assert_eq!(client_left(Some(Duration::from_secs(600))), None);
         assert_eq!(client_left(None), None, "sin peticiones no hay por qué tenerlo");
+    }
+
+    #[test]
+    fn without_a_network_one_song_asks_once() {
+        // Un puerto que acaba de cerrarse: nadie contesta en él.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let _com = http::MtaGuard::new();
+        let job = Job {
+            track_key: "k".into(),
+            query: TrackQuery {
+                title: "Paper Boats".into(),
+                artist: "The Lanterns".into(),
+                album: "Harbour".into(),
+                duration_s: 201,
+            },
+            browser: true,
+            attempt: 0,
+        };
+        let shared = Arc::new(Shared::default());
+        shared.lock().newest_key = job.track_key.clone();
+        let hwnd = crate::events::SendHwnd::new(windows::Win32::Foundation::HWND::default());
+        let mut w = Worker {
+            shared,
+            sink: EventSink::new(std::sync::mpsc::channel().0, hwnd),
+            cache_dir: PathBuf::new(),
+            api_base: format!("http://127.0.0.1:{port}"),
+            client: None,
+            last_request: None,
+            blocked_until: None,
+            server_fails: 0,
+            no_network: false,
+            writes: 0,
+        };
+        assert!(matches!(w.fetch(&job, &job.query), Err(Halt::Failed { .. })));
+        assert!(w.no_network);
+        assert_eq!(w.server_fails, 1, "los demás pasos no preguntan");
+        assert!(!w.blocked(), "la canción siguiente puede probar");
     }
 
     #[test]

@@ -135,18 +135,19 @@ pub fn parse_search(json: &str) -> Result<Vec<LrclibRecord>, String> {
 
 /// Pick the best search hit: prefer synced lyrics, close duration and a
 /// matching normalised title/artist. Stubs (see [`MIN_LINES`]) never win.
-pub fn best_match<'a>(records: &'a [LrclibRecord], q: &TrackQuery) -> Option<&'a LrclibRecord> {
-    best_of(records.iter(), q)
+/// `browser` as in [`timing_fits`].
+pub fn best_match<'a>(records: &'a [LrclibRecord], q: &TrackQuery, browser: bool) -> Option<&'a LrclibRecord> {
+    best_of(records.iter(), q, browser)
 }
 
 /// Like [`best_match`] for a search by title alone: only hits that credit
 /// one of the query's artists count, so a song with the same name by
 /// someone else never wins (D119).
-pub fn best_title_match<'a>(records: &'a [LrclibRecord], q: &TrackQuery) -> Option<&'a LrclibRecord> {
-    best_of(records.iter().filter(|r| shares_artist(&q.artist, &r.artist_name)), q)
+pub fn best_title_match<'a>(records: &'a [LrclibRecord], q: &TrackQuery, browser: bool) -> Option<&'a LrclibRecord> {
+    best_of(records.iter().filter(|r| shares_artist(&q.artist, &r.artist_name)), q, browser)
 }
 
-fn best_of<'a>(records: impl Iterator<Item = &'a LrclibRecord>, q: &TrackQuery) -> Option<&'a LrclibRecord> {
+fn best_of<'a>(records: impl Iterator<Item = &'a LrclibRecord>, q: &TrackQuery, browser: bool) -> Option<&'a LrclibRecord> {
     // La consulta se normaliza una vez; la letra de cada candidato se lee
     // solo si su título casa, y una sola vez (O44).
     let want = Wanted::new(q);
@@ -158,7 +159,7 @@ fn best_of<'a>(records: impl Iterator<Item = &'a LrclibRecord>, q: &TrackQuery) 
                 return None;
             }
             // De otra grabación, sus tiempos no sirven y no la hacen mejor.
-            let timed = synced && timing_fits(r.duration, q.duration_s, false);
+            let timed = synced && timing_fits(r.duration, q.duration_s, browser);
             Some((base + if timed { SYNCED_BONUS } else { 0 }, r))
         })
         .max_by_key(|(s, _)| *s)
@@ -836,8 +837,11 @@ mod tests {
         let stub = rec(1, Some("[00:00.00]Paper Boats"), None);
         assert!(!stub.has_full_synced());
         let records = vec![stub.clone(), rec(2, Some(full), None)];
-        assert_eq!(best_match(&records, &q("Paper Boats", "The Lanterns", "", 201)).unwrap().id, 2);
-        assert!(best_match(&[stub], &q("Paper Boats", "The Lanterns", "", 201)).is_none());
+        assert_eq!(
+            best_match(&records, &q("Paper Boats", "The Lanterns", "", 201), false).unwrap().id,
+            2
+        );
+        assert!(best_match(&[stub], &q("Paper Boats", "The Lanterns", "", 201), false).is_none());
         // Blank rows don't count as lines; plain-only records need text too.
         assert!(!rec(3, Some("[00:01.00]one\n[00:02.00]\n[00:03.00]\n[00:04.00]two"), None).has_full_synced());
         assert!(rec(4, None, Some("one\ntwo\n\nthree\nfour")).has_full_plain());
@@ -954,8 +958,23 @@ mod tests {
             .unwrap()
         };
         let want = q("Paper Boats", "The Lanterns", "", 201);
-        assert_eq!(best_match(&recs(219), &want).unwrap().id, 2);
-        assert_eq!(best_match(&recs(208), &want).unwrap().id, 1);
+        assert_eq!(best_match(&recs(219), &want, false).unwrap().id, 2);
+        assert_eq!(best_match(&recs(208), &want, false).unwrap().id, 1);
+        assert_eq!(best_match(&recs(207), &want, true).unwrap().id, 1);
+    }
+
+    #[test]
+    fn a_browser_wants_lyrics_timed_closer() {
+        let synced = "[00:01.00]a\\n[00:02.00]b\\n[00:03.00]c\\n[00:04.00]d\\n[00:05.00]e\\n[00:06.00]f";
+        // La 1 casa mejor de nombre y dura 8 s más; la 2 es la que suena.
+        let recs = parse_search(&format!(
+            r#"[{{"id":1,"trackName":"Paper Boats","artistName":"The Lanterns","albumName":"","duration":209,"instrumental":false,"plainLyrics":null,"syncedLyrics":"{synced}"}},
+            {{"id":2,"trackName":"Paper Boats (Live)","artistName":"The Lanterns","albumName":"","duration":206,"instrumental":false,"plainLyrics":null,"syncedLyrics":"{synced}"}}]"#
+        ))
+        .unwrap();
+        let want = q("Paper Boats", "The Lanterns", "", 201);
+        assert_eq!(best_match(&recs, &want, false).unwrap().id, 1, "un reproductor las aguanta");
+        assert_eq!(best_match(&recs, &want, true).unwrap().id, 2);
     }
 
     #[test]
@@ -975,8 +994,8 @@ mod tests {
         ]"#;
         let recs = parse_search(json).unwrap();
         // Mismo título y duración, pero otro artista: no vale.
-        assert!(best_title_match(&recs, &q("FRÍO", "WE$T DUBAI y John Pollon", "", 136)).is_none());
-        let hit = best_title_match(&recs, &q("Aguilera", "Choclock y Abhir Hathi", "", 232)).unwrap();
+        assert!(best_title_match(&recs, &q("FRÍO", "WE$T DUBAI y John Pollon", "", 136), false).is_none());
+        let hit = best_title_match(&recs, &q("Aguilera", "Choclock y Abhir Hathi", "", 232), false).unwrap();
         assert_eq!(hit.id, 2);
     }
 
@@ -988,9 +1007,9 @@ mod tests {
             {"id":3,"trackName":"Something Else","artistName":"The Lanterns","duration":201,"instrumental":false,"plainLyrics":"a\nb\nc\nd","syncedLyrics":"[00:01.00]a\n[00:02.00]b\n[00:03.00]c\n[00:04.00]d"}
         ]"#;
         let recs = parse_search(json).unwrap();
-        let best = best_match(&recs, &q("Paper Boats", "The Lanterns", "", 201)).unwrap();
+        let best = best_match(&recs, &q("Paper Boats", "The Lanterns", "", 201), false).unwrap();
         assert_eq!(best.id, 2);
-        assert!(best_match(&recs, &q("Nope", "Nobody", "", 0)).is_none());
+        assert!(best_match(&recs, &q("Nope", "Nobody", "", 0), false).is_none());
     }
 
     #[test]
