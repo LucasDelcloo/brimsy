@@ -9,13 +9,14 @@ El [README](../../README.es.md) tiene la versión corta. Aquí están los detall
 Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cuáles quiere, y su orden, en Configuración → Páginas.
 
 - **Música y vídeo.** Carátula, barra de progreso que se puede pulsar, controles y volumen, con cualquier reproductor de los controles multimedia de Windows. Con dos reproductores abiertos a la vez, pulse el icono para pasar al otro. Las letras van al ritmo de la canción; un clic en una línea salta allí.
+  En el notch cerrado, encienda *Carátula de la canción* y *Título de la canción* (Configuración → Música) para ver la carátula y el título y el artista en dos líneas en vez de la batería y el reloj.
 - **Pomodoro.** Concentración y descansos con las duraciones que quiera, además de un temporizador suelto de 1 a 180 minutos y un cronómetro. Lo que corre se ve también junto a la hora en el notch cerrado.
 - **Agua.** Un objetivo diario, un botón por vaso y recordatorios si los quiere.
 - **Estante.** Suelte archivos en el notch y sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.
 - **Portapapeles.** Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Escriba para encontrar un texto, o copie el texto de una imagen. Lo que un gestor de contraseñas marca como privado nunca se guarda.
 - **Tareas y planificador.** Escriba una y pulse Enter. En el planificador, arrastre tareas entre días y póngales hora, nota, lista de color o repetición.
 - **Dispositivos.** Las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y muchos aparatos inalámbricos con su propio receptor. Pulse uno para saber más de él, o para desconectar el sonido Bluetooth. Está apagada hasta que la encienda.
-- **Agentes.** Qué hacen sus ayudantes de IA y lo llenos que están. Vea [Ayudantes de IA](ayudantes-de-ia.md).
+- **Agentes.** Qué hacen sus ayudantes de IA y lo llenos que están. En el notch cerrado se ponen a la derecha de la canción, en vez de taparla. Vea [Ayudantes de IA](ayudantes-de-ia.md).
 
 <table>
 <tr>

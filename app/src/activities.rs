@@ -685,12 +685,21 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
         return;
     }
     let cy = body.center().y;
-    match closed_video(st) {
-        Some(m) => {
+    // Lo que va en el sitio de la batería: la miniatura del vídeo o la
+    // carátula cuadrada de la canción que suena.
+    match closed_thumb(st) {
+        Some(m) if m.is_video() => {
             let r = Rect::new(body.x + 10.0, cy - CLOSED_THUMB.1 / 2.0, CLOSED_THUMB.0, CLOSED_THUMB.1);
             match &m.art {
                 Some(img) => ui.c.image(img, r, 5.0),
                 None => ui.c.fill_rrect(r, 5.0, palette::SURFACE),
+            }
+        }
+        Some(m) => {
+            let r = Rect::new(body.x + 10.0, cy - CLOSED_COVER.1 / 2.0, CLOSED_COVER.0, CLOSED_COVER.1);
+            match &m.art {
+                Some(img) => ui.c.image(img, r, CLOSED_COVER_RADIUS),
+                None => ui.c.fill_rrect(r, CLOSED_COVER_RADIUS, palette::SURFACE),
             }
         }
         None => {
@@ -704,25 +713,48 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
             }
         }
     }
-    // La hora (o la fecha y la hora, D126) entre la pila y el ecualizador.
-    let text = closed_label(st);
+    // La hora (o la fecha y la hora, D126) o, con `closed_music`, lo que
+    // suena en dos líneas: el título arriba y el artista debajo. Mientras
+    // trabajan los ayudantes, el título se aparta y quedan la carátula, el
+    // ecualizador y ellos.
     let side = closed_side(st);
-    let box_w = (body.w - 2.0 * side).max(0.0);
-    match st.closed_count() {
-        None => ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style()),
-        Some((what, count)) => {
-            // Las dos juntas, en el centro. La cuenta va con su icono y su
-            // color: "04:59" sola se leería como otra hora.
-            let color = crate::pages::stopclock::accent(what);
-            let left = closed_style().align(crate::gfx::Align::Left);
-            let text_w = ui.c.measure(&text, &left, 10_000.0).0;
-            let count_w = ui.c.measure(&count, &left, 10_000.0).0;
-            let x = body.center().x - (text_w + COUNT_LEAD + count_w) / 2.0;
-            ui.c.text(&text, Rect::new(x, body.y, text_w + 2.0, body.h), &left);
-            let icon = Point::new(x + text_w + COUNT_LEAD - COUNT_GAP - COUNT_ICON / 2.0, cy);
-            ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
-            let at = Rect::new(x + text_w + COUNT_LEAD, body.y, count_w + 2.0, body.h);
-            ui.c.text(&count, at, &left.color(color));
+    let agents_w = closed_agents_w(st);
+    let box_w = (body.w - 2.0 * side - agents_w).max(0.0);
+    if !closed_title_hidden(st) {
+        let count = st.closed_count();
+        match (closed_song(st), count) {
+            (Some((title, artist)), None) => {
+                let title_style = TextStyle::new(11.5)
+                    .weight(Weight::Semibold)
+                    .color(palette::TEXT)
+                    .center()
+                    .tabular();
+                ui.c.text(&title, Rect::new(body.x + side, body.y + 1.0, box_w, 14.0), &title_style);
+                if !artist.is_empty() {
+                    let sub = TextStyle::new(9.5).color(palette::TEXT_DIM).center();
+                    ui.c.text(&artist, Rect::new(body.x + side, body.y + 15.0, box_w, 12.0), &sub);
+                }
+            }
+            (song, count) => {
+                let text = song.map_or_else(|| closed_label(st), |(title, _)| title);
+                match count {
+                    None => ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style()),
+                    Some((what, count)) => {
+                        // Las dos juntas, en el centro. La cuenta va con su icono y su
+                        // color: "04:59" sola se leería como otra hora.
+                        let color = crate::pages::stopclock::accent(what);
+                        let left = closed_style().align(crate::gfx::Align::Left);
+                        let text_w = ui.c.measure(&text, &left, 10_000.0).0;
+                        let count_w = ui.c.measure(&count, &left, 10_000.0).0;
+                        let x = body.center().x - (text_w + COUNT_LEAD + count_w) / 2.0;
+                        ui.c.text(&text, Rect::new(x, body.y, text_w + 2.0, body.h), &left);
+                        let icon = Point::new(x + text_w + COUNT_LEAD - COUNT_GAP - COUNT_ICON / 2.0, cy);
+                        ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
+                        let at = Rect::new(x + text_w + COUNT_LEAD, body.y, count_w + 2.0, body.h);
+                        ui.c.text(&count, at, &left.color(color));
+                    }
+                }
+            }
         }
     }
     // Los puntos de micrófono y cámara van debajo del último dibujo, que sube
@@ -731,10 +763,10 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let bars = closed_bars(st);
     let up = if dots && (bars.is_some() || st.settings.dnd) { 3.0 } else { 0.0 };
     if let Some(m) = bars {
-        draw_equalizer(ui, Point::new(body.right() - DOTS_X, cy - up), m.is_playing(), st.now);
+        draw_equalizer(ui, Point::new(body.right() - agents_w - DOTS_X, cy - up), m.is_playing(), st.now);
     }
     if st.settings.dnd {
-        let x = if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
+        let x = agents_w + if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
         let r = Rect::from_center(Point::new(body.right() - x, cy - up), 12.0, 12.0);
         ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
     }
@@ -744,22 +776,80 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
         in_use_dots(ui, st, body, y, side);
         mic_button(ui, st, body);
     }
+    // Los ayudantes que trabajan, a la derecha de la canción.
+    if closed_song_area(st) {
+        if !st.crowd.is_empty() {
+            let w = closed_crowd_w(st);
+            crate::crowd::draw(ui, st, body.offset(body.w / 2.0 - w / 2.0 - CLOSED_CROWD_GAP / 2.0, 0.0));
+        } else if let Some(v) = st.visits.showing() {
+            // Una sola mascota (cuando no van todas juntas): en su hueco, a la
+            // derecha, con lo que esté haciendo.
+            let now = crate::clock::mono();
+            let pose = v.pose(now, st.mascot_look);
+            let r = Rect::new(
+                body.right() - CLOSED_VISIT_W - CLOSED_CROWD_GAP / 2.0,
+                body.y,
+                CLOSED_VISIT_W,
+                body.h,
+            );
+            crate::mascot::draw_mascot(ui, r, pose);
+            crate::acting::draw_visit_prop(ui, st, r, &v, &pose);
+            if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
+                ui.request_live_fps(notchi_core::visit::STAY_FPS);
+            } else {
+                ui.request_live();
+            }
+        }
+    }
+}
+/// Lo que hay que apartar a la derecha para los ayudantes que trabajan. Solo
+/// cuando hay canción: con los dos ajustes apagados (o en pausa, o con un
+/// vídeo) el notch cerrado es el de siempre.
+pub fn closed_agents_w(st: &AppState) -> f32 {
+    if !closed_song_area(st) {
+        return 0.0;
+    }
+    if !st.crowd.is_empty() {
+        closed_crowd_w(st) + CLOSED_CROWD_GAP
+    } else if st.visits.showing().is_some() {
+        CLOSED_VISIT_W + CLOSED_CROWD_GAP
+    } else {
+        0.0
+    }
 }
 
+/// El ancho de la fila de ayudantes aquí: una sola no necesita el `ALONE_W`
+/// (150) de la fila entera; con 90 le basta.
+fn closed_crowd_w(st: &AppState) -> f32 {
+    if st.crowd.len() == 1 && st.crowd.more() == 0 {
+        CLOSED_ONE_HELPER_W
+    } else {
+        st.crowd.width()
+    }
+}
+
+/// El hueco de una sola mascota de ayudante en el notch cerrado.
+const CLOSED_VISIT_W: f32 = 80.0;
+/// El de una sola en la fila (`Crowd`), que no necesita tanto como `ALONE_W`.
+const CLOSED_ONE_HELPER_W: f32 = 90.0;
+/// Lo que se deja entre las mascotas y lo que tienen a su izquierda.
+const CLOSED_CROWD_GAP: f32 = 10.0;
 /// Dónde se pulsa el del micrófono en un notch de cuerpo `body`. Sale de la
 /// forma del cerrado en reposo y no de `body`: ni crecer bajo el puntero ni el
 /// HUD que contesta lo mueven, y otro clic en el mismo punto lo deshace. Por
 /// arriba deja el borde de la pantalla, por donde se abre el notch.
 fn mic_zone(st: &AppState, body: Rect) -> Option<Rect> {
     st.closed_mic_dot().filter(|_| !st.settings.minimal)?;
-    let half = closed_width(st.closed_text_w, closed_side(st)) / 2.0;
+    let base_w = closed_width(st.closed_text_w, closed_side(st));
     let lift = if st.settings.lift_on_hover {
         crate::app::HOVER_LIFT.0 / 2.0
     } else {
         0.0
     };
     let (from, to) = microphone::hit(!st.in_use.camera.is_empty(), lift);
-    let at = body.center().x + half - DOTS_X;
+    // El centro no se mueve (crecer bajo el puntero o el HUD lo dejan igual);
+    // los ayudantes ensanchan el notch por la derecha.
+    let at = body.center().x + base_w / 2.0 - closed_agents_w(st) / 2.0 - DOTS_X;
     Some(Rect::new(at + from, body.y + 6.0, to - from, 28.0))
 }
 
@@ -782,7 +872,8 @@ fn mic_button(ui: &mut Ui, st: &mut AppState, body: Rect) {
 /// colores que ya les dan los teléfonos. Con el micrófono callado, él tachado:
 /// que nadie hable sin que le oigan.
 fn in_use_dots(ui: &mut Ui, st: &AppState, body: Rect, y: f32, side: f32) {
-    let c = Point::new(body.right() - DOTS_X, y);
+    // A la izquierda de los ayudantes (si los hay).
+    let c = Point::new(body.right() - closed_agents_w(st) - DOTS_X, y);
     let (mic, camera) = microphone::dots(st.mic_dot().is_some(), !st.in_use.camera.is_empty());
     if let Some(x) = camera {
         ui.c.fill_circle(Point::new(c.x + x, c.y), microphone::DOT_R, palette::GREEN);
@@ -817,6 +908,11 @@ pub const CLOSED_SIDE: f32 = 30.0;
 /// Lo mismo con la miniatura de un vídeo, y lo que mide ella.
 pub const CLOSED_VIDEO_SIDE: f32 = 52.0;
 const CLOSED_THUMB: (f32, f32) = (35.5, 20.0);
+/// La carátula de una canción: cuadrada, en el mismo sitio.
+const CLOSED_COVER: (f32, f32) = (20.0, 20.0);
+const CLOSED_COVER_RADIUS: f32 = 4.0;
+/// Lo que ocupa la carátula a la izquierda (10 de margen + 20 de imagen + 4 de hueco).
+const CLOSED_COVER_SIDE: f32 = 34.0;
 /// Dónde empieza la batería, y lo que hay de ella al texto.
 const CLOSED_BATTERY_X: f32 = 12.5;
 const CLOSED_BATTERY_GAP: f32 = 2.5;
@@ -825,13 +921,47 @@ const CLOSED_MOON: f32 = 17.0;
 /// El ancho de siempre del notch cerrado.
 pub const CLOSED_W: f32 = 150.0;
 
-/// El vídeo cuya miniatura enseña el notch cerrado, si su ajuste la deja
-/// (D161). Entre un vídeo y el siguiente se
-/// guarda el sitio, para que el notch no encoja y crezca.
-fn closed_video(st: &AppState) -> Option<&crate::state::MediaSession> {
-    st.media
-        .as_ref()
-        .filter(|m| st.settings.video_thumb && m.is_video() && (m.art.is_some() || m.video_pending))
+/// Lo que va en el sitio de la batería del notch cerrado: la miniatura del
+/// vídeo (D161, si su ajuste la deja) o la carátula de la canción que suena.
+/// Entre un vídeo y el siguiente se guarda el sitio, para que el notch no
+/// encoja y crezca.
+fn closed_thumb(st: &AppState) -> Option<&crate::state::MediaSession> {
+    st.media.as_ref().filter(|m| {
+        if m.is_video() {
+            st.settings.video_thumb && (m.art.is_some() || m.video_pending)
+        } else {
+            st.settings.closed_cover && closed_song_active(st) && m.art.is_some() && !m.untitled
+        }
+    })
+}
+
+/// Si la canción del notch cerrado sigue "sonando": suena de verdad, o acaba de
+/// sonar hace un momento (pausa breve, cambio de tema). Nunca un vídeo.
+fn closed_song_active(st: &AppState) -> bool {
+    let Some(m) = st.media.as_ref() else {
+        return false;
+    };
+    if m.is_video() || m.untitled || m.title.trim().is_empty() {
+        return false;
+    }
+    m.is_playing() || crate::clock::mono() < st.closed_play_until
+}
+
+/// Si el notch cerrado tiene canción que enseñar (título o carátula): solo
+/// mientras suena, y solo con alguno de sus dos ajustes encendido.
+pub fn closed_song_area(st: &AppState) -> bool {
+    (st.settings.closed_cover || st.settings.closed_music) && closed_song_active(st)
+}
+
+/// Si hay ayudantes de IA que enseñar al lado de la canción.
+fn closed_helpers(st: &AppState) -> bool {
+    !st.crowd.is_empty() || st.visits.showing().is_some()
+}
+
+/// Si el título se aparta mientras trabajan los ayudantes (solo queda la
+/// carátula, el ecualizador y ellos).
+fn closed_title_hidden(st: &AppState) -> bool {
+    closed_song_area(st) && closed_helpers(st)
 }
 
 /// Lo que mide la batería del notch cerrado, si la enseña.
@@ -848,22 +978,61 @@ fn closed_bars(st: &AppState) -> Option<&crate::state::MediaSession> {
 /// Lo que se reserva a cada lado del texto del notch cerrado: lo mismo en los
 /// dos, para que quede en el centro.
 pub fn closed_side(st: &AppState) -> f32 {
-    let left = match closed_video(st) {
-        Some(_) => CLOSED_VIDEO_SIDE,
+    let left = match closed_thumb(st) {
+        Some(m) if m.is_video() => CLOSED_VIDEO_SIDE,
+        Some(_) => CLOSED_COVER_SIDE,
         None => closed_battery(st).map_or(CLOSED_SIDE, |w| CLOSED_BATTERY_X + w + CLOSED_BATTERY_GAP),
     };
     let moon = st.settings.dnd && closed_bars(st).is_some();
     left.max(if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE })
 }
 
-/// El texto del notch cerrado: la hora o, con `clock_date`, la fecha y la hora.
+/// El texto del notch cerrado: lo que suena (con `closed_music`) o la hora o,
+/// con `clock_date`, la fecha y la hora.
 pub fn closed_label(st: &AppState) -> String {
+    if let Some((title, _)) = closed_song(st) {
+        return title;
+    }
     let time = winfmt::time_short(&st.local, st.settings.time_format);
     if st.settings.clock_date {
         format!("{} · {time}", winfmt::date_long(&st.local, st.settings.date_format))
     } else {
         time
     }
+}
+
+/// Lo más que se lee de una línea de la canción en el notch cerrado.
+const CLOSED_SONG_MAX: usize = 26;
+
+/// Cuánto se sigue enseñando la canción en el notch cerrado tras una pausa
+/// (o entre dos temas), para que no parpadee.
+pub const CLOSED_PLAY_HOLD_S: f64 = 3.0;
+
+/// "Título" y "artista" de lo que suena, si el notch cerrado los enseña.
+fn closed_song(st: &AppState) -> Option<(String, String)> {
+    if !st.settings.closed_music || !closed_song_active(st) {
+        return None;
+    }
+    let m = st.media.as_ref().filter(|m| !m.is_video() && !m.untitled)?;
+    let title = m.title.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let artist = m.artist.trim();
+    Some((shorten(title, CLOSED_SONG_MAX), shorten(artist, CLOSED_SONG_MAX)))
+}
+
+/// `s` en una línea, cortada por palabras y con puntos suspensivos si no cabe.
+fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+    if let Some(cut) = out.rfind(' ') {
+        out.truncate(cut);
+    }
+    out.push('…');
+    out
 }
 
 /// La cuenta del notch cerrado: su icono, lo que hay de él a ella, y lo que
@@ -875,8 +1044,17 @@ const COUNT_LEAD: f32 = 8.0 + COUNT_ICON + COUNT_GAP;
 /// Lo que mide todo el texto del notch cerrado. Las cifras miden todas lo
 /// mismo: con una cuenta en marcha no cambia a cada segundo.
 pub fn closed_text_w(ui: &mut Ui, st: &AppState) -> f32 {
+    if closed_title_hidden(st) {
+        // El título se aparta mientras trabajan los ayudantes: no hay texto
+        // que medir (ni cuenta que enseñar).
+        return 0.0;
+    }
     let mut w = |s: &str| ui.c.measure(s, &closed_style(), 10_000.0).0;
-    w(&closed_label(st)) + st.closed_count().map_or(0.0, |(_, c)| COUNT_LEAD + w(&c))
+    let text = match closed_song(st) {
+        Some((title, artist)) => w(&title).max(if artist.is_empty() { 0.0 } else { w(&artist) }),
+        None => w(&closed_label(st)),
+    };
+    text + st.closed_count().map_or(0.0, |(_, c)| COUNT_LEAD + w(&c))
 }
 
 pub fn closed_style() -> TextStyle {
@@ -942,14 +1120,93 @@ mod tests {
         st.settings.video_thumb = true;
         play(r#"{"media":{"title":"Un vídeo","video":true}}"#, &mut st);
         assert_eq!(closed_side(&st), CLOSED_SIDE, "sin miniatura, la pila");
+        play(r#"{"media":{"title":"Canción","art":"square","playing":true}}"#, &mut st);
+        assert_eq!(closed_side(&st), CLOSED_SIDE, "apagada, la pila");
+        st.settings.closed_cover = true;
+        assert_eq!(closed_side(&st), CLOSED_COVER_SIDE, "la carátula de la canción");
+        // En pausa, la pila vuelve (sin margen): la carátula es solo mientras suena.
         play(r#"{"media":{"title":"Canción","art":"square"}}"#, &mut st);
-        assert_eq!(closed_side(&st), CLOSED_SIDE, "una canción, como siempre");
+        assert_eq!(closed_side(&st), CLOSED_SIDE, "en pausa, la pila");
+        play(r#"{"media":{"title":"Canción","art":"square","playing":true}}"#, &mut st);
+        st.settings.closed_cover = false;
         st.settings.dnd = true;
         assert_eq!(closed_side(&st), CLOSED_SIDE, "sin ecualizador, la luna va en su sitio");
         st.settings.equalizer = true;
         assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON);
         st.in_use.camera.push("Camera".into());
         assert_eq!(closed_side(&st), CLOSED_SIDE + CLOSED_MOON, "los puntos van debajo");
+    }
+
+    #[test]
+    fn the_closed_notch_shows_what_plays_instead_of_the_clock() {
+        let mut st = AppState::new(Default::default(), Default::default());
+        let clock = closed_label(&st);
+        st.settings.closed_music = true;
+        let play = |json: &str, st: &mut AppState| match crate::sim::parse(json) {
+            Some(crate::events::AppEvent::Media(m)) => st.media = m,
+            other => panic!("{other:?}"),
+        };
+        play(
+            r#"{"media":{"title":"Canción","artist":"Artista","art":"square","playing":true}}"#,
+            &mut st,
+        );
+        assert_eq!(closed_label(&st), "Canción");
+        assert_eq!(closed_song(&st).map(|(_, a)| a).unwrap_or_default(), "Artista");
+        // En pausa vuelve la hora; con el margen de una pausa breve, sigue.
+        play(r#"{"media":{"title":"Canción","artist":"Artista","art":"square"}}"#, &mut st);
+        assert_eq!(closed_label(&st), clock, "en pausa, la hora");
+        st.closed_play_until = crate::clock::mono() + 1.0;
+        assert_eq!(closed_label(&st), "Canción", "una pausa breve no quita la canción");
+        st.closed_play_until = 0.0;
+        // Un vídeo no es una canción: ni título ni carátula.
+        play(
+            r#"{"media":{"title":"Un vídeo","video":true,"playing":true,"art":"wide"}}"#,
+            &mut st,
+        );
+        assert_eq!(closed_label(&st), clock);
+        assert!(!closed_song_area(&st));
+        st.settings.closed_music = false;
+        st.settings.closed_cover = true;
+        play(
+            r#"{"media":{"title":"Canción","artist":"Artista","art":"square","playing":true}}"#,
+            &mut st,
+        );
+        assert!(closed_song_area(&st), "solo la carátula también es canción");
+        st.settings.closed_cover = false;
+        assert!(!closed_song_area(&st));
+        st.settings.closed_music = true;
+        play(
+            r#"{"media":{"title":"Un título larguísimo que no cabe","artist":"Alguien","playing":true}}"#,
+            &mut st,
+        );
+        let long = closed_label(&st);
+        assert!(long.chars().count() <= CLOSED_SONG_MAX, "{long}");
+        assert!(long.ends_with('…'), "{long}");
+    }
+
+    #[test]
+    fn helpers_only_get_room_while_the_song_plays() {
+        use notchi_core::agent::Act;
+        let now = crate::clock::mono();
+        let mut st = AppState::new(Default::default(), Default::default());
+        let play = |json: &str, st: &mut AppState| match crate::sim::parse(json) {
+            Some(crate::events::AppEvent::Media(m)) => st.media = m,
+            other => panic!("{other:?}"),
+        };
+        st.crowd.follow(&[(1u64, None, Act::Think)], true, false, now);
+        assert!(!st.crowd.is_empty());
+        assert_eq!(closed_agents_w(&st), 0.0, "sin canción, como siempre");
+        st.settings.closed_music = true;
+        play(r#"{"media":{"title":"Canción","artist":"Artista","playing":true}}"#, &mut st);
+        assert_eq!(closed_agents_w(&st), CLOSED_ONE_HELPER_W + CLOSED_CROWD_GAP);
+        assert!(closed_title_hidden(&st), "el título se aparta");
+        // En pausa no hay canción ni hueco para los ayudantes.
+        play(r#"{"media":{"title":"Canción","artist":"Artista"}}"#, &mut st);
+        assert_eq!(closed_agents_w(&st), 0.0);
+        assert!(!closed_title_hidden(&st));
+        // Un vídeo no retiene a los ayudantes.
+        play(r#"{"media":{"title":"Un vídeo","video":true,"playing":true}}"#, &mut st);
+        assert_eq!(closed_agents_w(&st), 0.0);
     }
 
     #[test]

@@ -1229,6 +1229,14 @@ pub struct Settings {
     /// La miniatura del vídeo que suena en el notch cerrado (D161).
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub video_thumb: bool,
+    /// La carátula de la canción que suena, en el sitio de la batería del
+    /// notch cerrado, como la miniatura de un vídeo.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub closed_cover: bool,
+    /// El título y el artista de lo que suena en el centro del notch cerrado,
+    /// en vez de la hora o la fecha.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub closed_music: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
     pub closed_battery: ClosedBattery,
@@ -1395,6 +1403,8 @@ impl Default for Settings {
             claude_limits: false,
             custom_helpers: Vec::new(),
             video_thumb: true,
+            closed_cover: false,
+            closed_music: false,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Block,
             taskbar_row: false,
@@ -1473,7 +1483,7 @@ pub struct ServiceNeeds {
 
 pub fn needs(s: &Settings) -> ServiceNeeds {
     ServiceNeeds {
-        media: s.pages.music || s.equalizer,
+        media: s.pages.music || s.equalizer || s.closed_cover || s.closed_music,
         audio: s.huds.volume || s.pages.music || s.taskbar_row,
         lyrics: s.pages.music && s.lyrics_online,
         bluetooth: s.notices.gear != GearNews::Off || s.devices.enabled,
@@ -2052,6 +2062,12 @@ b	c"
         assert!(needs(&s).media && !needs(&s).lyrics, "sin Música con el ecualizador");
         s.equalizer = false;
         assert!(!needs(&s).media, "la miniatura sola no arranca los medios");
+        s.closed_music = true;
+        assert!(needs(&s).media, "el título de la canción arranca los medios");
+        s.closed_music = false;
+        s.closed_cover = true;
+        assert!(needs(&s).media, "la carátula arranca los medios");
+        s.closed_cover = false;
         assert!(s.video_thumb);
         let mut k = Settings::default();
         k.huds.caps_lock = false;

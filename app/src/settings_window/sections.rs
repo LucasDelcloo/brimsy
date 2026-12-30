@@ -2008,11 +2008,10 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "The only thing Brimsy sends over the internet: the song's title, artist, album and length, to LRCLIB."
         ),
     );
-    // Sin la página ni el ecualizador nadie mira lo que suena: la miniatura no
-    // podría salir, y su fila tampoco (D161).
-    let thumb = s.pages.music || s.equalizer;
+    // Con la carátula, el título, la miniatura o el ecualizador, Brimsy mira lo
+    // que suena (D161).
     p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2][..if thumb { 2 } else { 1 }]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
     switch_row(
         ui,
         ctl,
@@ -2023,21 +2022,45 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Barras que se mueven con la música", "Bars that move with the music")),
         &mut s.equalizer,
     );
-    if thumb {
-        switch_row(
-            ui,
-            ctl,
-            rows[1],
-            "set.video_thumb",
-            None,
-            t!("Miniatura del vídeo", "Video thumbnail"),
-            Some(t!(
-                "Una imagen del vídeo que está viendo",
-                "A picture of the video you are watching"
-            )),
-            &mut s.video_thumb,
-        );
-    }
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.video_thumb",
+        None,
+        t!("Miniatura del vídeo", "Video thumbnail"),
+        Some(t!(
+            "Una imagen del vídeo que está viendo",
+            "A picture of the video you are watching"
+        )),
+        &mut s.video_thumb,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[2],
+        "set.closed_cover",
+        None,
+        t!("Carátula de la canción", "Song cover"),
+        Some(t!(
+            "La portada de lo que suena, en el sitio de la batería",
+            "The cover of what is playing, in the battery's place"
+        )),
+        &mut s.closed_cover,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
+        "set.closed_music",
+        None,
+        t!("Título de la canción", "Song title"),
+        Some(t!(
+            "Lo que suena, en vez de la hora o la fecha",
+            "What is playing, instead of the time or date"
+        )),
+        &mut s.closed_music,
+    );
 }
 
 fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {

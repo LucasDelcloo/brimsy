@@ -53,6 +53,8 @@ const TRAVELS: &[&str] = &[
     "agent_sessions",
     "agent_page",
     "video_thumb",
+    "closed_cover",
+    "closed_music",
     "closed_battery",
     "battery_style",
     "taskbar_search",

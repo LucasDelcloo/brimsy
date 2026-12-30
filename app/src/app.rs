@@ -110,6 +110,8 @@ const TIMER_MASCOT: usize = 17;
 const TIMER_VISIT: usize = 22;
 /// Lo que se ve de un ayudante de IA cambia sin que avise.
 const TIMER_AGENT: usize = 24;
+/// Se acabó lo que se seguía enseñando la canción tras una pausa.
+const TIMER_SONG_HOLD: usize = 36;
 /// Tope de los frames de la mascota: se dibuja por software (O47).
 const MASCOT_FPS: f64 = 30.0;
 /// Con el notch apartado, o la tecla que lo aparta pulsada: dónde está el puntero.
@@ -2129,6 +2131,14 @@ impl App {
                 self.follow_nap_over();
             }
             TIMER_VISIT => self.arm_visit(),
+            TIMER_SONG_HOLD => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
+                }
+                // La canción ya no se enseña: vuelve la hora (o la mascota).
+                self.check_rest();
+                self.request_frame();
+            }
             TIMER_AGENT => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_AGENT);
@@ -2342,7 +2352,9 @@ impl App {
                 self.refresh_settings_window();
             }
             AppEvent::Media(session) => {
+                let was_playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
                 let changed = state::apply_media(&mut self.st, session);
+                self.note_song_play(was_playing);
                 self.check_rest();
                 // El GPU no se despierta aquí: el ecualizador se dibuja igual en
                 // software y abrir el notch ya lo despierta (D25).
@@ -2356,10 +2368,12 @@ impl App {
             AppEvent::MediaPlayers(p) => self.st.players = p,
             AppEvent::MediaTimeline { track_key, timeline } => {
                 let mut duration_arrived = false;
+                let was_playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
                 if let Some(m) = self.st.media.as_mut().filter(|m| m.track_key == track_key) {
                     duration_arrived = !m.timeline.has_duration() && timeline.has_duration();
                     m.timeline = timeline;
                 }
+                self.note_song_play(was_playing);
                 // Los navegadores a veces dan la duración un momento después:
                 // con ella LRCLIB encuentra la letra exacta (y sincronizada).
                 let synced = self.st.lyrics.lyrics.as_ref().is_some_and(|l| l.synced);
@@ -3481,7 +3495,12 @@ impl App {
             self.st.media.is_some(),
             self.peek.as_ref(),
             self.hud.as_ref(),
-            self.st.mascot.is_some() || self.st.visits.showing().is_some() || !self.st.crowd.is_empty(),
+            // Con la canción en el notch cerrado, los ayudantes van a su lado: no
+            // se les pone delante el modo de reposo. La mascota que viene sola
+            // cuando uno se ausenta (`st.mascot`) sí entra, y un vídeo no
+            // retiene a los ayudantes.
+            self.st.mascot.is_some()
+                || ((self.st.visits.showing().is_some() || !self.st.crowd.is_empty()) && !activities::closed_song_area(&self.st)),
         )
     }
 
@@ -5803,6 +5822,29 @@ impl App {
         }
     }
 
+    /// La canción del notch cerrado sigue "sonando" un rato después de una
+    /// pausa o de un cambio de tema, para que el notch no parpadee. Arma el
+    /// aviso para cuando se acabe.
+    fn note_song_play(&mut self, was_playing: bool) {
+        let playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
+        if !playing && !was_playing {
+            return;
+        }
+        let now = clock::mono();
+        self.st.closed_play_until = now + activities::CLOSED_PLAY_HOLD_S;
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
+            if !playing {
+                SetTimer(
+                    self.hwnd,
+                    TIMER_SONG_HOLD,
+                    (activities::CLOSED_PLAY_HOLD_S * 1000.0).ceil() as u32,
+                    None,
+                );
+            }
+        }
+    }
+
     /// Pone `TIMER_REST` a lo que falta para los 90 s sin entrada, o lo
     /// quita si no se puede entrar en reposo. Un solo temporizador: mientras
     /// el usuario usa el PC despierta como mucho una vez cada 90 s (D101).
@@ -7127,7 +7169,13 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             } else if matches!(m, Mode::Closed) {
                 // Un texto largo (la fecha completa, la hora en 12 h) ensancha
                 // el cerrado (D126, D128); la mascota no.
-                Geom::new(activities::closed_width(st.closed_text_w, activities::closed_side(st)), 30.0, 14.0)
+                // Con ayudantes trabajando, su fila va a la derecha de la canción:
+                // el notch crece lo que ocupan.
+                Geom::new(
+                    activities::closed_width(st.closed_text_w, activities::closed_side(st)) + activities::closed_agents_w(st),
+                    30.0,
+                    14.0,
+                )
             } else {
                 // Con una mascota por ayudante, lo que ocupen.
                 let w = if st.visits.showing().is_some() { 150.0 } else { st.crowd.width() };
@@ -8789,7 +8837,15 @@ mod tests {
         let mut new = Settings::default();
         new.pages.music = false;
         new.equalizer = false;
+        new.closed_cover = false;
+        new.closed_music = false;
         assert!(settings_effects(&old, &new, PageKind::Pomodoro).media_off);
+        new.closed_music = true;
+        assert!(
+            !settings_effects(&old, &new, PageKind::Pomodoro).media_off,
+            "el título de la canción sigue necesitando los medios"
+        );
+        new.closed_music = false;
         new.equalizer = true;
         assert!(
             !settings_effects(&old, &new, PageKind::Pomodoro).media_off,
