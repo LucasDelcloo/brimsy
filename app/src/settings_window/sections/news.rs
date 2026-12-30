@@ -13,7 +13,7 @@ use notchi_core::mascot::Pose;
 /// La versión de la que habla esta página. Una prueba falla si se sube la del
 /// programa sin repasarla.
 #[cfg(test)]
-const FOR: &str = "0.11.1";
+const FOR: &str = "0.11.2";
 
 /// Una de las casillas.
 struct Tile {

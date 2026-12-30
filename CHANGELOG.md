@@ -2,7 +2,7 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.11.2
 
 ### Fixed
 - An AI helper beside the song in the closed notch can be clicked again, and takes you to its session. The notch opened as soon as the pointer came near it.
