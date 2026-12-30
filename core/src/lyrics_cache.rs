@@ -99,9 +99,9 @@ pub fn lyrics_from_record(r: &LrclibRecord) -> Option<Lyrics> {
 /// lyrics stay synced only when the record is about as long; otherwise
 /// (a music video's intro, a radio edit) they would light up the wrong
 /// lines, so they're shown unsynced.
-pub fn lyrics_for(r: &LrclibRecord, playing_s: u32) -> Option<Lyrics> {
+pub fn lyrics_for(r: &LrclibRecord, playing_s: u32, browser: bool) -> Option<Lyrics> {
     let l = lyrics_from_record(r)?;
-    if !l.synced || timing_fits(r.duration, playing_s) {
+    if !l.synced || timing_fits(r.duration, playing_s, browser) {
         return Some(l);
     }
     if let Some(text) = r.plain_lyrics.as_deref() {
@@ -207,12 +207,12 @@ mod tests {
     fn a_record_much_longer_than_the_track_is_shown_unsynced() {
         let mut r = rec(Some(SYNCED), None, false);
         r.duration = Some(400.0);
-        let l = lyrics_for(&r, 200).unwrap();
+        let l = lyrics_for(&r, 200, false).unwrap();
         assert!(!l.synced);
         assert_eq!(l.text_lines(), 4);
         // Con la duración correcta sigue sincronizada.
         r.duration = Some(201.0);
-        assert!(lyrics_for(&r, 200).unwrap().synced);
+        assert!(lyrics_for(&r, 200, false).unwrap().synced);
     }
 
     #[test]
@@ -257,14 +257,18 @@ mod tests {
     fn synced_only_when_the_lengths_match() {
         // rec() is 201 s long.
         let r = rec(Some(SYNCED), Some(PLAIN), false);
-        assert!(lyrics_for(&r, 203).unwrap().synced);
-        assert!(lyrics_for(&r, 0).unwrap().synced);
+        assert!(lyrics_for(&r, 203, false).unwrap().synced);
+        assert!(lyrics_for(&r, 0, false).unwrap().synced);
+        // 8 s de diferencia: en un reproductor de escritorio vale; en un
+        // navegador (vídeo con intro) no, y se queda sin sincronizar.
+        assert!(lyrics_for(&r, 193, false).unwrap().synced);
+        assert!(!lyrics_for(&r, 193, true).unwrap().synced);
         // A music video 40 s longer: the plain text, unsynced.
-        let l = lyrics_for(&r, 241).unwrap();
+        let l = lyrics_for(&r, 241, false).unwrap();
         assert!(!l.synced);
         assert_eq!(l.lines.len(), 4);
         // Without plain text, the synced rows lose their times.
-        let l = lyrics_for(&rec(Some(SYNCED), None, false), 160).unwrap();
+        let l = lyrics_for(&rec(Some(SYNCED), None, false), 160, false).unwrap();
         assert!(!l.synced);
         assert!(l.lines.iter().all(|x| x.time_s == 0.0));
         assert_eq!(l.lines[3].text, "fourth row");

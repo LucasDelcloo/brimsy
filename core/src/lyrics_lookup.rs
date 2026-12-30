@@ -10,8 +10,9 @@ pub enum Step {
     /// La caché en disco de la consulta normalizada.
     Cache,
     /// `GET /api/get` con título, artista y duración; con álbum o sin él. La
-    /// última variante va sin duración: una grabación de distinta longitud
-    /// (radio, en vivo) sigue valiendo, y LRCLIB la encuentra.
+    /// variante sin duración va después de las búsquedas: una grabación de
+    /// otra longitud (radio, en vivo) sigue encontrándose, pero no gana a la
+    /// que tiene la duración correcta.
     Get { with_album: bool, with_duration: bool },
     /// `GET /api/search` por título y artista, y la mejor coincidencia.
     Search,
@@ -40,16 +41,20 @@ pub fn lookup_plan(query: &TrackQuery, browser: bool) -> Vec<Step> {
         with_album: false,
         with_duration: true,
     });
+    plan.push(Step::Search);
+    if !query.artist.trim().is_empty() {
+        plan.push(Step::SearchQ);
+    }
+    // Sin duración: cualquier grabación con ese título y artista. Va después
+    // de las búsquedas, que sí miran la duración, para no ganar con una copia
+    // de otra longitud cuando hay una con la buena.
     if query.duration_s > 0 {
-        // Sin duración: cualquier grabación con ese título y artista.
         plan.push(Step::Get {
             with_album: false,
             with_duration: false,
         });
     }
-    plan.push(Step::Search);
     if !query.artist.trim().is_empty() {
-        plan.push(Step::SearchQ);
         plan.push(Step::SearchTitle);
     }
     if browser {
@@ -71,6 +76,14 @@ pub fn worth_lookup(title: &str, artist: &str, duration_s: Option<f64>) -> bool 
         return false;
     }
     !artist.trim().is_empty() || title.contains(" - ") || title.contains(" – ")
+}
+
+/// Si el "no está" que deja una búsqueda sin letra se puede guardar en la
+/// caché. Solo cuando todas las búsquedas contestaron: una que se quedó sin
+/// tiempo no prueba que la canción no tenga letra, y guardarla escondería la
+/// letra tres días.
+pub fn miss_can_be_cached(a_search_ran_out_of_time: bool) -> bool {
+    !a_search_ran_out_of_time
 }
 
 #[cfg(test)]
@@ -109,12 +122,12 @@ mod tests {
                     with_album: false,
                     with_duration: true
                 },
+                Step::Search,
+                Step::SearchQ,
                 Step::Get {
                     with_album: false,
                     with_duration: false
                 },
-                Step::Search,
-                Step::SearchQ,
                 Step::SearchTitle
             ]
         );
@@ -133,12 +146,12 @@ mod tests {
                     with_album: false,
                     with_duration: true
                 },
+                Step::Search,
+                Step::SearchQ,
                 Step::Get {
                     with_album: false,
                     with_duration: false
                 },
-                Step::Search,
-                Step::SearchQ,
                 Step::SearchTitle
             ]
         );
@@ -158,14 +171,36 @@ mod tests {
                     with_album: false,
                     with_duration: true
                 },
+                Step::Search,
+                Step::SearchQ,
                 Step::Get {
                     with_album: false,
                     with_duration: false
                 },
-                Step::Search,
-                Step::SearchQ,
                 Step::SearchTitle
             ]
         );
+    }
+
+    #[test]
+    fn the_lookup_without_duration_comes_after_the_searches_that_look_at_it() {
+        let plan = lookup_plan(&q("Song", "Band", "LP"), false);
+        let at = |step: &Step| {
+            plan.iter()
+                .position(|s| s == step)
+                .unwrap_or_else(|| panic!("falta {step:?} en {plan:?}"))
+        };
+        let no_duration = Step::Get {
+            with_album: false,
+            with_duration: false,
+        };
+        assert!(at(&Step::Search) < at(&no_duration), "{plan:?}");
+        assert!(at(&Step::SearchQ) < at(&no_duration), "{plan:?}");
+    }
+
+    #[test]
+    fn a_lookup_that_ran_out_of_time_does_not_count_as_not_found() {
+        assert!(miss_can_be_cached(false), "todas contestaron: se puede guardar");
+        assert!(!miss_can_be_cached(true), "una sin tiempo: no se guarda");
     }
 }
