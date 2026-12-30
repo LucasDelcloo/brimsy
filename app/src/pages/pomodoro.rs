@@ -12,7 +12,7 @@ use crate::state::AppState;
 use crate::ui::{wid, PillStyle, Ui};
 use notchi_core::datetime::fmt_countdown;
 use notchi_core::geom::{palette, Color, Point, Rect};
-use notchi_core::pomodoro::Phase;
+use notchi_core::pomodoro::{Phase, RunState};
 
 /// Anillo: centro, radio y grosor.
 pub const RING_C: (f32, f32) = (90.0, 69.0);
@@ -31,12 +31,12 @@ pub const COUNT_SIZE: f32 = 33.0;
 /// Botón reiniciar y su icono, a la altura de la cuenta.
 pub const RESET: (f32, f32, f32, f32) = (334.0, 64.0, 28.0, 28.0);
 pub const RESET_ICON: f32 = 15.0;
-/// Píldoras, del borde del anillo al del botón de reiniciar.
-/// Anchas para un nombre propio ("Descansa la vista"); uno más largo se
-/// recorta con "…".
-const SHORT_PILL: (f32, f32, f32, f32) = (64.0, 102.0, 115.0, 22.0);
+/// Píldoras: arrancar en el centro y una fase a cada lado, las dos igual de
+/// anchas: lo que pida el nombre más largo ("Descansa la vista"). Uno que ni
+/// así quepa se recorta con "…".
 pub const PLAY_PILL: (f32, f32, f32, f32) = (187.0, 102.0, 46.0, 22.0);
-const FOCUS_PILL: (f32, f32, f32, f32) = (241.0, 102.0, 115.0, 22.0);
+const PHASE_GAP: f32 = 8.0;
+const PHASE_W: (f32, f32) = (56.0, 115.0);
 
 /// El color de la fase: concentración o descanso.
 pub fn accent(phase: Phase) -> Color {
@@ -82,10 +82,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.text(&fmt_countdown(p.remaining(wall)), at(COUNT), &count_style());
 
     let mut cmds = Vec::new();
-    if ui
-        .icon_button(wid("pomodoro.reset"), at(RESET), Icon::Reset, palette::TEXT_DIM, RESET_ICON)
-        .clicked
-    {
+    if st.ui.clocks.reset(ui, wid("pomodoro.reset"), body, p.run != RunState::Idle) {
         cmds.push(PomodoroCmd::Reset);
     }
     let short_style = if p.phase.is_break() {
@@ -96,16 +93,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // La píldora de la fase en curso dice su nombre (D126), también el del
     // descanso largo, y no hace nada: reiniciar es el otro botón.
     let rest = if p.phase.is_break() { p.phase } else { Phase::ShortBreak };
-    if ui
-        .pill(wid("pomodoro.short"), at(SHORT_PILL), p.name(rest), None, short_style)
-        .clicked
-        && !p.phase.is_break()
-    {
+    let play_at = at(PLAY_PILL);
+    let wide = ui
+        .pill_width(p.name(rest), false, true)
+        .max(ui.pill_width(p.name(Phase::Focus), false, true));
+    let wide = st.ui.clocks.phase_width(ui, wide.clamp(PHASE_W.0, PHASE_W.1));
+    let short_at = Rect::new(play_at.x - PHASE_GAP - wide, play_at.y, wide, play_at.h);
+    let focus_at = Rect::new(play_at.right() + PHASE_GAP, play_at.y, wide, play_at.h);
+    if ui.pill(wid("pomodoro.short"), short_at, p.name(rest), None, short_style).clicked && !p.phase.is_break() {
         cmds.push(PomodoroCmd::SetPhase(Phase::ShortBreak));
     }
     let play = if p.is_running() { Icon::Pause } else { Icon::Play };
     if ui
-        .pill(wid("pomodoro.play"), at(PLAY_PILL), "", Some(play), PillStyle::Primary(color))
+        .pill(wid("pomodoro.play"), play_at, "", Some(play), PillStyle::Primary(color))
         .clicked
     {
         cmds.push(PomodoroCmd::Toggle);
@@ -116,11 +116,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         PillStyle::Primary(palette::FOCUS)
     };
     let focus_name = p.name(Phase::Focus).to_string();
-    if ui
-        .pill(wid("pomodoro.focus"), at(FOCUS_PILL), &focus_name, None, focus_style)
-        .clicked
-        && p.phase != Phase::Focus
-    {
+    if ui.pill(wid("pomodoro.focus"), focus_at, &focus_name, None, focus_style).clicked && p.phase != Phase::Focus {
         cmds.push(PomodoroCmd::SetPhase(Phase::Focus));
     }
     st.cmds.extend(cmds.into_iter().map(Command::Pomodoro));

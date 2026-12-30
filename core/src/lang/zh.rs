@@ -301,6 +301,7 @@ pub static TABLE: &[Entry] = &[
     ("Quitar todos", "Clear all", "全部清除"),
     ("{} h", "{} h", "{} 小时"),
     ("{} d", "{} d", "{} 天"),
+    ("min", "min", "分钟"),
     ("{} min", "{} min", "{} 分钟"),
     ("Quitar las islas laterales de Rusty Files", "Put Rusty Files' side islands away", "收起 Rusty Files 的侧边岛"),
     ("Mientras la fila hace su trabajo", "While the row does their work", "任务栏使用期间"),

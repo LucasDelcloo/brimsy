@@ -312,6 +312,7 @@ pub static TABLE: &[Entry] = &[
     ("Quitar todos", "Clear all", "Tout effacer"),
     ("{} h", "{} h", "{} h"),
     ("{} d", "{} d", "{} j"),
+    ("min", "min", "min"),
     ("{} min", "{} min", "{} min"),
     ("Quitar las islas laterales de Rusty Files", "Put Rusty Files' side islands away", "Retirer les îlots latéraux de Rusty Files"),
     ("Mientras la fila hace su trabajo", "While the row does their work", "Tant que la rangée fait leur travail"),

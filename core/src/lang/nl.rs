@@ -310,6 +310,7 @@ pub static TABLE: &[Entry] = &[
     ("Quitar todos", "Clear all", "Alles wissen"),
     ("{} h", "{} h", "{} u"),
     ("{} d", "{} d", "{} d"),
+    ("min", "min", "min"),
     ("{} min", "{} min", "{} min"),
     ("Quitar las islas laterales de Rusty Files", "Put Rusty Files' side islands away", "Zijeilanden van Rusty Files weghalen"),
     ("Mientras la fila hace su trabajo", "While the row does their work", "Zolang de rij hun werk doet"),
