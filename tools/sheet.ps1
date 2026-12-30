@@ -19,7 +19,7 @@ finally {
 }
 $titles = [ordered]@{
     'closed-classic.png' = 'Closed, black'; 'closed-smoke.png' = 'Closed, smoked'; 'closed-light.png' = 'Closed, light'
-    'visits.png' = 'What the mascot brings'; 'quick.png' = 'Quick notices'; 'notices.png' = 'Notices'; 'pages.png' = 'Pages'
+    'visits.png' = 'What the mascot brings'; 'quick.png' = 'Quick notices'; 'notices.png' = 'Notices'; 'pages.png' = 'Pages'; 'empty.png' = 'Pages with nothing in them'
 }
 $html = '<!doctype html><meta charset="utf-8"><title>Brimsy, every state</title><style>body{margin:24px;background:#14171b;color:#eee;font:15px "Segoe UI",sans-serif}img{max-width:100%;display:block;margin:0 0 32px}</style>'
 foreach ($f in $titles.Keys) {

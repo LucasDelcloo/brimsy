@@ -12,6 +12,7 @@ use crate::state::Did;
 use notchi_core::agent::{Act, Notice, NoticeKind, Who};
 use notchi_core::i18n::{self, Lang};
 use notchi_core::settings::{MascotMood, Settings, Style};
+use notchi_core::stopclock::Choice;
 use notchi_core::store::Store;
 use notchi_core::visit::Moment;
 
@@ -228,6 +229,60 @@ fn closed(st: &AppState) -> Mode {
     target_mode_for(false, false, PageKind::Music, false, st.media.is_some(), None, None, rests(st))
 }
 
+/// La página `p` con cosas en ella: las de la visita guiada.
+fn page(p: PageKind, style: Style) -> AppState {
+    let mut st = state(style);
+    (st.now, st.wall, st.local) = (clock::mono(), clock::wall(), clock::local_now());
+    st.page = p;
+    st.demo = Some(Box::new(crate::demo::Demo::new(&st.settings, st.now, st.wall, st.local)));
+    st
+}
+
+/// Las páginas con cosas, y las otras dos caras del Pomodoro.
+fn pages() -> impl Iterator<Item = (String, AppState)> {
+    let clocks = [Choice::Timer, Choice::Stopwatch].map(|c| {
+        let mut st = page(PageKind::Pomodoro, Style::Classic);
+        st.demo = None;
+        st.clocks.chosen = c;
+        (format!("{c:?}"), st)
+    });
+    let all = PageKind::ALL.into_iter().map(|p| (format!("{p:?}"), page(p, Style::Classic)));
+    all.chain(clocks)
+}
+
+/// Lo que pide un frame, y lo que se puede pulsar en él.
+struct Look {
+    moves: bool,
+    hits: Vec<Hit>,
+    body: Rect,
+}
+
+impl Lab {
+    /// Un frame de la página abierta de `st`, `after` segundos después.
+    fn open(&mut self, st: &mut AppState, input: &mut Input, after: f64) -> Look {
+        let m = Mode::Open(st.page);
+        let now = st.now + after;
+        let g = geom_for_mode(&m, st, false);
+        let body = Rect::new(0.0, 0.0, g.w, g.h);
+        let all = RECT {
+            right: CANVAS.0 as i32,
+            bottom: CANVAS.1 as i32,
+            ..Default::default()
+        };
+        let mut hits = Vec::new();
+        let mut c = self.gfx.begin(all).unwrap();
+        let asked = crate::demo::stage(st, |st| draw_content(&mut c, input, &mut hits, st, &m, body, now));
+        drop(c);
+        self.gfx.end().unwrap();
+        input.fades.end_frame();
+        Look {
+            moves: asked.1,
+            hits,
+            body,
+        }
+    }
+}
+
 /// Junta lo que falla, para verlo todo de una vez.
 #[derive(Default)]
 struct Wrong(Vec<String>);
@@ -278,6 +333,83 @@ fn whoever_is_there_can_be_seen_whatever_else_is_on() {
                 }
             }
         }
+    }
+    wrong.done();
+}
+
+/// Lo que un botón puede meterse en la zona de los puntos (dp): las filas del
+/// Estante, de las tareas y del portapapeles acaban ahí. Con más, al ir a
+/// pulsarlo sale la barra de iconos encima.
+const OVER_DOTS: f32 = 5.0;
+
+#[test]
+fn no_page_puts_a_button_on_the_bar_of_icons() {
+    let (mut lab, mut wrong) = (Lab::new(), Wrong::default());
+    for lang in Lang::ALL {
+        let _l = i18n::scoped(lang);
+        for (p, mut st) in pages() {
+            let mut input = Input::default();
+            lab.open(&mut st, &mut input, 0.0);
+            let look = lab.open(&mut st, &mut input, 3.0);
+            wrong.check(look.hits.len() > 2, || format!("{lang:?} {p}: sin nada que pulsar"));
+            let bar = crate::pages::header::dots_hover_zone(look.body, PageKind::ALL.len());
+            // Los puntos mismos son un botón.
+            for h in look.hits.iter().filter(|h| h.id != crate::ui::wid("hdr.dots")) {
+                let r = h.rect;
+                let on = r.x < bar.right() && r.right() > bar.x && r.bottom() > bar.y + OVER_DOTS;
+                wrong.check(!on, || format!("{lang:?} {p}: {r:?} llega a {bar:?}"));
+            }
+        }
+    }
+    wrong.done();
+}
+
+#[test]
+fn an_open_page_comes_to_rest() {
+    let _en = i18n::scoped(Lang::En);
+    let (mut lab, mut wrong) = (Lab::new(), Wrong::default());
+    for calm in [false, true] {
+        for (p, mut st) in pages() {
+            let mut input = Input { calm, ..Input::default() };
+            for i in 0..30 {
+                lab.open(&mut st, &mut input, i as f64 * 0.2);
+            }
+            let look = lab.open(&mut st, &mut input, 8.0);
+            wrong.check(!look.moves, || format!("{p}, calm {calm}: a los 8 s sigue pidiendo frames"));
+        }
+    }
+    wrong.done();
+}
+
+#[test]
+fn without_animations_things_are_in_their_place_at_once() {
+    let _en = i18n::scoped(Lang::En);
+    let mut lab = Lab::new();
+    let mut moves = |p, calm, change: fn(&mut AppState)| {
+        let (mut st, mut input) = (page(p, Style::Classic), Input::default());
+        st.demo = None;
+        for text in ["Paper boats", "Tea at four"] {
+            st.clips.add(text, st.wall as i64);
+        }
+        input.calm = calm;
+        // Los muelles avanzan como mucho 0,05 s por frame.
+        for i in 0..40 {
+            lab.open(&mut st, &mut input, i as f64 * 0.05);
+        }
+        assert!(!lab.open(&mut st, &mut input, 5.0).moves, "{p:?} sigue en marcha");
+        change(&mut st);
+        lab.open(&mut st, &mut input, 5.1).moves
+    };
+    let mut wrong = Wrong::default();
+    let changes: [(&str, PageKind, fn(&mut AppState)); 2] = [
+        ("el buscador", PageKind::Clipboard, |st| st.ui.clipboard.open_find()),
+        ("el resalte de los relojes", PageKind::Pomodoro, |st| {
+            st.clocks.chosen = Choice::Stopwatch
+        }),
+    ];
+    for (name, p, change) in changes {
+        wrong.check(moves(p, false, change), || format!("{name} no se desliza"));
+        wrong.check(!moves(p, true, change), || format!("{name} se desliza sin animaciones"));
     }
     wrong.done();
 }
@@ -478,7 +610,10 @@ fn sheet(name: &str, cols: usize, cell: (f32, f32), cells: Vec<Cell>) {
             c.clip(body);
             // El fondo, con las esquinas de arriba fuera.
             c.fill_rrect(Rect::new(body.x, body.y - 40.0, body.w, body.h + 40.0), g.r, Color::black(1.0));
-            draw_content(&mut c, &mut Input::default(), &mut Vec::new(), st, m, body, clock::mono());
+            let now = clock::mono();
+            crate::demo::stage(st, |st| {
+                draw_content(&mut c, &mut Input::default(), &mut Vec::new(), st, m, body, now)
+            });
             c.unclip();
         }
         drop(c);
@@ -533,12 +668,19 @@ fn write_the_sheet() {
     let told = peeks().into_iter().flat_map(|k| langs(kind(format!("{k:?}")), Mode::Peek(k)));
     sheet("notices.png", 7, (430.0, 76.0), told.collect());
 
-    let page = |p: PageKind| {
-        langs(format!("{p:?}"), Mode::Open(p)).map(move |(label, lang, mut st, m)| {
-            plays(&mut st, Plays::Song);
-            st.page = p;
-            (label, lang, st, m)
+    // Con cosas dentro; sin nada, lo que dice cada una al estrenarla.
+    let pages = |full: bool| {
+        PageKind::ALL.into_iter().flat_map(move |p| {
+            langs(format!("{p:?}"), Mode::Open(p)).map(move |(label, lang, mut st, m)| {
+                if full {
+                    let _l = i18n::scoped(lang);
+                    st = page(p, st.settings.style);
+                }
+                st.page = p;
+                (label, lang, st, m)
+            })
         })
     };
-    sheet("pages.png", 7, (460.0, 160.0), PageKind::ALL.into_iter().flat_map(page).collect());
+    sheet("pages.png", 7, (460.0, 160.0), pages(true).collect());
+    sheet("empty.png", 7, (460.0, 160.0), pages(false).collect());
 }
