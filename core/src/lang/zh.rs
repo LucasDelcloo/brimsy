@@ -465,6 +465,7 @@ pub static TABLE: &[Entry] = &[
     ("Suelte para guardar {} elementos", "Drop to keep {} items", "松开以保存 {} 个项目"),
     ("Caben {} más", "Only {} more fit", "还能放 {} 个"),
     // todo.rs
+    ("Personal", "Personal", "个人"),
     ("Cada día", "Every day", "每天"),
     ("Entre semana", "Weekdays", "工作日"),
     ("Cada semana", "Every week", "每周"),

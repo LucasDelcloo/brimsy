@@ -347,7 +347,13 @@ fn editor(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, today: 
     // La lista y la repetición, con sus menús (D72).
     ui.c.text(&LIST, at(e.list_label), &label);
     let list = st.store.todo.list(task.list);
-    if chip(ui, wid("planner.edit.list"), at(e.list_value), Some(list.color.color()), &list.name) {
+    if chip(
+        ui,
+        wid("planner.edit.list"),
+        at(e.list_value),
+        Some(list.color.color()),
+        list.display_name(),
+    ) {
         p.menu = Some(Menu::List);
         p.list_edit = None;
     }
@@ -427,7 +433,7 @@ fn overlays(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, id: u
                 let mut items: Vec<MenuItem> = todo
                     .lists
                     .iter()
-                    .map(|list| (list.name.as_str(), Some(list.color.color()), true))
+                    .map(|list| (list.display_name(), Some(list.color.color()), true))
                     .collect();
                 items.push((&NEW_LIST_ITEM, None, todo.lists.len() < MAX_LISTS));
                 items.push((&RENAME, None, true));
@@ -476,7 +482,7 @@ fn overlays(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, id: u
                     }));
                 } else if i == n + 1 {
                     p.list_edit = Some(task.list);
-                    p.list_name_buf = todo.list(task.list).name.clone();
+                    p.list_name_buf = todo.list(task.list).display_name().to_string();
                 } else {
                     cmds.push(Command::Todo(TodoCmd::DeleteList(task.list)));
                 }
@@ -505,7 +511,7 @@ fn overlays(ui: &mut Ui, st: &mut AppState, l: &PlannerLayout, body: Rect, id: u
         &NEW_LIST,
         MAX_LIST_NAME,
     );
-    if name.changed {
+    if name.changed && p.list_name_buf != list.display_name() {
         cmds.push(Command::Todo(TodoCmd::RenameList(lid, p.list_name_buf.clone())));
     }
     let mut close = name.submitted;

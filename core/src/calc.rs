@@ -348,6 +348,7 @@ mod tests {
             (Lang::De, "2,5"),
             (Lang::Fr, "2,5"),
             (Lang::Zh, "2.5"),
+            (Lang::Ko, "2.5"),
         ] {
             let _l = scoped(l);
             assert_eq!(answer("5/2").as_deref(), Some(want));

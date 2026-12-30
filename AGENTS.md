@@ -15,7 +15,7 @@ Short rules for a tool that writes code here, and for the person driving it.
 - `core` is pure logic with tests and no Windows calls; `app` is Win32, Direct2D and the services. Logic
   that can be wrong (timing, layout, parsing) goes in `core`.
 - Comments are in Spanish and say why. Interface texts are `t!("español", "English")`, both filled in,
-  also when they are the same word. Each one also needs its line in `core/src/lang/nl.rs`, `de.rs`, `fr.rs` and `zh.rs`;
+  also when they are the same word. Each one also needs its line in `core/src/lang/nl.rs`, `de.rs`, `fr.rs`, `zh.rs` and `ko.rs`;
   `cargo test` prints the missing ones, ready to paste. Values go by position: `tf!("{} min", "{} min", n)`.
 - A change people can see is also described in `docs/`, in English and in `docs/es/`. The README stays short: only what
   most people use goes in `README.md` and `README.es.md`.

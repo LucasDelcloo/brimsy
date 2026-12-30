@@ -66,6 +66,7 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [CustomMessages]
 en.StillRunning=Brimsy is still running. Close it from its tray icon and try again.
@@ -73,6 +74,7 @@ es.StillRunning=Brimsy sigue en marcha. Ciérrelo desde su icono de la bandeja y
 nl.StillRunning=Brimsy is nog actief. Sluit het via het pictogram in het systeemvak en probeer het opnieuw.
 de.StillRunning=Brimsy läuft noch. Beenden Sie es über das Symbol im Infobereich und versuchen Sie es erneut.
 fr.StillRunning=Brimsy est encore en cours d’exécution. Fermez-le depuis son icône de la zone de notification et réessayez.
+ko.StillRunning=Brimsy가 아직 실행 중입니다. 트레이 아이콘에서 종료한 뒤 다시 시도하세요.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

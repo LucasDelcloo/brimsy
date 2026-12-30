@@ -111,6 +111,18 @@ pub struct TodoList {
     pub color: ListColor,
 }
 
+impl TodoList {
+    /// El nombre de serie se traduce al mostrarlo, no al guardarlo. Los nombres
+    /// de las listas del usuario, y sus identificadores, se conservan.
+    pub fn display_name(&self) -> &str {
+        if self.id == 1 && self.name == "Personal" {
+            crate::t!("Personal", "Personal")
+        } else {
+            &self.name
+        }
+    }
+}
+
 /// Una tarea. Sin día va a "No date"; con hora avisará (plan B).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -998,6 +1010,18 @@ mod tests {
         assert_eq!(t.lists[0].color, ListColor::Violet);
         assert_eq!(t.default_list(), 1);
         assert_eq!(t.next_id, 1);
+    }
+
+    #[test]
+    fn default_list_name_is_translated_without_rewriting_user_data() {
+        let mut todo = Todo::default();
+        let _ko = crate::i18n::scoped(Lang::Ko);
+        assert_eq!(todo.list(1).display_name(), "개인");
+        assert_eq!(serde_json::to_value(todo.list(1)).unwrap()["name"], "Personal");
+        let custom = todo.add_list("Personal", ListColor::Violet).unwrap();
+        assert_eq!(todo.list(custom).display_name(), "Personal");
+        assert!(todo.rename_list(1, "My notes"));
+        assert_eq!(todo.list(1).display_name(), "My notes");
     }
 
     #[test]
@@ -1983,6 +2007,17 @@ mod tests {
             of(Lang::Fr),
             ["Mercredi 28", "Octobre 2026", "1er oct. 2025", "ven. 1er janv. 2027"]
         );
+        assert_eq!(
+            of(Lang::Ko),
+            ["28일 수요일", "2026년 10월", "2025년 10월 1일", "2027년 1월 1일 (금)"]
+        );
+    }
+
+    #[test]
+    fn short_due_date_reads_naturally_in_korean() {
+        let _ko = crate::i18n::scoped(Lang::Ko);
+        let t = today();
+        assert_eq!(fmt_due(day(2026, 10, 26), t), "26일 월");
     }
 
     #[test]
