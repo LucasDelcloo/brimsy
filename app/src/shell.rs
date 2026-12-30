@@ -344,9 +344,12 @@ const PKEY_APP_ID: PROPERTYKEY = PROPERTYKEY {
 /// Trae al frente la ventana de la app `app_id` que reproduce `media_title`
 /// (D159). Recorre las ventanas solo aquí, al pulsar el botón, y en el hilo de
 /// UI: Windows deja cambiar la ventana de delante a quien recibió el clic. Al
-/// log no va ningún título.
-pub fn show_media_window(app_id: &str, media_title: &str) {
-    show_window(app_id, media_title);
+/// log no va ningún título. Con `or_open`, si no tiene ninguna (Spotify
+/// guardado junto al reloj) se abre la app.
+pub fn show_media_window(app_id: &str, media_title: &str, or_open: bool) {
+    if !show_window(app_id, media_title) && or_open && !app_id.is_empty() {
+        open(&format!("{}{app_id}", notchi_core::shell_app::APPS_FOLDER));
+    }
 }
 
 /// Trae al frente la ventana de arriba de esa app y, si no tiene ninguna, la

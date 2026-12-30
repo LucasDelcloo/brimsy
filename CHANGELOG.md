@@ -11,6 +11,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Switch off a single animation of your mascot and keep the rest. In *Settings → Mascot → Character* every row now opens a list with each animation, what brings it out and what your mascot does. A screen snip photographed by your mascot and its moves in your AI helpers' notices are in there too.
 - Settings has a scrollbar, and so does the list of apps in Start: you see that there is more, and you can drag it. Thank you, cundallini on Reddit!
 - The Pomodoro page is calmer. The time is larger and stands in the middle, *Focus*, *Timer* and *Stopwatch* are three icons, and which focus session you are in is written inside the ring. The timer's lengths are one strip that makes way once it runs, and a button only shows when it can do something.
+- Music has its buttons in the order of a video: first the one that brings the player's window to the front, new for songs, then the lyrics, and on the right the switch to the other player. That one now shows the icon of the player it takes you to.
 
 ### Fixed
 - Lyrics a song's length hid: when LRCLIB's exact match misses because the recording is a slightly different length, Brimsy asks without the duration, searches by free text, and no longer drops what it found when a late search times out. Synced lyrics now stay synced when a desktop player's recording differs by up to 10 s (browser tabs keep the tighter 6 s limit).

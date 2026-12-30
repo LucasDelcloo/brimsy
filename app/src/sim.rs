@@ -52,8 +52,12 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     // {"players":{"names":["Spotify","Edge"],"shown":0}}: los que hay y cuál se ve.
     if let Some(p) = v.get("players") {
         let names = serde_json::from_value(p.get("names")?.clone()).ok()?;
+        let apps = p
+            .get("apps")
+            .and_then(|a| serde_json::from_value(a.clone()).ok())
+            .unwrap_or_default();
         let shown = p.get("shown").and_then(Value::as_u64).unwrap_or(0) as usize;
-        return Some(AppEvent::MediaPlayers(notchi_core::players::Players { names, shown }));
+        return Some(AppEvent::MediaPlayers(notchi_core::players::Players { names, apps, shown }));
     }
     if let Some(d) = v.get("device_gone") {
         return Some(AppEvent::DeviceGone {
@@ -498,7 +502,7 @@ mod tests {
     #[test]
     fn sim_parses_the_players() {
         match parse(r#"{"players":{"names":["Spotify","Edge"],"shown":1}}"#) {
-            Some(AppEvent::MediaPlayers(p)) => assert_eq!((p.names.len(), p.next()), (2, Some("Spotify"))),
+            Some(AppEvent::MediaPlayers(p)) => assert_eq!((p.names.len(), p.next()), (2, Some(("", "Spotify")))),
             other => panic!("{other:?}"),
         }
         assert!(parse(r#"{"players":{"names":"Spotify"}}"#).is_none());

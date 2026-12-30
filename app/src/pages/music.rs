@@ -19,8 +19,8 @@ use notchi_core::music_layout::{
 use notchi_core::nowplaying::video_line;
 use notchi_core::shell_app;
 use notchi_core::spring::Spring;
-use notchi_core::tf;
 use notchi_core::timeline::Timeline;
+use notchi_core::{t, tf};
 
 // Textos de la interfaz (en español, D111).
 const NOTHING_PLAYING: Text = Text::new("No suena nada", "Nothing playing");
@@ -72,6 +72,8 @@ pub struct MusicUi {
     way: f32,
     /// El botón de los reproductores, si hay varios.
     player_in: Fade,
+    /// El que enseña: su icono y su nombre.
+    player_next: Option<(String, String)>,
 }
 
 impl Default for MusicUi {
@@ -92,6 +94,7 @@ impl Default for MusicUi {
             art_in: Fade::still(1.0),
             way: 1.0,
             player_in: Fade::still(0.0),
+            player_next: None,
         }
     }
 }
@@ -293,13 +296,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
         }
     }
 
-    // --- ir a la ventana del vídeo
-    if video
-        && ui
-            .pill(wid("music.open"), l.open_btn, "", Some(Icon::Open), PillStyle::Utility)
-            .clicked
-    {
-        cmds.push(Command::ShowMediaWindow);
+    // --- ir a la ventana de lo que suena
+    if l.open_btn.w > 0.0 {
+        let id = wid("music.open");
+        if ui.pill(id, l.open_btn, "", Some(Icon::Open), PillStyle::Utility).clicked {
+            cmds.push(Command::ShowMediaWindow);
+        }
+        crate::tips::tip(ui, id, l.open_btn, || t!("Ir a su ventana", "Go to its window").into());
     }
 
     // --- letras
@@ -326,10 +329,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
     st.cmds.extend(cmds);
 }
 
-/// Con varios reproductores, el icono del que se ve; al pulsarlo se pasa al
-/// siguiente. Donde el volumen se despliega encima, le cede el sitio.
+/// Con varios reproductores, el icono del siguiente: al pulsarlo se pasa a él.
+/// Donde el volumen se despliega encima, le cede el sitio.
 fn draw_player(ui: &mut Ui, st: &mut AppState, l: &Layout, cmds: &mut Vec<Command>, still: bool) {
-    let next = st.players.next().map(str::to_string);
+    let next = st.players.next().map(|(app, name)| (shell_app::key(app), name.to_string()));
     let mu = &mut st.ui.music;
     let to = if next.is_some() { 1.0 } else { 0.0 };
     if still {
@@ -346,12 +349,13 @@ fn draw_player(ui: &mut Ui, st: &mut AppState, l: &Layout, cmds: &mut Vec<Comman
     };
     let there = mu.player_in.at(ui.now);
     let shown = there * (1.0 - covered);
-    let Some((key, name)) = st.media.as_ref().map(|m| (shell_app::key(&m.app_id), m.app_name.clone())) else {
+    if next.is_some() {
+        mu.player_next.clone_from(&next);
+    }
+    // Yéndose, el que ya había.
+    let Some((key, name)) = mu.player_next.clone().filter(|_| shown > 0.0) else {
         return;
     };
-    if shown <= 0.0 {
-        return;
-    }
     let id = wid("music.player");
     let r = l.player_btn;
     let outer = ui.c.save_transform();
@@ -362,11 +366,11 @@ fn draw_player(ui: &mut Ui, st: &mut AppState, l: &Layout, cmds: &mut Vec<Comman
         super::panels::app_icon(ui, st, &key, &name, r.center(), PLAYER_ICON, palette::TEXT, 1.0);
     };
     match next {
-        Some(next) if covered <= 0.02 => {
+        Some(_) if covered <= 0.02 => {
             if ui.tile(id, r, r.h / 2.0, palette::SURFACE, |ui, _| icon(ui, st)).clicked {
                 cmds.push(Command::Media(MediaCmd::NextPlayer));
             }
-            crate::tips::tip(ui, id, r, || tf!("Pasar a {}", "Switch to {}", next));
+            crate::tips::tip(ui, id, r, || tf!("Pasar a {}", "Switch to {}", name));
         }
         // Yéndose: se ve, pero ya no se pulsa.
         _ => {

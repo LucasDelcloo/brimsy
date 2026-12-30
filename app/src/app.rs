@@ -7074,7 +7074,7 @@ impl App {
                 Command::ShowMediaWindow => {
                     if let Some(m) = &self.st.media {
                         let title = if m.untitled { "" } else { &m.title };
-                        crate::shell::show_media_window(&m.app_id, title);
+                        crate::shell::show_media_window(&m.app_id, title, !m.is_video());
                     }
                 }
                 Command::SetVolume(level) => {

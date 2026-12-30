@@ -17,18 +17,21 @@ pub struct Player {
     pub alive: bool,
 }
 
-/// Lo que se enseña en la página: los nombres y cuál es el de ahora.
+/// Lo que se enseña en la página: los nombres, sus apps y cuál es el de ahora.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Players {
     pub names: Vec<String>,
+    /// La app de cada uno, en el mismo orden: por ella se pide su icono.
+    pub apps: Vec<String>,
     pub shown: usize,
 }
 
 impl Players {
-    /// El nombre del que saldrá al pulsar; `None` si no hay más que uno.
-    pub fn next(&self) -> Option<&str> {
+    /// La app y el nombre del que saldrá al pulsar; `None` si no hay más que uno.
+    pub fn next(&self) -> Option<(&str, &str)> {
         let n = self.names.len();
-        (n > 1).then(|| self.names[(self.shown + 1) % n].as_str())
+        let i = (self.shown + 1) % n.max(1);
+        (n > 1).then(|| (self.apps.get(i).map_or("", String::as_str), self.names[i].as_str()))
     }
 }
 
@@ -334,10 +337,11 @@ mod tests {
     fn the_page_knows_who_comes_next() {
         let of = |names: &[&str], shown| Players {
             names: names.iter().map(|s| s.to_string()).collect(),
+            apps: names.iter().map(|s| s.to_lowercase()).collect(),
             shown,
         };
-        assert_eq!(of(&["Spotify", "Edge"], 1).next(), Some("Spotify"));
-        assert_eq!(of(&["Spotify", "Edge"], 0).next(), Some("Edge"));
+        assert_eq!(of(&["Spotify", "Edge"], 1).next(), Some(("spotify", "Spotify")));
+        assert_eq!(of(&["Spotify", "Edge"], 0).next(), Some(("edge", "Edge")));
         assert_eq!((of(&["Spotify"], 0).next(), Players::default().next()), (None, None));
     }
 }

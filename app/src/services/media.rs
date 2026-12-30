@@ -860,6 +860,7 @@ impl Worker {
             .collect();
         let players = Players {
             names: aumids.iter().map(|a| self.app_name(a)).collect(),
+            apps: aumids,
             shown: self.chosen.and_then(|c| sids.iter().position(|s| *s == c)).unwrap_or(0),
         };
         self.told = (sids, self.chosen);

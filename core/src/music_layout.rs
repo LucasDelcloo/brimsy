@@ -52,12 +52,13 @@ pub struct Layout {
     pub lyrics_btn: Rect,
     pub volume_btn: Rect,
     pub volume_slider: Rect,
-    /// Solo con un vídeo (vacíos con música): −10 s, +10 s e ir a su ventana.
+    /// Solo con un vídeo (vacíos con música): −10 s y +10 s.
     pub back: Rect,
     pub forward: Rect,
+    /// Ir a la ventana de lo que suena (vacío en modo Letras: no cabe).
     pub open_btn: Rect,
-    /// Pasar a otro reproductor, si hay varios. Su sitio está siempre libre:
-    /// nada se mueve cuando sale.
+    /// Pasar a otro reproductor, si hay varios: a la derecha, junto al volumen.
+    /// Su sitio está siempre libre: nada se mueve cuando sale.
     pub player_btn: Rect,
 }
 
@@ -88,7 +89,8 @@ pub fn song_layout(body: Rect, duration_s: f64) -> Layout {
     let play = Rect::from_center(Point::new((x + right) / 2.0, btn_y), PLAY_W, SONG_BTN);
     let volume_btn = Rect::new(right - SONG_BTN, play.y, SONG_BTN, SONG_BTN);
     let none = Rect::new(0.0, 0.0, 0.0, 0.0);
-    let lyrics_btn = Rect::new(x, play.y, SONG_BTN, SONG_BTN);
+    let open_btn = Rect::new(x, play.y, SONG_BTN, SONG_BTN);
+    let next = Rect::new(play.right() + BTN_GAP, play.y, SONG_SKIP_W, SONG_BTN);
     Layout {
         art,
         title: line(48.0),
@@ -98,14 +100,15 @@ pub fn song_layout(body: Rect, duration_s: f64) -> Layout {
         remaining: Rect::new(bar.right(), bar_y - 10.0, right - bar.right(), 20.0),
         prev: Rect::new(play.x - BTN_GAP - SONG_SKIP_W, play.y, SONG_SKIP_W, SONG_BTN),
         play,
-        next: Rect::new(play.right() + BTN_GAP, play.y, SONG_SKIP_W, SONG_BTN),
-        lyrics_btn,
-        player_btn: lyrics_btn.offset(SONG_BTN + BTN_GAP, 0.0),
+        next,
+        lyrics_btn: open_btn.offset(SONG_BTN + BTN_GAP, 0.0),
+        // En medio del hueco que queda hasta el altavoz, como con un vídeo.
+        player_btn: square_at((next.right() + volume_btn.x) / 2.0, btn_y, SONG_BTN),
         volume_btn,
         volume_slider: Rect::new(volume_btn.x - BTN_GAP - VOLUME_W, btn_y - 7.0, VOLUME_W, 14.0),
         back: none,
         forward: none,
-        open_btn: none,
+        open_btn,
     }
 }
 
@@ -386,7 +389,7 @@ mod tests {
         let body = Rect::new(10.0, 5.0, 420.0, 140.0);
         let wide = Rect::new(10.0, 5.0, 520.0, 140.0);
         let all = [
-            (song_layout(body, 214.0), false),
+            (song_layout(body, 214.0), true),
             (layout(body, false), true),
             (video_layout(body), true),
             (below_row(video_layout(body), body), true),
@@ -404,6 +407,15 @@ mod tests {
             assert_eq!(volume_covers_player(&l), covered);
         }
         assert!(layout(wide, true).player_btn.right() < wide.x + LYRICS_SPLIT_X - 12.0);
+    }
+
+    #[test]
+    fn a_song_has_its_buttons_in_the_order_of_a_video() {
+        let body = Rect::new(10.0, 5.0, 420.0, 140.0);
+        for l in [song_layout(body, 214.0), video_layout(body)] {
+            let row = [l.open_btn, l.lyrics_btn, l.prev, l.play, l.next, l.player_btn, l.volume_btn];
+            assert!(row.windows(2).all(|p| p[1].x - p[0].right() >= BTN_GAP), "{row:?}");
+        }
     }
 
     #[test]
