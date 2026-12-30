@@ -2061,6 +2061,21 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         )),
         &mut s.closed_music,
     );
+    p.header(ui, ctl, t!("Spotify", "Spotify"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.media_keys",
+        None,
+        t!("Teclas multimedia", "Media keys"),
+        Some(t!(
+            "Las teclas de play, pausa y salto van a Spotify aunque no tenga el foco",
+            "Play, pause and skip keys go to Spotify even when it is not focused"
+        )),
+        &mut s.media_keys,
+    );
 }
 
 fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {

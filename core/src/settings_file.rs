@@ -55,6 +55,7 @@ const TRAVELS: &[&str] = &[
     "video_thumb",
     "closed_cover",
     "closed_music",
+    "media_keys",
     "closed_battery",
     "battery_style",
     "taskbar_search",

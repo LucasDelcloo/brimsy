@@ -9,6 +9,7 @@ El [README](../../README.es.md) tiene la versión corta. Aquí están los detall
 Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cuáles quiere, y su orden, en Configuración → Páginas.
 
 - **Música y vídeo.** Carátula, barra de progreso que se puede pulsar, controles y volumen, con cualquier reproductor de los controles multimedia de Windows. Con dos reproductores abiertos a la vez, pulse el icono para pasar al otro. Las letras van al ritmo de la canción; un clic en una línea salta allí.
+  Las teclas de reproducir, pausar, siguiente, anterior y parar pueden ir a Spotify aunque no tenga la ventana en primer plano (*Configuración → Música → Teclas multimedia*).
   En el notch cerrado, encienda *Carátula de la canción* y *Título de la canción* (Configuración → Música) para ver la carátula y el título y el artista en dos líneas en vez de la batería y el reloj.
 - **Pomodoro.** Concentración y descansos con las duraciones que quiera, además de un temporizador suelto de 1 a 180 minutos y un cronómetro. Lo que corre se ve también junto a la hora en el notch cerrado.
 - **Agua.** Un objetivo diario, un botón por vaso y recordatorios si los quiere.

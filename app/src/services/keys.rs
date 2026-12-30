@@ -16,12 +16,15 @@ use crate::events::{AppEvent, EventSink};
 use notchi_core::sysnews::{klid_from_hkl, short_lang, KeyEdge, Klid, LayoutWatch};
 use notchi_core::win_tap::WinTap;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LCIDToLocaleName, LOCALE_SENGLISHLANGUAGENAME, LOCALE_SLOCALIZEDLANGUAGENAME};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
     RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,
@@ -34,9 +37,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::SHLoadIndirectString;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer, PostThreadMessageW, SetTimer,
-    SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_KEYUP,
-    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    CallNextHookEx, DispatchMessageW, EnumWindows, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer,
+    PostMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG,
+    WH_KEYBOARD_LL, WM_APP, WM_APPCOMMAND, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
 /// Del gancho a su hilo: se pulsó Bloq Mayús / se soltó un modificador.
@@ -57,6 +60,11 @@ const WM_ESCAPE: u32 = WM_APP + 25;
 static WANT_ESCAPE: AtomicBool = AtomicBool::new(false);
 /// Si la tecla de Windows abre el Inicio del notch.
 static TAKE_WIN: AtomicBool = AtomicBool::new(false);
+/// Si las teclas multimedia se le pasan a Spotify (aunque no tenga el foco),
+/// como hacía el ayudante SpotifyMediaKeys.
+static MEDIA_KEYS: AtomicBool = AtomicBool::new(false);
+/// Las teclas multimedia que se cogieron al pulsarlas, para soltarlas igual.
+static SWALLOWED: AtomicU32 = AtomicU32::new(0);
 /// Las teclas que apartan el notch (`VK_SHIFT`…), 0 si no hay.
 static ASIDE: [AtomicI32; 2] = [AtomicI32::new(0), AtomicI32::new(0)];
 /// El tiempo que se deja a Windows para procesar la pulsación.
@@ -81,6 +89,85 @@ struct Keys {
 }
 
 /// Las teclas que apartan el notch, según los ajustes.
+/// Las teclas multimedia van a Spotify aunque no tenga el foco: se le manda
+/// el mismo `WM_APPCOMMAND` que le mandaría Windows. Sin Spotify abierto,
+/// la tecla sigue su camino.
+pub fn set_media_keys(on: bool) {
+    MEDIA_KEYS.store(on, Ordering::Relaxed);
+    if !on {
+        SWALLOWED.store(0, Ordering::Relaxed);
+    }
+}
+
+/// El `APPCOMMAND` de Windows para una tecla multimedia (0xB0–0xB3), si lo es.
+fn media_command(vk: u32) -> Option<usize> {
+    match vk {
+        0xB0 => Some(11), // siguiente
+        0xB1 => Some(12), // anterior
+        0xB2 => Some(13), // parar
+        0xB3 => Some(14), // reproducir / pausa
+        _ => None,
+    }
+}
+
+/// La ventana de Spotify: la del navegador interno (`Chrome_WidgetWin_1`), o
+/// la primera suya si aún no la hay.
+fn spotify_window() -> Option<HWND> {
+    let mut pids: Vec<u32> = Vec::new();
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut e = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut more = Process32FirstW(snap, &mut e).is_ok();
+            while more {
+                let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("Spotify.exe") {
+                    pids.push(e.th32ProcessID);
+                }
+                more = Process32NextW(snap, &mut e).is_ok();
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+    if pids.is_empty() {
+        return None;
+    }
+    struct Find {
+        pids: Vec<u32>,
+        widget: isize,
+        fallback: isize,
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+        let f = &mut *(lp.0 as *mut Find);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if !f.pids.contains(&pid) {
+            return BOOL(1);
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut cls);
+        if String::from_utf16_lossy(&cls[..n.max(0) as usize]) == "Chrome_WidgetWin_1" {
+            f.widget = hwnd.0 as isize;
+            return BOOL(0);
+        }
+        if f.fallback == 0 {
+            f.fallback = hwnd.0 as isize;
+        }
+        BOOL(1)
+    }
+    let mut f = Find {
+        pids,
+        widget: 0,
+        fallback: 0,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut f as *mut Find as isize));
+    }
+    let h = if f.widget != 0 { f.widget } else { f.fallback };
+    (h != 0).then_some(HWND(h as *mut core::ffi::c_void))
+}
 pub fn set_aside_keys(mut keys: impl Iterator<Item = i32>) {
     for slot in &ASIDE {
         slot.store(keys.next().unwrap_or(0), Ordering::Relaxed);
@@ -257,6 +344,23 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         let up = matches!(wp.0 as u32, WM_KEYUP | WM_SYSKEYUP);
         if down || up {
             win_key(key, down);
+        }
+        // Teclas multimedia: con Spotify abierto se le pasan a él y no siguen
+        // (si no, la misma pulsación haría dos cosas).
+        if down && (0xB0..=0xB3).contains(&vk) && MEDIA_KEYS.load(Ordering::Relaxed) {
+            if let (Some(cmd), Some(h)) = (media_command(vk), spotify_window()) {
+                unsafe {
+                    let _ = PostMessageW(h, WM_APPCOMMAND, WPARAM(h.0 as usize), LPARAM((cmd as isize) << 16));
+                }
+                SWALLOWED.fetch_or(1 << (vk - 0xB0), Ordering::Relaxed);
+                return LRESULT(1);
+            }
+        }
+        if up && (0xB0..=0xB3).contains(&vk) {
+            let bit = 1 << (vk - 0xB0);
+            if SWALLOWED.fetch_and(!bit, Ordering::Relaxed) & bit != 0 {
+                return LRESULT(1);
+            }
         }
         if (down || up) && is_aside_key(vk) {
             // Solo los cambios: pulsada, Windows la repite.
@@ -454,6 +558,15 @@ fn pick_layout_name(display: Option<String>, language: Option<String>, layout_te
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_keys_map_to_appcommands() {
+        assert_eq!(media_command(0xB0), Some(11), "siguiente");
+        assert_eq!(media_command(0xB1), Some(12), "anterior");
+        assert_eq!(media_command(0xB2), Some(13), "parar");
+        assert_eq!(media_command(0xB3), Some(14), "reproducir / pausa");
+        assert_eq!(media_command(0xB4), None);
+    }
 
     #[test]
     fn the_windows_name_wins_over_the_english_one() {

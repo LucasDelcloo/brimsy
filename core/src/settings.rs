@@ -1237,6 +1237,9 @@ pub struct Settings {
     /// en vez de la hora o la fecha.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub closed_music: bool,
+    /// Pasarle las teclas multimedia a Spotify aunque no tenga el foco.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub media_keys: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
     pub closed_battery: ClosedBattery,
@@ -1405,6 +1408,7 @@ impl Default for Settings {
             video_thumb: true,
             closed_cover: false,
             closed_music: false,
+            media_keys: false,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Block,
             taskbar_row: false,
