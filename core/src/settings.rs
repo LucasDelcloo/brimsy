@@ -1231,11 +1231,11 @@ pub struct Settings {
     pub video_thumb: bool,
     /// La carátula de la canción que suena, en el sitio de la batería del
     /// notch cerrado, como la miniatura de un vídeo.
-    #[serde(deserialize_with = "or_bool::<_, true>")]
+    #[serde(deserialize_with = "or_bool::<_, false>")]
     pub closed_cover: bool,
     /// El título y el artista de lo que suena en el centro del notch cerrado,
     /// en vez de la hora o la fecha.
-    #[serde(deserialize_with = "or_bool::<_, true>")]
+    #[serde(deserialize_with = "or_bool::<_, false>")]
     pub closed_music: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]

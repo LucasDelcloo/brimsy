@@ -110,6 +110,8 @@ const TIMER_MASCOT: usize = 17;
 const TIMER_VISIT: usize = 22;
 /// Lo que se ve de un ayudante de IA cambia sin que avise.
 const TIMER_AGENT: usize = 24;
+/// Se acabó lo que se seguía enseñando la canción tras una pausa.
+const TIMER_SONG_HOLD: usize = 36;
 /// Tope de los frames de la mascota: se dibuja por software (O47).
 const MASCOT_FPS: f64 = 30.0;
 /// Con el notch apartado, o la tecla que lo aparta pulsada: dónde está el puntero.
@@ -2129,6 +2131,14 @@ impl App {
                 self.follow_nap_over();
             }
             TIMER_VISIT => self.arm_visit(),
+            TIMER_SONG_HOLD => {
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
+                }
+                // La canción ya no se enseña: vuelve la hora (o la mascota).
+                self.check_rest();
+                self.request_frame();
+            }
             TIMER_AGENT => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_AGENT);
@@ -2342,7 +2352,9 @@ impl App {
                 self.refresh_settings_window();
             }
             AppEvent::Media(session) => {
+                let was_playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
                 let changed = state::apply_media(&mut self.st, session);
+                self.note_song_play(was_playing);
                 self.check_rest();
                 // El GPU no se despierta aquí: el ecualizador se dibuja igual en
                 // software y abrir el notch ya lo despierta (D25).
@@ -2356,10 +2368,12 @@ impl App {
             AppEvent::MediaPlayers(p) => self.st.players = p,
             AppEvent::MediaTimeline { track_key, timeline } => {
                 let mut duration_arrived = false;
+                let was_playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
                 if let Some(m) = self.st.media.as_mut().filter(|m| m.track_key == track_key) {
                     duration_arrived = !m.timeline.has_duration() && timeline.has_duration();
                     m.timeline = timeline;
                 }
+                self.note_song_play(was_playing);
                 // Los navegadores a veces dan la duración un momento después:
                 // con ella LRCLIB encuentra la letra exacta (y sincronizada).
                 let synced = self.st.lyrics.lyrics.as_ref().is_some_and(|l| l.synced);
@@ -3482,9 +3496,11 @@ impl App {
             self.peek.as_ref(),
             self.hud.as_ref(),
             // Con la canción en el notch cerrado, los ayudantes van a su lado: no
-            // se le pone delante la mascota sola ni el modo de reposo.
-            (self.st.mascot.is_some() || self.st.visits.showing().is_some() || !self.st.crowd.is_empty())
-                && (self.st.media.is_none() || !(self.st.settings.closed_music || self.st.settings.closed_cover)),
+            // se les pone delante el modo de reposo. La mascota que viene sola
+            // cuando uno se ausenta (`st.mascot`) sí entra, y un vídeo no
+            // retiene a los ayudantes.
+            self.st.mascot.is_some()
+                || ((self.st.visits.showing().is_some() || !self.st.crowd.is_empty()) && !activities::closed_song_area(&self.st)),
         )
     }
 
@@ -5803,6 +5819,29 @@ impl App {
             music_playing: self.st.media.as_ref().is_some_and(|m| m.is_playing()),
             fullscreen: self.fullscreen,
             dnd: self.st.settings.hushes(Caller::Mascot),
+        }
+    }
+
+    /// La canción del notch cerrado sigue "sonando" un rato después de una
+    /// pausa o de un cambio de tema, para que el notch no parpadee. Arma el
+    /// aviso para cuando se acabe.
+    fn note_song_play(&mut self, was_playing: bool) {
+        let playing = self.st.media.as_ref().is_some_and(|m| m.is_playing());
+        if !playing && !was_playing {
+            return;
+        }
+        let now = clock::mono();
+        self.st.closed_play_until = now + activities::CLOSED_PLAY_HOLD_S;
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_SONG_HOLD);
+            if !playing {
+                SetTimer(
+                    self.hwnd,
+                    TIMER_SONG_HOLD,
+                    (activities::CLOSED_PLAY_HOLD_S * 1000.0).ceil() as u32,
+                    None,
+                );
+            }
         }
     }
 
