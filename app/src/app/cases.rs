@@ -138,6 +138,15 @@ impl Shot {
         self.seen.iter().zip(&other.seen).filter(|(a, b)| **a && !**b).count()
     }
 
+    /// Lo que queda libre hasta el lado más cercano.
+    fn margin(&self) -> f32 {
+        let w = self.size.0;
+        let xs = || self.seen.iter().enumerate().filter(|(_, s)| **s).map(|(i, _)| (i % w) as f32);
+        let (first, last) = (xs().fold(f32::MAX, f32::min), xs().fold(0.0, f32::max) + 1.0);
+        let (from, to) = ((CANVAS.0 - self.geom.w) / 2.0, (CANVAS.0 + self.geom.w) / 2.0);
+        (first - from).min(to - last)
+    }
+
     /// Lo que se distingue a la derecha de `x`, desde el centro.
     fn right_of(&self, x: f32) -> usize {
         let from = (CANVAS.0 / 2.0 + x) as usize;
@@ -326,6 +335,8 @@ fn every_quick_notice_fits_and_keeps_its_mascot_in_every_language() {
                 let name = || format!("{lang:?} {style:?} {k:?}");
                 wrong.check(shot.cut == 0, || format!("{}: se corta ({} px)", name(), shot.cut));
                 wrong.check(shot.count() > 60, || format!("{}: se ven {} px", name(), shot.count()));
+                let free = shot.margin();
+                wrong.check(free >= 5.0, || format!("{}: a {free} px del borde", name()));
                 let answers = crate::acting::of_hud(&k, st.pomodoro.phase).is_some_and(|p| p.comes(&st.settings));
                 let words = matches!(k, HudKind::CapsLock(_) | HudKind::Did(_));
                 if answers && words {
@@ -410,8 +421,124 @@ fn no_notice_is_cut_off_in_any_language() {
                 let name = || format!("{lang:?} {style:?} {k:?}");
                 wrong.check(shot.cut == 0, || format!("{}: se corta ({} px)", name(), shot.cut));
                 wrong.check(shot.count() > 200, || format!("{}: se ven {} px", name(), shot.count()));
+                let free = shot.margin();
+                wrong.check(free >= 5.0, || format!("{}: a {free} px del borde", name()));
             }
         }
     }
     wrong.done();
+}
+
+/// Un caso de la hoja: con qué título, cómo está todo y qué se enseña.
+type Cell = (String, Lang, AppState, Mode);
+
+/// La hoja `name`: `cols` casos por fila, cada uno en su celda de `cell` dp.
+fn sheet(name: &str, cols: usize, cell: (f32, f32), cells: Vec<Cell>) {
+    const SCALE: f32 = 1.5;
+    const LABEL: f32 = 18.0;
+    let rows = cells.len().div_ceil(cols);
+    let size = (cols as f32 * cell.0 * SCALE, rows as f32 * (cell.1 + LABEL) * SCALE);
+    let mut gfx = Gfx::software(96.0 * SCALE, HWND::default()).unwrap();
+    gfx.set_surface(size.0 as i32, size.1 as i32).unwrap();
+    let all = RECT {
+        left: 0,
+        top: 0,
+        right: size.0 as i32,
+        bottom: size.1 as i32,
+    };
+    let mut cells = cells;
+    for (_, _, st, m) in &mut cells {
+        st.local = clock::local_now();
+        (st.local.hour, st.local.minute) = (10, 24);
+        // Lo que hace la mascota al contestar, a medias.
+        if let Mode::Hud(k) = m {
+            st.scene = crate::acting::of_hud(k, st.pomodoro.phase).map(|p| (p, clock::mono() - 1.2));
+        }
+    }
+    // Dos veces: la primera mide los textos que ensanchan el notch.
+    for _ in 0..2 {
+        let mut c = gfx.begin(all).unwrap();
+        for (i, (label, lang, st, m)) in cells.iter_mut().enumerate() {
+            let _l = i18n::scoped(*lang);
+            let at = Rect::new(
+                (i % cols) as f32 * cell.0,
+                (i / cols) as f32 * (cell.1 + LABEL),
+                cell.0,
+                cell.1 + LABEL,
+            );
+            c.swap_look(notchi_core::look::CLASSIC);
+            c.fill_rrect(at, 0.0, Color::hex(0x20252C));
+            let text = crate::gfx::TextStyle::new(10.5).color(Color::white(0.8));
+            c.text(label, Rect::new(at.x + 8.0, at.y, at.w - 16.0, LABEL), &text);
+            let desk = Rect::new(at.x + 2.0, at.y + LABEL, at.w - 4.0, cell.1 - 4.0);
+            c.fill_rrect(desk, 0.0, Color::hex(0x7F93A8));
+            c.swap_look(*notchi_core::look::look_for(st.settings.style));
+            let g = geom_for_mode(m, st, false);
+            let body = Rect::new((desk.center().x - g.w / 2.0).round(), desk.y, g.w, g.h);
+            c.clip(body);
+            // El fondo, con las esquinas de arriba fuera.
+            c.fill_rrect(Rect::new(body.x, body.y - 40.0, body.w, body.h + 40.0), g.r, Color::black(1.0));
+            draw_content(&mut c, &mut Input::default(), &mut Vec::new(), st, m, body, clock::mono());
+            c.unclip();
+        }
+        drop(c);
+        gfx.end().unwrap();
+    }
+    let (w, h, px) = gfx.pixels();
+    let dir = std::path::PathBuf::from(std::env::var("BRIMSY_SHEET").expect("la carpeta, en BRIMSY_SHEET"));
+    let _com = crate::services::imaging::ComInit::new(windows::Win32::System::Com::COINIT_MULTITHREADED);
+    unsafe { crate::services::clip_images::encode(&dir.join(name), w as u32, h as u32, &px) }.unwrap();
+}
+
+/// No comprueba nada: escribe las imágenes que `tools/sheet.ps1` enseña.
+#[test]
+#[ignore = "writes the pictures of tools/sheet.ps1"]
+fn write_the_sheet() {
+    let en = Lang::En;
+    for style in STYLES {
+        let mut cells = Vec::new();
+        for who in THERE {
+            let normal = PLAYS.map(|p| (Shape::Normal, p));
+            for (shape, what) in normal
+                .into_iter()
+                .chain([(Shape::Hidden, Plays::Nothing), (Shape::Hidden, Plays::Song)])
+            {
+                let st = case(shape, style, what, who);
+                let m = closed(&st);
+                cells.push((format!("{shape:?} · {what:?} · {who:?}"), en, st, m));
+            }
+        }
+        sheet(&format!("closed-{style:?}.png").to_lowercase(), 7, (380.0, 44.0), cells);
+    }
+    let brings = |m| {
+        STYLES.map(|s| {
+            (
+                format!("{m:?} · {s:?}"),
+                en,
+                case(Shape::Normal, s, Plays::Nothing, There::Visit(m)),
+                Mode::Rest,
+            )
+        })
+    };
+    sheet("visits.png", 6, (230.0, 44.0), Moment::ALL.into_iter().flat_map(brings).collect());
+
+    let kind = |d: String| d.split([' ', '{']).next().unwrap_or_default().to_string();
+    let langs = |label: String, m: Mode| {
+        let dark = Lang::ALL.map(|l| (format!("{l:?} · {label}"), l, state(Style::Classic), m.clone()));
+        dark.into_iter()
+            .chain([(format!("Light · {label}"), en, state(Style::Light), m.clone())])
+    };
+    let quick = huds().into_iter().flat_map(|k| langs(format!("{k:?}"), Mode::Hud(k)));
+    sheet("quick.png", 7, (350.0, 52.0), quick.collect());
+    let told = peeks().into_iter().flat_map(|k| langs(kind(format!("{k:?}")), Mode::Peek(k)));
+    sheet("notices.png", 7, (430.0, 76.0), told.collect());
+
+    let page = |p: PageKind| {
+        langs(format!("{p:?}"), Mode::Open(p)).map(move |(label, lang, mut st, m)| {
+            plays(&mut st, Plays::Song);
+            st.page = p;
+            (label, lang, st, m)
+        })
+    };
+    sheet("pages.png", 7, (460.0, 160.0), PageKind::ALL.into_iter().flat_map(page).collect());
 }

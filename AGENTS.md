@@ -73,6 +73,10 @@ Brimsy runs all day, so **standing still costs nothing**: no frames, no polling.
 
 - Use your own settings folder (`STABAR_HOME=<empty folder>`), never the user's. `STABAR_SIMULATE=1`
   accepts test events, see `app/src/sim.rs`. A second Brimsy hands over to the one already running.
+- `app/src/app/cases.rs` draws the closed notch and its notices in every mix of style, shape, music, mascot and
+  language, without a window. Something new that shows there gets its own case. `tools/sheet.ps1` puts the
+  same pictures on one page, `dist/sheet/index.html`: look it over after a change to what is drawn, and before every
+  release.
 - Look at the real window: open, close, turn back halfway, change page during the motion, with a song, a
   video and the lyrics, and minimise the Settings window.
 - Say in the pull request what you tried and what you did not. "It compiles" is not "it works".
