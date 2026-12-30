@@ -35,10 +35,12 @@ pub enum Action {
     Minimal,
     /// Calla el micrófono, o deja de hacerlo.
     Mic,
+    /// Le da al corazón de la canción que suena (Spotify).
+    Like,
 }
 
 impl Action {
-    pub const ALL: [Action; 11 + PAGE_KEYS.len()] = [
+    pub const ALL: [Action; 12 + PAGE_KEYS.len()] = [
         Action::Open,
         Action::Close,
         Action::Settings,
@@ -58,6 +60,7 @@ impl Action {
         Action::Aside,
         Action::Minimal,
         Action::Mic,
+        Action::Like,
     ];
 
     /// Su puesto en [`Action::ALL`]: el número con que lo conoce Windows.
@@ -80,6 +83,7 @@ impl Action {
             Action::Aside => "aside".into(),
             Action::Minimal => "minimal".into(),
             Action::Mic => "mic".into(),
+            Action::Like => "like".into(),
         }
     }
 }

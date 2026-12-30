@@ -2060,11 +2060,24 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         (s.closed_cover, s.closed_music) = SONG[i];
     }
     p.header(ui, ctl, t!("Spotify", "Spotify"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     switch_row(
         ui,
         ctl,
         rows[0],
+        "set.spotify_cdp",
+        None,
+        t!("Datos de Spotify", "Spotify data"),
+        Some(t!(
+            "El corazón de «Me gusta», por el puerto de depuración",
+            "The Like heart, through the debugging port"
+        )),
+        &mut s.spotify_cdp,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
         "set.spotify_launch",
         None,
         t!("Puerto en el arranque y los accesos", "Port in startup and shortcuts"),
@@ -2076,7 +2089,7 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     );
     let slot = row(
         ui,
-        rows[1],
+        rows[2],
         None,
         t!("Arrancar Spotify", "Start Spotify"),
         Some(t!(

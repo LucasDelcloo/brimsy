@@ -102,6 +102,8 @@ pub enum AppEvent {
         track_key: String,
         art: Option<Image>,
     },
+    /// Lo que Spotify dice de sí mismo (corazón y título de la página).
+    Spotify(crate::services::spotify::State),
     /// Resultado de la búsqueda de letra de `track_key`.
     Lyrics {
         track_key: String,

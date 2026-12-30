@@ -167,6 +167,8 @@ pub enum Command {
     SetDnd(bool),
     /// Callar el micrófono, o que vuelva a oír.
     PressMic,
+    /// Darle al corazón de lo que suena (Spotify).
+    LikeTrack,
     /// Un panel del dock de Rusty Files (o el de Windows).
     OpenPanel(crate::services::rusty_dock::Panel),
     /// Los iconos ocultos donde los tenga la barra de tareas, si nadie los cuenta.

@@ -10,7 +10,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
 
 - **Music and video.** Cover, clickable progress bar, playback and volume, for any player in Windows' media controls. With two players open at once, click the icon to go to the other. Lyrics run in time with the song; click a line to jump there.
   While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Music).
-  Brimsy can start Spotify with its local debugging port (only localhost) and write that port into Spotify's startup and shortcuts (*Settings → Music → Spotify*).
+  Brimsy reads the real Like state of the song that is playing in Spotify through Spotify's local debugging port, and shows a heart button: on the cover of the Music page, in the closed notch, and as a *Like the song* shortcut. Under *Settings → Music → Spotify* there is a switch for that data, a button that starts Spotify with the port, and a switch that writes the port into Spotify's startup and shortcuts.
 - **Pomodoro.** Focus and breaks with your own lengths, plus a loose timer of 1 to 180 minutes and a stopwatch. What runs also counts beside the clock in the closed notch.
 - **Water.** A daily goal, one button per glass, and reminders if you want them.
 - **Shelf.** Drop files on the notch and drag them out anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.

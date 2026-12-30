@@ -719,7 +719,7 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // ecualizador y ellos.
     let side = closed_side(st);
     let agents_w = closed_agents_w(st);
-    let box_w = (body.w - 2.0 * side - agents_w).max(0.0);
+    let box_w = (body.w - 2.0 * side - closed_extra_w(st)).max(0.0);
     if !closed_title_hidden(st) {
         let count = st.closed_count();
         match (closed_song(st), count) {
@@ -760,13 +760,21 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // Los puntos de micrófono y cámara van debajo del último dibujo, que sube
     // un poco; si no hay ninguno, en su sitio.
     let dots = st.settings.in_use_dot && st.in_use.any();
-    let bars = closed_bars(st);
-    let up = if dots && (bars.is_some() || st.settings.dnd) { 3.0 } else { 0.0 };
-    if let Some(m) = bars {
-        draw_equalizer(ui, Point::new(body.right() - agents_w - DOTS_X, cy - up), m.is_playing(), st.now);
+    let like = closed_like(st);
+    let bars = closed_bars(st).filter(|_| !like).map(|m| m.is_playing());
+    let up = if dots && (bars.is_some() || like || st.settings.dnd) {
+        3.0
+    } else {
+        0.0
+    };
+    // El corazón va primero (a la izquierda) y las mascotas a su derecha.
+    if like {
+        like_button(ui, st, body, cy - up);
+    } else if let Some(playing) = bars {
+        draw_equalizer(ui, Point::new(body.right() - agents_w - DOTS_X, cy - up), playing, st.now);
     }
     if st.settings.dnd {
-        let x = agents_w + if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
+        let x = agents_w + if bars.is_some() || like { 19.0 + CLOSED_MOON } else { 19.0 };
         let r = Rect::from_center(Point::new(body.right() - x, cy - up), 12.0, 12.0);
         ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
     }
@@ -802,6 +810,15 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }
     }
 }
+/// Lo que ocupa el corazón en el notch cerrado (y su hueco con lo de al lado).
+const CLOSED_LIKE_W: f32 = 22.0;
+const CLOSED_LIKE_GAP: f32 = 2.0;
+
+/// Lo que hay que apartar a la derecha para el corazón y los ayudantes.
+pub fn closed_extra_w(st: &AppState) -> f32 {
+    closed_agents_w(st) + if closed_like(st) { CLOSED_LIKE_W + CLOSED_LIKE_GAP } else { 0.0 }
+}
+
 /// Lo que hay que apartar a la derecha para los ayudantes que trabajan. Solo
 /// cuando hay canción: con los dos ajustes apagados (o en pausa, o con un
 /// vídeo) el notch cerrado es el de siempre.
@@ -847,9 +864,8 @@ fn mic_zone(st: &AppState, body: Rect) -> Option<Rect> {
         0.0
     };
     let (from, to) = microphone::hit(!st.in_use.camera.is_empty(), lift);
-    // El centro no se mueve (crecer bajo el puntero o el HUD lo dejan igual);
-    // los ayudantes ensanchan el notch por la derecha.
-    let at = body.center().x + base_w / 2.0 - closed_agents_w(st) / 2.0 - DOTS_X;
+    // El centro no se mueve; el corazón y los ayudantes ensanchan por la derecha.
+    let at = body.center().x + base_w / 2.0 - closed_extra_w(st) / 2.0 - DOTS_X;
     Some(Rect::new(at + from, body.y + 6.0, to - from, 28.0))
 }
 
@@ -868,12 +884,41 @@ fn mic_button(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
 }
 
+/// El botón del corazón del notch cerrado.
+pub fn like_id() -> crate::ui::WidgetId {
+    wid("closed.like")
+}
+
+/// Dónde se pulsa el corazón: a la derecha, y con sitio para las mascotas a su
+/// derecha.
+pub fn like_zone(st: &AppState, body: Rect) -> Option<Rect> {
+    if !closed_like(st) {
+        return None;
+    }
+    let c = Point::new(body.right() - closed_agents_w(st) - DOTS_X, body.center().y);
+    Some(Rect::from_center(c, 22.0, 22.0))
+}
+
+/// El corazón, lleno mientras dura el aviso de que se le ha dado.
+fn like_button(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
+    let Some(r) = like_zone(st, body) else { return };
+    let pressed = ui.button(like_id(), r).clicked;
+    let full = st.spotify.liked == Some(true) || st.liked.as_ref().is_some_and(|(_, until)| crate::clock::mono() < *until);
+    let icon = if full { Icon::HeartFill } else { Icon::Heart };
+    let color = if full { palette::RED } else { palette::TEXT_DIM };
+    let at = Rect::from_center(Point::new(r.center().x, cy), 13.0, 13.0);
+    ui.c.icon(icon, at, color);
+    if pressed {
+        st.cmd(Command::LikeTrack);
+    }
+}
+
 /// Los puntos de que algo usa el micrófono (naranja) y la cámara (verde), los
 /// colores que ya les dan los teléfonos. Con el micrófono callado, él tachado:
 /// que nadie hable sin que le oigan.
 fn in_use_dots(ui: &mut Ui, st: &AppState, body: Rect, y: f32, side: f32) {
-    // A la izquierda de los ayudantes (si los hay).
-    let c = Point::new(body.right() - closed_agents_w(st) - DOTS_X, y);
+    // A la izquierda del corazón y de los ayudantes (si los hay).
+    let c = Point::new(body.right() - closed_extra_w(st) - DOTS_X, y);
     let (mic, camera) = microphone::dots(st.mic_dot().is_some(), !st.in_use.camera.is_empty());
     if let Some(x) = camera {
         ui.c.fill_circle(Point::new(c.x + x, c.y), microphone::DOT_R, palette::GREEN);
@@ -1029,6 +1074,17 @@ fn closed_song(st: &AppState) -> Option<(String, String)> {
     Some((shorten(title, CLOSED_SONG_MAX), shorten(artist, CLOSED_SONG_MAX)))
 }
 
+/// Si lo que suena es Spotify y se le puede dar al corazón. Sale con la
+/// canción del notch cerrado (con la carátula o con el título).
+fn closed_like(st: &AppState) -> bool {
+    st.settings.spotify_cdp
+        && closed_song_area(st)
+        && st
+            .media
+            .as_ref()
+            .is_some_and(|m| !m.is_video() && m.app_name.eq_ignore_ascii_case("spotify"))
+}
+
 /// `s` en una línea, cortada por palabras y con puntos suspensivos si no cabe.
 fn shorten(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
@@ -1119,6 +1175,32 @@ mod tests {
         assert_eq!(mic_zone(&st, at(220.0, 36.0)), Some(zone));
         st.settings.in_use_dot = false;
         assert_eq!(mic_zone(&st, rest), None, "sin punto no hay botón");
+    }
+
+    #[test]
+    fn the_heart_is_for_spotify_with_its_data_on() {
+        let mut st = AppState::new(Default::default(), Default::default());
+        (st.settings.closed_cover, st.settings.closed_music) = (false, false);
+        let play = |json: &str, st: &mut AppState| match crate::sim::parse(json) {
+            Some(crate::events::AppEvent::Media(m)) => st.media = m,
+            other => panic!("{other:?}"),
+        };
+        play(r#"{"media":{"title":"Canción","app":"Spotify","playing":true}}"#, &mut st);
+        assert!(!closed_like(&st), "con los datos apagados, nada");
+        st.settings.spotify_cdp = true;
+        assert!(!closed_like(&st), "sin canción en el notch, nada");
+        assert_eq!(closed_extra_w(&st), 0.0);
+        st.settings.closed_cover = true;
+        assert!(closed_like(&st), "con la carátula, sí");
+        assert_eq!(closed_extra_w(&st), CLOSED_LIKE_W + CLOSED_LIKE_GAP);
+        st.settings.closed_music = true;
+        st.settings.closed_cover = false;
+        assert!(closed_like(&st), "con el título, también");
+        play(r#"{"media":{"title":"Canción","app":"YouTube","playing":true}}"#, &mut st);
+        assert!(!closed_like(&st), "otro reproductor, no");
+        assert_eq!(closed_extra_w(&st), 0.0);
+        play(r#"{"media":{"title":"Canción","app":"Spotify","playing":false}}"#, &mut st);
+        assert!(!closed_like(&st), "en pausa, no");
     }
 
     #[test]

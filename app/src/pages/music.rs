@@ -214,6 +214,22 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics_mode: bool) {
         }
     });
 
+    // --- el corazón de Spotify, en la esquina de la carátula: la fila de
+    // botones ya no tiene sitio para uno más.
+    if !video && st.settings.spotify_cdp && m.app_name.eq_ignore_ascii_case("spotify") {
+        let r = Rect::from_center(Point::new(art_r.right() - 13.0, art_r.y + 13.0), 24.0, 24.0);
+        let full = st.spotify.liked == Some(true) || st.liked.as_ref().is_some_and(|(_, until)| crate::clock::mono() < *until);
+        let style = if full {
+            PillStyle::UtilityAccent(palette::RED)
+        } else {
+            PillStyle::Utility
+        };
+        let icon = if full { Icon::HeartFill } else { Icon::Heart };
+        if ui.pill(wid("music.like"), r, "", Some(icon), style).clicked {
+            cmds.push(Command::LikeTrack);
+        }
+    }
+
     // --- textos: los de antes se van hacia un lado y los nuevos entran por el otro
     let k = mu.texts_in.at(now);
     let mut texts = |t: &(String, String), alpha: f32, dx: f32| {

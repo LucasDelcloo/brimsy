@@ -1250,6 +1250,9 @@ pub struct Settings {
     /// directos de Spotify.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub spotify_launch: bool,
+    /// Leer de Spotify por su puerto de depuración: el corazón de "Me gusta".
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub spotify_cdp: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
     pub closed_battery: ClosedBattery,
@@ -1419,6 +1422,7 @@ impl Default for Settings {
             closed_cover: true,
             closed_music: true,
             spotify_launch: false,
+            spotify_cdp: false,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Block,
             taskbar_row: false,
@@ -1493,6 +1497,8 @@ pub struct ServiceNeeds {
     pub devices: bool,
     /// El oyente del portapapeles (`AddClipboardFormatListener`, D142).
     pub clipboard: bool,
+    /// Preguntar a Spotify por su puerto de depuración.
+    pub spotify: bool,
 }
 
 pub fn needs(s: &Settings) -> ServiceNeeds {
@@ -1508,6 +1514,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some() || (s.taskbar_row && s.taskbar_win_key),
         devices: s.devices.enabled,
         clipboard: s.pages.clipboard,
+        spotify: s.spotify_cdp,
     }
 }
 
@@ -2066,6 +2073,7 @@ b	c"
             keys: true,
             devices: false,
             clipboard: true,
+            spotify: false,
         };
         assert_eq!(needs(&Settings::default()), all);
         let mut s = Settings::default();
@@ -2083,6 +2091,10 @@ b	c"
         s.closed_cover = true;
         assert!(needs(&s).media, "la carátula arranca los medios");
         s.closed_cover = false;
+        s.spotify_cdp = true;
+        assert!(needs(&s).spotify, "los datos de Spotify piden su hilo");
+        s.spotify_cdp = false;
+        assert!(!needs(&s).spotify);
         assert!(s.video_thumb);
         let mut k = Settings::default();
         k.huds.caps_lock = false;

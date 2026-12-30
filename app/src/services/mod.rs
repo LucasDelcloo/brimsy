@@ -67,6 +67,8 @@ pub struct Services {
     simulated_media: bool,
     audio: Option<audio::AudioService>,
     lyrics: Option<lyrics::LyricsService>,
+    /// Lo que Spotify dice de sí mismo por su puerto de depuración.
+    spotify: Option<spotify::SpotifyService>,
     /// Se guarda para que, al soltarlo, quite el gancho de teclado y pare su hilo.
     keys: Option<keys::KeysService>,
     bell: Option<bell::BellService>,
@@ -157,6 +159,9 @@ impl Services {
                 _ => {}
             }
         }
+        toggle(&mut self.spotify, needs.spotify && !self.simulated_media, "spotify", || {
+            Some(spotify::SpotifyService::start(sink.clone()))
+        });
         toggle(&mut self.media, needs.media && !self.simulated_media, "media", || {
             try_start("media", "now playing disabled", media::MediaService::start(sink.clone()))
         });

@@ -94,6 +94,12 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 Some(t!("Lo desactiva y lo activa", "Turns it off and on")),
             ),
             (
+                Action::Like,
+                Icon::HeartFill,
+                t!("Me gusta la canción", "Like the song"),
+                Some(t!("Le da al corazón en Spotify", "Gives the heart on Spotify")),
+            ),
+            (
                 Action::Drink,
                 Icon::Drop,
                 t!("Apuntar un vaso", "Log a drink"),

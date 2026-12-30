@@ -80,6 +80,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "closed_cover",
             "closed_music",
             "spotify_launch",
+            "spotify_cdp",
         ],
         Section::Pomodoro => &["pomodoro"],
         Section::Water => &["water"],
