@@ -992,6 +992,22 @@ impl Gfx {
         Ok(g)
     }
 
+    /// El último frame por software: ancho, alto y sus píxeles, en BGRA con el
+    /// color ya multiplicado por el alfa.
+    #[cfg(test)]
+    pub fn pixels(&self) -> (usize, usize, Vec<u8>) {
+        let (w, h) = (self.surf_w as usize, self.surf_h as usize);
+        let row = self.soft.cap_w as usize * 4;
+        let mut px = Vec::with_capacity(w * h * 4);
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+            for y in 0..h {
+                px.extend_from_slice(std::slice::from_raw_parts(self.soft.bits.add(y * row), w * 4));
+            }
+        }
+        (w, h, px)
+    }
+
     /// Copia en `hdc` la parte `r` (píxeles) del último frame por software:
     /// solo lo que Windows pide repintar (O40).
     pub fn blit_to(&self, hdc: HDC, r: RECT) {

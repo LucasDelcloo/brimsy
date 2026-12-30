@@ -3528,12 +3528,7 @@ impl App {
             self.st.media.is_some(),
             self.peek.as_ref(),
             self.hud.as_ref(),
-            // Con la canción en el notch cerrado, los ayudantes van a su lado: no
-            // se les pone delante el modo de reposo. La mascota que viene sola
-            // cuando uno se ausenta (`st.mascot`) sí entra, y un vídeo no
-            // retiene a los ayudantes.
-            self.st.mascot.is_some()
-                || ((self.st.visits.showing().is_some() || !self.st.crowd.is_empty()) && !activities::closed_song_area(&self.st)),
+            rests(&self.st),
         )
     }
 
@@ -7796,6 +7791,15 @@ fn peek_page(kind: &PeekKind) -> Option<PageKind> {
     }
 }
 
+/// Si en el notch cerrado manda quien ha venido y no el reloj. Con la canción
+/// a la vista, los ayudantes van a su lado: no se les pone delante el modo de
+/// reposo. La mascota que viene sola cuando uno se ausenta (`st.mascot`) sí
+/// entra, y un vídeo no retiene a los ayudantes.
+fn rests(st: &AppState) -> bool {
+    let came = st.visits.showing().is_some() || !st.crowd.is_empty();
+    st.mascot.is_some() || (came && !activities::closed_song_area(st))
+}
+
 /// Lo que el notch debe mostrar: abierto gana a un aviso; cerrado, el aviso
 /// si hay uno.
 #[allow(clippy::too_many_arguments)]
@@ -8148,6 +8152,9 @@ fn gpu_idle_due(mode: &Mode, parked: bool, glass: bool) -> bool {
 fn glass_capture_test(simulate: Option<&str>, capture: Option<&str>) -> bool {
     simulate == Some("1") && capture == Some("1")
 }
+
+#[cfg(test)]
+mod cases;
 
 #[cfg(test)]
 mod tests {

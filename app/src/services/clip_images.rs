@@ -352,7 +352,7 @@ fn decode(bytes: &[u8]) -> WinResult<(u32, u32, Vec<u8>)> {
     }
 }
 
-unsafe fn encode(path: &Path, w: u32, h: u32, bgra: &[u8]) -> WinResult<()> {
+pub(crate) unsafe fn encode(path: &Path, w: u32, h: u32, bgra: &[u8]) -> WinResult<()> {
     let factory = wic_factory()?;
     let stream = factory.CreateStream()?;
     stream.InitializeFromFilename(&HSTRING::from(path), GENERIC_WRITE.0)?;
