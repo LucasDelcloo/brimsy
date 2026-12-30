@@ -256,7 +256,7 @@ pub(super) fn news(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
     let sub = t!("Lo de cada versión, en inglés, en GitHub", "Every version, on GitHub");
     let slot = row(ui, rows[0], None, title, Some(sub), LINK_W / 2.0, ctl.c());
     if link_button(ui, ctl, wid("news.all"), slot, t!("Abrir", "Open")) {
-        crate::shell::open(CHANGELOG_URL);
+        super::about::open_web(CHANGELOG_URL);
     }
 }
 

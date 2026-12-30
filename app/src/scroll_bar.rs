@@ -19,7 +19,8 @@ pub struct ScrollBar {
 
 impl ScrollBar {
     /// La dibuja en `track`, pegada a su borde derecho; `ink` es su color
-    /// entero. Devuelve a dónde se desplaza si se está arrastrando.
+    /// entero. Devuelve a dónde se desplaza mientras se tiene cogida, también
+    /// quieta: quien la suelta es el botón, no el puntero.
     pub fn draw(&mut self, ui: &mut Ui, id: WidgetId, track: Rect, of: Extent, scroll: f32, ink: Color) -> Option<f32> {
         let Some((y, len)) = of.thumb(track.h, scroll) else {
             self.grab = None;
@@ -45,7 +46,7 @@ impl ScrollBar {
         let w = lerp(THIN, WIDE, lit);
         let r = Rect::new(track.right() - 3.0 - w, track.y + top, w, len);
         ui.c.fill_rrect(r, w / 2.0, ink.mul_alpha(lerp(0.32, 0.6, lit)));
-        to.filter(|to| (to - scroll).abs() > 0.01)
+        to
     }
 }
 

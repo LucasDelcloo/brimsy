@@ -19,7 +19,9 @@ use crate::events::{AppEvent, EventSink, LyricsResult};
 use crate::services::http::{self, Client, FetchError};
 use crate::state::MediaSession;
 use notchi_core::lrclib::{self, LrclibRecord, TrackQuery, API_BASE};
-use notchi_core::lyrics_cache::{breaker_wait, duration_secs, is_fresh, lyrics_for, prune_victims, retry_delay, usable, CacheEntry};
+use notchi_core::lyrics_cache::{
+    breaker_wait, duration_secs, is_fresh, lyrics_for, prune_victims, retry_delay, settles, usable, CacheEntry,
+};
 use notchi_core::lyrics_lookup::{lookup_plan, miss_can_be_cached, Step};
 use notchi_core::nowplaying;
 use std::fs;
@@ -160,12 +162,11 @@ enum Halt {
 }
 
 enum Fetched {
-    Found(LrclibRecord),
+    /// `sure`: es la mejor que hay, y se puede guardar.
+    Found { record: LrclibRecord, sure: bool },
     /// No hay letra, y todas las búsquedas contestaron. `sure`: se puede
     /// guardar el "no está" (una búsqueda que se quedó sin tiempo no lo prueba).
-    Missing {
-        sure: bool,
-    },
+    Missing { sure: bool },
 }
 
 fn worker_main(shared: Arc<Shared>, sink: EventSink) {
@@ -313,7 +314,7 @@ impl Worker {
         let path = self.cache_dir.join(format!("{key}.json"));
         let cached = read_cache(&path);
         if let Some(entry) = &cached {
-            if is_fresh(entry, crate::clock::unix_now()) {
+            if is_fresh(entry, crate::clock::unix_now(), q.duration_s, job.browser) {
                 crate::pdebug!("lyrics {key}: from cache");
                 return Ok(to_result(entry.record.as_ref(), job));
             }
@@ -325,7 +326,7 @@ impl Worker {
             return Ok(to_result(cached.as_ref().and_then(|e| e.record.as_ref()), job));
         }
         match self.fetch(job, &q) {
-            Ok(Fetched::Found(record)) => {
+            Ok(Fetched::Found { record, sure }) => {
                 crate::pinfo!(
                     "lyrics {key}: {}",
                     if record.instrumental {
@@ -336,7 +337,11 @@ impl Worker {
                         "plain"
                     }
                 );
-                self.store(&path, &CacheEntry::new(Some(record.clone()), crate::clock::unix_now()));
+                // A medias, puede que la buena estuviera en lo que no contestó:
+                // se enseña esta y la próxima vez se vuelve a buscar.
+                if sure {
+                    self.store(&path, &CacheEntry::new(Some(record.clone()), crate::clock::unix_now()));
+                }
                 Ok(to_result(Some(&record), job))
             }
             Ok(Fetched::Missing { sure }) => {
@@ -419,18 +424,25 @@ impl Worker {
                     } else if server_failed.is_none() {
                         server_failed = Some(h);
                     }
+                    if self.blocked() {
+                        // Ya no se le pide nada: los demás pasos solo fallarían.
+                        break;
+                    }
                     None
                 }
             };
             if let Some(record) = found {
-                if complete(&record) {
-                    return Ok(Fetched::Found(record));
+                if settles(&record, q.duration_s, job.browser) {
+                    return Ok(Fetched::Found { record, sure: true });
                 }
                 plain.get_or_insert(record);
             }
         }
         match plain {
-            Some(record) => Ok(Fetched::Found(record)),
+            Some(record) => Ok(Fetched::Found {
+                record,
+                sure: server_failed.is_none(),
+            }),
             None => match server_failed {
                 Some(h) => Err(h),
                 None => Ok(Fetched::Missing {
@@ -613,6 +625,11 @@ impl Worker {
         }
     }
 
+    /// Si dura la pausa que pidió el servidor, o el respiro tras sus fallos.
+    fn blocked(&self) -> bool {
+        self.blocked_until.is_some_and(|t| t > Instant::now())
+    }
+
     fn busy(&self) -> Halt {
         let at = self.blocked_until.unwrap_or_else(Instant::now).max(Instant::now() + MIN_GAP);
         Halt::Failed {
@@ -646,11 +663,6 @@ enum GetOutcome {
     Record(LrclibRecord),
     Missing,
     Rejected,
-}
-
-/// Un registro que cierra la búsqueda: letra sincronizada o "instrumental".
-fn complete(r: &LrclibRecord) -> bool {
-    r.instrumental || r.has_full_synced()
 }
 
 fn to_result(record: Option<&LrclibRecord>, job: &Job) -> LyricsResult {

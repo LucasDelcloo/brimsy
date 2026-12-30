@@ -293,6 +293,10 @@ pub struct SettingsWindow {
     pub hwnd: HWND,
     gfx: Gfx,
     input: Input,
+    /// La primera mitad de un emoji, hasta que llega la otra.
+    high_surrogate: Option<u16>,
+    /// El cursor del campo enfocado, para la ventana del IME.
+    ime_caret: Option<Rect>,
     hits: Vec<Hit>,
     section: Section,
     sidebar: sidebar::Sidebar,
@@ -375,6 +379,8 @@ impl SettingsWindow {
             hwnd,
             gfx,
             input: Input::default(),
+            high_surrogate: None,
+            ime_caret: None,
             hits: Vec::new(),
             section: Section::General,
             sidebar: Default::default(),
@@ -712,14 +718,15 @@ impl SettingsWindow {
                 (Some(LRESULT(0)), false)
             }
             WM_SETCURSOR => {
-                let hand = self
-                    .input
-                    .mouse
-                    .and_then(|p| self.hit_at(p))
-                    .is_some_and(|h| h.cursor == CursorKind::Hand);
+                let over = self.input.mouse.and_then(|p| self.hit_at(p)).map(|h| h.cursor);
+                let shape = match over {
+                    Some(CursorKind::Hand) => IDC_HAND,
+                    Some(CursorKind::Text) => IDC_IBEAM,
+                    Some(CursorKind::Arrow) | None => IDC_ARROW,
+                };
                 if (lp.0 & 0xffff) as u32 == HTCLIENT {
                     unsafe {
-                        if let Ok(c) = LoadCursorW(None, if hand { IDC_HAND } else { IDC_ARROW }) {
+                        if let Ok(c) = LoadCursorW(None, shape) {
                             SetCursor(c);
                         }
                     }
@@ -730,11 +737,17 @@ impl SettingsWindow {
             WM_KEYDOWN => self.key(wp.0 as u16),
             // Un campo de texto enfocado (los nombres del Pomodoro, D126).
             WM_CHAR if self.input.edit.is_some() => {
-                if let Some(c) = char::from_u32(wp.0 as u32).filter(|c| !c.is_control()) {
+                if let Some(c) = crate::typing::typed(&mut self.high_surrogate, wp.0 as u32) {
                     self.input.keys.push(crate::ui::KeyInput::Char(c));
                     self.invalidate();
                 }
                 (Some(LRESULT(0)), false)
+            }
+            WM_IME_STARTCOMPOSITION | WM_IME_COMPOSITION => {
+                if let (true, Some(caret)) = (self.input.edit.is_some(), self.ime_caret) {
+                    crate::typing::place_ime(self.hwnd, caret, self.scale(), frame::height(self.hwnd));
+                }
+                (None, false)
             }
             WM_CLOSE => (Some(LRESULT(0)), true),
             WM_TIMER if wp.0 == TIMER_ANIM || wp.0 == TIMER_GUIDE => {
@@ -1123,7 +1136,8 @@ impl SettingsWindow {
                 let top_of = |s: Section| shown.iter().position(|x| *x == s).map(|i| tops[i]);
                 let track = Rect::new(panel.right() - BAR_W, 6.0, BAR_W, view - 12.0);
                 let of = Extent { content: content_h, view };
-                if let Some(to) = self.bar.draw(&mut ui, crate::ui::wid("set.bar"), track, of, self.scroll, c.text) {
+                let held = self.bar.draw(&mut ui, crate::ui::wid("set.bar"), track, of, self.scroll, c.text);
+                if let Some(to) = held.filter(|to| (to - self.scroll).abs() > 0.01) {
                     self.scroll = to;
                     self.going = None;
                     scrolled = true;
@@ -1131,7 +1145,10 @@ impl SettingsWindow {
                 }
                 ui.c.unclip();
                 ui.input.mouse = mouse;
-                self.search.draw_lit(&mut ui, c, |s| top_of(s).map(|top| scroll - top));
+                // Camino de otra página, la marca espera a que se dibuje esa.
+                if go.is_none() {
+                    self.search.draw_lit(&mut ui, c, |s| top_of(s).map(|top| scroll - top));
+                }
                 let in_page = self.ctl.drawn();
                 if let Some(g) = &mut self.guide {
                     let seen = guide::Seen {

@@ -511,6 +511,8 @@
       return toward(this.before, pose(t, look), t / morph);
     }
     act(moment, now, look, then = null, secs = null) {
+      // One moment nobody knows would stop the whole stage.
+      if (!MOMENTS[moment]) return;
       if (this.moment === moment && !MOMENTS[moment].secs) return;
       this.before = this.pose(now, look);
       this.moment = moment;

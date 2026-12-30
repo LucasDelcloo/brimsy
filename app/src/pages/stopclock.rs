@@ -38,7 +38,7 @@ const STEP_ICON: f32 = 14.0;
 /// Lo que tarda en salir o irse el botón de reiniciar.
 const STEP_S: f64 = 0.15;
 /// Las duraciones a un clic, en una sola tira que acaba en "min".
-const STRIP: (f32, f32, f32, f32) = (64.0, 102.0, 238.0, 22.0);
+const STRIP: (f32, f32, f32, f32) = (64.0, 98.0, 238.0, 22.0);
 const STRIP_UNIT: f32 = 34.0;
 /// Arrancar, a la derecha de la tira; en marcha se va al centro.
 const TIMER_PLAY_X: f32 = 310.0;
@@ -319,6 +319,8 @@ mod tests {
         assert!(STRIP.0 + STRIP.2 < TIMER_PLAY_X);
         assert_eq!(PAGE_CENTER - STRIP.0, end - PAGE_CENTER);
         assert_eq!(STRIP.1, pomodoro::PLAY_PILL.1);
+        // Por debajo empieza la zona que despliega la barra de iconos.
+        assert!(STRIP.1 + STRIP.3 < crate::pages::header::DOTS_TOP);
         assert_eq!(pomodoro::PLAY_PILL.0 + pomodoro::PLAY_PILL.2 / 2.0, PAGE_CENTER);
     }
 }

@@ -34,7 +34,7 @@ pub const RESET_ICON: f32 = 15.0;
 /// Píldoras: arrancar en el centro y una fase a cada lado, las dos igual de
 /// anchas: lo que pida el nombre más largo ("Descansa la vista"). Uno que ni
 /// así quepa se recorta con "…".
-pub const PLAY_PILL: (f32, f32, f32, f32) = (187.0, 102.0, 46.0, 22.0);
+pub const PLAY_PILL: (f32, f32, f32, f32) = (187.0, 98.0, 46.0, 22.0);
 const PHASE_GAP: f32 = 8.0;
 const PHASE_W: (f32, f32) = (56.0, 115.0);
 

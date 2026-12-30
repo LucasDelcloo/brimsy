@@ -60,7 +60,6 @@ use windows::core::{w, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::Input::Ime::{ImmGetContext, ImmReleaseContext, ImmSetCompositionWindow, CFS_POINT, COMPOSITIONFORM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK, RIDEV_REMOVE};
@@ -1396,7 +1395,9 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
-                if !self.held_by_snip() {
+                // Arrastrando algo (una barra) se sale sin haberse ido: se mira
+                // al soltar.
+                if !self.input.down && !self.held_by_snip() {
                     self.pointer_left();
                 }
                 Some(LRESULT(0))
@@ -1502,6 +1503,9 @@ impl App {
                     if self.hovering {
                         self.pointer_left();
                     }
+                } else if self.hovering {
+                    // El aviso de que se fue pudo gastarse durante el arrastre.
+                    self.track_leave();
                 }
                 self.request_frame();
                 Some(LRESULT(0))
@@ -1511,6 +1515,10 @@ impl App {
                     self.input.down = false;
                     self.input.pressed_id = None;
                     self.jump = None;
+                    if self.hovering {
+                        // Si ya estaba fuera, Windows lo dice enseguida.
+                        self.track_leave();
+                    }
                     self.request_frame();
                 }
                 Some(LRESULT(0))
@@ -1607,19 +1615,7 @@ impl App {
             })),
             WM_CHAR => {
                 if self.text_focus {
-                    let u = wp.0 as u32;
-                    let c = if (0xD800..0xDC00).contains(&u) {
-                        self.high_surrogate = Some(u as u16);
-                        None
-                    } else if (0xDC00..0xE000).contains(&u) {
-                        self.high_surrogate
-                            .take()
-                            .and_then(|h| char::decode_utf16([h, u as u16]).next().and_then(|r| r.ok()))
-                    } else {
-                        self.high_surrogate = None;
-                        char::from_u32(u)
-                    };
-                    if let Some(c) = c.filter(|c| !c.is_control()) {
+                    if let Some(c) = crate::typing::typed(&mut self.high_surrogate, wp.0 as u32) {
                         self.input.keys.push(KeyInput::Char(c));
                         self.request_frame();
                     }
@@ -1691,19 +1687,7 @@ impl App {
                 // La ventana de composición del IME, junto al cursor (D56);
                 // el resto lo hace DefWindowProc, que manda el resultado como WM_CHAR.
                 if let (true, Some(caret)) = (self.text_focus, self.ime_caret) {
-                    let (x, y) = ime_point(caret, self.gfx.scale());
-                    unsafe {
-                        let himc = ImmGetContext(self.hwnd);
-                        if !himc.is_invalid() {
-                            let form = COMPOSITIONFORM {
-                                dwStyle: CFS_POINT,
-                                ptCurrentPos: POINT { x, y },
-                                ..Default::default()
-                            };
-                            let _ = ImmSetCompositionWindow(himc, &form);
-                            let _ = ImmReleaseContext(self.hwnd, himc);
-                        }
-                    }
+                    crate::typing::place_ime(self.hwnd, caret, self.gfx.scale(), 0);
                 }
                 None
             }
@@ -1711,6 +1695,11 @@ impl App {
                 self.refresh_monitor();
                 self.refresh_skin();
                 self.refresh_motion();
+                Some(LRESULT(0))
+            }
+            WM_APP_GPU_READY => {
+                // El frame siguiente recoge el dispositivo (O30).
+                self.request_frame();
                 Some(LRESULT(0))
             }
             WM_CLOSE => {
@@ -2914,6 +2903,10 @@ impl App {
     /// El panel de al lado, con dos dedos o con una flecha. De paso por Inicio
     /// no se quita el teclado a la ventana en la que se escribe.
     fn step_panel(&mut self, forward: bool) {
+        // Sin la fila solo está el calendario, que abre la fecha.
+        if !self.st.row_shown() {
+            return;
+        }
         let there = |k| pages::taskbar::shows(&self.st, k);
         if let Some(next) = self.st.panel.and_then(|k| k.beside(forward, there)) {
             self.open_panel(next);
@@ -5699,8 +5692,12 @@ impl App {
         self.tell_sides();
         self.sync_win_key();
         if !self.st.row_shown() {
-            self.close_panel();
-            self.left = None;
+            // El calendario se abre también desde la fecha: ese se queda.
+            let with_row = |k: Option<notchi_core::panels::Kind>| k.is_some_and(|k| k != notchi_core::panels::Kind::Calendar);
+            if with_row(self.st.panel) {
+                self.close_panel();
+            }
+            self.left = self.left.filter(|k| !with_row(*k));
         }
         if !self.rest_env {
             self.rest_after = new.mascot_after_s as f64;
@@ -6729,8 +6726,9 @@ impl App {
     /// Pone `TIMER_POMODORO` donde haga falta, o lo quita si ninguna cuenta
     /// corre: lo comparten el Pomodoro, el temporizador suelto y el cronómetro.
     fn schedule_pomodoro(&mut self) {
-        let covered = self.fullscreen || self.locked || self.aside.away() || self.st.settings.minimal;
-        let seen = clocks_seen(self.expanded, self.st.page, &self.mode, covered);
+        let hidden = self.fullscreen || self.locked || self.aside.away();
+        let no_time = self.st.settings.minimal || activities::closed_title_hidden(&self.st);
+        let seen = clocks_seen(&self.mode, hidden, no_time);
         let now = clock::wall();
         let (p, clocks) = (&self.st.pomodoro, &self.st.clocks);
         let phase = p.next_wake(now, seen == Seen::Page && clocks.chosen == Choice::Focus);
@@ -7445,16 +7443,17 @@ fn same_due(a: Option<f64>, b: Option<f64>) -> bool {
     }
 }
 
-/// Dónde se ve una cuenta: en su página, o en el notch cerrado si nada lo tapa
-/// (`covered`: escondido, apartado, minimalista o con la sesión bloqueada). Un
-/// aviso, un HUD o la mascota ocupan el sitio de la hora, y con ella el suyo.
-fn clocks_seen(expanded: bool, page: PageKind, mode: &Mode, covered: bool) -> Seen {
-    if expanded && page == PageKind::Pomodoro {
-        Seen::Page
-    } else if !expanded && !covered && *mode == Mode::Closed {
-        Seen::Closed
-    } else {
-        Seen::Nowhere
+/// Dónde se ve una cuenta: en su página, o en el notch cerrado. `hidden`: el
+/// notch entero no se ve (escondido, apartado o con la sesión bloqueada);
+/// `no_time`: el cerrado va sin la hora (minimalista, o con los ayudantes al
+/// lado de la canción). Un aviso, un HUD o la mascota ocupan el sitio de la
+/// hora, y un panel, el planificador o la visita, el de la página.
+fn clocks_seen(mode: &Mode, hidden: bool, no_time: bool) -> Seen {
+    match mode {
+        _ if hidden => Seen::Nowhere,
+        Mode::Open(PageKind::Pomodoro) => Seen::Page,
+        Mode::Closed if !no_time => Seen::Closed,
+        _ => Seen::Nowhere,
     }
 }
 
@@ -7476,12 +7475,6 @@ fn settle(todo: &mut notchi_core::todo::Todo, id: u64, now: &LocalDateTime) -> b
 /// planificador abierto y sin campo, no (D55, D71).
 fn wants_paste(vk: VIRTUAL_KEY, ctrl: bool, field_focused: bool) -> bool {
     ctrl && field_focused && vk == VIRTUAL_KEY(0x56)
-}
-
-/// Dónde va la ventana de composición del IME: el cursor `caret` (dp de la
-/// ventana) en píxeles de su área cliente.
-fn ime_point(caret: Rect, scale: f32) -> (i32, i32) {
-    ((caret.x * scale).round() as i32, (caret.y * scale).round() as i32)
 }
 
 /// Las tarjetas que quedan vigiladas tras un arrastre hacia fuera: solo si
@@ -8553,12 +8546,21 @@ mod tests {
     #[test]
     fn a_count_wakes_the_notch_only_where_it_is_seen() {
         let music = PageKind::Music;
-        assert_eq!(clocks_seen(true, PageKind::Pomodoro, &Mode::Closed, false), Seen::Page);
-        assert_eq!(clocks_seen(true, music, &Mode::Open(music), false), Seen::Nowhere);
-        assert_eq!(clocks_seen(false, music, &Mode::Closed, false), Seen::Closed);
-        assert_eq!(clocks_seen(false, music, &Mode::Closed, true), Seen::Nowhere, "tapado");
-        for mode in [Mode::Rest, Mode::Peek(PeekKind::Water), Mode::Hud(HudKind::CapsLock(true))] {
-            assert_eq!(clocks_seen(false, music, &mode, false), Seen::Nowhere, "{mode:?}");
+        let page = Mode::Open(PageKind::Pomodoro);
+        assert_eq!(clocks_seen(&page, false, true), Seen::Page);
+        assert_eq!(clocks_seen(&page, true, false), Seen::Nowhere, "tapado");
+        assert_eq!(clocks_seen(&Mode::Closed, false, false), Seen::Closed);
+        assert_eq!(clocks_seen(&Mode::Closed, true, false), Seen::Nowhere, "tapado");
+        assert_eq!(clocks_seen(&Mode::Closed, false, true), Seen::Nowhere, "sin la hora");
+        for mode in [
+            Mode::Open(music),
+            Mode::Rest,
+            Mode::Planner,
+            Mode::Panel(notchi_core::panels::Kind::Calendar),
+            Mode::Peek(PeekKind::Water),
+            Mode::Hud(HudKind::CapsLock(true)),
+        ] {
+            assert_eq!(clocks_seen(&mode, false, false), Seen::Nowhere, "{mode:?}");
         }
     }
 
@@ -8755,11 +8757,6 @@ mod tests {
         assert!(!wants_paste(VIRTUAL_KEY(0x56), true, false));
         assert!(!wants_paste(VIRTUAL_KEY(0x56), false, true));
         assert!(!wants_paste(VIRTUAL_KEY(0x43), true, true));
-    }
-
-    #[test]
-    fn ime_point_is_in_window_pixels() {
-        assert_eq!(ime_point(Rect::new(100.4, 20.0, 1.5, 16.0), 1.25), (126, 25));
     }
 
     #[test]

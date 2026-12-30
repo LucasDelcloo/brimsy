@@ -51,6 +51,7 @@ mod state;
 mod tips;
 mod top_bar;
 mod tray;
+mod typing;
 mod ui;
 mod window;
 mod winfmt;

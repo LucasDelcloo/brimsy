@@ -6,6 +6,13 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ### Fixed
 - An AI helper beside the song in the closed notch can be clicked again, and takes you to its session. The notch opened as soon as the pointer came near it.
+- Scrollbars: a thumb you hold still stays where it is, and letting go outside the notch no longer leaves the notch open.
+- *Minimal* stays minimal while music plays, and your AI helpers show up again as they do without music.
+- The calendar behind the date opens and stays open without the taskbar row, under the notch's own status line.
+- The buttons on the Pomodoro page no longer touch the icon bar below them.
+- Lyrics timed for another recording of a song no longer stand in the way of the ones that fit, and an answer cut short by LRCLIB or your connection is asked again instead of kept for a month.
+- A running timer no longer wakes Brimsy every second behind a panel, the planner or the lock screen.
+- Settings: emoji and Asian input methods work in its text fields, the text cursor looks like one, a search result on another page is marked when you get there, and *All the details* opens the changelog.
 
 ## 0.11.1
 

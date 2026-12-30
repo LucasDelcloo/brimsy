@@ -60,6 +60,9 @@ pub const MOON: f32 = 18.0;
 /// Zona en la que pasar el ratón despliega la barra de iconos.
 /// Media anchura y media altura de la zona que despliega la barra de iconos.
 const DOTS_HOVER_HALF: (f32, f32) = (90.0, 12.0);
+/// Donde empieza: lo que se pulsa de una página acaba antes.
+#[cfg(test)]
+pub const DOTS_TOP: f32 = DOTS_Y - DOTS_HOVER_HALF.1;
 /// Ancho de página para el que están pensadas las posiciones fijas.
 const BASE_W: f32 = 420.0;
 /// Centro de la batería en la página de 420, y lo que hay hasta la fecha.
@@ -609,9 +612,18 @@ fn status_bar(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32, shift: f32, p
     }
 }
 
-/// Solo la fila: sobre un panel, o aparte mientras se cambia.
+/// Solo lo de arriba: sobre un panel, o aparte mientras se cambia. Sin la fila
+/// (el calendario se abre también desde la fecha), la barra de estado.
 pub fn draw_row(ui: &mut Ui, st: &mut AppState, body: Rect) {
-    crate::demo::stage(st, |st| taskbar_row(ui, st, body, body.y + TOP_Y));
+    crate::demo::stage(st, |st| {
+        let cy = body.y + TOP_Y;
+        if st.row_shown() {
+            return taskbar_row(ui, st, body, cy);
+        }
+        let pc = pc_battery(st);
+        let bar = device_bar(st, false);
+        status_bar(ui, st, body, cy, status_shift(body.w, pc, false), pc, bar);
+    });
 }
 
 /// La fila de la barra de tareas en su lugar; los dispositivos
@@ -656,7 +668,7 @@ fn taskbar_row(ui: &mut Ui, st: &mut AppState, body: Rect, cy: f32) {
 /// vuelve a la página.
 pub fn panel_arrows(ui: &mut Ui, st: &mut AppState, body: Rect, kind: notchi_core::panels::Kind) {
     let mut ask = None;
-    if kind.in_the_row() {
+    if kind.in_the_row() && st.row_shown() {
         // Cada panel tiene su altura: la flecha se desliza a la mitad del nuevo,
         // y se pulsa en todo el borde. Así se pasa de uno a otro sin perseguirla.
         let secs = if ui.input.calm { 0.0 } else { ARROW_GLIDE_S };

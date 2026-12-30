@@ -33,9 +33,10 @@ impl CacheEntry {
     pub const VERSION: u32 = 1;
     /// Raised whenever the lookup learns to find songs it used to miss
     /// (2: subtitle tags and "Song - Artist" video titles; 3: artists
-    /// joined with "y" and the search by title alone, D119), so misses
-    /// from an older lookup are asked again instead of kept for 3 days.
-    pub const LOOKUP: u32 = 3;
+    /// joined with "y" and the search by title alone, D119; 4: recordings
+    /// of another length), so misses from an older lookup are asked again
+    /// instead of kept for 3 days.
+    pub const LOOKUP: u32 = 4;
 
     pub fn new(record: Option<LrclibRecord>, now: i64) -> Self {
         Self {
@@ -47,11 +48,18 @@ impl CacheEntry {
     }
 }
 
+/// Whether a record settles the lookup of a `playing_s`-second track: nothing
+/// better can turn up. Synced lyrics timed for another recording don't: they
+/// are shown unsynced, and the right ones may be one request further.
+pub fn settles(r: &LrclibRecord, playing_s: u32, browser: bool) -> bool {
+    r.instrumental || (r.has_full_synced() && timing_fits(r.duration, playing_s, browser))
+}
+
 /// Whether `e` can be used without asking LRCLIB again.
-pub fn is_fresh(e: &CacheEntry, now: i64) -> bool {
+pub fn is_fresh(e: &CacheEntry, now: i64, playing_s: u32, browser: bool) -> bool {
     if let Some(r) = &e.record {
-        // Synced lyrics and instrumental flags don't go stale.
-        if r.has_synced() || r.instrumental {
+        // Synced lyrics that fit and instrumental flags don't go stale.
+        if settles(r, playing_s, browser) {
             return true;
         }
     } else if e.lookup < CacheEntry::LOOKUP {
@@ -276,13 +284,14 @@ mod tests {
 
     #[test]
     fn freshness_rules() {
+        let is_fresh = |e: &CacheEntry, now| super::is_fresh(e, now, 200, false);
         let now = 1_800_000_000;
         let day = 24 * 3600;
         let miss = CacheEntry::new(None, now - 2 * day);
         assert!(is_fresh(&miss, now));
         let miss = CacheEntry::new(None, now - 3 * day);
         assert!(!is_fresh(&miss, now));
-        let synced = CacheEntry::new(Some(rec(Some("[00:01.00]x"), None, false)), now - 900 * day);
+        let synced = CacheEntry::new(Some(rec(Some(SYNCED), None, false)), now - 900 * day);
         assert!(is_fresh(&synced, now));
         let instrumental = CacheEntry::new(Some(rec(None, None, true)), now - 900 * day);
         assert!(is_fresh(&instrumental, now));
@@ -301,9 +310,23 @@ mod tests {
         assert!(!is_fresh(&old_miss, now));
         let old_synced = CacheEntry {
             lookup: 0,
-            ..CacheEntry::new(Some(rec(Some("[00:01.00]x"), None, false)), now - day)
+            ..CacheEntry::new(Some(rec(Some(SYNCED), None, false)), now - day)
         };
         assert!(is_fresh(&old_synced, now));
+        // Synced for another recording: as good as plain, and asked again.
+        let other = |age: i64| CacheEntry::new(Some(rec(Some(SYNCED), None, false)), now - age * day);
+        assert!(super::is_fresh(&other(10), now, 260, false));
+        assert!(!super::is_fresh(&other(31), now, 260, false));
+        assert!(super::is_fresh(&other(31), now, 0, false), "unknown length");
+    }
+
+    #[test]
+    fn only_lyrics_that_fit_settle_the_lookup() {
+        let synced = rec(Some(SYNCED), None, false);
+        assert!(settles(&synced, 200, false));
+        assert!(!settles(&synced, 260, false));
+        assert!(!settles(&rec(None, Some("row"), false), 200, false));
+        assert!(settles(&rec(None, None, true), 260, false));
     }
 
     #[test]

@@ -144,7 +144,7 @@ fn load_icon() -> Option<Image> {
 
 /// Abre una dirección del proyecto en el navegador. `shell::open` solo acepta
 /// rutas, a propósito; aquí las direcciones son constantes del programa.
-fn open_web(url: &'static str) {
+pub(super) fn open_web(url: &'static str) {
     use windows::core::{w, HSTRING};
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     use windows::Win32::UI::Shell::ShellExecuteW;

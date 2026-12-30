@@ -824,7 +824,7 @@ pub fn closed_agents_w(st: &AppState) -> f32 {
 pub fn closed_helper_x(st: &AppState, body: Rect, x: f32) -> Option<f32> {
     let w = closed_agents_w(st);
     let from = body.right() - w;
-    (w > 0.0 && !st.settings.minimal && x >= from && x <= body.right()).then(|| x - (from + w / 2.0))
+    (w > 0.0 && x >= from && x <= body.right()).then_some(x - (from + w / 2.0))
 }
 
 /// El ancho de la fila de ayudantes aquí: una sola no necesita el `ALONE_W`
@@ -959,9 +959,10 @@ fn closed_song_active(st: &AppState) -> bool {
 }
 
 /// Si el notch cerrado tiene canción que enseñar (título o carátula): solo
-/// mientras suena, y solo con alguno de sus dos ajustes encendido.
+/// mientras suena, y solo con alguno de sus dos ajustes encendido. En modo
+/// minimalista no hay nada que enseñar.
 pub fn closed_song_area(st: &AppState) -> bool {
-    (st.settings.closed_cover || st.settings.closed_music) && closed_song_active(st)
+    !st.settings.minimal && (st.settings.closed_cover || st.settings.closed_music) && closed_song_active(st)
 }
 
 /// Si los ayudantes dejan sitio a la canción: vienen a ratos y no se quedan.
@@ -976,7 +977,7 @@ fn closed_helpers(st: &AppState) -> bool {
 
 /// Si el título se aparta mientras trabajan los ayudantes (solo queda la
 /// carátula, el ecualizador y ellos).
-fn closed_title_hidden(st: &AppState) -> bool {
+pub fn closed_title_hidden(st: &AppState) -> bool {
     closed_song_area(st) && closed_helpers(st)
 }
 
@@ -1201,6 +1202,12 @@ mod tests {
             &mut st,
         );
         assert!(closed_song_area(&st), "solo la carátula también es canción");
+        st.settings.minimal = true;
+        assert!(
+            !closed_song_area(&st),
+            "el minimalista no enseña nada: los ayudantes salen como siempre"
+        );
+        st.settings.minimal = false;
         st.settings.closed_cover = false;
         assert!(!closed_song_area(&st));
         st.settings.closed_music = true;
