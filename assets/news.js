@@ -24,14 +24,6 @@
     el.closest("a").addEventListener("pointerenter", () => own.burst(kind, "petted"));
     return own;
   });
-  // The timer on its tile runs.
-  const time = document.querySelector(".time");
-  let left = 25 * 60;
-  setInterval(() => {
-    if (document.hidden || calm.matches) return;
-    left = left ? left - 1 : 25 * 60;
-    time.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
-  }, 1000);
   const all = [stage, ...tiles];
   addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") for (const s of all) if (s.seen) s.lookAt(e.clientX, e.clientY);

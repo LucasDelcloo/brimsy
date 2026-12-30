@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Wat is er nieuw in Brimsy</title>
-<meta name="description" content="Nieuw in Brimsy 0.11.0: mannetjes die naspelen wat er gebeurt, je taakbalk in de notch, één klik naar je AI-hulp, en timers.">
+<meta name="description" content="Nieuw in Brimsy 0.11.1: je liedje in de gesloten notch, mannetjes die naspelen wat er gebeurt, je taakbalk in de notch, één klik naar je AI-hulp, en timers.">
 <link rel="canonical" href="https://lucasdelcloo.github.io/brimsy/nl/whats-new.html">
 <link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
 <link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/whats-new.html">
@@ -27,6 +27,9 @@
   <details class="langs">
     <summary aria-label="Taal: Nederlands"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Nederlands<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
+      <li>Brimsy spreekt Vereenvoudigd Chinees</li>
+      <li>Zet één animatie van je mascotte uit</li>
+      <li>Timer en stopwatch</li>
       <li><a href="../whats-new.html" lang="en" hreflang="en">English</a></li>
       <li><a href="../es/whats-new.html" lang="es" hreflang="es">Español</a></li>
       <li><a href="../nl/whats-new.html" lang="nl" hreflang="nl" aria-current="page">Nederlands</a></li>
@@ -37,13 +40,13 @@
 </header>
 <canvas id="stage" aria-hidden="true"></canvas>
 <main id="main">
-  <h1>Brimsy 0.11.0</h1>
+  <h1>Brimsy 0.11.1</h1>
   <p class="lead">Nieuw in 0.10 en 0.11, het belangrijkste eerst. Een tegel brengt je naar de plek waar je het kunt proberen.</p>
   <div class="tiles">
+    <a href="./#part-music" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="boo" data-moment="music"></canvas><i class="said">Paper Lanterns<span>The Example Band</span></i></span><b>Je liedje in de gesloten notch</b><span>De hoes, de titel en de artiest terwijl het speelt, met je AI-hulpen ernaast.</span></a>
     <a href="./#part-plays" style="--c:#ffd3a3"><span class="show" aria-hidden="true"><canvas data-kind="bibi" data-moment="gift"></canvas><canvas data-kind="ollie" data-moment="party"></canvas></span><b>Je mannetje speelt het na</b><span>Een controller, een cadeau, een slaapmasker of koffie, net wat er gebeurt. En zes nieuwe mannetjes.</span></a>
     <a href="./#part-taskbar" style="--c:#cdd8ff"><span class="show" aria-hidden="true"><canvas data-kind="ollie" data-moment="idle"></canvas><i><svg viewBox="0 0 24 24"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.3a3.8 3.8 0 0 1 5 0M12 19.5v.01"/></svg><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9a4 4 0 0 1 0 6M17.8 6.5a7.5 7.5 0 0 1 0 11"/></svg><svg viewBox="0 0 24 24"><path d="M4.5 7h12A1.5 1.5 0 0 1 18 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7zM21 10.5v3"/></svg><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></i></span><b>Je taakbalk in de notch</b><span>Wifi, geluid, batterij en agenda, één veeg verder.</span></a>
     <a href="./#part-team" style="--c:#dccfff"><span class="show" aria-hidden="true"><canvas data-kind="pixel" data-moment="write"></canvas><i class="said">Claude Code<span>schrijft code</span></i></span><b>Meteen naar je AI-hulp</b><span>Klik op zijn mannetje terwijl hij werkt en zijn venster gaat open.</span></a>
-    <a href="./#part-focus" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="bolitas" data-moment="focus"></canvas><i><span class="time" style="color:inherit">25:00</span></i></span><b>Timer en stopwatch</b><span>Op de Pomodoro-pagina, en naast de klok terwijl ze lopen.</span></a>
   </div>
   <section class="group fresh">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c.9 5.3 2.7 7.1 8 8-5.3.9-7.1 2.7-8 8-.9-5.3-2.7-7.1-8-8 5.3-.9 7.1-2.7 8-8z"/></svg>Nieuw</h2>
@@ -57,8 +60,9 @@
       <li>Een melding als een AI-hulp bijna vol zit</li>
       <li>Maak een zip van bestanden op de plank</li>
       <li>Wissel tussen spelers</li>
-      <li>Je eigen tools tonen hoe ver ze zijn</li>
-      <li>Bewaar je instellingen in een bestand</li>
+      <li>Een rustigere Pomodoro-pagina</li>
+      <li>De muziekpagina opent je speler</li>
+      <li>De icoontjes van apps zijn scherp</li>
       <li>Een rondleiding in de echte notch</li>
     </ul>
   </section>

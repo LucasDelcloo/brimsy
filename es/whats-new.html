@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Novedades de Brimsy</title>
-<meta name="description" content="Novedades de Brimsy 0.11.0: mascotas que representan lo que pasa, su barra de tareas en el notch, un clic a su ayudante de IA, y temporizadores.">
+<meta name="description" content="Novedades de Brimsy 0.11.1: su canción en el notch cerrado, mascotas que representan lo que pasa, su barra de tareas en el notch, un clic a su ayudante de IA, y temporizadores.">
 <link rel="canonical" href="https://lucasdelcloo.github.io/brimsy/es/whats-new.html">
 <link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
 <link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/whats-new.html">
@@ -27,6 +27,9 @@
   <details class="langs">
     <summary aria-label="Idioma: Español"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>Español<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
+      <li>Brimsy habla chino simplificado</li>
+      <li>Apague una sola animación de su mascota</li>
+      <li>Temporizador y cronómetro</li>
       <li><a href="../whats-new.html" lang="en" hreflang="en">English</a></li>
       <li><a href="../es/whats-new.html" lang="es" hreflang="es" aria-current="page">Español</a></li>
       <li><a href="../nl/whats-new.html" lang="nl" hreflang="nl">Nederlands</a></li>
@@ -37,13 +40,13 @@
 </header>
 <canvas id="stage" aria-hidden="true"></canvas>
 <main id="main">
-  <h1>Brimsy 0.11.0</h1>
+  <h1>Brimsy 0.11.1</h1>
   <p class="lead">Lo nuevo de 0.10 y 0.11, lo principal primero. Un mosaico le lleva a donde puede probarlo.</p>
   <div class="tiles">
+    <a href="./#part-music" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="boo" data-moment="music"></canvas><i class="said">Paper Lanterns<span>The Example Band</span></i></span><b>Su canción en el notch cerrado</b><span>La carátula, el título y el artista mientras suena, con sus ayudantes de IA al lado.</span></a>
     <a href="./#part-plays" style="--c:#ffd3a3"><span class="show" aria-hidden="true"><canvas data-kind="bibi" data-moment="gift"></canvas><canvas data-kind="ollie" data-moment="party"></canvas></span><b>Su mascota lo representa</b><span>Un mando, un regalo, un antifaz o un café, según lo que pase. Y hay seis mascotas nuevas.</span></a>
     <a href="./#part-taskbar" style="--c:#cdd8ff"><span class="show" aria-hidden="true"><canvas data-kind="ollie" data-moment="idle"></canvas><i><svg viewBox="0 0 24 24"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.3a3.8 3.8 0 0 1 5 0M12 19.5v.01"/></svg><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9a4 4 0 0 1 0 6M17.8 6.5a7.5 7.5 0 0 1 0 11"/></svg><svg viewBox="0 0 24 24"><path d="M4.5 7h12A1.5 1.5 0 0 1 18 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7zM21 10.5v3"/></svg><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></i></span><b>Su barra de tareas en el notch</b><span>Wi-Fi, sonido, batería y calendario, a un gesto de distancia.</span></a>
     <a href="./#part-team" style="--c:#dccfff"><span class="show" aria-hidden="true"><canvas data-kind="pixel" data-moment="write"></canvas><i class="said">Claude Code<span>escribe código</span></i></span><b>Directo a su ayudante de IA</b><span>Haga clic en su mascota mientras trabaja y se abre su ventana.</span></a>
-    <a href="./#part-focus" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="bolitas" data-moment="focus"></canvas><i><span class="time" style="color:inherit">25:00</span></i></span><b>Temporizador y cronómetro</b><span>En la página Pomodoro, y junto a la hora mientras corren.</span></a>
   </div>
   <section class="group fresh">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c.9 5.3 2.7 7.1 8 8-5.3.9-7.1 2.7-8 8-.9-5.3-2.7-7.1-8-8 5.3-.9 7.1-2.7 8-8z"/></svg>Nuevo</h2>
@@ -57,8 +60,9 @@
       <li>Un aviso si un ayudante está casi lleno</li>
       <li>Haga un zip con archivos del estante</li>
       <li>Cambie de un reproductor a otro</li>
-      <li>Sus herramientas dicen cuánto llevan</li>
-      <li>Guarde sus ajustes en un archivo</li>
+      <li>Una página Pomodoro más tranquila</li>
+      <li>La página Música abre el reproductor</li>
+      <li>Los iconos de las apps se ven nítidos</li>
       <li>Una visita guiada en el notch de verdad</li>
     </ul>
   </section>
