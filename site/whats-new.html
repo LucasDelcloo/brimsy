@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>What's new in Brimsy</title>
-<meta name="description" content="What is new in Brimsy 0.11: mascots that act out what happens, your taskbar in the notch, a click to your AI helper, and timers.">
+<meta name="description" content="What is new in Brimsy 0.11.2: your song in the closed notch, mascots that act out what happens, your taskbar in the notch, a click to your AI helper, and timers.">
 <link rel="canonical" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
 <link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/whats-new.html">
 <link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/whats-new.html">
@@ -27,6 +27,9 @@
   <details class="langs">
     <summary aria-label="Language: English"><svg class="globe" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg>English<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></summary>
     <ul>
+      <li>Brimsy speaks Simplified Chinese</li>
+      <li>Switch off one animation of your mascot</li>
+      <li>Timer and stopwatch</li>
       <li><a href="whats-new.html" lang="en" hreflang="en" aria-current="page">English</a></li>
       <li><a href="es/whats-new.html" lang="es" hreflang="es">Español</a></li>
       <li><a href="nl/whats-new.html" lang="nl" hreflang="nl">Nederlands</a></li>
@@ -37,13 +40,13 @@
 </header>
 <canvas id="stage" aria-hidden="true"></canvas>
 <main id="main">
-  <h1>Brimsy 0.11</h1>
+  <h1>Brimsy 0.11.2</h1>
   <p class="lead">What 0.10 and 0.11 brought, the main things first. A tile takes you to where you can try it.</p>
   <div class="tiles">
+    <a href="./#part-music" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="boo" data-moment="music"></canvas><i class="said">Paper Lanterns<span>The Example Band</span></i></span><b>Your song in the closed notch</b><span>The cover, the title and the artist while it plays, with your AI helpers beside it.</span></a>
     <a href="./#part-plays" style="--c:#ffd3a3"><span class="show" aria-hidden="true"><canvas data-kind="bibi" data-moment="gift"></canvas><canvas data-kind="ollie" data-moment="party"></canvas></span><b>Your mascot acts it out</b><span>A controller, a present, a sleep mask or a coffee, whatever happens. And six new mascots.</span></a>
     <a href="./#part-taskbar" style="--c:#cdd8ff"><span class="show" aria-hidden="true"><canvas data-kind="ollie" data-moment="idle"></canvas><i><svg viewBox="0 0 24 24"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.3a3.8 3.8 0 0 1 5 0M12 19.5v.01"/></svg><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9a4 4 0 0 1 0 6M17.8 6.5a7.5 7.5 0 0 1 0 11"/></svg><svg viewBox="0 0 24 24"><path d="M4.5 7h12A1.5 1.5 0 0 1 18 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7zM21 10.5v3"/></svg><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></i></span><b>Your taskbar in the notch</b><span>Wi-Fi, sound, battery and calendar, one swipe away.</span></a>
     <a href="./#part-team" style="--c:#dccfff"><span class="show" aria-hidden="true"><canvas data-kind="pixel" data-moment="write"></canvas><i class="said">Claude Code<span>is writing code</span></i></span><b>Straight to your AI helper</b><span>Click its mascot while it works, and its window opens.</span></a>
-    <a href="./#part-focus" style="--c:#c5ecd0"><span class="show" aria-hidden="true"><canvas data-kind="bolitas" data-moment="focus"></canvas><i><span class="time" style="color:inherit">25:00</span></i></span><b>Timer and stopwatch</b><span>On the Pomodoro page, and beside the clock while they run.</span></a>
   </div>
   <section class="group fresh">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c.9 5.3 2.7 7.1 8 8-5.3.9-7.1 2.7-8 8-.9-5.3-2.7-7.1-8-8 5.3-.9 7.1-2.7 8-8z"/></svg>New</h2>
@@ -57,8 +60,9 @@
       <li>A notice when a helper is nearly full</li>
       <li>Zip files on the Shelf</li>
       <li>Switch between players</li>
-      <li>Your own tools show how far they are</li>
-      <li>Save your settings to a file</li>
+      <li>A calmer Pomodoro page</li>
+      <li>The Music page opens your player</li>
+      <li>The icons of apps are sharp</li>
       <li>A tour in the real notch</li>
     </ul>
   </section>
@@ -75,11 +79,11 @@
   <section class="group fixed">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Fixed</h2>
     <ul>
-      <li>With two players open, the latest one shows</li>
-      <li>Glass comes back after a rotated display</li>
-      <li>Your keyboard's microphone key always shows</li>
-      <li>A tool that is done no longer looks busy</li>
-      <li>An event in two calendars shows once</li>
+      <li>Click a helper beside the song again</li>
+      <li>Colored text reads well on a light notch</li>
+      <li>Minimal stays minimal while music plays</li>
+      <li>The calendar behind the date stays open</li>
+      <li>Lyrics fit the recording you play</li>
     </ul>
   </section>
   </div>
