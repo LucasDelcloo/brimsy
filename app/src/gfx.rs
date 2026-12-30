@@ -2078,7 +2078,8 @@ impl<'a> Canvas<'a> {
         accented(c, self.g.accent)
     }
 
-    /// Los colores de otro estilo, hasta que se devuelva el que había.
+    /// Los colores de otro estilo, hasta que se devuelva el que había. Al
+    /// dibujar, mejor `Ui::in_look` o `Ui::own_colors`, que lo devuelven solos.
     pub fn swap_look(&mut self, look: Look) -> Look {
         std::mem::replace(&mut self.g.look, look)
     }

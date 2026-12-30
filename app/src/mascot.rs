@@ -23,7 +23,6 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::ui::Ui;
 use notchi_core::geom::{palette, Color, Point, Rect};
-use notchi_core::look;
 use notchi_core::mascot::{Extra, Pose};
 use notchi_core::settings::{MascotKind, MascotLook, MascotTint};
 use notchi_core::settings_theme::{readable, readable_on};
@@ -408,23 +407,21 @@ fn draw_face(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: Mascot
         // Estas van rellenas, con sus propios colores: los mismos en un notch
         // claro que en uno oscuro.
         _ => {
-            let before = ui.c.swap_look(look::CLASSIC);
-            outlined(ui, before.light, |ui| match kind {
-                MascotKind::Kero => kero::draw(ui, c, pose, tint),
-                MascotKind::Ollie => ollie::draw(ui, c, pose, tint),
-                MascotKind::Nimbi => nimbi::draw(ui, c, pose, tint, before.light),
-                MascotKind::Puas => puas::draw(ui, c, pose, tint),
-                MascotKind::Pinza => pinza::draw(ui, c, pose, tint),
-                _ => bibi::draw(ui, c, pose, tint, before.light),
+            ui.own_colors(|ui, light| {
+                outlined(ui, light, |ui| match kind {
+                    MascotKind::Kero => kero::draw(ui, c, pose, tint),
+                    MascotKind::Ollie => ollie::draw(ui, c, pose, tint),
+                    MascotKind::Nimbi => nimbi::draw(ui, c, pose, tint, light),
+                    MascotKind::Puas => puas::draw(ui, c, pose, tint),
+                    MascotKind::Pinza => pinza::draw(ui, c, pose, tint),
+                    _ => bibi::draw(ui, c, pose, tint, light),
+                })
             });
-            ui.c.swap_look(before);
         }
     }
     if let Some(worn) = pose.wear {
         // De los mismos colores en un notch claro que en uno oscuro.
-        let before = ui.c.swap_look(look::CLASSIC);
-        wear::draw(ui, c, &pose, kind, worn, before.light);
-        ui.c.swap_look(before);
+        ui.own_colors(|ui, light| wear::draw(ui, c, &pose, kind, worn, light));
     }
     if pose.asleep > 0.99 {
         let st = TextStyle::new(8.0).color(Color::white(0.6));

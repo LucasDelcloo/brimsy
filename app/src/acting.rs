@@ -295,20 +295,20 @@ pub fn draw_parcel(ui: &mut Ui, body: Rect, face: Point, pose: &Pose, play: Play
     let (w, h) = (SIZE.0 * p.size, SIZE.1 * p.size);
     let r = Rect::from_center(c, w, h);
     // Un borde oscuro la separa de la cara.
-    let before = ui.c.swap_look(notchi_core::look::CLASSIC);
-    ui.c.fill_rrect(r.inset(-1.2, -1.2), 2.8, Color::black(1.0));
-    ui.c.fill_rrect(r, 1.8 * p.size, Color::hex(0xFF9F0A));
-    for i in 0..3 {
-        let y = r.y + h * (0.28 + 0.22 * i as f32);
-        let right = if i == 2 { 0.55 } else { 0.78 };
-        ui.c.line(
-            Point::new(r.x + 0.22 * w, y),
-            Point::new(r.x + right * w, y),
-            Color::hex(0xFFF3DC),
-            p.size,
-        );
-    }
-    ui.c.swap_look(before);
+    ui.own_colors(|ui, _| {
+        ui.c.fill_rrect(r.inset(-1.2, -1.2), 2.8, Color::black(1.0));
+        ui.c.fill_rrect(r, 1.8 * p.size, Color::hex(0xFF9F0A));
+        for i in 0..3 {
+            let y = r.y + h * (0.28 + 0.22 * i as f32);
+            let right = if i == 2 { 0.55 } else { 0.78 };
+            ui.c.line(
+                Point::new(r.x + 0.22 * w, y),
+                Point::new(r.x + right * w, y),
+                Color::hex(0xFFF3DC),
+                p.size,
+            );
+        }
+    });
 }
 
 /// Un aviso del sistema que da la mascota: ella, lo que pasó y, a la derecha,

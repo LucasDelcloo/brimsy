@@ -832,11 +832,7 @@ pub(super) fn progress_line(ui: &mut Ui, st: &mut AppState, c: Point) {
     ui.c.fill_rrect(r, LINE.1 / 2.0, Color::white(0.14));
     // Nunca menos que un punto.
     let to = tour.progress(super::bits(&st.settings.pages));
-    let secs = if ui.input.calm { 0.0 } else { LOW_S };
-    let (k, moving) = st.ui.tour.done.toward(to, secs, ui.now);
-    if moving {
-        ui.request_anim();
-    }
+    let k = ui.glide(&mut st.ui.tour.done, to, LOW_S);
     ui.c.fill_rrect(
         Rect::new(r.x, r.y, LINE.1 + (LINE.0 - LINE.1) * k, LINE.1),
         LINE.1 / 2.0,

@@ -45,15 +45,6 @@ const TIMER_PLAY_X: f32 = 310.0;
 /// Lo que tarda la página en pasar de elegir a contar.
 const START_S: f64 = 0.22;
 
-/// Lo que tarda algo en llegar a su sitio: sin animaciones, nada.
-fn pace(ui: &Ui, secs: f64) -> f64 {
-    if ui.input.calm {
-        0.0
-    } else {
-        secs
-    }
-}
-
 /// Lo que se mueve en la página.
 #[derive(Debug, Default)]
 pub struct ClocksUi {
@@ -78,11 +69,8 @@ impl ClocksUi {
     pub fn reset(&mut self, ui: &mut Ui, id: WidgetId, body: Rect, any: bool) -> bool {
         // El de otra página no se va ni entra: está o no está.
         let same = std::mem::replace(&mut self.reset_of, id) == id;
-        let secs = if same { pace(ui, STEP_S) } else { 0.0 };
-        let (seen, moving) = self.reset.toward(if any { 1.0 } else { 0.0 }, secs, ui.now);
-        if moving {
-            ui.request_anim();
-        }
+        let secs = if same { STEP_S } else { 0.0 };
+        let seen = ui.glide(&mut self.reset, if any { 1.0 } else { 0.0 }, secs);
         if seen <= 0.0 {
             return false;
         }
@@ -101,11 +89,7 @@ impl ClocksUi {
 
     /// Lo anchas que van las píldoras de las fases, camino de `to`.
     pub fn phase_width(&mut self, ui: &mut Ui, to: f32) -> f32 {
-        let (wide, moving) = self.phases.toward(to, pace(ui, TAB_S), ui.now);
-        if moving {
-            ui.request_anim();
-        }
-        wide
+        ui.glide(&mut self.phases, to, TAB_S)
     }
 }
 
@@ -158,10 +142,7 @@ fn tabs(ui: &mut Ui, st: &mut AppState, body: Rect) -> f32 {
         crate::tips::tip(ui, id, r, || name.to_string());
     }
     // El resalte va de uno a otro, y de un color al otro.
-    let (t, moving) = st.ui.clocks.tab.toward(st.clocks.chosen.index() as f32, pace(ui, TAB_S), ui.now);
-    if moving {
-        ui.request_anim();
-    }
+    let t = ui.glide(&mut st.ui.clocks.tab, st.clocks.chosen.index() as f32, TAB_S);
     ui.c.fill_rrect(all, TAB.1 / 2.0, palette::SURFACE);
     let color = Color::lerp(faces[t.floor() as usize].2, faces[t.ceil() as usize].2, t.fract());
     ui.c.fill_rrect(spot(t).inset(1.5, 1.5), TAB.1 / 2.0 - 1.5, color.with_alpha(0.24));
@@ -196,10 +177,7 @@ fn draw_timer(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     // Empezada la cuenta, la duración ya no se toca: los de quitar y poner y la
     // tira se van, y el de pausar se queda solo en el centro.
-    let (seen, moving) = st.ui.clocks.setting.toward(if free { 1.0 } else { 0.0 }, pace(ui, START_S), ui.now);
-    if moving {
-        ui.request_anim();
-    }
+    let seen = ui.glide(&mut st.ui.clocks.setting, if free { 1.0 } else { 0.0 }, START_S);
     if seen > 0.0 {
         let (alpha, hits) = (ui.c.alpha(), ui.hits.len());
         ui.c.set_alpha(alpha * seen);
@@ -249,13 +227,8 @@ fn strip(ui: &mut Ui, s: &mut ClocksUi, r: Rect, minutes: u32, color: Color) -> 
     let chosen = PRESETS.iter().position(|m| *m == minutes);
     // Con otra duración el resalte se apaga donde estaba.
     s.preset_last = chosen.unwrap_or(s.preset_last);
-    let (t, sliding) = s.preset.toward(s.preset_last as f32, pace(ui, TAB_S), ui.now);
-    let (lit, fading) = s
-        .preset_seen
-        .toward(if chosen.is_some() { 1.0 } else { 0.0 }, pace(ui, STEP_S), ui.now);
-    if sliding || fading {
-        ui.request_anim();
-    }
+    let t = ui.glide(&mut s.preset, s.preset_last as f32, TAB_S);
+    let lit = ui.glide(&mut s.preset_seen, if chosen.is_some() { 1.0 } else { 0.0 }, STEP_S);
     ui.c.fill_rrect(r, r.h / 2.0, palette::SURFACE);
     if lit > 0.0 {
         ui.c.fill_rrect(spot(t).inset(1.5, 1.5), r.h / 2.0 - 1.5, color.with_alpha(0.24 * lit));

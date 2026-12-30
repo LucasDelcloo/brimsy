@@ -513,11 +513,8 @@ fn bar(ui: &mut Ui, r: Rect, k: f32, ink: Color) {
 /// llena no es una mala noticia. Después de `face`, que es quien la apunta.
 fn progress_bar(ui: &mut Ui, au: &mut AgentsUi, one: &One, r: Rect, share: f32) {
     let glide = au.faces.iter_mut().find(|f| f.spot == one.spot()).map(|f| &mut f.bar);
-    let (at, moving) = glide.map_or((share, false), |g| g.toward(share, GLIDE_S, ui.now));
-    if moving && !ui.input.calm {
-        ui.request_anim();
-    }
-    bar(ui, r, if ui.input.calm { share } else { at }, Color::white(0.85));
+    let at = glide.map_or(share, |g| ui.glide(g, share, GLIDE_S));
+    bar(ui, r, at, Color::white(0.85));
 }
 
 /// Lo mismo de cerca, con su cifra, y debajo con qué está.

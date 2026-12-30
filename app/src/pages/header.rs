@@ -351,7 +351,7 @@ pub fn dot_lefts(cx: f32, widths: &[f32]) -> Vec<f32> {
 /// siempre (±90 dp alrededor de los puntos) o, si la barra de `pages`
 /// páginas y el engranaje es más ancha, toda la barra con su fondo. Si no,
 /// ir al engranaje o al primer icono la cerraba.
-fn dots_hover_zone(body: Rect, pages: usize) -> Rect {
+pub(crate) fn dots_hover_zone(body: Rect, pages: usize) -> Rect {
     let (hw, hh) = DOTS_HOVER_HALF;
     let r = icon_bar_rects(0.0, 0.0, pages);
     let bar_half = r[r.len() - 1].right() + 6.0;
@@ -409,12 +409,8 @@ fn draw_header(ui: &mut Ui, st: &mut AppState, body: Rect, lyrics: bool) {
     let k = if st.settings.taskbar_row || st.row_in_bar {
         1.0
     } else {
-        let secs = if ui.input.calm { 0.0 } else { LEND_S };
-        let (k, moving) = st.ui.header.lent.toward(st.row_shown() as u8 as f32, secs, ui.now);
-        if moving {
-            ui.request_anim();
-        }
-        k
+        let to = st.row_shown() as u8 as f32;
+        ui.glide(&mut st.ui.header.lent, to, LEND_S)
     };
     let row = k >= 0.5 && !lyrics;
     let lift = if lyrics {
@@ -671,11 +667,7 @@ pub fn panel_arrows(ui: &mut Ui, st: &mut AppState, body: Rect, kind: notchi_cor
     if kind.in_the_row() && st.row_shown() {
         // Cada panel tiene su altura: la flecha se desliza a la mitad del nuevo,
         // y se pulsa en todo el borde. Así se pasa de uno a otro sin perseguirla.
-        let secs = if ui.input.calm { 0.0 } else { ARROW_GLIDE_S };
-        let (y, moving) = st.ui.header.panel_arrows_y.toward(body.center().y, secs, ui.now);
-        if moving {
-            ui.request_anim();
-        }
+        let y = ui.glide(&mut st.ui.header.panel_arrows_y, body.center().y, ARROW_GLIDE_S);
         let (top, h) = (body.y + 2.0 * TOP_Y, (body.h - 4.0 * TOP_Y).max(ARROW.1));
         for (i, x) in [body.x + ARROW_X, body.right() - ARROW_X].into_iter().enumerate() {
             let zone = Rect::new(x - ARROW.0 / 2.0, top, ARROW.0, h);

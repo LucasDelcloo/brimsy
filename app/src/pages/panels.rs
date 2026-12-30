@@ -1087,13 +1087,9 @@ fn devices(
     let view = rows.begin(ui, r, ROW, &edges, |i| !all[i].current || open.is_some());
     let now = all.iter().position(|o| o.current);
     if let Some((i, look)) = now.and_then(|i| Some((i, view.row(i)?))) {
-        let secs = if ui.input.calm { 0.0 } else { BED_S };
-        let (y, moving) = bed.toward(edges[i], secs, ui.now);
+        let y = ui.glide(bed, edges[i], BED_S);
         let b = Rect::new(look.r.x, look.r.y + y - edges[i], look.r.w, ROW).inset(0.0, 1.0);
         ui.c.fill_rrect(b, 8.0, color.mul_alpha(0.16 * look.shown));
-        if moving {
-            ui.request_anim();
-        }
     }
     let mut picked = None;
     for (i, o) in all.iter().enumerate() {

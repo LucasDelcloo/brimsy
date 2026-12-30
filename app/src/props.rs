@@ -5,7 +5,6 @@ use crate::gfx::Canvas;
 use crate::icons::Icon;
 use crate::ui::Ui;
 use notchi_core::geom::{palette, Color, Point, Rect};
-use notchi_core::look;
 use notchi_core::mascot::Pose;
 use notchi_core::scenes::{curl, puff, Prop};
 use notchi_core::svgpath::Seg;
@@ -56,8 +55,7 @@ fn block(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color) {
 /// Dibuja `prop`. `c` es el centro de la escena: el del aviso, el de la cara o,
 /// en el despertador y el café, el del propio objeto.
 pub fn draw(ui: &mut Ui, c: Point, prop: Prop, pose: &Pose, room_h: f32) {
-    let before = ui.c.swap_look(look::CLASSIC);
-    match prop {
+    ui.own_colors(|ui, light| match prop {
         Prop::Pad { shown, up, turn } => {
             // Se agacha con ella, a su escala.
             const K: f32 = 1.22;
@@ -73,9 +71,8 @@ pub fn draw(ui: &mut Ui, c: Point, prop: Prop, pose: &Pose, room_h: f32) {
         Prop::Confetti(t) => confetti(ui, c, t),
         Prop::Alarm { swing, ring } => placed(ui, c, 0.16 * swing, 1.0, |ui| alarm(ui, ring)),
         Prop::Wind { at, shown } => wind(ui, c, at, shown),
-        Prop::Coffee { at, steam } => placed(ui, c, 0.0, 1.0, |ui| coffee(ui, at, steam, before.light)),
-    }
-    ui.c.swap_look(before);
+        Prop::Coffee { at, steam } => placed(ui, c, 0.0, 1.0, |ui| coffee(ui, at, steam, light)),
+    });
 }
 
 fn pad(ui: &mut Ui) {
@@ -206,18 +203,18 @@ fn coffee(ui: &mut Ui, at: f32, steam: f32, light: bool) {
 
 /// Lo que se suelta en el Estante, una caja.
 pub fn draw_box(ui: &mut Ui, at: Point, k: f32, turn: f32, shown: f32) {
-    let before = ui.c.swap_look(look::CLASSIC);
-    faded(ui, shown, |ui| {
-        placed(ui, at, turn, k, |ui| {
-            let c = &mut *ui.c;
-            block(c, 0.0, 0.0, 21.0, 17.0, 3.5, Color::black(1.0));
-            block(c, 0.0, 0.0, 19.0, 15.0, 2.8, Color::hex(0xD98C42));
-            c.fill_rrect(Rect::new(-9.5, -7.5, 19.0, 4.5), 2.0, Color::hex(0xE8A55D));
-            c.fill_rrect(Rect::new(-2.4, -7.5, 4.8, 15.0), 0.8, Color::hex(0xF7E3C6));
-            c.line(p(-9.5, -3.0), p(9.5, -3.0), Color::black(0.22), 1.0);
-        });
+    ui.own_colors(|ui, _| {
+        faded(ui, shown, |ui| {
+            placed(ui, at, turn, k, |ui| {
+                let c = &mut *ui.c;
+                block(c, 0.0, 0.0, 21.0, 17.0, 3.5, Color::black(1.0));
+                block(c, 0.0, 0.0, 19.0, 15.0, 2.8, Color::hex(0xD98C42));
+                c.fill_rrect(Rect::new(-9.5, -7.5, 19.0, 4.5), 2.0, Color::hex(0xE8A55D));
+                c.fill_rrect(Rect::new(-2.4, -7.5, 4.8, 15.0), 0.8, Color::hex(0xF7E3C6));
+                c.line(p(-9.5, -3.0), p(9.5, -3.0), Color::black(0.22), 1.0);
+            });
+        })
     });
-    ui.c.swap_look(before);
 }
 
 /// La luz de la cámara (verde) o del micrófono (naranja), que late mientras

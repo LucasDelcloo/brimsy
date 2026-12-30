@@ -9,8 +9,9 @@
 
 use crate::gfx::{Align, Canvas, TextStyle, Weight};
 use crate::icons::Icon;
-use notchi_core::fade::{Fades, HOVER_S, PRESS_S, RELEASE_S, SWITCH_S};
+use notchi_core::fade::{Fades, Glide, HOVER_S, PRESS_S, RELEASE_S, SWITCH_S};
 use notchi_core::geom::{lerp, palette, Color, Point, Rect};
+use notchi_core::look::{self, Look};
 use notchi_core::memo::Memo;
 use notchi_core::textedit::{cluster_starts, index_at_x, scroll_to_show, Motion, TextEdit};
 
@@ -414,6 +415,32 @@ impl<'a, 'g> Ui<'a, 'g> {
         let (v, moving) = self.input.fades.toward(key, rest, to, secs, self.now);
         self.animating |= moving;
         v
+    }
+
+    /// Slide `g` to `to` over `secs` and ask for frames until it is there;
+    /// with animations off it is there at once. What slides on a page goes
+    /// through here, so neither can be forgotten.
+    pub fn glide(&mut self, g: &mut Glide, to: f32, secs: f64) -> f32 {
+        let secs = if self.input.calm { 0.0 } else { secs };
+        let (v, moving) = g.toward(to, secs, self.now);
+        self.animating |= moving;
+        v
+    }
+
+    /// Run `f` with the colours of another look, and put back the one there was.
+    pub fn in_look<R>(&mut self, look: Look, f: impl FnOnce(&mut Self) -> R) -> R {
+        let before = self.c.swap_look(look);
+        let r = f(self);
+        self.c.swap_look(before);
+        r
+    }
+
+    /// Run `f` painting colours as they are given: a drawing with its own is
+    /// the same on a light notch as on a dark one. `f` is told whether the
+    /// notch is light, for what would get lost on it.
+    pub fn own_colors<R>(&mut self, f: impl FnOnce(&mut Self, bool) -> R) -> R {
+        let light = self.c.look().light;
+        self.in_look(look::CLASSIC, |ui| f(ui, light))
     }
 
     /// How a button answers the pointer: the highlight fades in and out, and

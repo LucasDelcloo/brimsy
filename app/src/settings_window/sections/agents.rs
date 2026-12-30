@@ -27,9 +27,9 @@ fn more_of(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, h: notch
         // el notch claro.
         use notchi_core::look;
         let ink = if ctl.c().window.r > 0.5 { look::LIGHT } else { look::CLASSIC };
-        let before = ui.c.swap_look(ink);
-        crate::mascot::draw_look(ui, r, notchi_core::mascot::Pose::awake(), mine.kind, mine.tint);
-        ui.c.swap_look(before);
+        ui.in_look(ink, |ui| {
+            crate::mascot::draw_look(ui, r, notchi_core::mascot::Pose::awake(), mine.kind, mine.tint)
+        });
         let button = Rect::new(slot.right() - BUTTON_W, slot.y, BUTTON_W, slot.h);
         let id = wid_n("set.agents.mascot", h as u64);
         if link_button(ui, ctl, id, button, t!("Personalizar", "Personalize")) {
