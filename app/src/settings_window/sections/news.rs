@@ -431,4 +431,16 @@ mod tests {
             "versión nueva: repase las casillas y la lista, y ponga aquí su número"
         );
     }
+
+    /// Lo que Windows enseña en las propiedades del archivo.
+    #[test]
+    fn the_file_says_this_version_everywhere() {
+        let v = env!("CARGO_PKG_VERSION");
+        let rc = include_str!("../../../res/brimsy.rc");
+        let commas = format!("{},0", v.replace('.', ","));
+        assert!(rc.contains(&format!("\nFILEVERSION {commas}")), "FILEVERSION");
+        assert!(rc.contains(&format!("\nPRODUCTVERSION {commas}")), "PRODUCTVERSION");
+        assert_eq!(rc.matches(&format!("\"{v}\\0\"")).count(), 2, "FileVersion y ProductVersion");
+        assert!(include_str!("../../../res/brimsy.manifest").contains(&format!("version=\"{v}.0\"")));
+    }
 }
