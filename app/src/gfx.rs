@@ -1136,7 +1136,7 @@ impl Gfx {
     }
 
     fn paint_text(&self, c: Color) -> Color {
-        accented(self.look.paint_text(c), self.accent)
+        self.look.legible(accented(self.look.paint_text(c), self.accent))
     }
 
     /// Paint with `look` from the next frame on.

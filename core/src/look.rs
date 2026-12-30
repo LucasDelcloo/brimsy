@@ -77,6 +77,25 @@ impl Look {
         self.map(c)
     }
 
+    /// `c`, un color de texto o de icono ya traducido, donde se lea: sobre
+    /// claro, el naranja o el verde del notch negro se pierden, y se oscurecen
+    /// sin cambiar de tono. Lo gris ya es tinta, o va encima de un color.
+    pub fn legible(&self, c: Color) -> Color {
+        /// Lo que pide un texto pequeño (WCAG AA).
+        const TEXT: f32 = 4.5;
+        let most = c.r.max(c.g).max(c.b);
+        if !self.light || most - c.r.min(c.g).min(c.b) < 0.1 {
+            return c;
+        }
+        let ground = self.ground.with_alpha(1.0);
+        let reads = |k: f32| {
+            let dark = Color::rgba(c.r * k, c.g * k, c.b * k, 1.0);
+            (crate::settings_theme::contrast(dark, ground) >= TEXT).then_some(dark.with_alpha(c.a))
+        };
+        // De 5 en 5 %: a ojo no se nota el escalón.
+        (0..=20).find_map(|i| reads(1.0 - 0.05 * i as f32)).unwrap_or(c)
+    }
+
     fn map(&self, c: Color) -> Color {
         if self.ground == CLASSIC.ground && self.ink == CLASSIC.ink {
             return c;
@@ -155,6 +174,36 @@ mod tests {
                 assert!(contrast(ink, bg) >= 4.5, "{look:?} sobre {behind:?}: {}", contrast(ink, bg));
             }
         }
+    }
+
+    #[test]
+    fn colored_text_reads_on_a_light_notch() {
+        use crate::settings_theme::contrast;
+        let ground = LIGHT.ground.with_alpha(1.0);
+        for c in [
+            palette::GREEN,
+            palette::ORANGE,
+            palette::RED,
+            palette::BLUE,
+            palette::CYAN,
+            palette::PURPLE,
+            palette::YELLOW,
+            palette::FOCUS,
+            palette::BREAK,
+            palette::WATER,
+        ] {
+            let ink = LIGHT.legible(c);
+            assert!(contrast(ink, ground) >= 4.5, "{c:?}: {}", contrast(ink, ground));
+            // El mismo tono: el canal que manda sigue mandando.
+            assert_eq!((c.r > c.g, c.g > c.b), (ink.r > ink.g, ink.g > ink.b), "{c:?}");
+            assert_eq!(CLASSIC.legible(c), c);
+            assert_eq!(SMOKE.legible(c), c);
+        }
+        // Lo que va encima de un color, y la tinta, se quedan.
+        for c in [palette::ON_ACCENT, palette::ON_ACCENT_DARK, LIGHT.ink] {
+            assert_eq!(LIGHT.legible(c), c);
+        }
+        assert_eq!(LIGHT.legible(palette::ORANGE.with_alpha(0.5)).a, 0.5);
     }
 
     #[test]

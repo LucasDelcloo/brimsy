@@ -26,6 +26,8 @@ const SURE: Text = Text::new("¿Eliminar?", "Delete?");
 /// Contador, campo y filas (dp, relativos al cuerpo de 420×140).
 const COUNTER: (f32, f32, f32, f32) = (40.0, 40.0, 64.0, 22.0);
 const COUNTER_SIZE: f32 = 11.5;
+/// Lo que queda al menos entre el contador y el campo.
+const COUNTER_GAP: f32 = 12.0;
 const FIELD: (f32, f32, f32, f32) = (108.0, 40.0, 164.0, 22.0);
 const PLANNER_PILL: (f32, f32, f32, f32) = (278.0, 40.0, 102.0, 22.0);
 const ROWS: (f32, f32, f32, f32) = (40.0, 66.0, 340.0, 60.0);
@@ -372,19 +374,27 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // Con 200 abiertas no cabe otra: el contador lo dice y el campo conserva
     // lo escrito (D72).
     let full = st.store.todo.open_count() >= MAX_OPEN;
-    if full {
-        let st = TextStyle::new(COUNTER_SIZE).color(palette::RED);
-        ui.c.text(&format!("{FULL} ({MAX_OPEN})"), at(COUNTER), &st);
+    let (count, ink) = if full {
+        (format!("{FULL} ({MAX_OPEN})"), palette::RED)
     } else {
         let todo = &st.store.todo;
         let (done, total) = *st.ui.todo.counter.get((st.store_rev, today), || todo.counter(today));
-        let counter = TextStyle::new(COUNTER_SIZE).color(palette::TEXT_DIM);
-        ui.c.text(&format!("{done}/{total} {TODAY}"), at(COUNTER), &counter);
-    }
+        (format!("{done}/{total} {TODAY}"), palette::TEXT_DIM)
+    };
+    let counter = TextStyle::new(COUNTER_SIZE).color(ink);
+    let (count_w, _) = ui.c.measure(&count, &counter, FIELD.2);
+    ui.c.text(
+        &count,
+        at((COUNTER.0, COUNTER.1, COUNTER.2.max(count_w + 2.0), COUNTER.3)),
+        &counter,
+    );
+    // "10/12 vandaag" es más largo que "10/12 hoy": el campo le deja sitio.
+    let field_x = FIELD.0.max((COUNTER.0 + count_w + COUNTER_GAP).ceil());
+    let field = (field_x, FIELD.1, FIELD.0 + FIELD.2 - field_x, FIELD.3);
 
     // Apuntar al vuelo: a hoy, o a "No date" si empieza por `-`; el campo
     // se queda listo para la siguiente.
-    let field = ui.text_field(wid("todo.add"), at(FIELD), &mut st.ui.todo.add_buf, &ADD_PLACEHOLDER, MAX_TITLE);
+    let field = ui.text_field(wid("todo.add"), at(field), &mut st.ui.todo.add_buf, &ADD_PLACEHOLDER, MAX_TITLE);
     if field.submitted && !full {
         if let Some((title, no_date)) = parse_quick_add(&st.ui.todo.add_buf) {
             let date = (!no_date).then_some(today);

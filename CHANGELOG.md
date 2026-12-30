@@ -13,7 +13,8 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Lyrics timed for another recording of a song no longer stand in the way of the ones that fit, and an answer cut short by LRCLIB or your connection is asked again instead of kept for a month.
 - A running timer no longer wakes Brimsy every second behind a panel, the planner or the lock screen.
 - Settings: emoji and Asian input methods work in its text fields, the text cursor looks like one, a search result on another page is marked when you get there, and *All the details* opens the changelog.
-- A light notch: the coffee cup, the camera and the falling download keep an edge you can see.
+- A light notch: the coffee cup, the camera and the falling download keep an edge you can see, and green, orange and other colored text is dark enough to read.
+- The To-do page: the field to add a task makes room for the count of today, which touched it in Dutch.
 - One AI helper beside the song has its own mascot and color again, and the line that shows how far your own tool is stays while music plays.
 - The mascot's answers to shortcuts also come out in French and Spanish: the notch grows with longer words.
 - The bar on top asks for its place again when Windows Explorer restarts, and the hand shows over its buttons.
