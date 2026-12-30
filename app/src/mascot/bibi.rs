@@ -33,7 +33,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint, light: bool) {
             Seg::ArcTo(rx, ry, turn.to_degrees(), false, true, from.0, from.1),
             Seg::Close,
         ];
-        ui.c.path(&shape, Some(wing.with_alpha(0.84)), None);
+        silhouette(ui, Shape::Path(&shape, true, None), wing.with_alpha(0.84));
         let tip = Point::new(
             c.x + side * (7.2 + 1.2 * pose.asleep) - pose.look,
             cy - 11.8 - 0.6 * pose.wide + 2.4 * pose.asleep,
@@ -42,13 +42,17 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint, light: bool) {
             Seg::MoveTo(c.x + side * 4.0, cy - 8.2),
             Seg::QuadTo(c.x + side * 4.8, cy - 11.8, tip.x, tip.y),
         ];
-        ui.c.path(&feeler, None, Some((gold, 1.4)));
-        ui.c.fill_circle(tip, 1.4, gold);
+        silhouette(ui, Shape::Path(&feeler, false, Some(1.4)), gold);
+        silhouette(ui, Shape::Circle(tip, 1.4), gold);
     }
     const R: f32 = 9.6;
     const HALF: f32 = 13.0;
     let mid = cy + 0.4;
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, mid), 2.0 * HALF, 2.0 * R), R, gold);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, mid), 2.0 * HALF, 2.0 * R), R),
+        gold,
+    );
     // Cada raya, tan ancha como el cuerpo a su altura.
     let wide = |dy: f32| HALF - R + (R * R - dy * dy).max(0.0).sqrt();
     for (top, bottom) in [(3.95f32, 6.45f32), (7.6, 9.3)] {

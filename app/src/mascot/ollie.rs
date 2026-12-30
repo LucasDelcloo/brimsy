@@ -30,9 +30,13 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             Seg::QuadTo(far + side * 1.2, (ty + cy - 5.5) / 2.0, far, cy - 4.2),
             Seg::Close,
         ];
-        ui.c.path(&tuft, Some(plume), None);
+        silhouette(ui, Shape::Path(&tuft, true, None), plume);
     }
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 0.6), 28.6, 20.2), 10.1, plume);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 0.6), 28.6, 20.2), 10.1),
+        plume,
+    );
     let x = c.x + pose.look * 1.2;
     for side in [-1.0f32, 1.0] {
         ui.c.fill_circle(Point::new(x + side * 6.2, cy - 0.8), 7.0, disc);

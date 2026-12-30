@@ -36,7 +36,7 @@ Seeing things twice? The notch can show the notifications of your apps, so they 
 
 ## Mascots
 
-Ten to choose from, each with its own colours or one of seven others. They take the clock's place while you are away, get nervous when the battery runs low, eat your downloads and put on headphones when yours connect. *Quiet*, *Normal* and *Playful* decide how much they do; under *Character* you switch each group, or a single animation, on or off. Each AI helper can have its own.
+Ten to choose from, each with its own colours or one of seven others. They take the clock's place while you are away, get nervous when the battery runs low, eat your downloads and put on headphones when yours connect. *Quiet*, *Normal* and *Playful* decide how much they do; under *Character* you switch each group, or a single animation, on or off. Each AI helper can have its own. On a light notch, pale colours are deepened and pale figures get a thin outline (Pixel's head is filled), so they stay easy to see.
 
 ## Taskbar row
 

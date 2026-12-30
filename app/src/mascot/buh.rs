@@ -22,8 +22,10 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     }
     sheet.push(Seg::Close);
     let white = tint_color(tint).unwrap_or(Color::white(0.96));
-    ui.c.path(&sheet, Some(white), Some((white, 1.0)));
-    let dark = Color::black(1.0);
+    silhouette(ui, Shape::Path(&sheet, true, Some(1.0)), white);
+    // Teñida de un color, en un notch claro la cara también va oscura.
+    let inked = ui.c.look().light && !matches!(tint, MascotTint::Own | MascotTint::White);
+    let dark = if inked { Color::white(1.0) } else { Color::black(1.0) };
     if tint != MascotTint::Own {
         // Un lazo, que se mueve menos que la cara.
         let (x, y) = (c.x + pose.look * 1.2, cy + 6.0);
@@ -54,7 +56,11 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             let at = Rect::from_center(eye, 4.4 * k, (6.2 * k * open).max(1.4));
             ui.c.fill_rrect(at, at.w.min(at.h) / 2.0, dark);
             if tint != MascotTint::Own && open > 0.6 {
-                ui.c.fill_circle(Point::new(eye.x + 0.8, eye.y - 1.4 * k), 0.8, Color::white(0.95));
+                ui.c.fill_circle(
+                    Point::new(eye.x + 0.8, eye.y - 1.4 * k),
+                    0.8,
+                    if inked { Color::black(0.95) } else { Color::white(0.95) },
+                );
             }
         }
         let cheek = Rect::from_center(Point::new(face.x + side * 7.4, face.y + 4.6), 3.6, 2.2);

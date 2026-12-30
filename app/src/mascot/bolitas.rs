@@ -6,7 +6,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
     let cy = c.y - 1.0;
     // Con color, lo son el iris y lo que se ve con los ojos cerrados.
     let iris = tint_color(tint);
-    let (white, line) = (Color::white(0.96), iris.unwrap_or(Color::white(0.96)));
+    let (white, line) = (Color::white(0.96), on_ground(ui, iris.unwrap_or(Color::white(0.96))));
     for side in [-1.0f32, 1.0] {
         let ex = c.x + side * EYE_DX;
         let (open, bend) = pose.lids_of(side);

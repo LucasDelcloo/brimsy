@@ -36,7 +36,7 @@ Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una
 
 ## Mascotas
 
-Diez para elegir, cada una con sus colores o con uno de otros siete. Ocupan el sitio del reloj mientras no está, se ponen nerviosas cuando queda poca batería, se comen sus descargas y se ponen auriculares cuando se conectan los suyos. *Tranquila*, *Normal* y *Juguetona* deciden cuánto hacen; en *Carácter* se enciende o se apaga cada grupo, o una sola animación. Cada ayudante de IA puede tener la suya.
+Diez para elegir, cada una con sus colores o con uno de otros siete. Ocupan el sitio del reloj mientras no está, se ponen nerviosas cuando queda poca batería, se comen sus descargas y se ponen auriculares cuando se conectan los suyos. *Tranquila*, *Normal* y *Juguetona* deciden cuánto hacen; en *Carácter* se enciende o se apaga cada grupo, o una sola animación. Cada ayudante de IA puede tener la suya. Sobre un notch claro, los colores pálidos se oscurecen y las figuras claras llevan un contorno fino (la cabeza de Pixel va rellena), para que se vean bien.
 
 ## La fila de la barra de tareas
 

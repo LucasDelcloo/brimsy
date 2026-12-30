@@ -23,16 +23,25 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             Seg::LineTo(root.0 - px, root.1 - py),
             Seg::Close,
         ];
-        ui.c.path(&quill, Some(quills), None);
+        silhouette(ui, Shape::Path(&quill, true, None), quills);
     }
     // El fondo de las púas, para que no quede ningún hueco.
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 0.4), 26.2, 17.6), 8.8, quills);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 0.4), 26.2, 17.6), 8.8),
+        quills,
+    );
     for side in [-1.0f32, 1.0] {
         let ear = Point::new(c.x + side * 8.8, cy - 4.4 + 1.4 * pose.asleep);
-        ui.c.fill_circle(ear, 3.0, cream);
+        // La crema de las orejas y la cara también llega al borde.
+        silhouette(ui, Shape::Circle(ear, 3.0), cream);
         ui.c.fill_circle(ear, 1.5, palette::FOCUS);
     }
-    ui.c.fill_rrect(Rect::from_center(Point::new(c.x, cy + 1.8), 22.4, 15.0), 7.5, cream);
+    silhouette(
+        ui,
+        Shape::Round(Rect::from_center(Point::new(c.x, cy + 1.8), 22.4, 15.0), 7.5),
+        cream,
+    );
     let face = Point::new(c.x + pose.look * 1.8, cy + 0.2 + pose.look_y);
     for side in [-1.0f32, 1.0] {
         let eye = Point::new(face.x + side * 5.0, face.y);

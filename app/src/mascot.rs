@@ -26,6 +26,7 @@ use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::look;
 use notchi_core::mascot::{Extra, Pose};
 use notchi_core::settings::{MascotKind, MascotLook, MascotTint};
+use notchi_core::settings_theme::{readable, readable_on};
 use notchi_core::svgpath::Seg;
 use windows::Foundation::Numerics::Matrix3x2;
 
@@ -93,10 +94,18 @@ fn draw_brow(ui: &mut Ui, pose: &Pose, at: Point, side: f32, ink: Color, k: f32)
     if pose.brow == 0.0 {
         return;
     }
-    let ink = ink.with_alpha(ink.a * pose.brow.abs());
     let (out, inside) = (at.x + side * 3.5 * k, at.x - side * 3.5 * k);
     let (up, down) = if pose.brow > 0.0 { (-1.5, 0.8) } else { (0.9, -1.9) };
-    ui.c.line(Point::new(inside, at.y + up * k), Point::new(out, at.y + down * k), ink, 1.4);
+    let (a, b) = (Point::new(inside, at.y + up * k), Point::new(out, at.y + down * k));
+    // Del color del cuerpo, la ceja asoma de la silueta: su contorno entra con
+    // ella. En Buh no (corre con el Claro puesto): su cara va dentro.
+    let line = Shape::Line(a, b, 1.4);
+    let shown = pose.brow.abs();
+    if ui.c.look().light {
+        line.draw(ui, ink.with_alpha(ink.a * shown), 0.0);
+    } else {
+        silhouette_in(ui, line, ink, shown);
+    }
 }
 
 /// La boca cerrada: un arco de radio `r` con centro en `c`, que sonríe; cuanto
@@ -204,6 +213,120 @@ fn accent(tint: MascotTint) -> Color {
     })
 }
 
+/// Sobre un notch claro, un color vivo que no se lee contra el fondo (3:1) se
+/// oscurece, con su mismo tono, hasta leerse. Los grises no: esos los traduce
+/// el `Look`.
+fn on_ground(ui: &Ui, c: Color) -> Color {
+    if !ui.c.look().light || (c.r == c.g && c.g == c.b) {
+        return c;
+    }
+    readable(c)
+}
+
+/// El cuerpo blanco sobre claro (y la cara de Pixel): un gris claro y frío,
+/// para que no se pierda.
+const FAIR: u32 = 0xDCE3EE;
+
+/// Por dónde va una figura que lleva contorno.
+#[derive(Clone, Copy)]
+enum Pass {
+    /// Sobre oscuro: tal cual.
+    Plain,
+    /// Sobre claro, primero solo el contorno; lleva la opacidad de la figura.
+    Rim(f32),
+    /// Y después la figura.
+    Figure,
+}
+
+thread_local! {
+    static PASS: Cell<Pass> = const { Cell::new(Pass::Plain) };
+}
+
+/// Dibuja con `draw`; sobre claro, antes, el contorno de su silueta. Debajo de
+/// todo lo demás, rodea el conjunto sin rayas por dentro. Para eso `draw` corre
+/// dos veces: en la primera nada se ve (opacidad 0) salvo lo que `silhouette` agranda.
+fn outlined(ui: &mut Ui, light: bool, draw: impl Fn(&mut Ui)) {
+    if !light {
+        return draw(ui);
+    }
+    let alpha = ui.c.alpha();
+    PASS.set(Pass::Rim(alpha));
+    ui.c.set_alpha(0.0);
+    draw(ui);
+    ui.c.set_alpha(alpha);
+    PASS.set(Pass::Figure);
+    draw(ui);
+    PASS.set(Pass::Plain);
+}
+
+/// Lo que puede hacer la silueta.
+enum Shape<'a> {
+    Round(Rect, f32),
+    Circle(Point, f32),
+    Line(Point, Point, f32),
+    /// Si va rellena y el ancho del trazo, si lo lleva.
+    Path(&'a [Seg], bool, Option<f32>),
+}
+
+impl Shape<'_> {
+    /// Tal cual, o `grow` dp mayor por todos lados.
+    fn draw(&self, ui: &mut Ui, color: Color, grow: f32) {
+        match *self {
+            Shape::Round(r, radius) => {
+                let r = Rect::new(r.x - grow, r.y - grow, r.w + 2.0 * grow, r.h + 2.0 * grow);
+                ui.c.fill_rrect(r, radius + grow, color);
+            }
+            Shape::Circle(at, radius) => ui.c.fill_circle(at, radius + grow, color),
+            Shape::Line(a, b, width) => ui.c.line(a, b, color, width + 2.0 * grow),
+            // Del contorno basta el trazo: lo de dentro lo tapa la forma. El
+            // relleno, invisible, es para pedir la misma geometría que ella: el
+            // caché de formas es corto y distingue rellena de hueca.
+            Shape::Path(segs, fill, width) if grow > 0.0 => {
+                let same = fill.then_some(color.with_alpha(0.0));
+                ui.c.path(segs, same, Some((color, width.unwrap_or(0.0) + 2.0 * grow)));
+            }
+            Shape::Path(segs, fill, width) => {
+                ui.c.path(segs, fill.then_some(color), width.map(|w| (color, w)));
+            }
+        }
+    }
+}
+
+/// Una parte de la silueta. Sobre claro, si su color no llega a 3:1, lleva un
+/// contorno de 0,7 dp del mismo tono, oscurecido; si es blanca, además pasa a
+/// gris claro.
+fn silhouette(ui: &mut Ui, shape: Shape, color: Color) {
+    silhouette_in(ui, shape, color, 1.0);
+}
+
+/// Como `silhouette`, para lo que está a medio aparecer: la forma y su contorno
+/// van a `shown` (0 a 1).
+fn silhouette_in(ui: &mut Ui, shape: Shape, color: Color, shown: f32) {
+    const RIM: f32 = 0.7;
+    // Al desvanecerse la figura, el contorno se va mucho antes: debajo de algo
+    // translúcido se vería por dentro.
+    const RIM_FADE: i32 = 8;
+    let pass = PASS.get();
+    if matches!(pass, Pass::Plain) {
+        return shape.draw(ui, color.with_alpha(color.a * shown), 0.0);
+    }
+    let painted = ui.c.accented(ui.c.look().paint(color));
+    let white = [painted.r, painted.g, painted.b] == [1.0; 3];
+    let solid = if white { Color::hex(FAIR) } else { painted.with_alpha(1.0) };
+    match pass {
+        Pass::Rim(alpha) if readable(solid) != solid => {
+            ui.c.set_alpha(alpha.powi(RIM_FADE) * shown);
+            shape.draw(ui, readable(solid), RIM);
+            ui.c.set_alpha(0.0);
+        }
+        Pass::Rim(_) => {}
+        _ => {
+            let color = if white { solid.with_alpha(color.a) } else { color };
+            shape.draw(ui, color.with_alpha(color.a * shown), 0.0);
+        }
+    }
+}
+
 /// Lo pequeño que en las de siempre es coral: con un color parecido, amarillo.
 fn spark(tint: MascotTint) -> Color {
     match tint {
@@ -278,19 +401,22 @@ fn draw_face(ui: &mut Ui, body: Rect, pose: Pose, kind: MascotKind, tint: Mascot
         MascotKind::Bolitas => bolitas::draw(ui, c, pose, tint),
         MascotKind::Michi => michi::draw(ui, c, pose, tint),
         MascotKind::Pixel => pixel::draw(ui, c, pose, tint),
-        MascotKind::Buh => buh::draw(ui, c, pose, tint),
+        MascotKind::Buh => {
+            let light = ui.c.look().light;
+            outlined(ui, light, |ui| buh::draw(ui, c, pose, tint));
+        }
         // Estas van rellenas, con sus propios colores: los mismos en un notch
         // claro que en uno oscuro.
         _ => {
             let before = ui.c.swap_look(look::CLASSIC);
-            match kind {
+            outlined(ui, before.light, |ui| match kind {
                 MascotKind::Kero => kero::draw(ui, c, pose, tint),
                 MascotKind::Ollie => ollie::draw(ui, c, pose, tint),
                 MascotKind::Nimbi => nimbi::draw(ui, c, pose, tint, before.light),
                 MascotKind::Puas => puas::draw(ui, c, pose, tint),
                 MascotKind::Pinza => pinza::draw(ui, c, pose, tint),
                 _ => bibi::draw(ui, c, pose, tint, before.light),
-            }
+            });
             ui.c.swap_look(before);
         }
     }
