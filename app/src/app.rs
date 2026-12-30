@@ -4529,6 +4529,10 @@ impl App {
                     // Sus otras escenas, también.
                     _ => crate::acting::hud_secs(&k, self.st.scene, &self.st.settings, HUD_S),
                 };
+                if self.hud.is_none() {
+                    // Lo que medía el texto del anterior no es lo que mide este.
+                    self.st.hud_text_w = 0.0;
+                }
                 self.hud = Some(k);
                 unsafe {
                     SetTimer(self.hwnd, TIMER_HUD, (secs * 1000.0) as u32, None);
@@ -5334,6 +5338,16 @@ impl App {
         let snip = &self.st.snip;
         let waited = (snip.clip == Some(id) && snip.read == Some(Reading::Busy)) || self.st.ui.clipboard.is_reading(id);
         let wanted = waited && self.read_after == self.copies;
+        if waited && !wanted && matches!(got, Got::Text(_)) {
+            // Quien copió otra cosa ya no lo quiere: no es un fallo que contar.
+            pinfo!("clipboard: the text of an image: something else was copied meanwhile");
+            if self.st.snip.clip == Some(id) {
+                self.st.snip.read = None;
+            }
+            self.st.ui.clipboard.read_dropped(id);
+            self.request_frame();
+            return;
+        }
         let state = match got {
             Got::Text(text) if wanted && self.copy_text(&text) => Reading::Done,
             Got::Text(_) | Got::Failed => Reading::Failed,

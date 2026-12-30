@@ -276,6 +276,11 @@ impl ClipUi {
         self.find = Finder::default();
     }
 
+    #[cfg(test)]
+    pub fn open_find(&mut self) {
+        self.find.open = true;
+    }
+
     pub fn read_started(&mut self, id: u64) {
         self.read = Some(Read {
             id,
@@ -287,6 +292,13 @@ impl ClipUi {
     /// Si se espera el texto de la imagen `id`.
     pub fn is_reading(&self, id: u64) -> bool {
         self.read.as_ref().is_some_and(|r| r.id == id && r.state == Reading::Busy)
+    }
+
+    /// Ya no se quiere el texto de la imagen `id`: ni se copia ni se dice nada.
+    pub fn read_dropped(&mut self, id: u64) {
+        if self.is_reading(id) {
+            self.read = None;
+        }
     }
 
     /// Lo que se leyó en la imagen `id`. Si entretanto se pidió otra, no se dice.
@@ -320,10 +332,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         cu.read = None;
     }
     let (goal, secs) = if cu.find.open { (1.0, FIND_OPEN_S) } else { (0.0, FIND_CLOSE_S) };
-    let (wide, growing) = cu.find.grow.toward(goal, secs, now);
-    if growing {
-        ui.request_anim();
-    }
+    let wide = ui.glide(&mut cu.find.grow, goal, secs);
     let to = if cu.images { 1.0 } else { 0.0 };
     // El buscador ocupa la fila entera: los dos botones le dejan sitio.
     let t = match both && wide < 1.0 {
@@ -1052,6 +1061,13 @@ mod tests {
         cu.read_done(3, Reading::Nothing, 1.0);
         let r = cu.read.unwrap();
         assert_eq!((r.state, r.until), (Reading::Nothing, 1.0 + READ_S));
+        cu.read_dropped(3);
+        assert!(cu.read.is_some(), "lo ya dicho se queda");
+        cu.read_started(3);
+        cu.read_dropped(4);
+        assert!(cu.is_reading(3), "era otra");
+        cu.read_dropped(3);
+        assert!(cu.read.is_none());
     }
 
     #[test]

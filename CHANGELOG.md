@@ -25,6 +25,10 @@ What changed for the people who use Brimsy. The newest version is on top.
 - With only the *Agents* page on, *Music* no longer switches itself back on.
 - Skipping songs quickly no longer holds up the lyrics of the one you stop at.
 - The short date in Chinese has the month first. A Windows in Traditional Chinese starts in English; Simplified Chinese can be chosen in *Settings → General*.
+- The picture of a video in another window of the same browser no longer stays on the one that plays now.
+- Without a network, one song no longer holds up the lyrics of the next one for a minute.
+- With animations off, the search field of the Clipboard page opens at once.
+- Copying something else while Brimsy reads the text of an image no longer says that it failed.
 - Tray icons that keep changing no longer fill the memory.
 
 ## 0.11.1
