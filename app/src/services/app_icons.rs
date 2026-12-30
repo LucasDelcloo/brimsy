@@ -17,23 +17,28 @@ use windows::Win32::Graphics::Imaging::{IWICBitmapSource, WICBitmapUsePremultipl
 use windows::Win32::System::Com::COINIT_MULTITHREADED;
 use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
 
+use notchi_core::icon_fit::{close_up, shrunk, trimmed, Square};
+
 use crate::events::{AppEvent, EventSink};
 use crate::gfx::{Image, ImageData};
 use crate::services::imaging::{decode_art, fit_within, source_size, to_pbgra, wic_factory, ComInit};
 
-/// Lo que mide: se dibuja a 18 dp, y sobra para una pantalla densa.
-const PX: u32 = 48;
+/// A lo que se pide: el dibujo grande del programa, que se reduce una sola vez.
+const PX: u32 = 256;
+/// Lo que mide el de un programa antiguo, sin dibujo grande: Windows lo da
+/// perdido en medio de uno vacío.
+const OLD_PX: u32 = 48;
 
-pub struct AppIcons(Sender<String>);
+pub struct AppIcons(Sender<(String, u32)>);
 
 impl AppIcons {
     pub fn start(sink: EventSink) -> Option<Self> {
-        let (tx, rx) = mpsc::channel::<String>();
+        let (tx, rx) = mpsc::channel::<(String, u32)>();
         let work = move || {
             let _com = ComInit::new(COINIT_MULTITHREADED);
-            for key in rx {
-                let image = load(&key);
-                sink.send(AppEvent::AppIcon { key, image });
+            for (key, px) in rx {
+                let image = load(&key, px);
+                sink.send(AppEvent::AppIcon { key, px, image });
             }
         };
         match std::thread::Builder::new().name("app-icons".into()).spawn(work) {
@@ -45,26 +50,29 @@ impl AppIcons {
         }
     }
 
-    pub fn ask(&self, key: String) {
-        let _ = self.0.send(key);
+    pub fn ask(&self, key: String, px: u32) {
+        let _ = self.0.send((key, px));
     }
 }
 
-fn load(key: &str) -> Option<Image> {
+/// El icono, a `px` píxeles de lado (o menos, si no lo hay tan grande).
+fn load(key: &str, px: u32) -> Option<Image> {
+    let (side, pixels) = shrunk(close_up(source(key)?), px);
+    Some(ImageData::new(side, side, pixels))
+}
+
+fn source(key: &str) -> Option<Square> {
     let id = key.strip_prefix(notchi_core::shell_app::APPS_FOLDER);
     let packaged = id.filter(|id| id.contains('!'));
-    packaged
-        .and_then(logo)
-        .or_else(|| unsafe { shell_icon(key) }.ok())
-        .or_else(|| sender_icon(id?))
+    packaged.and_then(logo).or_else(|| program_icon(key)).or_else(|| sender_icon(id?))
 }
 
 /// El de un programa que manda avisos sin estar en Inicio: el que dejó escrito
 /// para ellos, o el del programa que tiene el icono junto al reloj.
-fn sender_icon(id: &str) -> Option<Image> {
+fn sender_icon(id: &str) -> Option<Square> {
     use super::note_open::{registered, tray_program};
     if let Some(exe) = tray_program(id) {
-        return unsafe { shell_icon(&exe) }.ok();
+        return program_icon(&exe);
     }
     let path = registered(id, "IconUri")?;
     // `programa.exe,0`: el número es cuál de los suyos.
@@ -73,7 +81,7 @@ fn sender_icon(id: &str) -> Option<Image> {
         .filter(|(_, n)| n.trim().parse::<i32>().is_ok())
         .map_or(path.as_str(), |(f, _)| f);
     if file.to_ascii_lowercase().ends_with(".exe") {
-        return unsafe { shell_icon(file) }.ok();
+        return program_icon(file);
     }
     /// Un icono no pesa más.
     const MAX: u64 = 4 * 1024 * 1024;
@@ -81,19 +89,21 @@ fn sender_icon(id: &str) -> Option<Image> {
     let img = small
         .then(|| std::fs::read(file).ok())
         .flatten()
-        .and_then(|b| decode_art(&b, 96).ok())?;
-    let (w, h, pixels) = trimmed(&img.pixels, img.width, img.height)?;
-    Some(ImageData::new(w, h, pixels))
+        .and_then(|b| decode_art(&b, PX).ok())?;
+    trimmed(&img.pixels, img.width, img.height)
 }
 
 /// Para la prueba a mano de los avisos.
 #[cfg(test)]
 pub fn has_icon(key: &str) -> bool {
-    load(key).is_some()
+    source(key).is_some()
 }
 
-fn logo(id: &str) -> Option<Image> {
-    let side = Size { Width: 96.0, Height: 96.0 };
+fn logo(id: &str) -> Option<Square> {
+    let side = Size {
+        Width: PX as f32,
+        Height: PX as f32,
+    };
     let bytes = || -> WinResult<Vec<u8>> {
         let info = AppInfo::GetFromAppUserModelId(&HSTRING::from(id))?;
         let stream = info.DisplayInfo()?.GetLogo(side)?.OpenReadAsync()?.get()?;
@@ -104,16 +114,26 @@ fn logo(id: &str) -> Option<Image> {
         reader.ReadBytes(&mut bytes)?;
         Ok(bytes)
     };
-    let img = decode_art(&bytes().ok()?, 96).ok()?;
-    let (w, h, pixels) = trimmed(&img.pixels, img.width, img.height)?;
-    Some(ImageData::new(w, h, pixels))
+    let img = decode_art(&bytes().ok()?, PX).ok()?;
+    trimmed(&img.pixels, img.width, img.height)
 }
 
-unsafe fn shell_icon(key: &str) -> WinResult<Image> {
+/// El de un programa, con su propio margen si es el grande.
+fn program_icon(key: &str) -> Option<Square> {
+    let large = unsafe { shell_icon(key, PX) }.ok()?;
+    let seen = trimmed(&large.pixels, large.width, large.height)?;
+    if large.width == large.height && seen.0 > 2 * OLD_PX {
+        return Some((large.width, large.pixels.to_vec()));
+    }
+    let old = unsafe { shell_icon(key, OLD_PX) }.ok()?;
+    trimmed(&old.pixels, old.width, old.height)
+}
+
+unsafe fn shell_icon(key: &str, px: u32) -> WinResult<Image> {
     let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(key), None)?;
     let size = SIZE {
-        cx: PX as i32,
-        cy: PX as i32,
+        cx: px as i32,
+        cy: px as i32,
     };
     let bitmap = item.GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)?;
     let image = || -> WinResult<Image> {
@@ -122,7 +142,7 @@ unsafe fn shell_icon(key: &str) -> WinResult<Image> {
             .CreateBitmapFromHBITMAP(bitmap, HPALETTE::default(), WICBitmapUsePremultipliedAlpha)?
             .cast()?;
         let (w, h) = source_size(&source)?;
-        let to = fit_within(w, h, PX);
+        let to = fit_within(w, h, px);
         let mut pixels = to_pbgra(&factory, &source, (w, h), to)?;
         // Sin alfa: opaco.
         if pixels.iter().skip(3).step_by(4).all(|a| *a == 0) {
@@ -135,48 +155,16 @@ unsafe fn shell_icon(key: &str) -> WinResult<Image> {
     done
 }
 
-/// Sin el borde transparente, y cuadrada. `None` si no hay nada que ver.
-fn trimmed(px: &[u8], w: u32, h: u32) -> Option<(u32, u32, Vec<u8>)> {
-    let seen = |x: u32, y: u32| px.get(((y * w + x) * 4 + 3) as usize).is_some_and(|a| *a > 10);
-    let xs: Vec<u32> = (0..w).filter(|x| (0..h).any(|y| seen(*x, y))).collect();
-    let ys: Vec<u32> = (0..h).filter(|y| (0..w).any(|x| seen(x, *y))).collect();
-    let (x0, x1, y0, y1) = (*xs.first()?, *xs.last()?, *ys.first()?, *ys.last()?);
-    let (cw, ch) = (x1 - x0 + 1, y1 - y0 + 1);
-    let side = cw.max(ch);
-    let (ox, oy) = ((side - cw) / 2, (side - ch) / 2);
-    let mut out = vec![0u8; (side * side * 4) as usize];
-    for y in 0..ch {
-        let from = (((y0 + y) * w + x0) * 4) as usize;
-        let to = (((oy + y) * side + ox) * 4) as usize;
-        let n = (cw * 4) as usize;
-        out[to..to + n].copy_from_slice(&px[from..from + n]);
-    }
-    Some((side, side, out))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_empty_edge_goes_and_it_stays_square() {
-        // 6×4, con dos píxeles juntos en la fila 2.
-        let mut px = vec![0u8; 6 * 4 * 4];
-        for x in [3, 4] {
-            px[(2 * 6 + x) * 4 + 3] = 255;
-        }
-        let (w, h, out) = trimmed(&px, 6, 4).unwrap();
-        assert_eq!((w, h, out.len()), (2, 2, 16));
-        assert_eq!(out.iter().filter(|b| **b == 255).count(), 2);
-        assert!(trimmed(&[0; 16], 2, 2).is_none());
-    }
-
-    #[test]
     fn windows_gives_the_icon_of_a_program() {
         let _com = ComInit::new(COINIT_MULTITHREADED);
         let root = std::env::var("SystemRoot").unwrap();
-        let i = load(&format!(r"{root}\explorer.exe")).expect("an icon");
-        assert!(i.width <= PX && i.pixels.iter().any(|p| *p != 0));
-        assert!(load(r"C:\no such folder\none.exe").is_none());
+        let i = load(&format!(r"{root}\explorer.exe"), 39).expect("an icon");
+        assert!((i.width, i.height) == (39, 39) && i.pixels.iter().any(|p| *p != 0));
+        assert!(load(r"C:\no such folder\none.exe", 39).is_none());
     }
 }

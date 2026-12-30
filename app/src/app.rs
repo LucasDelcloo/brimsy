@@ -2247,8 +2247,8 @@ impl App {
                     self.request_frame();
                 }
             }
-            AppEvent::AppIcon { key, image } => {
-                self.st.app_icons.insert(key, image);
+            AppEvent::AppIcon { key, px, image } => {
+                self.st.app_icons.entry(px).or_default().insert(key, image);
                 self.request_frame();
             }
             AppEvent::SimTouchpad(on) => {
@@ -6961,12 +6961,12 @@ impl App {
                         crate::pc::act(act);
                     }
                 }
-                Command::AppIcon(key) => {
+                Command::AppIcon(key, px) => {
                     if self.app_icons.is_none() {
                         self.app_icons = services::app_icons::AppIcons::start(self.sink.clone());
                     }
                     if let Some(i) = &self.app_icons {
-                        i.ask(key);
+                        i.ask(key, px);
                     }
                 }
                 Command::PressMic => self.press_mic(),

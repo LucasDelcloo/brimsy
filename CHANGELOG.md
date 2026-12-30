@@ -14,6 +14,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Music has its buttons in the order of a video: first the one that brings the player's window to the front, new for songs, then the lyrics, and on the right the switch to the other player. That one now shows the icon of the player it takes you to.
 
 ### Fixed
+- The icons of apps are sharp, in notifications, on the Music page and in the row on top. A small logo in the middle of a plain square or circle, such as Spotify's or WhatsApp's, now fills its icon.
 - Lyrics a song's length hid: when LRCLIB's exact match misses because the recording is a slightly different length, Brimsy asks without the duration, searches by free text, and no longer drops what it found when a late search times out. Synced lyrics now stay synced when a desktop player's recording differs by up to 10 s (browser tabs keep the tighter 6 s limit).
 - The button on the Agents page that takes you to a session is there as soon as the session starts. It could come a few seconds late.
 - The mascot's answers to *Do not disturb* and the Pomodoro shortcut now belong with Caps Lock, volume and brightness, under *Reacts to keys and shortcuts*. A *Normal* mascot leaves them out; a *Playful* one does them.

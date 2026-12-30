@@ -378,8 +378,9 @@ pub struct AppState {
     pub limit_ask: LimitAsk,
     /// La red Wi-Fi en la que se está.
     pub wifi_name: Option<String>,
-    /// Los iconos de los programas ya pedidos; `None`, pedido o sin icono.
-    pub app_icons: std::collections::HashMap<String, Option<crate::gfx::Image>>,
+    /// Los iconos de los programas ya pedidos, por los píxeles a los que se
+    /// dibujan; `None`, pedido o sin icono.
+    pub app_icons: std::collections::HashMap<u32, std::collections::HashMap<String, Option<crate::gfx::Image>>>,
     /// Tamaño del planificador en dp: 760×460, o menos si no cabe en el área
     /// de trabajo del monitor (lo calcula `layout_surface`).
     pub planner_size: (f32, f32),
@@ -591,21 +592,27 @@ impl AppState {
     }
 
     /// El icono de un programa; la primera vez se pide y llega después.
-    pub fn app_icon(&mut self, key: &str) -> Option<crate::gfx::Image> {
+    pub fn app_icon(&mut self, key: &str, px: u32) -> Option<crate::gfx::Image> {
         /// Más que estos no se ven en un día, ni recorriendo todo Inicio.
         const MAX: usize = 400;
         if key.is_empty() {
             return None;
         }
-        if let Some(i) = self.app_icons.get(key) {
-            return i.clone();
+        // El de la bandeja vale a cualquier tamaño: es como lo da su programa.
+        let found = [px, 0].iter().find_map(|p| self.app_icons.get(p)?.get(key));
+        if let Some(Some(i)) = found {
+            return Some(i.clone());
         }
-        if self.app_icons.len() >= MAX {
-            self.app_icons.clear();
+        if found.is_none() {
+            let icons = self.app_icons.entry(px).or_default();
+            if icons.len() >= MAX {
+                icons.clear();
+            }
+            icons.insert(key.to_string(), None);
+            self.cmd(Command::AppIcon(key.to_string(), px));
         }
-        self.app_icons.insert(key.to_string(), None);
-        self.cmd(Command::AppIcon(key.to_string()));
-        None
+        // Mientras llega, el que ya se vio en otro sitio.
+        self.app_icons.values().find_map(|m| m.get(key).cloned().flatten())
     }
 
     pub fn cmd(&mut self, c: Command) {

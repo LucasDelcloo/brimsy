@@ -53,7 +53,11 @@ impl Programs {
             let key = format!("tray:{:x}:{:x}", i.key, of.finish());
             if self.sent.insert(key.clone()) {
                 let image = Some(ImageData::new(w, h, pixels));
-                self.sink.send(AppEvent::AppIcon { key: key.clone(), image });
+                self.sink.send(AppEvent::AppIcon {
+                    key: key.clone(),
+                    px: 0,
+                    image,
+                });
             }
             key
         });

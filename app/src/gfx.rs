@@ -2656,7 +2656,12 @@ impl<G> Default for ShapeCache<G> {
 }
 
 impl<G: Clone> ShapeCache<G> {
-    const MAX: usize = 12;
+    /// Room for a whole mascot and its outline on a light notch, which asks
+    /// for the same shapes again in the same frame. With 12, a hedgehog pushed
+    /// out its own spikes before the outline came: a quarter more shapes made
+    /// with three mascots side by side. More than 32 saves nothing, because
+    /// a mascot that breathes has new shapes on every frame.
+    const MAX: usize = 32;
 
     fn get_or(&mut self, segs: &[Seg], fill: bool, make: impl FnOnce() -> Result<G>) -> Result<G> {
         if let Some(i) = self.items.iter().position(|(s, f, _)| *f == fill && s == segs) {

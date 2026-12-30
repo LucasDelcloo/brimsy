@@ -32,6 +32,7 @@ pub mod hover;
 pub mod hush;
 pub mod i18n;
 pub mod ical;
+pub mod icon_fit;
 pub mod links;
 pub mod look;
 pub mod lrc;

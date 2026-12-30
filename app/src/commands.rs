@@ -195,8 +195,9 @@ pub enum Command {
     ChargeLimit(bool),
     /// Bloquear, suspender, reiniciar o apagar.
     Pc(crate::pc::Act),
-    /// El icono de un programa, por su ruta o su identificador.
-    AppIcon(String),
+    /// El icono de un programa, por su ruta o su identificador, y los píxeles
+    /// de lado a los que se dibuja.
+    AppIcon(String, u32),
     /// La app que mandó un aviso; el aviso se quita, como en Windows.
     OpenNote {
         id: u32,

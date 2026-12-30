@@ -74,9 +74,11 @@ pub enum AppEvent {
         news: notchi_core::panels::News,
         done: u32,
     },
-    /// El icono de un programa (`None`: no tiene).
+    /// El icono de un programa (`None`: no tiene), para dibujarse a `px`
+    /// píxeles de lado; 0, a cualquiera.
     AppIcon {
         key: String,
+        px: u32,
         image: Option<crate::gfx::Image>,
     },
     /// Una prueba abre este panel.

@@ -1164,11 +1164,16 @@ fn gear_icon(gear: Gear) -> Icon {
 /// tiene), su inicial en un círculo de `color`.
 #[allow(clippy::too_many_arguments)]
 pub fn app_icon(ui: &mut Ui, st: &mut AppState, key: &str, name: &str, c: Point, side: f32, color: Color, alpha: f32) {
-    let r = Rect::from_center(c, side, side);
-    if let Some(img) = st.app_icon(key) {
-        return ui.c.image(&img, r, 3.0);
+    // A sus píxeles justos y en su sitio exacto: escalado al dibujar, un icono
+    // tan pequeño sale borroso.
+    let scale = ui.c.scale();
+    let px = (side * scale).round().max(1.0);
+    if let Some(img) = st.app_icon(key, px as u32) {
+        let edge = |v: f32| ((v * scale - px / 2.0).round()) / scale;
+        return ui.c.image(&img, Rect::new(edge(c.x), edge(c.y), px / scale, px / scale), 3.0);
     }
     ui.c.fill_circle(c, side / 2.0, color.mul_alpha(0.22 * alpha));
+    let r = Rect::from_center(c, side, side);
     let first: String = name.chars().next().into_iter().flat_map(char::to_uppercase).collect();
     let s = strong((side * 0.55).round());
     ui.c.text(&first, r, &s.color(color.mul_alpha(alpha)).center());
