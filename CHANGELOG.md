@@ -5,6 +5,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ## Unreleased
 
 ### New
+- **Spotify: the real Like state and a heart button.** Under *Settings → Music → Spotify*, a switch lets Brimsy read the Like state of the song that is playing from Spotify's local debugging port (`--remote-debugging-port=9222`, localhost only). A button closes Spotify and starts it with that port, and another switch writes the port into Spotify's Windows startup and its shortcuts. With the data on, a heart shows on the cover of the Music page, in the closed notch, and as the *Like the song* shortcut in *Settings → Shortcuts*.
 - **The closed notch shows your song, with the AI helpers beside it.** While music plays, the cover takes the battery's place, and the title and artist take the clock's. Your AI helpers stand to the right of it while they work. Under *Settings → Music → Song* you choose cover, title, both or off. Would you rather keep the song in view? Set *The mascot plays along* to *Always, less with music*, and they only look in now and then. Thank you, @madsinner!
 - Brimsy speaks Simplified Chinese (简体中文). Choose it in *Settings → General*, or keep *System* on a Chinese Windows. Thank you, @LiangDongXing-cn!
 

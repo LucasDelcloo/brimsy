@@ -10,6 +10,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
 
 - **Música y vídeo.** Carátula, barra de progreso que se puede pulsar, controles y volumen, con cualquier reproductor de los controles multimedia de Windows. Con dos reproductores abiertos a la vez, pulse el icono para pasar al otro. Las letras van al ritmo de la canción; un clic en una línea salta allí.
   Mientras suena una canción, el notch cerrado enseña su carátula, el título y el artista en vez de la batería y el reloj. Elija qué se ve, o *Nada*, en *Canción* (Configuración → Música).
+  Brimsy lee el estado real de «Me gusta» de lo que suena en Spotify por su puerto de depuración local (solo localhost) y enseña un botón con el corazón: en la carátula de la página Música, en el notch cerrado y como atajo *Me gusta la canción*. En *Configuración → Música → Spotify* hay un interruptor para esos datos, un botón que arranca Spotify con el puerto y otro que escribe el puerto en el arranque y los accesos de Spotify.
 - **Pomodoro.** Concentración y descansos con las duraciones que quiera, además de un temporizador suelto de 1 a 180 minutos y un cronómetro. Lo que corre se ve también junto a la hora en el notch cerrado.
 - **Agua.** Un objetivo diario, un botón por vaso y recordatorios si los quiere.
 - **Estante.** Suelte archivos en el notch y sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.

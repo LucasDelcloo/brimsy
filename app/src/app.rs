@@ -1439,6 +1439,8 @@ impl App {
                     self.arm_visit();
                 } else if self.over_mic(p) {
                     // Lo atiende la interfaz al soltar, y el notch no se abre.
+                } else if self.over_like(p) {
+                    // Igual, pero el corazón de la canción.
                 } else if !self.expanded && !self.dbl_press {
                     // Un clic sobre el notch cerrado lo abre sin esperar al
                     // retardo; sobre un aviso, en su página (Agua, To-do). La
@@ -1990,6 +1992,7 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
                 }
                 services::keys::set_aside_keys(self.st.settings.aside.keys());
+                services::spotify::ensure_launch_patch(self.st.settings.spotify_launch);
                 self.sync_mic();
                 self.sync_windows(None);
                 if self.services.is_none() {
@@ -2389,6 +2392,12 @@ impl App {
                 self.check_rest();
             }
             AppEvent::MediaArt { track_key, art } => state::apply_art(&mut self.st, &track_key, art),
+            AppEvent::Spotify(s) => {
+                if self.st.spotify != s {
+                    self.st.spotify = s;
+                    self.request_frame();
+                }
+            }
             AppEvent::Lyrics { track_key, result } => state::apply_lyrics(&mut self.st, &track_key, result),
             AppEvent::Downloaded(paths) => self.add_downloads(paths),
             AppEvent::Zipped(path) => self.zipped(path),
@@ -3437,6 +3446,11 @@ impl App {
     /// Si `p` está sobre el punto del micrófono del notch cerrado.
     fn over_mic(&self, p: Point) -> bool {
         !self.expanded && self.peek.is_none() && self.hit_at(p).is_some_and(|h| h.id == activities::mic_id())
+    }
+
+    /// Si `p` está sobre el corazón del notch cerrado.
+    fn over_like(&self, p: Point) -> bool {
+        !self.expanded && self.peek.is_none() && self.hit_at(p).is_some_and(|h| h.id == activities::like_id())
     }
 
     /// Si `p` está sobre una parte de la ventana que coge el ratón: todo el
@@ -4775,6 +4789,7 @@ impl App {
             }
             Action::Aside => self.toggle_aside_lock(),
             Action::Mic => self.press_mic(),
+            Action::Like => self.like_track(),
             Action::Minimal => self.set_minimal(!self.st.settings.minimal, "hotkey"),
             Action::Settings => self.open_settings(),
             Action::Close => self.collapse(),
@@ -4853,6 +4868,30 @@ impl App {
         } else if let Some(m) = self.microphone() {
             m.press();
         }
+    }
+
+    /// Le da al corazón de lo que suena en Spotify, por su puerto de depuración.
+    fn like_track(&mut self) {
+        let Some(m) = self
+            .st
+            .media
+            .as_ref()
+            .filter(|m| !m.is_video() && m.app_name.eq_ignore_ascii_case("spotify"))
+        else {
+            return;
+        };
+        if !self.st.settings.spotify_cdp {
+            return;
+        }
+        let key = m.track_key.clone();
+        self.st.liked = Some((key, clock::mono() + 2.5));
+        if self.simulate {
+            return;
+        }
+        // Lo que se cree ahora se ve ya; el estado de verdad llega del hilo.
+        self.st.spotify.liked = Some(!self.st.spotify.liked.unwrap_or(false));
+        crate::services::spotify::toggle_like(self.sink.clone());
+        self.request_frame();
     }
 
     /// Lo mismo desde el panel de sonido, que ya lo enseña.
@@ -5697,6 +5736,9 @@ impl App {
             self.rest_after = new.mascot_after_s as f64;
         }
         services::keys::set_aside_keys(new.aside.keys());
+        if old.spotify_launch != new.spotify_launch {
+            services::spotify::patch_launch(new.spotify_launch);
+        }
         // Sin nada con que soltarlo, no se queda fijado.
         if self.aside.locked() && new.aside.lock_button() == 0 && new.shortcuts.get(Action::Aside).is_none() {
             self.toggle_aside_lock();
@@ -7029,6 +7071,7 @@ impl App {
                     }
                 }
                 Command::PressMic => self.press_mic(),
+                Command::LikeTrack => self.like_track(),
                 Command::Panel(notchi_core::panels::Do::MicMute(on)) => self.set_mic(on),
                 Command::Panel(what) => {
                     if matches!(what, notchi_core::panels::Do::Tray(..)) {
@@ -7186,9 +7229,9 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             } else if matches!(m, Mode::Closed) {
                 // Un texto largo (la fecha completa, la hora en 12 h) ensancha
                 // el cerrado (D126, D128); la mascota no.
-                // Con ayudantes trabajando, su fila va a la derecha de la canción:
+                // Con el corazón y los ayudantes, van a la derecha de la canción:
                 // el notch crece lo que ocupan.
-                Geom::new(activities::closed_base_w(st) + activities::closed_agents_w(st), 30.0, 14.0)
+                Geom::new(activities::closed_base_w(st) + activities::closed_extra_w(st), 30.0, 14.0)
             } else {
                 // Con una mascota por ayudante, lo que ocupen.
                 let w = if st.visits.showing().is_some() { 150.0 } else { st.crowd.width() };
