@@ -84,6 +84,11 @@ pub fn saver_note_path() -> PathBuf {
     data_dir().join("windows-saver.txt")
 }
 
+/// El informe de la batería que se abre en el navegador; el siguiente lo pisa.
+pub fn battery_report_path() -> PathBuf {
+    cache_dir().join("battery-report.html")
+}
+
 pub fn log_path() -> PathBuf {
     cache_dir().join("brimsy.log")
 }

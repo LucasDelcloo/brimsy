@@ -3,8 +3,17 @@
 //! usa y no documenta: se buscan por su nombre y, si no están, el panel no lo
 //! enseña. El brillo, con las peticiones documentadas del dispositivo `LCD`.
 
+use std::io;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use notchi_core::battery_life::{Capacity, Past};
 use notchi_core::panels::{Power, PowerMode};
 use windows::core::{s, w, GUID, PCSTR};
+use windows::Devices::Power::Battery;
+use windows::Foundation::IReference;
 use windows::Win32::Devices::Display::{DISPLAY_BRIGHTNESS, IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS, IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS};
 use windows::Win32::Foundation::{CloseHandle, LocalFree, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, HMODULE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -12,6 +21,7 @@ use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD
 use windows::Win32::System::Power::{
     GetSystemPowerStatus, PowerGetActiveScheme, PowerReadDCValueIndex, PowerSetActiveScheme, PowerWriteDCValueIndex, SYSTEM_POWER_STATUS,
 };
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::System::IO::DeviceIoControl;
 
 const SAVER: GUID = GUID::from_u128(0x961cc777_2547_4f9d_8174_7d86181b8a7a);
@@ -58,8 +68,60 @@ pub fn read() -> Power {
         limit: if alone { None } else { crate::services::power::limit() },
         saver: if alone { None } else { saver() },
         alone,
-        screens: Vec::new(),
+        capacity: if alone { None } else { capacity() },
+        ..Default::default()
     }
+}
+
+/// Lo que cabe en la batería (o en todas, si hay dos) y lo que cabía de nueva.
+fn capacity() -> Option<Capacity> {
+    let report = Battery::AggregateBattery().and_then(|b| b.GetReport()).ok()?;
+    let value = |v: windows::core::Result<IReference<i32>>| u32::try_from(v.ok()?.Value().ok()?).ok();
+    Some(Capacity {
+        design: value(report.DesignCapacityInMilliwattHours())?,
+        full: value(report.FullChargeCapacityInMilliwattHours())?,
+    })
+}
+
+/// Lo que se espera al informe: tarda cerca de un segundo.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// El informe de la batería que hace Windows, en `to`: como página, o como
+/// datos (`xml`). No pide permisos ni enseña una ventana.
+pub fn write_report(to: &Path, xml: bool) -> io::Result<()> {
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut order = Command::new(crate::services::shelf_zip::system_dir()?.join("powercfg.exe"));
+    order.arg("/batteryreport").arg("/output").arg(to);
+    if xml {
+        order.arg("/xml");
+    }
+    order.creation_flags(CREATE_NO_WINDOW.0);
+    order.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = order.spawn()?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait()? {
+            Some(s) if s.success() => return Ok(()),
+            Some(s) => return Err(io::Error::other(format!("powercfg: {s}"))),
+            None if start.elapsed() < PATIENCE => std::thread::sleep(Duration::from_millis(40)),
+            None => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+        }
+    }
+}
+
+/// Lee el informe y no lo deja en el disco: lleva el nombre del PC y cuándo se
+/// usó.
+pub fn past() -> io::Result<Past> {
+    let file = crate::paths::cache_dir().join("battery-report.xml");
+    let read = write_report(&file, true).and_then(|()| std::fs::read(&file));
+    let _ = std::fs::remove_file(&file);
+    Ok(Past::parse(&String::from_utf8_lossy(&read?)))
 }
 
 pub fn set_mode(mode: PowerMode) -> Result<(), String> {
@@ -235,5 +297,22 @@ mod tests {
     #[test]
     fn reading_never_fails() {
         assert!(read().brightness.is_none_or(|b| b <= 100));
+    }
+
+    /// En este portátil, a mano: los dos informes, sin decir de quién es.
+    #[test]
+    #[ignore = "reads this PC"]
+    fn the_battery_of_this_pc() {
+        let t = Instant::now();
+        println!("{:?} in {} ms", capacity(), t.elapsed().as_millis());
+        let t = Instant::now();
+        let past = past().unwrap();
+        let ends = (past.points.first(), past.points.last());
+        println!("{} points {ends:?} in {} ms", past.points.len(), t.elapsed().as_millis());
+        println!("{:?} s full, {:?} s new", past.full_s, past.new_s);
+        let page = std::env::temp_dir().join("brimsy battery test.html");
+        write_report(&page, false).unwrap();
+        println!("the page: {} bytes", std::fs::metadata(&page).unwrap().len());
+        std::fs::remove_file(&page).unwrap();
     }
 }

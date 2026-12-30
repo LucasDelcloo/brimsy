@@ -240,7 +240,7 @@ fn settle(temp: &Path, home: &Path, name: &str) -> io::Result<PathBuf> {
     }
 }
 
-fn system_dir() -> io::Result<PathBuf> {
+pub fn system_dir() -> io::Result<PathBuf> {
     let mut buf = [0u16; 260];
     let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
     match buf.get(..n).filter(|b| !b.is_empty()) {

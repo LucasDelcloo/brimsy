@@ -10,6 +10,7 @@ pub mod agent_yaml;
 pub mod alerts;
 pub mod antics;
 pub mod appointments;
+pub mod battery_life;
 pub mod calc;
 pub mod chime;
 pub mod clip_search;

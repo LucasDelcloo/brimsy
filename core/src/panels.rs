@@ -722,6 +722,17 @@ pub struct Power {
     pub saver: Option<u8>,
     /// Un sobremesa: sin batería de la que hablar.
     pub alone: bool,
+    /// Lo que cabe en la batería y lo que cabía de nueva; `None` si no se sabe.
+    pub capacity: Option<crate::battery_life::Capacity>,
+    /// Lo que cuenta el informe de Windows, desde que se pide.
+    pub past: Option<crate::battery_life::Past>,
+}
+
+impl Power {
+    /// Lo que queda de la batería que fue, en %.
+    pub fn health(&self) -> Option<u8> {
+        self.capacity.filter(|_| !self.alone)?.percent()
+    }
 }
 
 /// Los programas que usan ahora el micrófono y la cámara, por su nombre.
@@ -846,6 +857,8 @@ pub enum Do {
     Mode(PowerMode),
     /// Ahorrar siempre que no esté enchufado, o como estaba antes.
     Saver(bool),
+    /// Leer el informe de la batería, que tarda cerca de un segundo.
+    BatteryPast,
     Brightness(u8),
     /// El brillo de un monitor externo, por su sitio en la lista.
     Screen(usize, u8),
@@ -987,7 +1000,7 @@ impl Data {
                     q.quiet = Some(*on);
                 }
             }
-            Do::Days(..) | Do::Tray(..) => {}
+            Do::Days(..) | Do::Tray(..) | Do::BatteryPast => {}
             Do::Output(id) => {
                 for o in self.sound.iter_mut().flat_map(|s| &mut s.outputs) {
                     o.current = o.id == *id;

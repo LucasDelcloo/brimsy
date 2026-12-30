@@ -2,6 +2,11 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
+## Unreleased
+
+### New
+- *Battery health*: a button in the battery panel says how much of a laptop's battery is left since it was new. A click shows how it went down over the years and how long a full charge lasts, inside the notch. *Full report* there opens the report Windows makes, in your browser.
+
 ## 0.11.2
 
 ### Fixed

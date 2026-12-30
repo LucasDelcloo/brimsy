@@ -285,6 +285,16 @@ pub static TABLE: &[Entry] = &[
     ("Enchufado", "Plugged in", "Branché"),
     ("Quedan unos {} min", "About {} min left", "Encore {} min environ"),
     ("Quedan unas {} h y {} min", "About {} h {} min left", "Encore {} h {} min environ"),
+    // pages/panels/health.rs
+    ("Salud {}", "Health {}", "État {}"),
+    ("Informe de batería", "Battery report", "Rapport de batterie"),
+    ("Salud de la batería", "Battery health", "État de la batterie"),
+    ("de lo que cabía de nueva", "of what it held when new", "de sa capacité d’origine"),
+    ("Llena: unas {}", "Full: about {}", "Pleine : environ {}"),
+    ("Nueva: unas {}", "When new: about {}", "Neuve : environ {}"),
+    ("{} h {} min", "{} h {} min", "{} h {} min"),
+    ("Informe completo", "Full report", "Rapport complet"),
+    ("Aún no hay historial", "No history yet", "Pas encore d’historique"),
     // pages/panels/wireless.rs
     ("Izq.", "L", "G"),
     ("Der.", "R", "D"),

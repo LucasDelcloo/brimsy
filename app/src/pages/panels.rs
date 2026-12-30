@@ -21,6 +21,7 @@ use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
 use std::collections::HashMap;
 
+pub mod health;
 pub mod more;
 pub mod start;
 pub mod wireless;
@@ -87,6 +88,8 @@ pub struct PanelsUi {
     open: Option<u64>,
     /// Lo que se eligió para una red nueva: si Windows entrará solo.
     auto: Option<bool>,
+    /// En el de la batería: cómo está ella en lugar de los mandos.
+    pub health: health::HealthUi,
     /// Las pantallas en lugar de los botones rápidos.
     projecting: bool,
     /// Todos los micrófonos en lugar de los programas.
@@ -152,6 +155,7 @@ impl PanelsUi {
     pub fn again(&mut self) {
         self.asked = None;
         self.armed = None;
+        self.health.again();
     }
 
     /// Lo que se estaba escribiendo no se queda.
@@ -217,6 +221,7 @@ pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
             });
             ROW + below + GAP + PILL
         }
+        Kind::Battery if health::shown(d.power.as_ref(), p) => health::HEIGHT,
         Kind::Battery => d.power.as_ref().map_or(48.0 + GAP + PILL, |p| Rows::of(p).height()),
         Kind::Calendar => MONTH_H + WEEK_H + 6.0 * CELL.1,
         // La lista no se cierra hasta que se van las filas.
@@ -1217,6 +1222,11 @@ impl Rows {
 
 fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let p = st.panels.power.clone().unwrap_or_default();
+    let shown = health::shown(Some(&p), &st.ui.panels);
+    let area = health::moved(ui, st, area, shown);
+    if shown {
+        return health::draw(ui, st, area, &p);
+    }
     let rows = Rows::of(&p);
     if !p.alone {
         charge(ui, st, area, p.left_s);
@@ -1242,6 +1252,9 @@ fn battery(ui: &mut Ui, st: &mut AppState, area: Rect) {
     y += rows.saver;
     if let Some(mode) = p.mode {
         modes(ui, st, Rect::new(area.x, y + GAP, area.w, MODES), mode);
+    }
+    if !p.alone {
+        health::button(ui, st, area, &p);
     }
     windows_page(ui, st, area, t!("Ajustes de energía", "Power settings"), Uri::Power);
 }
@@ -1934,6 +1947,7 @@ mod tests {
                 limit: Some(true),
                 saver: Some(30),
                 alone: false,
+                ..Default::default()
             },
             tray: Some(vec![Default::default(); apps]),
         });

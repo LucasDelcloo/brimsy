@@ -274,6 +274,16 @@ pub static TABLE: &[Entry] = &[
     ("Enchufado", "Plugged in", "已接通电源"),
     ("Quedan unos {} min", "About {} min left", "还剩约 {} 分钟"),
     ("Quedan unas {} h y {} min", "About {} h {} min left", "还剩约 {} 小时 {} 分钟"),
+    // pages/panels/health.rs
+    ("Salud {}", "Health {}", "健康度 {}"),
+    ("Informe de batería", "Battery report", "电池报告"),
+    ("Salud de la batería", "Battery health", "电池健康度"),
+    ("de lo que cabía de nueva", "of what it held when new", "相当于全新时的容量"),
+    ("Llena: unas {}", "Full: about {}", "充满后约 {}"),
+    ("Nueva: unas {}", "When new: about {}", "全新时约 {}"),
+    ("{} h {} min", "{} h {} min", "{} 小时 {} 分钟"),
+    ("Informe completo", "Full report", "完整报告"),
+    ("Aún no hay historial", "No history yet", "还没有历史记录"),
     // pages/panels/wireless.rs
     ("Izq.", "L", "左"),
     ("Der.", "R", "右"),

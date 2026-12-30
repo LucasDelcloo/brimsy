@@ -283,6 +283,16 @@ pub static TABLE: &[Entry] = &[
     ("Enchufado", "Plugged in", "Stekker erin"),
     ("Quedan unos {} min", "About {} min left", "Nog ongeveer {} min"),
     ("Quedan unas {} h y {} min", "About {} h {} min left", "Nog ongeveer {} u {} min"),
+    // pages/panels/health.rs
+    ("Salud {}", "Health {}", "Conditie {}"),
+    ("Informe de batería", "Battery report", "Batterijrapport"),
+    ("Salud de la batería", "Battery health", "Batterijconditie"),
+    ("de lo que cabía de nueva", "of what it held when new", "van toen hij nieuw was"),
+    ("Llena: unas {}", "Full: about {}", "Vol: ongeveer {}"),
+    ("Nueva: unas {}", "When new: about {}", "Nieuw: ongeveer {}"),
+    ("{} h {} min", "{} h {} min", "{} u {} min"),
+    ("Informe completo", "Full report", "Volledig rapport"),
+    ("Aún no hay historial", "No history yet", "Nog geen geschiedenis"),
     // pages/panels/wireless.rs
     ("Izq.", "L", "L"),
     ("Der.", "R", "R"),

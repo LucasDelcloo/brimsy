@@ -97,6 +97,8 @@ pub enum Uri {
     SoundPanel,
     MicAccess,
     BatteryUsage,
+    /// El informe de la batería: lo escribe Windows en el momento.
+    BatteryReport,
     Display,
     PowerPlans,
     Security,
@@ -112,7 +114,16 @@ pub enum Uri {
 pub fn open_uri(page: Uri) {
     let open = move || unsafe {
         let none = PCWSTR::null();
+        let mut report = HSTRING::new();
+        if page == Uri::BatteryReport {
+            let to = crate::paths::battery_report_path();
+            if let Err(e) = crate::services::panels::power::write_report(&to, false) {
+                return crate::pwarn!("shell: no battery report: {e}");
+            }
+            report = HSTRING::from(to.as_path());
+        }
         let (uri, args) = match page {
+            Uri::BatteryReport => (PCWSTR(report.as_ptr()), none),
             Uri::Network => (w!("ms-settings:network"), none),
             Uri::Networks => (w!("ms-availablenetworks:"), none),
             Uri::Wifi => (w!("ms-settings:network-wifi"), none),

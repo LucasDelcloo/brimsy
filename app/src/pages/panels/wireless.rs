@@ -36,6 +36,10 @@ fn fits(n: usize, free: f32) -> usize {
 }
 
 fn rows_shown(st: &AppState) -> usize {
+    // Con lo de la propia batería abierto no se ven.
+    if super::health::shown(st.panels.power.as_ref(), &st.ui.panels) {
+        return 0;
+    }
     let rest = Rows::of(&st.panels.power.clone().unwrap_or_default()).sum();
     fits(list(st).len(), st.planner_size.1 - TOP - BOTTOM - super::foot(st) - rest - GAP)
 }

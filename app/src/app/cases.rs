@@ -10,7 +10,9 @@ use crate::gfx::Gfx;
 use crate::pages::PageKind;
 use crate::state::Did;
 use notchi_core::agent::{Act, Notice, NoticeKind, Who};
+use notchi_core::battery_life::{Capacity, Past};
 use notchi_core::i18n::{self, Lang};
+use notchi_core::panels::{Kind, Power, PowerMode};
 use notchi_core::settings::{MascotMood, Settings, Style};
 use notchi_core::stopclock::Choice;
 use notchi_core::store::Store;
@@ -625,6 +627,35 @@ fn sheet(name: &str, cols: usize, cell: (f32, f32), cells: Vec<Cell>) {
     unsafe { crate::services::clip_images::encode(&dir.join(name), w as u32, h as u32, &px) }.unwrap();
 }
 
+/// Lo mismo en todos los idiomas, y con el notch claro.
+fn langs(label: String, m: Mode) -> impl Iterator<Item = Cell> {
+    let dark = Lang::ALL.map(|l| (format!("{l:?} · {label}"), l, state(Style::Classic), m.clone()));
+    let light = (format!("Light · {label}"), Lang::En, state(Style::Light), m.clone());
+    dark.into_iter().chain([light])
+}
+
+/// Un portátil de dos años y medio.
+fn worn_battery() -> Power {
+    let first = notchi_core::datetime::Date::parse("2024-05-20").unwrap().days();
+    let left = [100, 99, 98, 98, 96, 95, 95, 93, 91, 90, 90, 88, 87, 85, 84, 82];
+    Power {
+        mode: Some(PowerMode::Balanced),
+        brightness: Some(70),
+        limit: Some(true),
+        saver: Some(30),
+        capacity: Some(Capacity {
+            design: 50000,
+            full: 41000,
+        }),
+        past: Some(Past {
+            points: left.iter().enumerate().map(|(i, p)| (first + i as i64 * 63, *p)).collect(),
+            full_s: Some(6 * 3600),
+            new_s: Some(7 * 3600 + 1200),
+        }),
+        ..Default::default()
+    }
+}
+
 /// No comprueba nada: escribe las imágenes que `tools/sheet.ps1` enseña.
 #[test]
 #[ignore = "writes the pictures of tools/sheet.ps1"]
@@ -658,11 +689,6 @@ fn write_the_sheet() {
     sheet("visits.png", 6, (230.0, 44.0), Moment::ALL.into_iter().flat_map(brings).collect());
 
     let kind = |d: String| d.split([' ', '{']).next().unwrap_or_default().to_string();
-    let langs = |label: String, m: Mode| {
-        let dark = Lang::ALL.map(|l| (format!("{l:?} · {label}"), l, state(Style::Classic), m.clone()));
-        dark.into_iter()
-            .chain([(format!("Light · {label}"), en, state(Style::Light), m.clone())])
-    };
     let quick = huds().into_iter().flat_map(|k| langs(format!("{k:?}"), Mode::Hud(k)));
     sheet("quick.png", 7, (350.0, 52.0), quick.collect());
     let told = peeks().into_iter().flat_map(|k| langs(kind(format!("{k:?}")), Mode::Peek(k)));
@@ -683,4 +709,19 @@ fn write_the_sheet() {
     };
     sheet("pages.png", 7, (460.0, 160.0), pages(true).collect());
     sheet("empty.png", 7, (460.0, 160.0), pages(false).collect());
+}
+
+/// Aparte: con todo en una sola función no cabría en la pila de la prueba.
+#[test]
+#[ignore = "writes the pictures of tools/sheet.ps1"]
+fn write_the_sheet_of_panels() {
+    let battery = [("controls", false), ("health", true)].into_iter().flat_map(|(name, open)| {
+        langs(format!("Battery, {name}"), Mode::Panel(Kind::Battery)).map(move |(label, lang, mut st, m)| {
+            st.panels.power = Some(worn_battery());
+            (st.power.has_battery, st.power.percent) = (true, Some(64));
+            st.ui.panels.health.open = open;
+            (label, lang, st, m)
+        })
+    });
+    sheet("panels.png", 7, (460.0, 330.0), battery.collect());
 }

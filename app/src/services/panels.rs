@@ -12,7 +12,7 @@ pub(super) mod agenda;
 pub mod bt;
 mod net;
 pub mod notes;
-mod power;
+pub mod power;
 pub mod quiet;
 mod screens;
 mod sound;
@@ -24,6 +24,7 @@ pub use sound::described;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;
 
+use notchi_core::battery_life::Past;
 use notchi_core::panels::{latest, Do, Kind, News};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
@@ -139,7 +140,7 @@ enum Source {
     Start(start::Programs),
     Network(net::Net),
     Sound(sound::Mixer),
-    Power(screens::Screens),
+    Power(screens::Screens, Option<Past>),
     Notes(notes::Reader),
     Agenda(agenda::Agenda),
 }
@@ -152,7 +153,7 @@ impl Source {
             Kind::Network => Source::Network(net::Net::open(bell)),
             Kind::Volume => Source::Sound(sound::Mixer::default()),
             Kind::Notifications => Source::Notes(notes::Reader::open()),
-            Kind::Battery | Kind::Menu(_) => Source::Power(Default::default()),
+            Kind::Battery | Kind::Menu(_) => Source::Power(Default::default(), None),
             Kind::Calendar => Source::Agenda(agenda::Agenda::open()),
         }
     }
@@ -188,8 +189,9 @@ impl Source {
             Source::Start(s) => s.read().map(News::Start),
             Source::Network(n) => Some(News::Network(n.read())),
             Source::Sound(m) => m.read().map(News::Sound),
-            Source::Power(s) => Some(News::Power(notchi_core::panels::Power {
+            Source::Power(s, past) => Some(News::Power(notchi_core::panels::Power {
                 screens: s.read(),
+                past: past.clone(),
                 ..power::read()
             })),
             Source::Notes(n) => n.read().map(|notes| News::Notes {
@@ -232,10 +234,16 @@ impl Source {
             (Source::More(..), Do::Show(s)) => screens::show(*s, true),
             (Source::More(..), Do::Tray(key, right)) => tray::click(*key, *right),
             (Source::More(..), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
-            (Source::Power(s) | Source::More(s, _), Do::Screen(i, level)) => s.set(*i, *level),
-            (Source::Power(_) | Source::More(..), Do::Saver(on)) => power::set_saver(*on),
-            (Source::Power(_) | Source::More(..), Do::Mode(m)) => power::set_mode(*m),
-            (Source::Power(_) | Source::More(..), Do::Brightness(b)) => power::set_brightness(*b),
+            (Source::Power(s, _) | Source::More(s, _), Do::Screen(i, level)) => s.set(*i, *level),
+            (Source::Power(_, past), Do::BatteryPast) => {
+                let read = power::past();
+                // Aunque no se pueda leer hay que dejar de esperarlo.
+                *past = Some(read.as_ref().cloned().unwrap_or_default());
+                read.map(|_| ()).map_err(|e| format!("battery report: {e}"))
+            }
+            (Source::Power(..) | Source::More(..), Do::Saver(on)) => power::set_saver(*on),
+            (Source::Power(..) | Source::More(..), Do::Mode(m)) => power::set_mode(*m),
+            (Source::Power(..) | Source::More(..), Do::Brightness(b)) => power::set_brightness(*b),
             (Source::Notes(n), Do::Dismiss(ids)) => n.dismiss(ids),
             (Source::Notes(_), Do::Quiet(on)) => quiet::set(*on).map_err(|e| e.to_string()),
             (Source::Agenda(a), Do::Days(from, to, day)) => {
@@ -344,6 +352,16 @@ mod tests {
                     if let Some(News::Power(p)) = s.read() {
                         println!("  {} ms with {} external screens", t.elapsed().as_millis(), p.screens.len());
                     }
+                    let t = std::time::Instant::now();
+                    let past = power::past().expect("a battery report");
+                    println!(
+                        "  report {} ms: {} points, a line {}, {:?} of {:?} s",
+                        t.elapsed().as_millis(),
+                        past.points.len(),
+                        past.line().is_some(),
+                        past.full_s,
+                        past.new_s
+                    );
                     println!("  same mode again: {:?}", p.mode.map(power::set_mode));
                     println!("  same brightness again: {:?}", p.brightness.map(power::set_brightness));
                 }
