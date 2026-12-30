@@ -5,6 +5,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ## Unreleased
 
 ### New
+- **Starting Spotify with its debugging port.** Under *Settings → Music → Spotify*, Brimsy can close Spotify and start it with its local Debugging port (`--remote-debugging-port=9222`, localhost only), and a switch writes that port into Spotify's Windows startup and its shortcuts. Off by default; without Spotify open it does nothing.
 - **The closed notch shows your song, with the AI helpers beside it.** While music plays, the cover takes the battery's place, and the title and artist take the clock's. Your AI helpers stand to the right of it while they work. Under *Settings → Music → Song* you choose cover, title, both or off. Would you rather keep the song in view? Set *The mascot plays along* to *Always, less with music*, and they only look in now and then. Thank you, @madsinner!
 - Brimsy speaks Simplified Chinese (简体中文). Choose it in *Settings → General*, or keep *System* on a Chinese Windows. Thank you, @LiangDongXing-cn!
 

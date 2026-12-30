@@ -44,6 +44,7 @@ pub mod shelf_worker;
 pub mod shelf_zip;
 pub mod side_button;
 pub mod sound;
+pub mod spotify;
 pub mod touchpad;
 pub mod update;
 pub mod updater;

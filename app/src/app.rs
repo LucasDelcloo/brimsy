@@ -1990,6 +1990,7 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_SERVICES);
                 }
                 services::keys::set_aside_keys(self.st.settings.aside.keys());
+                services::spotify::ensure_launch_patch(self.st.settings.spotify_launch);
                 self.sync_mic();
                 self.sync_windows(None);
                 if self.services.is_none() {
@@ -5697,6 +5698,9 @@ impl App {
             self.rest_after = new.mascot_after_s as f64;
         }
         services::keys::set_aside_keys(new.aside.keys());
+        if old.spotify_launch != new.spotify_launch {
+            services::spotify::patch_launch(new.spotify_launch);
+        }
         // Sin nada con que soltarlo, no se queda fijado.
         if self.aside.locked() && new.aside.lock_button() == 0 && new.shortcuts.get(Action::Aside).is_none() {
             self.toggle_aside_lock();

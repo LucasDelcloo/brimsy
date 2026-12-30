@@ -1246,6 +1246,10 @@ pub struct Settings {
     /// en vez de la hora o la fecha.
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub closed_music: bool,
+    /// Llevar el puerto de depuración al arranque con Windows y a los accesos
+    /// directos de Spotify.
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub spotify_launch: bool,
     /// El anillo de la batería del PC en el notch cerrado.
     #[serde(deserialize_with = "lenient")]
     pub closed_battery: ClosedBattery,
@@ -1414,6 +1418,7 @@ impl Default for Settings {
             video_thumb: true,
             closed_cover: true,
             closed_music: true,
+            spotify_launch: false,
             closed_battery: ClosedBattery::Always,
             battery_style: BatteryStyle::Block,
             taskbar_row: false,
