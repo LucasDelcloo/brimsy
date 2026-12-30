@@ -388,6 +388,8 @@ struct Shown {
 #[derive(Default)]
 struct ArtState {
     track_key: String,
+    /// The session it came from: two windows of one browser are two.
+    sid: Option<u64>,
     /// Hash of the last thumbnail bytes we decoded (or failed to decode).
     hash: Option<u64>,
     reads: u8,
@@ -397,6 +399,10 @@ struct ArtState {
 }
 
 impl ArtState {
+    fn is_for(&self, track_key: &str, sid: Option<u64>) -> bool {
+        self.track_key == track_key && self.sid == sid
+    }
+
     /// The player has no thumbnail now. True when the wait starts.
     fn withdrawn(&mut self) -> bool {
         self.hash.is_some() && !std::mem::replace(&mut self.gone, self.hash.is_some())
@@ -1115,11 +1121,12 @@ impl Worker {
         self.nothing.something();
         self.nothing_at = None;
         let key = MediaSession::make_track_key(&meta.title, &meta.artist, &meta.album);
-        // The same song in another program comes with that one's picture.
-        let elsewhere = self.shown.as_ref().is_some_and(|s| s.meta.app_id != meta.app_id);
-        if self.art.track_key != key || elsewhere {
+        // The same song in another program, or in another window of the same
+        // browser, comes with that one's picture.
+        if !self.art.is_for(&key, self.chosen) {
             self.art = ArtState {
                 track_key: key.clone(),
+                sid: self.chosen,
                 ..Default::default()
             };
             self.no_art_at = Some(Instant::now() + NO_ART_AFTER);
@@ -1763,6 +1770,19 @@ mod tests {
         art.withdrawn();
         assert!(art.expire());
         assert_eq!(art.hash, None, "si vuelve más tarde, se enseña otra vez");
+    }
+
+    #[test]
+    fn each_window_of_a_browser_brings_its_own_picture() {
+        let art = ArtState {
+            track_key: "A browser||".into(),
+            sid: Some(1),
+            hash: Some(7),
+            ..Default::default()
+        };
+        assert!(art.is_for("A browser||", Some(1)));
+        assert!(!art.is_for("A browser||", Some(2)), "mismo nombre, otra ventana");
+        assert!(!art.is_for("Paper Lanterns||", Some(1)));
     }
 
     #[test]
