@@ -13,6 +13,18 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Lyrics timed for another recording of a song no longer stand in the way of the ones that fit, and an answer cut short by LRCLIB or your connection is asked again instead of kept for a month.
 - A running timer no longer wakes Brimsy every second behind a panel, the planner or the lock screen.
 - Settings: emoji and Asian input methods work in its text fields, the text cursor looks like one, a search result on another page is marked when you get there, and *All the details* opens the changelog.
+- A light notch: the coffee cup, the camera and the falling download keep an edge you can see.
+- One AI helper beside the song has its own mascot and color again, and the line that shows how far your own tool is stays while music plays.
+- The mascot's answers to shortcuts also come out in French and Spanish: the notch grows with longer words.
+- The bar on top asks for its place again when Windows Explorer restarts, and the hand shows over its buttons.
+- The glass comes back when a screen that failed is set right again.
+- Windows also tells Brimsy about sleeping and waking on laptops with Modern Standby.
+- With animations off, the timers' page stays still, and *Reset* no longer flashes when you go from one timer to another.
+- Text read from an image no longer replaces something you copied in the meantime.
+- With only the *Agents* page on, *Music* no longer switches itself back on.
+- Skipping songs quickly no longer holds up the lyrics of the one you stop at.
+- The short date in Chinese has the month first. A Windows in Traditional Chinese starts in English; Simplified Chinese can be chosen in *Settings → General*.
+- Tray icons that keep changing no longer fill the memory.
 
 ## 0.11.1
 

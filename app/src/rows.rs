@@ -109,8 +109,15 @@ impl SoftRows {
 
     /// Antes de [`SoftRows::begin`]: una barra en `track` que dice cuánto más
     /// hay y se arrastra. Devuelve si la hay: no, si caben todas en el alto `h`.
-    pub fn bar(&mut self, ui: &mut Ui, id: WidgetId, track: Rect, edges: &[f32], h: f32) -> bool {
+    pub fn bar(&mut self, ui: &mut Ui, id: WidgetId, track: Rect, row: f32, edges: &[f32], h: f32) -> bool {
         let max = furthest(edges, h);
+        // La rueda también va con el puntero sobre la barra.
+        if max > 0.0 {
+            let w = ui.wheel_in(track);
+            if w != 0.0 {
+                self.scroll.wheel(w, row, max, ui.now);
+            }
+        }
         let of = Extent { content: max + h, view: h };
         if let Some(to) = self.bar.draw(ui, id, track, of, self.scroll.at(), Color::white(1.0)) {
             self.scroll.hold(to, max, ui.now);

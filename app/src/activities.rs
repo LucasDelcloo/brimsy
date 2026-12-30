@@ -729,7 +729,9 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
                     .color(palette::TEXT)
                     .center()
                     .tabular();
-                ui.c.text(&title, Rect::new(body.x + side, body.y + 1.0, box_w, 14.0), &title_style);
+                // Sin artista, el título va solo en medio.
+                let (y, h) = if artist.is_empty() { (0.0, body.h) } else { (1.0, 14.0) };
+                ui.c.text(&title, Rect::new(body.x + side, body.y + y, box_w, h), &title_style);
                 if !artist.is_empty() {
                     let sub = TextStyle::new(9.5).color(palette::TEXT_DIM).center();
                     ui.c.text(&artist, Rect::new(body.x + side, body.y + 15.0, box_w, 12.0), &sub);
@@ -786,25 +788,40 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
         } else if let Some(v) = st.visits.showing() {
             // Una sola mascota (cuando no van todas juntas): en su hueco, a la
             // derecha, con lo que esté haciendo.
-            let now = crate::clock::mono();
-            let pose = v.pose(now, st.mascot_look);
             let r = Rect::new(
                 body.right() - CLOSED_VISIT_W - CLOSED_CROWD_GAP / 2.0,
                 body.y,
                 CLOSED_VISIT_W,
                 body.h,
             );
-            crate::mascot::draw_mascot(ui, r, pose);
-            crate::acting::draw_visit_prop(ui, st, r, &v, &pose);
+            draw_visit(ui, st, r, &v);
             crate::work_line::draw(ui, st, r);
-            if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
-                ui.request_live_fps(notchi_core::visit::STAY_FPS);
-            } else {
-                ui.request_live();
-            }
         }
     }
 }
+
+/// La mascota de visita, con lo que traiga, en `body`: el notch en reposo o su
+/// hueco al lado de la canción.
+pub fn draw_visit(ui: &mut Ui, st: &AppState, body: Rect, v: &notchi_core::visit::Visit) {
+    use notchi_core::visit::{Moment, SIP_FPS, STAY_FPS};
+    let now = crate::clock::mono();
+    let pose = v.pose(now, st.mascot_look);
+    // A un lado si trae algo: la taza, o la luz a la que mira.
+    let aside = match v.moment {
+        Moment::Break | Moment::OnCamera | Moment::OnMic => -8.0,
+        _ => 0.0,
+    };
+    crate::mascot::draw_mascot(ui, body.offset(aside, 0.0), pose);
+    crate::acting::draw_visit_prop(ui, st, body, v, &pose);
+    if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
+        ui.request_live_fps(STAY_FPS);
+    } else if v.moment == Moment::Sip {
+        ui.request_live_fps(SIP_FPS);
+    } else {
+        ui.request_live();
+    }
+}
+
 /// Lo que hay que apartar a la derecha para los ayudantes que trabajan. Solo
 /// cuando hay canción: con los dos ajustes apagados (o en pausa, o con un
 /// vídeo) el notch cerrado es el de siempre.

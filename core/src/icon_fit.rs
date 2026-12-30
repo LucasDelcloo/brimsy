@@ -155,6 +155,14 @@ fn halfway<T: Copy + Into<f32>>(px: &[T], lines: usize, n: usize, m: usize, step
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_speck_on_a_plate_or_too_few_pixels_do_no_harm() {
+        let mut px: Vec<u8> = [30, 30, 30, 255].repeat(100 * 100);
+        px[(50 * 100 + 50) * 4] = 255;
+        assert!(close_up((100, px.clone())) == (100, px));
+        assert!(trimmed(&[255; 40], 100, 100).is_none());
+    }
+
     const WHITE: [u8; 4] = [255; 4];
     const GREEN: [u8; 4] = [60, 200, 30, 255];
 

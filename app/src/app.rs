@@ -7333,22 +7333,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         }
         Mode::Rest => {
             if let Some(v) = st.visits.showing() {
-                let now = clock::mono();
-                let pose = v.pose(now, st.mascot_look);
-                // A un lado si trae algo: la taza, o la luz a la que mira.
-                let aside = match v.moment {
-                    Moment::Break | Moment::OnCamera | Moment::OnMic => -8.0,
-                    _ => 0.0,
-                };
-                crate::mascot::draw_mascot(ui, body.offset(aside, 0.0), pose);
-                crate::acting::draw_visit_prop(ui, st, body, &v, &pose);
-                if v.stays() && !v.changing(now) && pose.hidden == 0.0 {
-                    ui.request_live_fps(notchi_core::visit::STAY_FPS);
-                } else if v.moment == Moment::Sip {
-                    ui.request_live_fps(notchi_core::visit::SIP_FPS);
-                } else {
-                    ui.request_live();
-                }
+                activities::draw_visit(ui, st, body, &v);
             } else if !st.crowd.is_empty() {
                 crate::crowd::draw(ui, st, body);
             } else if let Some(m) = &st.mascot {

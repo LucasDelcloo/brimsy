@@ -649,6 +649,23 @@ mod tests {
     use notchi_core::lrc::Lyrics;
 
     #[test]
+    fn an_icon_that_left_the_tray_is_forgotten() {
+        let mut st = AppState::new(Settings::default(), Store::default());
+        let icons = st.app_icons.entry(0).or_default();
+        for key in ["tray:1:a", "tray:1:b", "other"] {
+            icons.insert(key.into(), None);
+        }
+        st.keep_tray_icons(&[notchi_core::panels::Tray {
+            key: 1,
+            tip: String::new(),
+            icon: "tray:1:b".into(),
+        }]);
+        let mut left: Vec<_> = st.app_icons[&0].keys().cloned().collect();
+        left.sort();
+        assert_eq!(left, ["other", "tray:1:b"]);
+    }
+
+    #[test]
     fn startup_page_skips_a_turned_off_page() {
         let mut settings = Settings::default();
         settings.pages.water = false;

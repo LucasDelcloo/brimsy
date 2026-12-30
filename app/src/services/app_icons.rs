@@ -11,7 +11,7 @@ use windows::core::{Interface, Result as WinResult, HSTRING};
 use windows::ApplicationModel::AppInfo;
 use windows::Foundation::Size;
 use windows::Storage::Streams::DataReader;
-use windows::Win32::Foundation::SIZE;
+use windows::Win32::Foundation::{E_FAIL, SIZE};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HPALETTE};
 use windows::Win32::Graphics::Imaging::{IWICBitmapSource, WICBitmapUsePremultipliedAlpha};
 use windows::Win32::System::Com::COINIT_MULTITHREADED;
@@ -109,7 +109,8 @@ fn logo(id: &str) -> Option<Square> {
         let stream = info.DisplayInfo()?.GetLogo(side)?.OpenReadAsync()?.get()?;
         let n = stream.Size()?.min(4 * 1024 * 1024) as u32;
         let reader = DataReader::CreateDataReader(&stream)?;
-        reader.LoadAsync(n)?.get()?;
+        // Puede dar menos de lo que dijo.
+        let n = reader.LoadAsync(n)?.get()?;
         let mut bytes = vec![0u8; n as usize];
         reader.ReadBytes(&mut bytes)?;
         Ok(bytes)
@@ -144,6 +145,10 @@ unsafe fn shell_icon(key: &str, px: u32) -> WinResult<Image> {
         let (w, h) = source_size(&source)?;
         let to = fit_within(w, h, px);
         let mut pixels = to_pbgra(&factory, &source, (w, h), to)?;
+        // Del todo transparente: no hay dibujo.
+        if pixels.iter().all(|v| *v == 0) {
+            return Err(E_FAIL.into());
+        }
         // Sin alfa: opaco.
         if pixels.iter().skip(3).step_by(4).all(|a| *a == 0) {
             pixels.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);

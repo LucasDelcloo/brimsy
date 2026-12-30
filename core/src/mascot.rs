@@ -440,10 +440,12 @@ impl Mascot {
         let mut rng = self.seed | 1;
         let mut t = self.entered;
         let end = self.yawn_at();
+        // Al dar cabezadas ya no mira a ningún lado: la mirada acaba antes.
+        let look_end = if self.late { end } else { f64::INFINITY };
         std::iter::from_fn(move || {
             t += 4.0 + (xorshift(&mut rng) % 2001) as f64 / 1000.0;
             let r = xorshift(&mut rng);
-            let glance = r.is_multiple_of(3).then_some(if r & 8 == 0 { -1.0 } else { 1.0 });
+            let glance = (r.is_multiple_of(3) && t + BLINK_S + GLANCE_S <= look_end).then_some(if r & 8 == 0 { -1.0 } else { 1.0 });
             (t + BLINK_S <= end).then_some((t, glance))
         })
     }
@@ -661,6 +663,17 @@ fn smoothstep(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_mascot_starts_to_nod_from_where_it_was_looking() {
+        for seed in 0..400 {
+            let m = Mascot::new(0.0, seed, 60.0).late(true);
+            let at = m.yawn_at();
+            let (before, after) = (m.pose(at - 0.001), m.pose(at + 0.001));
+            assert!((before.look - after.look).abs() < 0.05, "{seed}: {} {}", before.look, after.look);
+            assert!((before.tilt - after.tilt).abs() < 0.2, "{seed}");
+        }
+    }
 
     #[test]
     fn blinks_every_four_to_six_seconds() {

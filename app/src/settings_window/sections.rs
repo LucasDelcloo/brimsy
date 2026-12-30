@@ -1050,6 +1050,16 @@ fn clipboard(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     switch_row(
         ui,
         ctl,
+        rows[0],
+        "set.clip.keep",
+        Some((Icon::Clipboard, Color::hex(0x0A84FF))),
+        t!("Guardar el historial del portapapeles", "Save clipboard history"),
+        Some(t!("Si no, se borra al cerrar Brimsy", "Otherwise it's cleared when Brimsy closes")),
+        &mut s.keep_clipboard,
+    );
+    switch_row(
+        ui,
+        ctl,
         rows[1],
         "set.clip.images",
         Some((Icon::Copy, Color::hex(0x5AC8FA))),
@@ -1059,16 +1069,6 @@ fn clipboard(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "Screenshots and copied images, next to the texts"
         )),
         &mut s.clip_images,
-    );
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.clip.keep",
-        Some((Icon::Clipboard, Color::hex(0x0A84FF))),
-        t!("Guardar el historial del portapapeles", "Save clipboard history"),
-        Some(t!("Si no, se borra al cerrar Brimsy", "Otherwise it's cleared when Brimsy closes")),
-        &mut s.keep_clipboard,
     );
     p.note(
         ui,
@@ -1337,6 +1337,20 @@ fn app_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let more = [t!("Los avisos de sus programas salen en el notch y no en la esquina. Para que no salgan dos veces, Brimsy calla los de Windows con su No molestar. Al apagar esto o cerrar Brimsy, Windows queda como estaba.", "Your programs' notifications come out in the notch instead of in the corner. So they don't show twice, Brimsy silences Windows with its Do not disturb. Turn this off or close Brimsy, and Windows is back as it was.")];
     let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let snips = s.pages.clipboard && s.clip_images;
+    switch_row(
+        ui,
+        ctl,
+        rows[0],
+        "set.windows_notes",
+        Some((Icon::Bell, Color::hex(0x0A84FF))),
+        t!("Avisos de los programas en el notch", "App notifications in the notch"),
+        Some(t!(
+            "Pone el No molestar de Windows mientras está encendido",
+            "Keeps Windows' Do not disturb on while this is on"
+        )),
+        &mut s.windows_notes,
+    );
+    note_time(ui, ctl, rows[1], s);
     ctl.enable(ui, snips);
     switch_row(
         ui,
@@ -1359,20 +1373,6 @@ fn app_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &mut s.snip_notice,
     );
     ctl.enable(ui, true);
-    switch_row(
-        ui,
-        ctl,
-        rows[0],
-        "set.windows_notes",
-        Some((Icon::Bell, Color::hex(0x0A84FF))),
-        t!("Avisos de los programas en el notch", "App notifications in the notch"),
-        Some(t!(
-            "Pone el No molestar de Windows mientras está encendido",
-            "Keeps Windows' Do not disturb on while this is on"
-        )),
-        &mut s.windows_notes,
-    );
-    note_time(ui, ctl, rows[1], s);
 }
 
 /// Lo que le pasa al PC y a lo que se conecta a él.

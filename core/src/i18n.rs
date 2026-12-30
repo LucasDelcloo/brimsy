@@ -20,6 +20,13 @@ use std::sync::OnceLock;
 mod lang;
 pub use lang::{Entry, Names};
 
+/// Si una etiqueta de chino es de la escritura tradicional: lo dice, o es de
+/// donde se usa.
+fn traditional(tag: &str) -> bool {
+    let has = |code: &str| tag.trim().split(['-', '_']).any(|p| p.eq_ignore_ascii_case(code));
+    has("Hant") || (!has("Hans") && ["TW", "HK", "MO"].into_iter().any(has))
+}
+
 /// Los idiomas de la interfaz. En `settings.json` se llama `language`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Lang {
@@ -54,6 +61,7 @@ impl Lang {
     /// El idioma de una etiqueta BCP 47 o de un código de Rusty Files
     /// (`"es-ES"`, `"es-419"`, `"nl-BE"`, `"de-AT"`, `"fr-CA"`, `"zh-CN"`,
     /// `"zh-Hans"`): el idioma de cualquier variante que hablemos; inglés si no.
+    /// El chino tradicional es otra escritura, que no tenemos: inglés también.
     pub fn from_tag(tag: &str) -> Lang {
         let primary = tag.trim().split(['-', '_']).next().unwrap_or("");
         let is = |code: &str| primary.eq_ignore_ascii_case(code);
@@ -62,7 +70,7 @@ impl Lang {
             _ if is("nl") => Lang::Nl,
             _ if is("de") => Lang::De,
             _ if is("fr") => Lang::Fr,
-            _ if is("zh") => Lang::Zh,
+            _ if is("zh") && !traditional(tag) => Lang::Zh,
             _ => Lang::En,
         }
     }
@@ -384,6 +392,10 @@ mod tests {
             ("zh-CN", Lang::Zh),
             ("zh-Hans", Lang::Zh),
             ("ZH_cn", Lang::Zh),
+            ("zh-Hans-HK", Lang::Zh),
+            ("zh-Hant", Lang::En),
+            ("zh-TW", Lang::En),
+            ("zh_hk", Lang::En),
         ] {
             assert_eq!(Lang::from_tag(tag), l, "{tag}");
         }

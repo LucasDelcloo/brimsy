@@ -21,11 +21,13 @@ impl Extent {
     /// `None` si cabe todo: entonces no hay barra.
     pub fn thumb(&self, track: f32, scroll: f32) -> Option<(f32, f32)> {
         let max = self.max();
-        if max < 1.0 || track <= LEAST {
+        // Una medida que aún no se sabe (NaN) tampoco tiene barra.
+        if max.is_nan() || max < 1.0 || track <= LEAST {
             return None;
         }
         let len = (track * self.view / self.content).clamp(LEAST, track);
-        Some(((scroll / max).clamp(0.0, 1.0) * (track - len), len))
+        let at = if scroll.is_nan() { 0.0 } else { scroll / max };
+        Some((at.clamp(0.0, 1.0) * (track - len), len))
     }
 
     /// El desplazamiento que deja el tirador empezando en `y`.
@@ -72,6 +74,7 @@ mod tests {
         assert_eq!(LONG.thumb(200.0, 0.0), Some((0.0, 50.0)));
         assert_eq!(LONG.thumb(200.0, 750.0), Some((150.0, 50.0)));
         assert_eq!(LONG.thumb(200.0, 9000.0), Some((150.0, 50.0)), "no se sale");
+        assert_eq!(LONG.thumb(200.0, f32::NAN), Some((0.0, 50.0)));
     }
 
     #[test]

@@ -100,6 +100,12 @@ mod tests {
     }
 
     #[test]
+    fn held_still_it_stays_where_it_is() {
+        // Entre dos filas: quieta también dice dónde, o se iría a una.
+        assert_eq!(drag(20.0, &[51.0, 51.0, 51.0]), [0.0, 155.0, 155.0, 155.0]);
+    }
+
+    #[test]
     fn a_click_off_the_thumb_brings_it_under_the_pointer() {
         assert_eq!(drag(110.0, &[120.0]), [375.0, 425.0]);
     }

@@ -221,7 +221,7 @@ fn body(ui: &mut Ui, st: &mut AppState, area: Rect, apps: Option<&Apps>) -> Opti
     let mut rows = std::mem::take(&mut st.ui.panels.rows);
     // Dentro de la lista: el margen es de la flecha que lleva al panel de al lado.
     let track = Rect::new(list.right() - BAR_W, list.y, BAR_W, list.h);
-    if rows.bar(ui, wid("start.bar"), track, &edges, list.h) {
+    if rows.bar(ui, wid("start.bar"), track, CELL_H, &edges, list.h) {
         list.w -= BAR_W;
     }
     let view = rows.begin(ui, list, CELL_H, &edges, |_| false);
