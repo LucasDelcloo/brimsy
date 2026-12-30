@@ -818,6 +818,15 @@ pub fn closed_agents_w(st: &AppState) -> f32 {
     }
 }
 
+/// Dónde cae `x` en la fila de ayudantes que va al lado de la canción, desde
+/// su centro; `None` si no hay o si `x` está sobre la canción. `body` es el
+/// notch como se ve ahora.
+pub fn closed_helper_x(st: &AppState, body: Rect, x: f32) -> Option<f32> {
+    let w = closed_agents_w(st);
+    let from = body.right() - w;
+    (w > 0.0 && !st.settings.minimal && x >= from && x <= body.right()).then(|| x - (from + w / 2.0))
+}
+
 /// El ancho de la fila de ayudantes aquí: una sola no necesita el `ALONE_W`
 /// (150) de la fila entera; con 90 le basta.
 fn closed_crowd_w(st: &AppState) -> f32 {
@@ -1268,6 +1277,31 @@ mod tests {
         // Un vídeo no retiene a los ayudantes.
         play(r#"{"media":{"title":"Un vídeo","video":true,"playing":true}}"#, &mut st);
         assert_eq!(closed_agents_w(&st), 0.0);
+    }
+
+    #[test]
+    fn a_helper_beside_the_song_takes_the_pointer_and_the_song_does_not() {
+        use notchi_core::agent::Act;
+        let mut st = AppState::new(Default::default(), Default::default());
+        st.crowd.follow(&[(1u64, None, Act::Think)], true, false, crate::clock::mono());
+        let body = Rect::new(100.0, 0.0, 180.0, 30.0);
+        assert_eq!(closed_helper_x(&st, body, 270.0), None, "sin canción no hay sitio aparte");
+        st.settings.closed_cover = true;
+        if let Some(crate::events::AppEvent::Media(m)) =
+            crate::sim::parse(r#"{"media":{"title":"Canción","artist":"Artista","art":"square","playing":true}}"#)
+        {
+            st.media = m;
+        }
+        let w = closed_agents_w(&st);
+        assert_eq!(closed_helper_x(&st, body, 110.0), None, "la carátula abre el notch");
+        assert_eq!(closed_helper_x(&st, body, body.right() - w - 1.0), None);
+        // Donde se dibuja, en el centro de su hueco.
+        let mid = body.right() - CLOSED_CROWD_GAP / 2.0 - CLOSED_ONE_HELPER_W / 2.0;
+        assert!(closed_helper_x(&st, body, mid).is_some_and(|x| x.abs() <= CLOSED_CROWD_GAP / 2.0));
+        assert!(closed_helper_x(&st, body, body.right()).is_some());
+        assert_eq!(closed_helper_x(&st, body, body.right() + 1.0), None);
+        st.settings.minimal = true;
+        assert_eq!(closed_helper_x(&st, body, mid), None);
     }
 
     #[test]

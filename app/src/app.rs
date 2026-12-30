@@ -666,8 +666,9 @@ pub struct App {
     mic_ear: bool,
     /// Hasta cuándo se queda abierto tras el recorte de la visita.
     snip_until: f64,
-    /// El puntero está sobre el punto del micrófono, que se pulsa: ahí no abre.
-    on_mic: bool,
+    /// El puntero está sobre algo que se pulsa (el punto del micrófono, un
+    /// ayudante al lado de la canción): ahí no se abre.
+    on_button: bool,
     /// Arranca con el primer icono que se pide.
     app_icons: Option<services::app_icons::AppIcons>,
     /// Los ayudantes han dejado sitio a la canción (`helpers_make_room`).
@@ -874,7 +875,7 @@ impl App {
             mic_heard: false,
             mic_ear: false,
             snip_until: 0.0,
-            on_mic: false,
+            on_button: false,
             app_icons: None,
             helpers_aside: false,
             sides_told: None,
@@ -1360,6 +1361,7 @@ impl App {
                         self.st.visits.hurry(now);
                         self.st.crowd.hurry(now);
                         self.arm_visit();
+                        self.on_button = self.holds(p);
                     } else if !self.expanded && self.peek.is_some() {
                         // Sobre el aviso: no abre la página y no caduca mientras se lee.
                         self.peek_held = false;
@@ -1371,7 +1373,7 @@ impl App {
                         self.come_back();
                     } else if self.over_mic(p) {
                         // No se abre: taparía lo que se va a pulsar.
-                        self.on_mic = true;
+                        self.on_button = true;
                     } else {
                         self.hover.pointer_inside(now);
                         self.sync_hover_timer();
@@ -1380,12 +1382,12 @@ impl App {
                     // De la mascota al borde: se abre sin esperar a que se vaya.
                     self.hover.pointer_inside(clock::mono());
                     self.sync_hover_timer();
-                } else if self.over_mic(p) != self.on_mic {
-                    self.on_mic = !self.on_mic;
-                    if self.on_mic {
+                } else if self.holds(p) != self.on_button {
+                    self.on_button = !self.on_button;
+                    if self.on_button {
                         self.hover.pointer_outside(clock::mono());
                     } else if !self.expanded && self.peek.is_none() && !self.on_mascot(p) {
-                        // Del punto al resto del notch: como si acabara de entrar.
+                        // De ahí al resto del notch: como si acabara de entrar.
                         self.hover.pointer_inside(clock::mono());
                     }
                     self.sync_hover_timer();
@@ -1429,7 +1431,8 @@ impl App {
                     self.hover.force_close();
                     self.sync_hover_timer();
                     if self.st.visits.showing().is_none() && !self.st.crowd.is_empty() {
-                        self.st.crowd.pet(p.x - self.cx, clock::mono(), self.st.settings.antics());
+                        let x = self.mascot_x(p).unwrap_or(p.x - self.cx);
+                        self.st.crowd.pet(x, clock::mono(), self.st.settings.antics());
                     } else {
                         if self.st.visits.showing().is_none() {
                             self.visits_by(None);
@@ -3006,7 +3009,7 @@ impl App {
     /// El puntero ha dejado la parte de la ventana que coge el ratón.
     fn pointer_left(&mut self) {
         self.hovering = false;
-        self.on_mic = false;
+        self.on_button = false;
         let below = self.left_below();
         self.input.mouse = None;
         self.want_side_button(false);
@@ -3089,7 +3092,7 @@ impl App {
         }
         if !self.expanded {
             self.expanded = true;
-            self.on_mic = false;
+            self.on_button = false;
             self.photo_from_the_start();
             if self.st.page == PageKind::Pomodoro {
                 self.st.open_clocks();
@@ -3437,6 +3440,12 @@ impl App {
     /// Si `p` está sobre el punto del micrófono del notch cerrado.
     fn over_mic(&self, p: Point) -> bool {
         !self.expanded && self.peek.is_none() && self.hit_at(p).is_some_and(|h| h.id == activities::mic_id())
+    }
+
+    /// Si `p` está sobre algo del notch cerrado que se pulsa y que abrirlo
+    /// taparía: el punto del micrófono, o un ayudante al lado de la canción.
+    fn holds(&self, p: Point) -> bool {
+        self.over_mic(p) || (!self.expanded && self.mode == Mode::Closed && self.peek.is_none() && self.on_mascot(p))
     }
 
     /// Si `p` está sobre una parte de la ventana que coge el ratón: todo el
@@ -5939,12 +5948,6 @@ impl App {
         }
     }
 
-    /// Si la mascota se ve y se deja acariciar: una visita, o el saludo. Si no
-    /// se deja, un clic abre el notch, como siempre.
-    fn pettable(&self) -> bool {
-        self.st.settings.antics().petted && self.mascot_out()
-    }
-
     /// La mascota se ve en el notch cerrado: una visita, las de los ayudantes o
     /// el saludo.
     fn mascot_out(&self) -> bool {
@@ -5952,9 +5955,20 @@ impl App {
             && (self.st.visits.showing().is_some() || !self.st.crowd.is_empty() || self.st.mascot.as_ref().is_some_and(|m| m.greeting()))
     }
 
-    /// Lo mismo con el puntero en `p`: en el borde de la pantalla, no.
+    /// Si en `p` hay una mascota que se deja acariciar: una visita, o el
+    /// saludo. Si no se deja, un clic abre el notch, como siempre. En el borde
+    /// de la pantalla, tampoco.
     fn pettable_at(&self, p: Point) -> bool {
-        p.y >= EDGE_DP && self.pettable()
+        p.y >= EDGE_DP && self.st.settings.antics().petted && self.mascot_x(p).is_some()
+    }
+
+    /// Dónde cae `p` desde el centro de las mascotas; `None` si ahí no hay. En
+    /// reposo son todo el notch; con una canción, solo su parte de la derecha.
+    fn mascot_x(&self, p: Point) -> Option<f32> {
+        if self.mode == Mode::Closed && !self.aside.away() {
+            return activities::closed_helper_x(&self.st, self.island.body_rect_at(self.cx), p.x);
+        }
+        self.mascot_out().then_some(p.x - self.cx)
     }
 
     /// Un clic en `p` es para la mascota: una caricia, o ir a la sesión para la
@@ -6323,9 +6337,10 @@ impl App {
     /// La sesión para la que trabaja la mascota que está en `p`, si se sabe en
     /// qué ventana. También una que no se deja acariciar.
     fn worker_at(&self, p: Point) -> Option<(Who, u64)> {
-        if self.expanded || self.peek.is_some() || p.y < EDGE_DP || !self.mascot_out() {
+        if self.expanded || self.peek.is_some() || p.y < EDGE_DP {
             return None;
         }
+        let x = self.mascot_x(p)?;
         let now = clock::mono();
         let (session, who) = match self.st.visits.showing() {
             Some(v) => {
@@ -6335,7 +6350,7 @@ impl App {
                 (session, its_own.then(|| Who::of(who))?)
             }
             None => {
-                let session = self.st.crowd.worker(p.x - self.cx, now)?;
+                let session = self.st.crowd.worker(x, now)?;
                 let (_, who, _) = self.st.agents.all(now).find(|(s, _, _)| *s == session)?;
                 (session, Who::of(who))
             }
