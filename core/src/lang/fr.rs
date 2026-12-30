@@ -156,7 +156,6 @@ pub static TABLE: &[Entry] = &[
     // pages/stopclock.rs
     ("Enfoque", "Focus", "Focus"),
     ("Cronómetro", "Stopwatch", "Chronomètre"),
-    ("Se acabó el tiempo", "Time's up", "Temps écoulé"),
     // pages/todo.rs
     ("Añadir una tarea…", "Add a task…", "Ajouter une tâche…"),
     ("Nada para hoy", "Nothing for today", "Rien pour aujourd’hui"),

@@ -1,18 +1,16 @@
 //! Los compañeros del Pomodoro en su página: un temporizador suelto y un
-//! cronómetro, con tres botones arriba para ir de uno a otro, como los del
-//! Portapapeles. Ocupan los mismos sitios que el Pomodoro (anillo, cuenta,
+//! cronómetro, con tres iconos arriba para ir de uno a otro. Ocupan los mismos sitios que el Pomodoro (anillo, cuenta,
 //! reiniciar, píldoras), así al cambiar solo cambia lo que dicen.
 
-use super::pomodoro::{self, COUNT, COUNT_SIZE, LABEL, LABEL_SIZE, PHASE_ICON, RESET, RESET_ICON, RING_C, RING_R, RING_W};
-use crate::activities::{TIMER_OFF, TIMER_ON, WATCH_OFF, WATCH_ON};
+use super::pomodoro::{self, count_style, ring, COUNT, RESET, RESET_ICON};
 use crate::commands::{ClockCmd, Command};
-use crate::gfx::{TextStyle, Weight};
+use crate::gfx::Align;
 use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, PillStyle, Ui};
 use notchi_core::datetime::fmt_countdown;
 use notchi_core::fade::Glide;
-use notchi_core::geom::{lerp, palette, Color, Point, Rect};
+use notchi_core::geom::{palette, Color, Rect};
 use notchi_core::i18n::Text;
 use notchi_core::stopclock::{fmt_elapsed, fmt_tenth, Choice, PRESETS};
 
@@ -20,23 +18,20 @@ use notchi_core::stopclock::{fmt_elapsed, fmt_tenth, Choice, PRESETS};
 const FOCUS: Text = Text::new("Enfoque", "Focus");
 const TIMER: Text = Text::new("Temporizador", "Timer");
 const WATCH: Text = Text::new("Cronómetro", "Stopwatch");
-const RANG: Text = Text::new("Se acabó el tiempo", "Time's up");
 
-/// Los tres botones: a la altura de los del Portapapeles, en el centro de la
-/// página o, si no caben, todo lo que dejan el anillo y el botón de reiniciar.
-const TAB_Y: f32 = 33.0;
-const TAB_H: f32 = 20.0;
-const TAB_PAD: f32 = 10.0;
-const TAB_SIZE: f32 = 10.5;
+/// Los tres iconos, en el centro de la página; el nombre sale al dejar el
+/// puntero encima.
+const TAB_Y: f32 = 32.0;
+const TAB: (f32, f32) = (38.0, 22.0);
+const TAB_ICON: f32 = 14.0;
 const TAB_S: f64 = 0.2;
-const TABS_X: (f32, f32) = (122.0, 362.0);
 const PAGE_CENTER: f32 = super::PAGE_W / 2.0;
 /// Lo que se corre el contenido al cambiar de uno a otro.
 const TAB_SHIFT: f32 = 14.0;
 
-/// Un minuto menos y uno más.
-const LESS: (f32, f32, f32, f32) = (266.0, 54.0, 28.0, 28.0);
-const MORE: (f32, f32, f32, f32) = (298.0, 54.0, 28.0, 28.0);
+/// Un minuto menos y uno más, a los lados de la cuenta.
+const LESS: (f32, f32, f32, f32) = (122.0, 64.0, 28.0, 28.0);
+const MORE: (f32, f32, f32, f32) = (270.0, 64.0, 28.0, 28.0);
 const STEP_ICON: f32 = 14.0;
 const STEP_S: f64 = 0.15;
 /// Las duraciones a un clic y, a su derecha, arrancar o pausar.
@@ -81,70 +76,46 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     ui.c.restore_transform(outer);
 }
 
-/// El aire a cada lado de un nombre y dónde empiezan los tres, para que
-/// quepan en cualquier idioma. `names` es lo que miden juntos.
-fn tabs_fit(names: f32) -> (f32, f32) {
-    let n = Choice::ALL.len() as f32;
-    let (left, right) = TABS_X;
-    let pad = TAB_PAD.min((right - left - names) / (2.0 * n)).max(2.0);
-    let w = names + 2.0 * n * pad;
-    (pad, (PAGE_CENTER - w / 2.0).min(right - w).max(left))
-}
-
-/// Los tres botones. Devuelve dónde está el resalte, de 0 a 2.
+/// Los tres iconos. Devuelve dónde está el resalte, de 0 a 2.
 fn tabs(ui: &mut Ui, st: &mut AppState, body: Rect) -> f32 {
-    let style = TextStyle::new(TAB_SIZE).weight(Weight::Semibold).center();
-    let names = [&FOCUS, &TIMER, &WATCH];
-    let wide = names.map(|l| ui.c.measure(l, &style, 200.0).0.ceil());
-    let (pad, left) = tabs_fit(wide.iter().sum());
-    let mut x = body.x + left;
-    let spots = wide.map(|w| {
-        let r = Rect::new(x, body.y + TAB_Y, w + 2.0 * pad, TAB_H);
-        x += r.w;
-        r
-    });
+    let all = Rect::new(body.x + PAGE_CENTER - 1.5 * TAB.0, body.y + TAB_Y, 3.0 * TAB.0, TAB.1);
+    let spot = |i: f32| Rect::new(all.x + i * TAB.0, all.y, TAB.0, TAB.1);
+    let faces = [
+        (Icon::Target, &FOCUS, pomodoro::accent(st.pomodoro.phase)),
+        (Icon::Hourglass, &TIMER, accent(Choice::Timer)),
+        (Icon::Timer, &WATCH, accent(Choice::Stopwatch)),
+    ];
     let mut hot = [false; 3];
-    for (i, r) in spots.into_iter().enumerate() {
-        let resp = ui.button(wid_n("clocks.tab", i as u64), r);
+    for (i, (_, name, _)) in faces.into_iter().enumerate() {
+        let (id, r) = (wid_n("clocks.tab", i as u64), spot(i as f32));
+        let resp = ui.button(id, r);
         hot[i] = resp.hovered;
         if resp.clicked {
             st.clocks.chosen = Choice::ALL[i];
         }
+        crate::tips::tip(ui, id, r, || name.to_string());
     }
-    // El resalte va de uno a otro.
+    // El resalte va de uno a otro, y de un color al otro.
     let (t, moving) = st.ui.clocks.tab.toward(st.clocks.chosen.index() as f32, TAB_S, ui.now);
     if moving {
         ui.request_anim();
     }
-    let all = Rect::new(spots[0].x, spots[0].y, spots[2].right() - spots[0].x, TAB_H);
-    ui.c.fill_rrect(all, TAB_H / 2.0, palette::SURFACE);
-    let (a, b) = (spots[t.floor() as usize], spots[t.ceil() as usize]);
-    let part = t.fract();
-    let thumb = Rect::new(lerp(a.x, b.x, part), all.y, lerp(a.w, b.w, part), TAB_H);
-    ui.c.fill_rrect(thumb.inset(1.5, 1.5), TAB_H / 2.0 - 1.5, palette::SURFACE_PRESSED);
-    for (i, label) in names.into_iter().enumerate() {
+    ui.c.fill_rrect(all, TAB.1 / 2.0, palette::SURFACE);
+    let color = Color::lerp(faces[t.floor() as usize].2, faces[t.ceil() as usize].2, t.fract());
+    ui.c.fill_rrect(spot(t).inset(1.5, 1.5), TAB.1 / 2.0 - 1.5, color.with_alpha(0.24));
+    for (i, (icon, _, own)) in faces.into_iter().enumerate() {
         let on = (1.0 - (t - i as f32).abs()).max(0.0);
-        let lit = if hot[i] { 1.0 } else { on };
-        ui.c.text(label, spots[i], &style.color(Color::lerp(palette::TEXT_DIM, palette::TEXT, lit)));
+        let rest = if hot[i] { palette::TEXT } else { palette::TEXT_DIM };
+        let at = Rect::from_center(spot(i as f32).center(), TAB_ICON, TAB_ICON);
+        // Uno sobre otro: a medio camino entre un gris y un color, el notch
+        // claro no sabría si darle la vuelta.
+        for (color, seen) in [(rest, 1.0 - on), (own, on)] {
+            if seen > 0.0 {
+                ui.c.icon(icon, at, color.with_alpha(color.a * seen));
+            }
+        }
     }
     t
-}
-
-/// El anillo con el icono, la cuenta y lo que dice debajo. Devuelve lo que
-/// mide la cuenta.
-fn face(ui: &mut Ui, body: Rect, progress: f32, color: Color, count: &str, label: &str) -> f32 {
-    let at = |(x, y, w, h): (f32, f32, f32, f32)| Rect::new(body.x + x, body.y + y, w, h);
-    let c = Point::new(body.x + RING_C.0, body.y + RING_C.1);
-    ui.c.ring(c, RING_R, RING_W, progress, palette::TRACK, color);
-    ui.c.icon(Icon::Timer, Rect::from_center(c, PHASE_ICON, PHASE_ICON), color);
-    let style = count_style();
-    ui.c.text(count, at(COUNT), &style);
-    ui.c.text(label, at(LABEL), &TextStyle::new(LABEL_SIZE).color(palette::TEXT_DIM));
-    ui.c.measure(count, &style, COUNT.2).0
-}
-
-fn count_style() -> TextStyle {
-    TextStyle::new(COUNT_SIZE).weight(Weight::Bold).tabular()
 }
 
 fn draw_timer(ui: &mut Ui, st: &mut AppState, body: Rect) {
@@ -152,13 +123,10 @@ fn draw_timer(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let t = &st.clocks.timer;
     let color = accent(Choice::Timer);
     let (running, free, minutes) = (t.is_running(), t.can_set(), t.minutes());
-    let label = match (running, free) {
-        (true, _) => &TIMER_ON,
-        (_, false) => &TIMER_OFF,
-        _ if t.rang() => &RANG,
-        _ => &TIMER,
-    };
-    face(ui, body, t.progress(st.wall), color, &fmt_countdown(t.remaining(st.wall)), label);
+    // Cuando se acaba, una campana hasta que se vuelva a tocar.
+    let icon = if t.rang() { Icon::Bell } else { Icon::Hourglass };
+    ring(ui, body, t.progress(st.wall), color, icon, None);
+    ui.c.text(&fmt_countdown(t.remaining(st.wall)), at(COUNT), &count_style());
 
     let mut cmds = Vec::new();
     if ui
@@ -220,18 +188,16 @@ fn draw_watch(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let w = &st.clocks.watch;
     let color = accent(Choice::Stopwatch);
     let (elapsed, running) = (w.elapsed(st.wall), w.is_running());
-    let label = match (running, *w == Default::default()) {
-        (true, _) => &WATCH_ON,
-        (_, false) => &WATCH_OFF,
-        _ => &WATCH,
-    };
     // Una vuelta del anillo es un minuto.
-    let count_w = face(ui, body, (elapsed % 60.0 / 60.0) as f32, color, &fmt_elapsed(elapsed), label);
+    ring(ui, body, (elapsed % 60.0 / 60.0) as f32, color, Icon::Timer, None);
+    let (count, r) = (fmt_elapsed(elapsed), at(COUNT));
+    ui.c.text(&count, r, &count_style());
     if elapsed > 0.0 {
-        // También parado: es lo que se midió.
-        let mut r = at(COUNT);
-        r.x += count_w;
-        ui.c.text(&fmt_tenth(elapsed), r, &count_style().color(palette::TEXT_DIM));
+        // También parado: es lo que se midió. Detrás, sin mover la cuenta.
+        let wide = ui.c.measure(&count, &count_style(), r.w).0;
+        let tenth = Rect::new(r.center().x + wide / 2.0, r.y, 40.0, r.h);
+        let style = count_style().align(Align::Left).color(palette::TEXT_DIM);
+        ui.c.text(&fmt_tenth(elapsed), tenth, &style);
         if w.moves(st.wall) {
             ui.request_live_fps(10.0);
         }
@@ -264,15 +230,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_three_names_fit_between_the_ring_and_the_edge() {
-        // Cortos: con su aire y en el centro de la página.
-        assert_eq!(tabs_fit(110.0), (TAB_PAD, 125.0));
-        // Largos: menos aire, y nunca sobre el anillo ni más allá del borde.
-        for names in [150.0, 180.0, 200.0, 225.0] {
-            let (pad, x) = tabs_fit(names);
-            assert!(pad >= 2.0 && x >= TABS_X.0, "{names}");
-            assert!(x + names + 6.0 * pad <= TABS_X.1 + 0.01, "{names}");
-        }
+    fn the_steps_stand_evenly_beside_the_count() {
+        assert_eq!(PAGE_CENTER - (LESS.0 + LESS.2), MORE.0 - PAGE_CENTER);
+        assert_eq!(COUNT.0 + COUNT.2 / 2.0, PAGE_CENTER);
+        assert!(MORE.0 + MORE.2 <= RESET.0);
     }
 
     #[test]
