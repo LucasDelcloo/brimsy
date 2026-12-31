@@ -31,6 +31,8 @@ const WATER_W: f32 = 334.0;
 /// Lo mismo en una pregunta y en una tarea, con su despertador.
 const ASK_W: f32 = 334.0;
 const TASK_W: f32 = 340.0;
+/// Y en una cuenta que se acabó: su botón dice qué empieza.
+const CLOCK_W: f32 = 364.0;
 /// La cara junto a unos botones, y su tamaño.
 const SIDE_FACE: Point = Point::new(36.0, 31.0);
 const SIDE_K: f32 = 0.94;
@@ -66,7 +68,7 @@ pub fn of_peek(k: &PeekKind, power: &PowerState) -> Option<Play> {
         PeekKind::LowBattery { .. } => Play::Tired,
         PeekKind::Updated => Play::Party,
         PeekKind::Update(_) => Play::Gift,
-        PeekKind::Task(_) => Play::Alarm,
+        PeekKind::Task(_) | PeekKind::PhaseOver | PeekKind::TimerOver => Play::Alarm,
         PeekKind::TaskTold { done: true, .. } => Play::Ticked,
         PeekKind::TaskTold { done: false, .. } => Play::Later,
         PeekKind::AskAutostart | PeekKind::AskLinks => Play::Ask,
@@ -128,6 +130,7 @@ pub fn peek_width(k: &PeekKind, s: &Settings) -> f32 {
         PeekKind::Tour => crate::pages::tour::HELLO_W,
         PeekKind::Water if Play::Thirsty.comes(s) => WATER_W,
         PeekKind::Task(_) | PeekKind::TaskTold { .. } if Play::Alarm.comes(s) => TASK_W,
+        PeekKind::PhaseOver | PeekKind::TimerOver if Play::Alarm.comes(s) => CLOCK_W,
         PeekKind::AskAutostart | PeekKind::AskLinks if Play::Ask.comes(s) => ASK_W,
         _ => 310.0,
     }

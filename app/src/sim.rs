@@ -134,6 +134,15 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(id) = v.get("task") {
         return id.as_u64().map(AppEvent::SimTask);
     }
+    // {"rang":"phase"} o "timer": se acaba ahora mismo.
+    if let Some(what) = v.get("rang") {
+        use notchi_core::stopclock::Choice;
+        return match what.as_str()? {
+            "phase" => Some(AppEvent::SimRang(Choice::Focus)),
+            "timer" => Some(AppEvent::SimRang(Choice::Timer)),
+            _ => None,
+        };
+    }
     // {"drop":true}: archivos encima del notch; {"drop":false}, recién soltados.
     if let Some(d) = v.get("drop") {
         return d.as_bool().map(AppEvent::SimDrop);
@@ -341,6 +350,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::CapsLock(_) => "caps",
         AppEvent::SimWater => "water",
         AppEvent::SimTask(_) => "task",
+        AppEvent::SimRang(_) => "rang",
         AppEvent::SimDrop(_) => "drop",
         AppEvent::SimDownload { .. } => "download",
         AppEvent::SimSnip(_) => "snip",

@@ -265,6 +265,8 @@ pub enum AppEvent {
     SimWater,
     /// (Simulado) El aviso de una tarea (su id).
     SimTask(u64),
+    /// Lo mismo al acabarse una fase del Pomodoro, o el temporizador.
+    SimRang(notchi_core::stopclock::Choice),
     /// (Simulado) Archivos sobre el notch, o recién soltados.
     SimDrop(bool),
     /// Solo pruebas: un recorte de pantalla, de este archivo.

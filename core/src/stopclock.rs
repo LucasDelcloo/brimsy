@@ -141,6 +141,16 @@ impl Timer {
         self.rang = false;
     }
 
+    /// `minutes` más, una vez que ha sonado; lo que dura no cambia.
+    pub fn snooze(&mut self, now: f64, minutes: u32) {
+        if self.rang {
+            self.run = RunState::Running {
+                ends_at: now + minutes as f64 * 60.0,
+            };
+            self.rang = false;
+        }
+    }
+
     pub fn reset(&mut self) {
         self.run = RunState::Idle;
         self.rang = false;
@@ -323,6 +333,20 @@ mod tests {
         let mut t = Timer::default();
         t.set_minutes(minutes);
         t
+    }
+
+    #[test]
+    fn a_minute_more_rings_again_and_keeps_the_length() {
+        let mut t = timer(10);
+        t.snooze(0.0, 1);
+        assert!(!t.is_running(), "aún no ha sonado");
+        t.toggle(0.0);
+        assert!(t.tick(600.0));
+        t.snooze(605.0, 1);
+        assert_eq!((t.rang(), t.remaining(605.0), t.minutes()), (false, 60.0, 10));
+        assert!(!t.tick(664.0) && t.tick(665.0));
+        t.reset();
+        assert_eq!(t.remaining(700.0), 600.0);
     }
 
     #[test]

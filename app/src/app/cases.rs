@@ -501,6 +501,8 @@ fn peeks() -> Vec<PeekKind> {
     let mut all = vec![
         PeekKind::Water,
         PeekKind::Move,
+        PeekKind::PhaseOver,
+        PeekKind::TimerOver,
         PeekKind::Tour,
         PeekKind::AskAutostart,
         PeekKind::AskLinks,
@@ -557,6 +559,47 @@ fn no_notice_is_cut_off_in_any_language() {
                 wrong.check(shot.count() > 200, || format!("{}: se ven {} px", name(), shot.count()));
                 let free = shot.margin();
                 wrong.check(free >= 5.0, || format!("{}: a {free} px del borde", name()));
+            }
+        }
+    }
+    wrong.done();
+}
+
+/// Lo que se puede haber acabado: cada fase, con la siguiente ya en marcha o
+/// esperando, y el temporizador.
+fn rang(style: Style) -> Vec<(String, AppState, Mode)> {
+    use notchi_core::pomodoro::Phase;
+    let mut all = Vec::new();
+    for next in [Phase::Focus, Phase::ShortBreak, Phase::LongBreak] {
+        for runs in [false, true] {
+            let mut st = state(style);
+            st.pomodoro.set_phase(next);
+            if runs {
+                st.pomodoro.start(st.wall);
+            }
+            all.push((
+                format!("{next:?}{}", if runs { ", runs" } else { "" }),
+                st,
+                Mode::Peek(PeekKind::PhaseOver),
+            ));
+        }
+    }
+    all.push(("Timer".into(), state(style), Mode::Peek(PeekKind::TimerOver)));
+    all
+}
+
+#[test]
+fn what_a_timer_says_fits_in_every_language_with_and_without_the_mascot() {
+    let (mut lab, mut wrong) = (Lab::new(), Wrong::default());
+    for lang in Lang::ALL {
+        let _l = i18n::scoped(lang);
+        for (what, mut st, m) in rang(Style::Classic) {
+            for mascot in [true, false] {
+                st.settings.mascot = mascot;
+                let shot = lab.shoot(&mut st, &m);
+                let name = || format!("{lang:?} {what}, mascota {mascot}");
+                wrong.check(shot.cut == 0, || format!("{}: se corta ({} px)", name(), shot.cut));
+                wrong.check(shot.margin() >= 5.0, || format!("{}: a {} px del borde", name(), shot.margin()));
             }
         }
     }
@@ -693,6 +736,13 @@ fn write_the_sheet() {
     sheet("quick.png", 7, (350.0, 52.0), quick.collect());
     let told = peeks().into_iter().flat_map(|k| langs(kind(format!("{k:?}")), Mode::Peek(k)));
     sheet("notices.png", 7, (430.0, 76.0), told.collect());
+    let over = Lang::ALL.into_iter().flat_map(|l| {
+        let _l = i18n::scoped(l);
+        rang(Style::Classic)
+            .into_iter()
+            .map(move |(what, st, m)| (format!("{l:?} · {what}"), l, st, m))
+    });
+    sheet("timers.png", 7, (430.0, 76.0), over.collect());
 
     // Con cosas dentro; sin nada, lo que dice cada una al estrenarla.
     let pages = |full: bool| {

@@ -212,6 +212,8 @@ pub fn system_peek_text(kind: &PeekKind) -> (String, String) {
         PeekKind::Snip
         | PeekKind::Water
         | PeekKind::Task(_)
+        | PeekKind::PhaseOver
+        | PeekKind::TimerOver
         | PeekKind::Move
         | PeekKind::AskAutostart
         | PeekKind::Tour
@@ -350,6 +352,8 @@ fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
         | PeekKind::Water
         | PeekKind::Task(_)
         | PeekKind::TaskTold { .. }
+        | PeekKind::PhaseOver
+        | PeekKind::TimerOver
         | PeekKind::Move
         | PeekKind::AskAutostart
         | PeekKind::Tour

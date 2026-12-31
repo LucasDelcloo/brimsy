@@ -328,6 +328,7 @@ impl Demo {
                 PomodoroCmd::Toggle => st.pomodoro.toggle(st.wall),
                 PomodoroCmd::Reset => st.pomodoro.reset(),
                 PomodoroCmd::SetPhase(p) => st.pomodoro.set_phase(p),
+                PomodoroCmd::SkipBreak => st.pomodoro.skip_break(st.wall),
             },
             Command::Clock(c) => match c {
                 ClockCmd::ToggleTimer => st.clocks.timer.toggle(st.wall),
@@ -336,6 +337,7 @@ impl Demo {
                 ClockCmd::Turn(n) => st.clocks.timer.turn(n),
                 ClockCmd::ToggleWatch => st.clocks.watch.toggle(st.wall),
                 ClockCmd::ResetWatch => st.clocks.watch.reset(),
+                ClockCmd::Snooze(minutes) => st.clocks.timer.snooze(st.wall, minutes),
             },
             Command::Shelf(ShelfCmd::Remove(ids)) => st.store.shelf.items.retain(|i| !ids.contains(&i.id)),
             Command::Shelf(ShelfCmd::Clear) => st.store.shelf.items.clear(),

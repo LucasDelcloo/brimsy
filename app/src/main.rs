@@ -19,6 +19,7 @@ mod app;
 mod autostart;
 mod battery;
 mod clock;
+mod clock_peek;
 mod commands;
 mod crowd;
 mod demo;

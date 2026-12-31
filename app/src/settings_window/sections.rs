@@ -1908,7 +1908,7 @@ fn bit_text(b: notchi_core::antics::Bit) -> (&'static str, &'static str) {
             t!("Un regalo, y luego un gorro de fiesta", "A present, and a party hat afterwards"),
         ),
         Bit::Tasks => (
-            t!("Tareas a su hora", "Tasks that are due"),
+            t!("Tareas a su hora y temporizadores", "Tasks that are due, and timers"),
             t!(
                 "Un despertador; un guiño si está hecha, un bostezo si espera",
                 "An alarm clock; a wink when it's done, a yawn when it's snoozed"
@@ -2226,8 +2226,8 @@ fn pomodoro(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         rows[0],
         "set.pomo.open",
         None,
-        t!("Desplegar el notch", "Show the notch"),
-        Some(t!("Se abre solo unos segundos", "It opens by itself for a few seconds")),
+        t!("Avisar en el notch", "Notice in the notch"),
+        Some(t!("Con un botón para seguir", "With a button to carry on")),
         &mut pm.open_on_end,
     );
     switch_row(

@@ -47,6 +47,10 @@ pub enum PeekKind {
     /// Lo que se contestó a ese aviso, que la mascota celebra o bosteza
     /// (`notchi_core::scenes`): su título, y si está hecha.
     TaskTold { title: String, done: bool },
+    /// Se acabó una fase del Pomodoro: un botón sigue con la que toca.
+    PhaseOver,
+    /// Se acabó el temporizador suelto: un minuto más, o vale.
+    TimerOver,
     /// Una cita está al caer: un clic enseña su día en el calendario.
     Appointment(notchi_core::ical::Occurrence),
     /// Toca moverse un poco (`notchi_core::moves`): con botón Vale.

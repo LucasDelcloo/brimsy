@@ -205,6 +205,14 @@ impl Pomodoro {
         }
     }
 
+    /// Deja el descanso y empieza ya a concentrarse.
+    pub fn skip_break(&mut self, now: f64) {
+        if self.phase.is_break() {
+            self.set_phase(Phase::Focus);
+            self.start(now);
+        }
+    }
+
     /// El nombre de una fase con estos ajustes.
     pub fn name(&self, phase: Phase) -> &str {
         phase_name(&self.cfg, phase)
@@ -287,6 +295,22 @@ impl Pomodoro {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skipping_the_break_goes_straight_to_focus() {
+        let mut p = pomo();
+        p.skip_break(0.0);
+        assert_eq!(p.run, RunState::Idle, "no hay descanso que saltar");
+        p.start(0.0);
+        assert!(p.tick(25.0 * 60.0).unwrap().auto_started);
+        p.skip_break(1510.0);
+        assert_eq!((p.phase, p.remaining(1510.0), p.cycle_done), (Phase::Focus, 1500.0, 1));
+        // El largo, saltado, también cierra el ciclo.
+        p.cycle_done = 4;
+        p.phase = Phase::LongBreak;
+        p.skip_break(2000.0);
+        assert_eq!((p.phase, p.cycle_done), (Phase::Focus, 0));
+    }
 
     fn pomo() -> Pomodoro {
         Pomodoro::new(PomodoroSettings::default())

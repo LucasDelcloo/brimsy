@@ -47,6 +47,8 @@ pub enum PomodoroCmd {
     Reset,
     /// Cambiar a esta fase, parada.
     SetPhase(Phase),
+    /// Dejar el descanso y ponerse a trabajar.
+    SkipBreak,
 }
 
 /// Órdenes al temporizador suelto y al cronómetro.
@@ -55,6 +57,8 @@ pub enum ClockCmd {
     /// Arrancar o pausar.
     ToggleTimer,
     ResetTimer,
+    /// Estos minutos más, cuando ya ha sonado.
+    Snooze(u32),
     /// Cuánto dura, en minutos.
     SetMinutes(u32),
     /// La rueda sobre su número, en muescas.

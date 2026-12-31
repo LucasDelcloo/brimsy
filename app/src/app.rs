@@ -93,7 +93,6 @@ const TIMER_POMODORO: usize = 10;
 /// Cerrar el notch que abrió el final de una fase (D47).
 const TIMER_AUTO_CLOSE: usize = 11;
 /// Cuánto se queda abierto el notch al terminar una fase.
-const AUTO_OPEN_MS: u32 = 3_000;
 /// Caducidad del aviso que se ve (D52).
 const TIMER_PEEK: usize = 12;
 /// Las comprobaciones de los archivos sacados del Shelf (1, 5, 20 y 60 s
@@ -644,6 +643,8 @@ pub struct App {
     pomodoro_pending: bool,
     /// Lo mismo con el temporizador suelto.
     timer_pending: bool,
+    /// Lo que espera ya sonó: vuelve a salir callado.
+    clock_told: bool,
     /// Los atajos de teclado puestos.
     hotkeys: services::hotkeys::Hotkeys,
     /// Cuántas veces se volvió a mirar la pantalla completa desde que se
@@ -868,6 +869,7 @@ impl App {
             side_button: None,
             pomodoro_pending: false,
             timer_pending: false,
+            clock_told: false,
             hotkeys: services::hotkeys::Hotkeys::new(helper),
             fullscreen_rechecks: 0,
             charger: ChargerWatch::default(),
@@ -1467,8 +1469,17 @@ impl App {
                     {
                         self.set_page(page);
                     }
+                    let over = match self.peek {
+                        Some(PeekKind::PhaseOver) => Some(Choice::Focus),
+                        Some(PeekKind::TimerOver) => Some(Choice::Timer),
+                        _ => None,
+                    };
                     self.hover.pointer_inside(clock::mono());
                     self.come_back();
+                    // La página enseña la cuenta de la que hablaba el aviso.
+                    if let Some(what) = over.filter(|_| self.expanded) {
+                        self.st.clocks.chosen = what;
+                    }
                 } else if press_releases_focus(self.text_focus, hit.map(|h| h.cursor)) {
                     // Fuera de un campo: el campo pierde el cursor ya, y el
                     // teclado vuelve a la otra ventana al terminar el clic; si
@@ -2567,6 +2578,18 @@ impl App {
                     self.dismiss_peek();
                     self.show_peek(PeekKind::Task(id), false);
                 }
+            }
+            AppEvent::SimRang(what) => {
+                let (wall, p) = (clock::wall(), &mut self.st.pomodoro);
+                if what == Choice::Timer {
+                    let t = &mut self.st.clocks.timer;
+                    t.reset();
+                    t.toggle(wall - t.minutes() as f64 * 60.0);
+                } else {
+                    p.reset();
+                    p.start(wall - p.phase_duration(p.phase));
+                }
+                self.pomodoro_tick();
             }
             AppEvent::SimSnip(path) => {
                 self.offer_snip(None);
@@ -4232,6 +4255,10 @@ impl App {
         if self.must_wait(Caller::Reminders) {
             return self.show_late();
         }
+        // Lo que tapó otro aviso; con su opción apagada, ya no sale.
+        if self.release_pomodoro() && self.peek.is_some() {
+            return;
+        }
         if self.check_appointments() {
             return;
         }
@@ -4739,6 +4766,8 @@ impl App {
         match &self.peek {
             Some(PeekKind::Water) => self.water_queue.hidden_by_auto_open(),
             Some(PeekKind::Task(id)) => self.task_alerts.requeue_front(*id),
+            Some(PeekKind::PhaseOver) => (self.pomodoro_pending, self.clock_told) = (true, true),
+            Some(PeekKind::TimerOver) => (self.timer_pending, self.clock_told) = (true, true),
             Some(PeekKind::Appointment(a)) => {
                 if let Some(u) = self.upcoming.iter().find(|u| u.what == *a) {
                     self.st.store.appointments_told.forget(u);
@@ -4751,20 +4780,22 @@ impl App {
     }
 
     /// El fin de fase, o el del temporizador suelto, que esperaba a que se
-    /// pudiera avisar.
-    fn release_pomodoro(&mut self) {
+    /// pudiera avisar. Devuelve si avisa ahora.
+    fn release_pomodoro(&mut self) -> bool {
         if self.fullscreen || self.st.settings.hushes(Caller::Reminders) {
-            return;
+            return false;
         }
         // Si entretanto se volvió a poner en marcha, ya no hay nada que decir.
         let timer = std::mem::take(&mut self.timer_pending) && self.st.clocks.timer.rang();
         let phase = std::mem::take(&mut self.pomodoro_pending);
+        let sound = !std::mem::take(&mut self.clock_told);
         // Un solo aviso: el Pomodoro sigue contándolo en su sitio.
         if timer {
-            self.timer_alert();
+            self.timer_alert(sound);
         } else if phase {
-            self.pomodoro_alert();
+            self.pomodoro_alert(sound);
         }
+        timer || phase
     }
 
     /// Un atajo de teclado. Los que abren algo no hacen nada con el notch
@@ -4793,6 +4824,10 @@ impl App {
                     }
                 };
                 self.schedule_pomodoro();
+                // La tecla ya contesta a lo que preguntaba el aviso.
+                if matches!(self.peek, Some(PeekKind::PhaseOver | PeekKind::TimerOver)) {
+                    self.dismiss_peek();
+                }
                 self.offer_hud(HudKind::Did(did));
             }
             Action::Drink if pages.water => {
@@ -6812,8 +6847,8 @@ impl App {
         match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Reminders)) {
             // Los dos a la vez: un solo aviso, el del temporizador.
             PomodoroAction::Alert if rang => {}
-            PomodoroAction::Alert => self.pomodoro_alert(),
-            PomodoroAction::Defer => self.pomodoro_pending = true,
+            PomodoroAction::Alert => self.pomodoro_alert(true),
+            PomodoroAction::Defer => (self.pomodoro_pending, self.clock_told) = (true, false),
         }
         // Sale cuando se cierre el notch que abre el aviso.
         if e.ended == notchi_core::pomodoro::Phase::Focus {
@@ -6832,47 +6867,44 @@ impl App {
         pinfo!("timer: ended");
         match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Reminders)) {
             PomodoroAction::Alert => {
-                self.timer_alert();
+                self.timer_alert(true);
                 true
             }
             PomodoroAction::Defer => {
-                self.timer_pending = true;
+                (self.timer_pending, self.clock_told) = (true, false);
                 false
             }
         }
     }
 
-    fn timer_alert(&mut self) {
-        self.clock_alert(Chime::Task, Choice::Timer);
+    fn timer_alert(&mut self, sound: bool) {
+        self.clock_alert(sound.then_some(Chime::Task), PeekKind::TimerOver);
     }
 
-    fn pomodoro_alert(&mut self) {
+    fn pomodoro_alert(&mut self, sound: bool) {
         // La fase ya es la siguiente.
         let chime = match self.st.pomodoro.phase {
             notchi_core::pomodoro::Phase::Focus => Chime::BreakDone,
             _ => Chime::FocusDone,
         };
-        self.clock_alert(chime, Choice::Focus);
+        self.clock_alert(sound.then_some(chime), PeekKind::PhaseOver);
     }
 
-    /// El aviso de que `what` acabó: suena y, con el notch cerrado, se abre
-    /// 3 s en la página Pomodoro (D47), por él.
-    fn clock_alert(&mut self, chime: Chime, what: Choice) {
-        if self.st.settings.pomodoro.sound && !self.st.settings.muted() {
+    /// Suena (`chime`) y, con el notch cerrado, sale `kind`, con sus botones.
+    fn clock_alert(&mut self, chime: Option<Chime>, kind: PeekKind) {
+        let sounds = self.st.settings.pomodoro.sound && !self.st.settings.muted();
+        if let Some(chime) = chime.filter(|_| sounds) {
             services::sound::play(chime, self.st.settings.alert_sound);
         }
         // Abierto, el usuario ya lo está mirando: solo suena.
         if !self.expanded && self.st.settings.pomodoro.open_on_end {
-            // El aviso que se veía vuelve a salir al cerrar, sin sonar (D53, D75).
-            self.requeue_peek();
-            self.set_page(PageKind::Pomodoro);
-            self.expand();
-            if self.expanded {
-                self.st.clocks.chosen = what;
+            // El que se veía vuelve a salir después, sin sonar (D53, D75).
+            if self.peek.as_ref() != Some(&kind) {
+                self.requeue_peek();
             }
-            unsafe {
-                SetTimer(self.hwnd, TIMER_AUTO_CLOSE, AUTO_OPEN_MS, None);
-            }
+            self.dismiss_peek();
+            self.dismiss_hud();
+            self.show_peek(kind, false);
         }
         self.request_frame();
     }
@@ -7146,6 +7178,7 @@ impl App {
                         PomodoroCmd::Toggle => p.toggle(wall),
                         PomodoroCmd::Reset => p.reset(),
                         PomodoroCmd::SetPhase(phase) => p.set_phase(phase),
+                        PomodoroCmd::SkipBreak => p.skip_break(wall),
                     }
                 }
                 Command::Clock(c) => {
@@ -7153,6 +7186,7 @@ impl App {
                     match c {
                         ClockCmd::ToggleTimer => clocks.timer.toggle(wall),
                         ClockCmd::ResetTimer => clocks.timer.reset(),
+                        ClockCmd::Snooze(minutes) => clocks.timer.snooze(wall, minutes),
                         ClockCmd::SetMinutes(m) => clocks.timer.set_minutes(m),
                         ClockCmd::Turn(notches) => clocks.timer.turn(notches),
                         ClockCmd::ToggleWatch => clocks.watch.toggle(wall),
@@ -7299,6 +7333,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Peek(PeekKind::Water) => activities::draw_water_peek(ui, st, body),
         Mode::Peek(PeekKind::Task(id)) => activities::draw_task_peek(ui, st, body, *id),
         Mode::Peek(k @ PeekKind::TaskTold { .. }) => activities::draw_task_told(ui, st, body, k),
+        Mode::Peek(k @ (PeekKind::PhaseOver | PeekKind::TimerOver)) => crate::clock_peek::draw(ui, st, body, k),
         Mode::Peek(PeekKind::Move) => crate::move_peek::draw(ui, st, body),
         Mode::Peek(PeekKind::Snip) => crate::snip_peek::draw(ui, st, body),
         Mode::Peek(PeekKind::AskLinks) => activities::draw_links_peek(ui, st, body),
@@ -7730,6 +7765,8 @@ fn system_log_name(kind: &PeekKind) -> &'static str {
         PeekKind::TaskTold { done: true, .. } => "task done",
         PeekKind::TaskTold { .. } => "task snoozed",
         PeekKind::Appointment(_) => "appointment",
+        PeekKind::PhaseOver => "phase over",
+        PeekKind::TimerOver => "timer over",
         PeekKind::Move => "move",
         PeekKind::AskAutostart => "autostart question",
         PeekKind::Tour => "tour greeting",
@@ -7746,6 +7783,8 @@ fn is_reminder(kind: &PeekKind) -> bool {
         kind,
         PeekKind::Water
             | PeekKind::Task(_)
+            | PeekKind::PhaseOver
+            | PeekKind::TimerOver
             | PeekKind::Appointment(_)
             | PeekKind::Move
             | PeekKind::AskAutostart
@@ -7759,7 +7798,9 @@ fn is_reminder(kind: &PeekKind) -> bool {
 fn caller_of(kind: &PeekKind) -> Option<Caller> {
     Some(match kind {
         PeekKind::Snip | PeekKind::Zip { .. } | PeekKind::TaskTold { .. } => return None,
-        PeekKind::Water | PeekKind::Task(_) | PeekKind::Appointment(_) | PeekKind::Move => Caller::Reminders,
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::PhaseOver | PeekKind::TimerOver | PeekKind::Appointment(_) | PeekKind::Move => {
+            Caller::Reminders
+        }
         PeekKind::Agent(_) => Caller::Helpers,
         PeekKind::Note(n) => note_caller(n),
         PeekKind::Charger { .. }
@@ -7798,6 +7839,7 @@ fn peek_page(kind: &PeekKind) -> Option<PageKind> {
     match kind {
         PeekKind::Water => Some(PageKind::Water),
         PeekKind::Task(_) => Some(PageKind::Todo),
+        PeekKind::PhaseOver | PeekKind::TimerOver => Some(PageKind::Pomodoro),
         PeekKind::Download { .. } | PeekKind::Zip { .. } => Some(PageKind::Shelf),
         PeekKind::Snip => Some(PageKind::Clipboard),
         PeekKind::Gear { .. } => Some(PageKind::Devices),
@@ -7969,6 +8011,7 @@ fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
         PeekKind::Network { .. } => s.notices.network,
         PeekKind::Water => s.pages.water && s.water.reminders,
         PeekKind::Task(_) => s.pages.todo && s.todo.alerts,
+        PeekKind::PhaseOver | PeekKind::TimerOver => s.pages.pomodoro && s.pomodoro.open_on_end,
         PeekKind::Appointment(_) => s.appointment_notice > 0,
         PeekKind::Move => s.moves.on,
         PeekKind::Download { .. } => shelf_takes_downloads(s),
@@ -8331,6 +8374,8 @@ mod tests {
     fn peek_page_opens_the_right_page() {
         assert_eq!(peek_page(&PeekKind::Water), Some(PageKind::Water));
         assert_eq!(peek_page(&PeekKind::Task(3)), Some(PageKind::Todo));
+        assert_eq!(peek_page(&PeekKind::PhaseOver), Some(PageKind::Pomodoro));
+        assert_eq!(peek_page(&PeekKind::TimerOver), Some(PageKind::Pomodoro));
         let net = PeekKind::Network { online: true, name: None };
         assert_eq!(peek_page(&net), None);
         let charger = PeekKind::Charger {
