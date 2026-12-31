@@ -1995,7 +1995,8 @@ impl App {
                     let _ = KillTimer(self.hwnd, TIMER_GLASS_AGAIN);
                 }
                 // Con un recorte en marcha no: el notch faltaría en él.
-                if !services::fullscreen::snipping() && self.glass.look_again() {
+                let newer = self.glass.on_backdrop(self.hwnd, &mut self.gfx);
+                if newer || (!services::fullscreen::snipping() && self.glass.look_again()) {
                     self.request_frame();
                 }
             }
@@ -3223,6 +3224,11 @@ impl App {
             let _ = KillTimer(self.hwnd, TIMER_TRAY_MENU);
         }
         let had = self.tray_menu.take().is_some();
+        // Lo que cambió detrás mientras tanto, cuando el menú acabe de irse.
+        self.glass.hold(false);
+        unsafe {
+            SetTimer(self.hwnd, TIMER_GLASS_AGAIN, GLASS_AGAIN_MS, None);
+        }
         if had && self.expanded && !self.hovering && self.free_to_collapse() {
             self.hover.pointer_outside(now);
             self.sync_hover_timer();
@@ -7194,6 +7200,7 @@ impl App {
                         self.menu_until = now + 1.0;
                         self.tray_menu = right.then(|| services::tray_menu::Watch::start(now));
                         if right {
+                            self.glass.hold(true);
                             unsafe {
                                 SetTimer(self.hwnd, TIMER_TRAY_MENU, TRAY_MENU_MS, None);
                             }

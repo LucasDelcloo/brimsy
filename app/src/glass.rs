@@ -775,6 +775,8 @@ pub struct Glass {
     still: bool,
     /// Toca otra foto.
     again: bool,
+    /// Hay un menú encima que no es parte del fondo: se queda la copia de antes.
+    held: bool,
     /// La copia en marcha ya dio una.
     fresh: bool,
     /// La generación de la copia que está en la GPU: cada copia nueva se
@@ -809,6 +811,7 @@ impl Glass {
             frozen: false,
             still: false,
             again: false,
+            held: false,
             fresh: false,
             uploaded: None,
             flip: Flip::new(false),
@@ -906,8 +909,14 @@ impl Glass {
     /// Lo de detrás pudo cambiar: si el cristal es una foto, que haga otra.
     /// True si hace falta un frame para pedirla.
     pub fn look_again(&mut self) -> bool {
-        self.again = self.still && self.frozen;
+        self.again = !self.held && self.still && self.frozen;
         self.again
+    }
+
+    /// Mientras se ve el menú de un programa sobre el notch, el cristal no lo
+    /// copia.
+    pub fn hold(&mut self, on: bool) {
+        self.held = on;
     }
 
     /// Se queda con la última copia, y el notch vuelve a las capturas (la
@@ -963,6 +972,10 @@ impl Glass {
             self.stop_for(hwnd, gfx, why);
             self.stopped_on = Some(self.monitor);
             return true;
+        }
+        // Sin copia que enseñar, cualquiera vale.
+        if self.held && self.frame.is_some() {
+            return false;
         }
         let Some(f) = c.take_new() else { return false };
         if probe_in(&f.px, f.w, probe_x) {
