@@ -6834,6 +6834,7 @@ impl App {
         let play = crate::acting::of_peek(&kind, &self.st.power);
         secs = crate::acting::peek_secs(play, &self.st.settings, self.input.calm, secs);
         self.st.scene = crate::acting::starting(play, self.input.calm);
+        self.st.peek_fit = Some((kind.clone(), 0.0));
         self.peek = Some(kind);
         self.peek_held = false;
         self.peek_until = clock::mono() + secs;
@@ -7426,7 +7427,10 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             32.0,
         ),
         Mode::Peek(PeekKind::Snip) => Geom::new(crate::snip_peek::W, 60.0, 19.0),
-        Mode::Peek(k) => Geom::new(crate::acting::peek_width(k, &st.settings), 60.0, 19.0),
+        Mode::Peek(k) => {
+            let fit = st.peek_fit.as_ref().filter(|(of, w)| of == k && *w > 0.0).map(|(_, w)| *w);
+            Geom::new(fit.unwrap_or_else(|| crate::acting::peek_width(k, &st.settings)), 60.0, 19.0)
+        }
         Mode::Hud(k) => Geom::new(
             crate::acting::hud_width(k, st.scene).max(crate::acting::said_width(k, st)),
             36.0,
@@ -7490,6 +7494,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
             };
             let k = named.as_ref().unwrap_or(k);
             let told = matches!(k, PeekKind::Agent(n) if crate::agent_peek::draw(ui, st, body, n));
+            activities::measure_told(ui, st, k);
             if !told && !crate::acting::draw_peek(ui, st, body, k) {
                 activities::draw_system_peek(ui, st, body, k);
             }

@@ -343,6 +343,8 @@ pub struct AppState {
     pub closed_text_w: f32,
     /// Lo que pide el HUD de un atajo para que quepa lo que dice, igual.
     pub hud_text_w: f32,
+    /// Lo ancho que es el aviso de ahora con lo que dice; 0 si aún no se ha medido.
+    pub peek_fit: Option<(PeekKind, f32)>,
     /// Hasta cuándo se sigue enseñando la canción en el notch cerrado aunque se
     /// haya pausado (segundos de `clock::mono`): así no parpadea entre temas.
     pub closed_play_until: f64,
@@ -531,6 +533,7 @@ impl AppState {
             store_rev: 0,
             closed_text_w: 0.0,
             hud_text_w: 0.0,
+            peek_fit: None,
             closed_play_until: 0.0,
             usage: Vec::new(),
             doors: Default::default(),

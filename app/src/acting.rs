@@ -133,6 +133,11 @@ pub fn starting(play: Option<Play>, calm: bool) -> Option<(Play, f64)> {
     play.filter(|_| !calm).map(|p| (p, clock::mono()))
 }
 
+/// El icono de la derecha de un aviso.
+pub const PEEK_ICON: f32 = 18.0;
+/// Lo ancho que es un aviso, si no pide otra cosa.
+pub const PEEK_W: f32 = 310.0;
+
 pub fn peek_width(k: &PeekKind, s: &Settings) -> f32 {
     match k {
         PeekKind::Tour => crate::pages::tour::HELLO_W,
@@ -140,7 +145,7 @@ pub fn peek_width(k: &PeekKind, s: &Settings) -> f32 {
         PeekKind::Task(_) | PeekKind::TaskTold { .. } if Play::Alarm.comes(s) => TASK_W,
         PeekKind::PhaseOver | PeekKind::TimerOver if Play::Alarm.comes(s) => CLOCK_W,
         PeekKind::AskAutostart | PeekKind::AskLinks if Play::Ask.comes(s) => ASK_W,
-        _ => 310.0,
+        _ => PEEK_W,
     }
 }
 
@@ -262,6 +267,11 @@ pub fn draw_visit_prop(ui: &mut Ui, st: &AppState, body: Rect, v: &Visit, pose: 
     }
 }
 
+/// Si un aviso lo da la mascota desde la izquierda.
+pub fn has_actor(st: &AppState, k: &PeekKind) -> bool {
+    of_peek(k, &st.power).is_some_and(|p| p.comes(&st.settings) && scenes::stage(p).is_none())
+}
+
 /// La mascota de un aviso con su escena, a la izquierda. `false` si no sale.
 pub fn draw_actor(ui: &mut Ui, st: &AppState, body: Rect, k: &PeekKind) -> bool {
     let play = of_peek(k, &st.power).filter(|p| p.comes(&st.settings) && scenes::stage(*p).is_none());
@@ -336,7 +346,11 @@ pub fn draw_peek(ui: &mut Ui, st: &AppState, body: Rect, k: &PeekKind) -> bool {
     };
     let mut right = body.right() - 18.0;
     if let Some((icon, color)) = icon {
-        ui.c.icon(icon, Rect::from_center(Point::new(body.right() - 26.0, cy), 18.0, 18.0), color);
+        ui.c.icon(
+            icon,
+            Rect::from_center(Point::new(body.right() - 26.0, cy), PEEK_ICON, PEEK_ICON),
+            color,
+        );
         right -= 26.0;
     } else if let Some(p) = peek_battery(k, &st.power) {
         let style = st.battery_style();

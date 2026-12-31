@@ -291,14 +291,89 @@ pub fn draw_system_peek(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind)
     crate::props::faded(ui, words, |ui| draw_told(ui, st, body, kind));
 }
 
+/// Dónde empieza el texto de un aviso, y el aire que queda a su derecha: sin
+/// nada allí, el que tiene el icono a la izquierda.
+const TOLD_TEXT_X: f32 = 56.0;
+const TOLD_EDGE: f32 = 21.0;
+/// Lo que separa el texto de la batería, del borde y de ella.
+const TOLD_RIGHT: f32 = 18.0;
+const TOLD_GAP: f32 = 28.0;
+/// Con un texto largo se le arrima.
+const TOLD_TIGHT: f32 = 10.0;
+/// Lo menos que mide, como el cerrado: ahí actúa la mascota.
+const TOLD_MIN_W: f32 = 150.0;
+
+/// Lo ancho que es un aviso con su texto de `text_w` desde `text_x`, y a la
+/// derecha algo de `beside` de ancho, o nada (0).
+fn told_width(text_x: f32, text_w: f32, beside: f32) -> f32 {
+    let right = if beside > 0.0 { TOLD_GAP + beside + TOLD_RIGHT } else { TOLD_EDGE };
+    (text_x + text_w + right).clamp(TOLD_MIN_W, crate::acting::PEEK_W)
+}
+
+/// Si `kind` mide lo que su texto: lo que cuenta el PC. Lo que escriben otros
+/// (un programa, un ayudante, una cita) sale siempre igual de ancho.
+fn fits_its_text(kind: &PeekKind) -> bool {
+    matches!(
+        kind,
+        PeekKind::Charger { .. }
+            | PeekKind::Network { .. }
+            | PeekKind::Gear { .. }
+            | PeekKind::LowBattery { .. }
+            | PeekKind::Download { .. }
+            | PeekKind::Zip { .. }
+            | PeekKind::Updated
+            | PeekKind::Update(_)
+    )
+}
+
+/// Lo que dice un aviso del sistema, con la batería del PC tal como está.
+pub fn told_text(st: &AppState, kind: &PeekKind) -> (String, String) {
+    match kind {
+        PeekKind::Charger {
+            charging: true,
+            percent: Some(p),
+        } if battery::held(&st.power, *p) => (
+            t!("Límite de carga alcanzado", "Charge limit reached").to_string(),
+            tf!("Se queda en el {} %", "Stays at {}%", p),
+        ),
+        _ => system_peek_text(kind),
+    }
+}
+
+/// Apunta lo que pide el texto de `kind`, si es el aviso de ahora y no uno que
+/// se está yendo: el frame siguiente lo sigue.
+pub fn measure_told(ui: &mut Ui, st: &mut AppState, kind: &PeekKind) {
+    if !fits_its_text(kind) || st.peek_fit.as_ref().is_some_and(|(of, _)| of != kind) {
+        return;
+    }
+    let (title, sub) = told_text(st, kind);
+    let most = crate::acting::PEEK_W;
+    let title_w = ui.c.measure(&title, &TextStyle::new(13.0).weight(Weight::Semibold), most).0;
+    let sub_w = ui.c.measure(&sub, &TextStyle::new(11.5), most).0;
+    // Con la mascota a la izquierda, el texto empieza más allá.
+    let actor = crate::acting::has_actor(st, kind);
+    let text_x = if actor { crate::acting::TEXT_X } else { TOLD_TEXT_X };
+    let beside = if peek_battery(kind, &st.power).is_some() {
+        battery::numbered_width(st.battery_style())
+    } else if actor && matches!(kind, PeekKind::Download { .. }) {
+        crate::acting::PEEK_ICON
+    } else {
+        0.0
+    };
+    let w = told_width(text_x, title_w.max(sub_w), beside);
+    if st.peek_fit.as_ref().is_none_or(|(_, was)| (w - was).abs() > 0.5) {
+        st.peek_fit = Some((kind.clone(), w));
+        ui.request_repaint();
+    }
+}
+
 fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
+    let mut title_w = body.w - TOLD_TEXT_X - TOLD_RIGHT + 2.0;
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
     let icon_c = Point::new(body.x + 32.0, body.y + 30.0);
-    let mut title_w = 190.0;
     match kind {
         PeekKind::Agent(n) => {
             use notchi_core::agent::NoticeKind;
-            title_w = 238.0;
             let (icon, color) = match n.kind {
                 NoticeKind::Done(_) => (Icon::CheckCircle, palette::GREEN),
                 NoticeKind::Wait => (Icon::Bell, palette::ORANGE),
@@ -323,13 +398,11 @@ fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
             ui.c.icon(device_icon(*kind), Rect::from_center(icon_c, 22.0, 22.0), palette::TEXT);
         }
         // Lo dibuja `draw_note_peek`, con el icono del programa.
-        PeekKind::Note(_) => title_w = 238.0,
+        PeekKind::Note(_) => {}
         PeekKind::Download { .. } => {
-            title_w = 238.0;
             ui.c.icon(Icon::Tray, Rect::from_center(icon_c, 22.0, 22.0), Color::hex(0xFF9F0A));
         }
         PeekKind::Zip { end, .. } => {
-            title_w = 238.0;
             let (icon, color) = match end {
                 ZipEnd::Failed => (Icon::Info, palette::RED),
                 _ => (Icon::Zip, Color::hex(0xFF9F0A)),
@@ -337,15 +410,12 @@ fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
             ui.c.icon(icon, Rect::from_center(icon_c, 22.0, 22.0), color);
         }
         PeekKind::Updated => {
-            title_w = 238.0;
             ui.c.icon(Icon::Sparkle, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
         }
         PeekKind::Appointment(_) => {
-            title_w = 238.0;
             ui.c.icon(Icon::Calendar, Rect::from_center(icon_c, 22.0, 22.0), crate::pages::panels::AGENDA);
         }
         PeekKind::Update(_) => {
-            title_w = 238.0;
             ui.c.icon(Icon::Info, Rect::from_center(icon_c, 22.0, 22.0), palette::BLUE);
         }
         PeekKind::Snip
@@ -360,22 +430,13 @@ fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
         | PeekKind::AskLinks => return,
     }
     if let Some(p) = peek_battery(kind, &st.power) {
-        const RIGHT: f32 = 292.0;
+        let right = body.w - TOLD_RIGHT;
         let style = st.battery_style();
         let w = battery::numbered_width(style);
-        battery::draw_numbered(ui, &p, style, Point::new(body.x + RIGHT - w / 2.0, body.y + 30.0));
-        title_w = RIGHT - w - 10.0 - 56.0;
+        battery::draw_numbered(ui, &p, style, Point::new(body.x + right - w / 2.0, body.y + 30.0));
+        title_w = right - w - TOLD_TIGHT - TOLD_TEXT_X;
     }
-    let (title, sub) = match kind {
-        PeekKind::Charger {
-            charging: true,
-            percent: Some(p),
-        } if battery::held(&st.power, *p) => (
-            t!("Límite de carga alcanzado", "Charge limit reached").to_string(),
-            tf!("Se queda en el {} %", "Stays at {}%", p),
-        ),
-        _ => system_peek_text(kind),
-    };
+    let (title, sub) = told_text(st, kind);
     // Un título solo va a media altura.
     let title_y = if sub.is_empty() { 21.0 } else { 14.0 };
     ui.c.text(
@@ -426,6 +487,7 @@ pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKi
             _ => Command::OpenNews,
         });
     }
+    measure_told(ui, st, kind);
     draw_system_peek(ui, st, body, kind);
 }
 
@@ -1144,6 +1206,16 @@ fn hud_value_layout(value_w: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notice_is_as_wide_as_what_it_says() {
+        let w = told_width(TOLD_TEXT_X, 150.0, 0.0);
+        assert_eq!(w - (TOLD_TEXT_X + 150.0), TOLD_EDGE, "el mismo aire a los dos lados");
+        let w = told_width(TOLD_TEXT_X, 60.0, 30.0);
+        assert_eq!(w - TOLD_RIGHT - 30.0 - (TOLD_TEXT_X + 60.0), TOLD_GAP);
+        assert_eq!(told_width(TOLD_TEXT_X, 20.0, 0.0), TOLD_MIN_W);
+        assert_eq!(told_width(TOLD_TEXT_X, 400.0, 30.0), crate::acting::PEEK_W);
+    }
 
     #[test]
     fn the_microphones_button_stays_under_the_pointer() {
