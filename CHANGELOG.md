@@ -11,6 +11,10 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ### Fixed
 - Plus and minus in Settings go one step per click. All but the top one on a page went two.
+- The Shelf glides when you scroll it and follows two fingers on a touchpad, instead of jumping from card to card. A mouse wheel no longer overshoots there or in the Clipboard's images.
+- The notifications panel opens with the list already there. With many notifications it stayed empty for a while, because each one was read again.
+- A download by HyperDownload that took longer than ten seconds lands on the Shelf too.
+- A download that finishes while the notch is busy shows its animation as soon as the notch is free. It was skipped.
 
 ## 0.11.2
 

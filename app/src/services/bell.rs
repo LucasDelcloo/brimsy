@@ -88,6 +88,7 @@ impl Drop for BellService {
             // Una lectura a medias termina antes de cerrar el evento que mira.
             let _ = unsafe { WaitForSingleObject(HANDLE(t.as_raw_handle()), INFINITE) };
         }
+        super::panels::notes::forget();
         unsafe {
             let _ = CloseHandle(self.stop.0);
         }

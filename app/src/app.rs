@@ -613,6 +613,8 @@ pub struct App {
     /// El último que llegó sin poder salir, y cuándo: ya no hay otro en la
     /// esquina que lo diga.
     late_note: Option<(notchi_core::panels::Note, f64)>,
+    /// La descarga que llegó con el notch ocupado, y cuándo.
+    late_download: Option<(PeekKind, f64)>,
     /// La última imagen que entró en el historial, y cuándo.
     last_image: Option<(u64, f64)>,
     /// Los que ya se dijeron y aún no están en la lista de Windows.
@@ -856,6 +858,7 @@ impl App {
             bar: None,
             note_ids: None,
             late_note: None,
+            late_download: None,
             last_image: None,
             early_notes: Vec::new(),
             hushed: Vec::new(),
@@ -2560,7 +2563,7 @@ impl App {
                     self.show_peek(PeekKind::Appointment(a), false);
                 }
             }
-            AppEvent::SimDownload { name, kept } => self.offer_system(PeekKind::Download { name, more: 0, kept }),
+            AppEvent::SimDownload { name, kept } => self.tell_download(PeekKind::Download { name, more: 0, kept }),
             AppEvent::SimWater => {
                 if arrive(self.covered(), self.showing(), Incoming::System) == Verdict::Show {
                     self.dismiss_peek();
@@ -2995,6 +2998,10 @@ impl App {
         // Una prueba con su propio calendario enseña ese.
         let own = kind == notchi_core::panels::Kind::Calendar && services::calendars::pretends();
         if !self.simulate || own {
+            if kind == notchi_core::panels::Kind::Notifications && self.st.panels.notes.is_none() {
+                // Lo que ya leyó la campana; la lectura del panel lo pone al día.
+                self.st.panels.notes = services::panels::notes::at_once();
+            }
             self.panel_service = services::panels::PanelService::start(kind, self.sink.clone());
         }
         self.sync_mic();
@@ -3591,6 +3598,8 @@ impl App {
         self.refresh_time();
         let shelf_visible = self.expanded && !self.planner_open && self.st.page == PageKind::Shelf;
         if shelf_visible && !self.shelf_visible {
+            // Ya se ve en su página.
+            self.late_download = None;
             self.refresh_shelf();
         }
         self.shelf_visible = shelf_visible;
@@ -4289,6 +4298,14 @@ impl App {
             if let Some(n) = self.take_late_note() {
                 pinfo!("peek: notification, late");
                 return self.show_peek(PeekKind::Note(n), true);
+            }
+        }
+        if !self.must_wait(Caller::Pc) {
+            let fresh = |(_, at): &(PeekKind, f64)| clock::mono() - at < LATE_NOTE_S;
+            let late = self.late_download.take().filter(fresh);
+            if let Some((k, _)) = late.filter(|(k, _)| system_peek_allowed(k, &self.st.settings)) {
+                pinfo!("peek: download, late");
+                return self.show_peek(k, false);
             }
         }
         self.offer_tour();
@@ -5205,8 +5222,16 @@ impl App {
         }
         // Los que caben: de los demás no se dice que estén.
         let more = paths.len().saturating_sub(1);
-        self.offer_system(PeekKind::Download { name, more, kept });
+        self.tell_download(PeekKind::Download { name, more, kept });
         self.request_frame();
+    }
+
+    fn tell_download(&mut self, news: PeekKind) {
+        // Con el notch ocupado espera; con el Estante a la vista ya se ha visto.
+        if !self.shows_system(news.clone()) && !self.shelf_visible && !self.st.settings.hushes(Caller::Pc) {
+            let before = self.late_download.take().map(|(k, _)| k);
+            self.late_download = Some((with_before(news, before), clock::mono()));
+        }
     }
 
     /// Acabó el zip que se pidió: al Estante si cabe, y se dice.
@@ -6519,15 +6544,22 @@ impl App {
     }
 
     fn offer_system(&mut self, kind: PeekKind) {
+        self.shows_system(kind);
+    }
+
+    /// Lo mismo, y dice si ha salido.
+    fn shows_system(&mut self, kind: PeekKind) -> bool {
         if !system_peek_allowed(&kind, &self.st.settings) {
-            return;
+            return false;
         }
         let hushed = caller_of(&kind).is_some_and(|c| self.st.settings.hushes(c));
-        if arrive(self.covered() || hushed, self.showing(), Incoming::System) == Verdict::Show {
+        let shows = arrive(self.covered() || hushed, self.showing(), Incoming::System) == Verdict::Show;
+        if shows {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
             self.show_peek(kind, false);
         }
+        shows
     }
 
     /// El más nuevo de los avisos que no estaban la última vez sale en el notch.
@@ -8000,6 +8032,20 @@ fn shelf_takes_downloads(s: &Settings) -> bool {
     s.pages.shelf && s.shelf_downloads
 }
 
+/// Una descarga nueva, contando también las que aún esperaban a decirse.
+fn with_before(new: PeekKind, before: Option<PeekKind>) -> PeekKind {
+    match (new, before) {
+        (PeekKind::Download { name, more, kept }, Some(PeekKind::Download { more: old, kept: was, .. })) if kept == was => {
+            PeekKind::Download {
+                name,
+                more: more + old + 1,
+                kept,
+            }
+        }
+        (new, _) => new,
+    }
+}
+
 /// Si un aviso está encendido en los ajustes: los del sistema por su
 /// interruptor; los recordatorios, por su página y su opción (D105).
 fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
@@ -8994,6 +9040,22 @@ mod tests {
         };
         assert!(!system_peek_allowed(&done, &s));
         assert_eq!(peek_page(&done), Some(PageKind::Shelf));
+    }
+
+    #[test]
+    fn downloads_that_waited_are_told_together() {
+        let d = |name: &str, more, kept| PeekKind::Download {
+            name: name.into(),
+            more,
+            kept,
+        };
+        assert_eq!(with_before(d("b.zip", 0, true), None), d("b.zip", 0, true));
+        assert_eq!(with_before(d("b.zip", 1, true), Some(d("a.zip", 0, true))), d("b.zip", 2, true));
+        assert_eq!(
+            with_before(d("b.zip", 0, false), Some(d("a.zip", 0, true))),
+            d("b.zip", 0, false),
+            "la que no cupo no se suma a las guardadas"
+        );
     }
 
     #[test]

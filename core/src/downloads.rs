@@ -44,6 +44,8 @@ pub fn is_partial(name: &str) -> bool {
         ".aria2",
         ".!ut",
         ".fdmdownload",
+        ".hdpart",
+        ".hdpart.json",
     ]
     .iter()
     .any(|e| name.ends_with(e))
@@ -207,6 +209,20 @@ mod tests {
         assert!(run(&mut a, 20.0, Look { size: 0, ..PLAIN }).is_empty());
         a.feed(renamed("song.x1.mp3.part", "song.mp3"), 0.0);
         assert_eq!(run(&mut a, 3.0, PLAIN), ["song.mp3"]);
+    }
+
+    #[test]
+    fn a_long_download_of_hyperdownload_arrives_too() {
+        let mut a = Arrivals::default();
+        a.feed(added("app.zip.hdpart"), 0.0);
+        a.feed(added("app.zip.hdpart.json.tmp"), 0.0);
+        a.feed(renamed("app.zip.hdpart.json.tmp", "app.zip.hdpart.json"), 0.0);
+        assert!(!a.busy(), "a medias no se espera a nadie");
+        // Reserva todo el sitio al empezar: Windows no cuenta nada más hasta el final.
+        assert!(run(&mut a, 60.0, PLAIN).is_empty());
+        a.feed(renamed("app.zip.hdpart", "app.zip"), 60.0);
+        assert!(a.ready(60.5, |_| Some(PLAIN)).is_empty());
+        assert_eq!(a.ready(62.0, |_| Some(PLAIN)), ["app.zip"]);
     }
 
     #[test]
