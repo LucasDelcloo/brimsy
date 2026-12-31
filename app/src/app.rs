@@ -7428,7 +7428,9 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
         ),
         Mode::Peek(PeekKind::Snip) => Geom::new(crate::snip_peek::W, 60.0, 19.0),
         Mode::Peek(k) => {
-            let fit = st.peek_fit.as_ref().filter(|(of, w)| of == k && *w > 0.0).map(|(_, w)| *w);
+            let fit = st.peek_fit.as_ref().filter(|(of, w)| of == k && *w > 0.0);
+            // Al asomar un aviso, el notch nunca encoge.
+            let fit = fit.map(|(_, w)| w.max(shut_w(st)));
             Geom::new(fit.unwrap_or_else(|| crate::acting::peek_width(k, &st.settings)), 60.0, 19.0)
         }
         Mode::Hud(k) => Geom::new(
@@ -7483,6 +7485,12 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                     });
                 }
             }
+/// Lo ancho que es el notch cerrado ahora, hasta lo que mide un aviso.
+fn shut_w(st: &AppState) -> f32 {
+    let shut = if rests(st) { Mode::Rest } else { Mode::Closed };
+    geom_for_mode(&shut, st, false).w.min(crate::acting::PEEK_W)
+}
+
             // Con varias sesiones, el nombre de la suya en vez de la carpeta.
             let named = match k {
                 PeekKind::Agent(n) => {

@@ -339,6 +339,8 @@ pub fn draw_peek(ui: &mut Ui, st: &AppState, body: Rect, k: &PeekKind) -> bool {
     if matches!(k, PeekKind::Agent(_)) || !draw_actor(ui, st, body, k) {
         return false;
     }
+    // Lo que sobra, a los dos lados de ella y su texto.
+    let body = crate::activities::told_body(st, body, k);
     let cy = body.y + 30.0;
     let icon = match k {
         PeekKind::Download { .. } => Some((Icon::Tray, Color::hex(0xFF9F0A))),

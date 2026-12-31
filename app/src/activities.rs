@@ -368,7 +368,22 @@ pub fn measure_told(ui: &mut Ui, st: &mut AppState, kind: &PeekKind) {
 }
 
 fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
+/// El notch no mide menos que cerrado: lo que sobra de un aviso corto va a los
+/// dos lados, si a la derecha no hay nada.
+pub fn told_body(st: &AppState, body: Rect, kind: &PeekKind) -> Rect {
+    let fit = st
+        .peek_fit
+        .as_ref()
+        .filter(|(of, w)| of == kind && *w > 0.0)
+        .map_or(body.w, |(_, w)| *w);
+    let tray = matches!(kind, PeekKind::Download { .. }) && crate::acting::has_actor(st, kind);
+    let beside = tray || peek_battery(kind, &st.power).is_some();
+    let spare = if beside { 0.0 } else { (body.w - fit).max(0.0) };
+    Rect::new(body.x + spare / 2.0, body.y, body.w - spare, body.h)
+}
+
     let mut title_w = body.w - TOLD_TEXT_X - TOLD_RIGHT + 2.0;
+    let body = told_body(st, body, kind);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
     let icon_c = Point::new(body.x + 32.0, body.y + 30.0);
     match kind {
