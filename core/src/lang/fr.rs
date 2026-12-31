@@ -649,6 +649,7 @@ pub static TABLE: &[Entry] = &[
     ("Desconectar", "Disconnect", "Déconnecter"),
     ("Emparejado", "Paired", "Associé"),
     ("Entrar en la red", "Sign in to the network", "Se connecter au réseau"),
+    ("Abrir la página de acceso", "Open sign-in page", "Ouvrir la page de connexion"),
     ("Ningún dispositivo emparejado", "No paired devices", "Aucun appareil associé"),
     ("No se pudo entrar", "Couldn't join", "Échec de connexion"),
     ("Ocupado", "Busy", "Occupé"),

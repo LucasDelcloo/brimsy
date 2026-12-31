@@ -638,6 +638,7 @@ pub static TABLE: &[Entry] = &[
     ("Desconectar", "Disconnect", "断开连接"),
     ("Emparejado", "Paired", "已配对"),
     ("Entrar en la red", "Sign in to the network", "登录到网络"),
+    ("Abrir la página de acceso", "Open sign-in page", "打开登录页面"),
     ("Ningún dispositivo emparejado", "No paired devices", "没有已配对的设备"),
     ("No se pudo entrar", "Couldn't join", "无法加入"),
     ("Ocupado", "Busy", "忙碌"),

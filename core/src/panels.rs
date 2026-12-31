@@ -635,6 +635,27 @@ pub struct Network {
     pub devices: Option<Vec<Device>>,
 }
 
+/// La página en la que una red pide entrar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Portal {
+    /// Windows la ha visto.
+    Asked,
+    /// No lo dice, pero se está en la Wi-Fi y no hay Internet: puede que sí.
+    Maybe,
+}
+
+impl Network {
+    /// Si hay que ofrecer su página. Windows no siempre reconoce una a tiempo,
+    /// y sin el botón habría que saberse la dirección.
+    pub fn portal(&self, online: Option<bool>) -> Option<Portal> {
+        if self.sign_in {
+            return Some(Portal::Asked);
+        }
+        let inside = self.list.iter().any(|w| w.connected);
+        (inside && online == Some(false)).then_some(Portal::Maybe)
+    }
+}
+
 /// Los botones rápidos del panel de la flecha.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -1123,6 +1144,20 @@ mod tests {
             typed: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_wifi_without_internet_always_offers_its_page() {
+        let mut n = Network {
+            list: vec![Wifi::default()],
+            ..Network::default()
+        };
+        assert_eq!(n.portal(Some(false)), None, "no se está en ninguna");
+        n.list[0].connected = true;
+        assert_eq!(n.portal(Some(false)), Some(Portal::Maybe));
+        assert_eq!((n.portal(Some(true)), n.portal(None)), (None, None));
+        n.sign_in = true;
+        assert_eq!(n.portal(Some(true)), Some(Portal::Asked));
     }
 
     #[test]

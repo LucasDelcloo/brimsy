@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use notchi_core::panels::{networks, still_there, wipe, Network, Radio as Switch, Secret, Wifi};
 use windows::core::{GUID, PCWSTR, PWSTR};
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
-use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
+use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_infrastructure, wlan_connection_mode_discovery_unsecure, wlan_connection_mode_profile, wlan_interface_state_connected,
@@ -544,9 +544,17 @@ fn try_new(name: &str, secret: &Secret, auto: bool) -> Result<(), String> {
 
 /// Si la red pide entrar en su página antes de dar Internet.
 fn wants_sign_in() -> bool {
-    NetworkInformation::GetInternetConnectionProfile()
-        .and_then(|p| p.GetNetworkConnectivityLevel())
-        .is_ok_and(|l| l == NetworkConnectivityLevel::ConstrainedInternetAccess)
+    let level = |p: &ConnectionProfile| p.GetNetworkConnectivityLevel().ok();
+    match NetworkInformation::GetInternetConnectionProfile().ok().as_ref().and_then(level) {
+        Some(NetworkConnectivityLevel::ConstrainedInternetAccess) => true,
+        Some(NetworkConnectivityLevel::InternetAccess) => false,
+        // Con la página sin pasar, Windows puede no dar ninguna conexión "de
+        // Internet" (visto en un tren): se miran todas.
+        _ => NetworkInformation::GetConnectionProfiles().is_ok_and(|all| {
+            all.into_iter()
+                .any(|p| level(&p) == Some(NetworkConnectivityLevel::ConstrainedInternetAccess))
+        }),
+    }
 }
 
 fn all_radios() -> windows::core::Result<Vec<Radio>> {

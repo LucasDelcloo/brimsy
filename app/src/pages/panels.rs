@@ -14,8 +14,8 @@ use notchi_core::datetime::{add_months, month_grid, Date};
 use notchi_core::fade::{Glide, HOVER_S};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
-    ago, groups, wipe, Ago, Data, Device, Do, Gear, Kind, Mic, Network, Note, Notes, Output, Power, PowerMode, Radio, Screen, Secret, Show,
-    Sound, Way, Wifi,
+    ago, groups, wipe, Ago, Data, Device, Do, Gear, Kind, Mic, Network, Note, Notes, Output, Portal, Power, PowerMode, Radio, Screen,
+    Secret, Show, Sound, Way, Wifi,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
@@ -526,8 +526,11 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
             ui.request_live_fps(8.0);
         }
     }
-    if n.sign_in {
-        let label = t!("Entrar en la red", "Sign in to the network");
+    if let Some(portal) = n.portal(st.online.map(|(on, _)| on)) {
+        let label = match portal {
+            Portal::Asked => t!("Entrar en la red", "Sign in to the network"),
+            Portal::Maybe => t!("Abrir la página de acceso", "Open sign-in page"),
+        };
         let r = Rect::new(left, foot.y, ui.pill_width(label, false, true), PILL);
         if ui
             .pill(
