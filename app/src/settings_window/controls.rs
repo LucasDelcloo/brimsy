@@ -318,6 +318,11 @@ impl Ctl {
     pub fn finish(&mut self, ui: &mut Ui) {
         self.count = self.counter;
         self.key = None;
+        // Aquí y no en cada control: el que se suelta aún tiene que saber que
+        // ya contó al pulsarlo, y otro dibujado antes no puede borrárselo.
+        if !ui.input.down {
+            self.hold = None;
+        }
         if self.focus.is_some_and(|f| f >= self.count) {
             self.focus = None;
         }
@@ -882,9 +887,6 @@ pub fn stepper(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, value: u32,
         let color = if can { c.text } else { c.text2.with_alpha(0.35) };
         ui.c.icon(icon, Rect::from_center(br.center(), 14.0, 14.0), color);
     }
-    if !ui.input.down {
-        ctl.hold = None;
-    }
     let st = TextStyle::new(14.0).color(c.text2).tabular().right();
     ui.c.text(label, Rect::new(slot.x, slot.y, r.x - slot.x - 12.0, slot.h), &st);
     out.filter(|v| *v != value)
@@ -984,6 +986,50 @@ fn stepper_fires(just_pressed: bool, pressed: bool, clicked: bool, fired_on_pres
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un clic en cualquiera de los de una página suma un paso: los de encima,
+    /// que se dibujan antes, no hacen que cuente otra vez al soltar.
+    #[test]
+    fn a_click_is_one_step_wherever_it_is_on_the_page() {
+        use windows::Win32::Foundation::{HWND, RECT};
+        let mut gfx = crate::gfx::Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(400, 200).unwrap();
+        for which in 0..3 {
+            let (mut ctl, mut input, mut hits) = (Ctl::default(), crate::ui::Input::default(), Vec::new());
+            let mut values = [5u32; 3];
+            let slot = |i: usize| Rect::new(100.0, 10.0 + 50.0 * i as f32, 280.0, 40.0);
+            let plus = Point::new(slot(which).right() - 20.0, slot(which).center().y);
+            // Quieto, pulsado dos fotogramas, soltado, y quieto.
+            for (i, down) in [false, true, true, false, false].into_iter().enumerate() {
+                let was = input.down;
+                input.mouse = Some(plus);
+                input.down = down;
+                let under = hits.iter().rev().find(|h: &&crate::ui::Hit| h.rect.contains(plus)).map(|h| h.id);
+                if down && !was {
+                    (input.just_pressed, input.pressed_id) = (true, under);
+                } else if was && !down {
+                    input.clicked = input.pressed_id.take().map(|id| (id, crate::ui::MouseButton::Left));
+                }
+                hits.clear();
+                let now = 1.0 + 0.03 * i as f64;
+                let mut canvas = gfx.begin(RECT::default()).unwrap();
+                let mut ui = Ui::new(&mut canvas, &mut input, &mut hits, now);
+                ctl.begin(&notchi_core::settings_theme::LIGHT, now, (400.0, 200.0));
+                for (n, v) in values.iter_mut().enumerate() {
+                    if let Some(to) = stepper(&mut ui, &mut ctl, wid_n("test.step", n as u64), slot(n), *v, (1, 60, 1), "") {
+                        *v = to;
+                    }
+                }
+                ctl.finish(&mut ui);
+                drop(canvas);
+                gfx.end().unwrap();
+                input.end_frame();
+            }
+            let mut want = [5; 3];
+            want[which] = 6;
+            assert_eq!(values, want, "el {which}");
+        }
+    }
 
     #[test]
     fn a_quick_tap_still_counts_once() {
