@@ -45,6 +45,7 @@ pub mod shelf_zip;
 pub mod side_button;
 pub mod sound;
 pub mod touchpad;
+pub mod tray_host;
 pub mod update;
 pub mod updater;
 pub mod windows_hud;
@@ -74,6 +75,8 @@ pub struct Services {
     /// Se guarda para que, al soltarlo, quite su manejador de WinRT.
     network: Option<network::NetworkService>,
     in_use: Option<in_use::InUseService>,
+    /// Se guarda para que, al soltarlo, quite su ventana.
+    tray_icons: Option<tray_host::TrayHost>,
     /// La batería de los dispositivos HID (su hilo y su registro de llegadas).
     hid_battery: Option<hid_battery::HidBatteryService>,
     /// Lo último que se dijo al Bluetooth de la batería de dispositivos.
@@ -171,6 +174,9 @@ impl Services {
                 "nobody tells who uses the microphone",
                 in_use::InUseService::start(sink.clone()),
             )
+        });
+        toggle(&mut self.tray_icons, needs.tray_icons, "tray icons", || {
+            try_start("tray icons", "the panel opens the ones of Windows", tray_host::TrayHost::start())
         });
         toggle(&mut self.bluetooth, needs.bluetooth, "bluetooth", || {
             try_start(

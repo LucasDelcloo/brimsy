@@ -1478,6 +1478,8 @@ pub struct ServiceNeeds {
     pub network: bool,
     /// Quién usa el micrófono y la cámara.
     pub in_use: bool,
+    /// Oír los iconos de los programas de fondo.
+    pub tray_icons: bool,
     /// Los avisos que guarda Windows: el número de la campana.
     pub bell: bool,
     /// El hilo WMI del HUD de brillo.
@@ -1499,6 +1501,7 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         network: s.notices.network || s.taskbar_row,
         // La mascota también lo mira, para salir en una llamada.
         in_use: s.in_use_dot || s.taskbar_row || (s.mascot && s.antics().calls),
+        tray_icons: s.taskbar_row,
         bell: s.taskbar_row || s.windows_notes,
         brightness: s.huds.brightness,
         keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some() || (s.taskbar_row && s.taskbar_win_key),
@@ -2059,6 +2062,7 @@ b	c"
             bluetooth: true,
             network: true,
             in_use: true,
+            tray_icons: false,
             bell: false,
             brightness: true,
             keys: true,
@@ -2124,7 +2128,7 @@ b	c"
         s.notices.network = false;
         assert!(!needs(&s).audio && !needs(&s).network);
         s.taskbar_row = true;
-        assert!(needs(&s).audio && needs(&s).network);
+        assert!(needs(&s).audio && needs(&s).network && needs(&s).tray_icons);
     }
 
     #[test]

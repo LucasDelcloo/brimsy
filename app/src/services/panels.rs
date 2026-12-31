@@ -19,7 +19,7 @@ mod sound;
 mod start;
 mod tray;
 
-pub use sound::described;
+pub use sound::{described, program_path};
 
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;

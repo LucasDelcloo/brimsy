@@ -1,6 +1,7 @@
-//! Los iconos de los programas de fondo (la bandeja del sistema). Los tiene el
-//! dock de Rusty Files, que hace de barra de tareas: los escribe en su
-//! `dock-tray.json` cuando se le pide y le pasa los clics a cada programa.
+//! Los iconos de los programas de fondo (la bandeja del sistema). Si hay un
+//! dock de Rusty Files que los tenga, los cuenta él: los escribe en su
+//! `dock-tray.json` cuando se le pide y le pasa los clics a cada programa. Si
+//! no, los que oye Brimsy (`tray_host`).
 
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -11,7 +12,7 @@ use notchi_core::taskbar_row::{self, TrayIcon};
 
 use crate::events::{AppEvent, EventSink};
 use crate::gfx::ImageData;
-use crate::services::rusty_dock;
+use crate::services::{rusty_dock, tray_host};
 
 pub struct Programs {
     sink: EventSink,
@@ -27,22 +28,9 @@ impl Programs {
         }
     }
 
-    /// `None` sin un dock que los cuente.
+    /// `None` si nadie los cuenta.
     pub fn read(&mut self) -> Option<Vec<Tray>> {
-        let row = rusty_dock::read().filter(|r| r.tells_tray)?;
-        let pid = row.pid?;
-        if !rusty_dock::tell(&row.pipe, taskbar_row::TRAY_TELL) {
-            return None;
-        }
-        let file = crate::addon::dock_row_path()?.with_file_name("dock-tray.json");
-        let read = || taskbar_row::tray(&std::fs::read_to_string(&file).ok()?, pid);
-        // La primera vez aún lo está escribiendo.
-        let all = (0..12).find_map(|i| {
-            if i > 0 {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            read()
-        })?;
+        let all = tray_host::list().or_else(of_the_dock)?;
         let now: Vec<Tray> = all.into_iter().map(|i| self.shown(i)).collect();
         // La app olvida los que ya no están (`keep_tray_icons`): si uno vuelve,
         // se le manda de nuevo.
@@ -73,7 +61,29 @@ impl Programs {
     }
 }
 
+/// Los que tiene el dock, si hay uno que los cuente.
+fn of_the_dock() -> Option<Vec<TrayIcon>> {
+    let row = rusty_dock::read().filter(|r| r.tells_tray)?;
+    let pid = row.pid?;
+    if !rusty_dock::tell(&row.pipe, taskbar_row::TRAY_TELL) {
+        return None;
+    }
+    let file = crate::addon::dock_row_path()?.with_file_name("dock-tray.json");
+    let read = || taskbar_row::tray(&std::fs::read_to_string(&file).ok()?, pid);
+    // La primera vez aún lo está escribiendo.
+    (0..12).find_map(|i| {
+        if i > 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        read()
+    })
+}
+
 pub fn click(key: u64, right: bool) -> Result<(), String> {
+    // Los de aquí no se confunden con los del dock: con él delante aquí no se oye.
+    if tray_host::listening() {
+        return tray_host::click(key, right);
+    }
     let row = rusty_dock::read().ok_or("the dock is gone")?;
     rusty_dock::let_in_front();
     match rusty_dock::tell(&row.pipe, &taskbar_row::tray_click(key, right)) {

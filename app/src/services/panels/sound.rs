@@ -262,9 +262,8 @@ fn sessions(d: &IMMDevice) -> Vec<(u32, ISimpleAudioVolume)> {
     out
 }
 
-/// Cómo se llama un programa (lo que dice su archivo o, si no dice nada, el
-/// nombre del archivo) y dónde está. `None` si el proceso ya no está.
-fn program(pid: u32) -> Option<(String, String)> {
+/// Dónde está el programa de un proceso, si sigue en marcha.
+pub fn program_path(pid: u32) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
     unsafe {
@@ -273,7 +272,13 @@ fn program(pid: u32) -> Option<(String, String)> {
         let _ = CloseHandle(p);
         read.ok()?;
     }
-    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    Some(String::from_utf16_lossy(&buf[..len as usize]))
+}
+
+/// Cómo se llama un programa (lo que dice su archivo o, si no dice nada, el
+/// nombre del archivo) y dónde está. `None` si el proceso ya no está.
+fn program(pid: u32) -> Option<(String, String)> {
+    let path = program_path(pid)?;
     let stem = std::path::Path::new(&path).file_stem()?.to_string_lossy().into_owned();
     Some((described(&path).unwrap_or(stem), path))
 }

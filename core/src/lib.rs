@@ -96,6 +96,7 @@ pub mod toast;
 pub mod todo;
 pub mod tour;
 pub mod tour_show;
+pub mod tray_icons;
 pub mod update;
 pub mod urlenc;
 pub mod usage;

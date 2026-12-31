@@ -37,7 +37,7 @@ fn tray_h(tray: &Option<Vec<Tray>>) -> f32 {
     match tray {
         Some(t) if t.is_empty() => 0.0,
         Some(t) => GAP + HEAD + t.len().div_ceil(slots(USUAL_W)).min(LINES) as f32 * SLOT,
-        // Sin quien los cuente, un botón que los abre donde estén.
+        // Sin quien los cuente (otro programa los oye antes), un botón que los abre donde estén.
         None => GAP + PILL,
     }
 }
