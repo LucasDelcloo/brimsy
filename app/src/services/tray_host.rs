@@ -808,6 +808,25 @@ $t.Start()
         let _ = unsafe { CloseDesktop(desk) };
     }
 
+    /// Con la barra de tareas de verdad, un momento. Solo dice cuántos hay.
+    #[test]
+    #[ignore = "se pone delante de la barra de tareas de este PC; a mano"]
+    fn on_this_pc() {
+        let host = TrayHost::start().unwrap();
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_secs(2));
+            let l = list();
+            let n = l.as_ref().map(Vec::len);
+            let l = l.unwrap_or_default();
+            let (seen, named) = (
+                l.iter().filter(|i| i.picture.is_some()).count(),
+                l.iter().filter(|i| !i.tip.is_empty()).count(),
+            );
+            println!("{n:?} icons, {seen} with a picture, {named} with a name");
+        }
+        drop(host);
+    }
+
     #[test]
     fn only_what_is_for_the_taskbar_is_passed_on() {
         assert!(is_for_explorer(WM_COMMAND) && is_for_explorer(WM_USER + 1) && is_for_explorer(0x8001));
