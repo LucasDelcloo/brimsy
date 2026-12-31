@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::ui::WidgetId;
-use notchi_core::panels::{Quick, Tray};
+use notchi_core::panels::{gathered, Quick, Tray};
 
 /// Un botón con su icono y su nombre debajo, y cuántos van en una fila.
 const TALL: f32 = 46.0;
@@ -33,16 +33,16 @@ fn tiles_h(d: &Data) -> f32 {
     rows * TALL + (rows - 1.0) * BETWEEN
 }
 
-fn tray_h(tray: &Option<Vec<Tray>>) -> f32 {
+fn tray_h(tray: &Option<Vec<Tray>>, open: Option<&Tray>) -> f32 {
     match tray {
         Some(t) if t.is_empty() => 0.0,
-        Some(t) => GAP + HEAD + t.len().div_ceil(slots(USUAL_W)).min(LINES) as f32 * SLOT,
+        Some(t) => GAP + HEAD + gathered(t, open).len().div_ceil(slots(USUAL_W)).min(LINES) as f32 * SLOT,
         // Sin quien los cuente (otro programa los oye antes), un botón que los abre donde estén.
         None => GAP + PILL,
     }
 }
 
-pub fn height(d: &Data) -> f32 {
+pub fn height(d: &Data, ui: &PanelsUi) -> f32 {
     let p = d.power.as_ref();
     let bright = p.is_some_and(|p| p.brightness.is_some()) as usize + p.map_or(0, |p| p.screens.len().min(SCREENS));
     let bright = if bright > 0 { BETWEEN + bright as f32 * ROW } else { 0.0 };
@@ -51,7 +51,7 @@ pub fn height(d: &Data) -> f32 {
     } else {
         0.0
     };
-    tiles_h(d) + bright + modes + tray_h(&d.tray)
+    tiles_h(d) + bright + modes + tray_h(&d.tray, ui.crowd.as_ref())
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
@@ -283,7 +283,8 @@ fn tray(ui: &mut Ui, st: &mut AppState, r: Rect, all: &[Tray]) {
     ui.c.text(title, head, &strong(11.5).color(palette::TEXT_DIM));
     let across = slots(r.w);
     let w = r.w / across as f32;
-    for (i, t) in all.iter().take(across * LINES).enumerate() {
+    let open = st.ui.panels.crowd.clone();
+    for (i, (t, many)) in gathered(all, open.as_ref()).into_iter().take(across * LINES).enumerate() {
         let b = Rect::new(r.x + (i % across) as f32 * w, r.y + HEAD + (i / across) as f32 * SLOT, w, SLOT);
         let face = Rect::from_center(b.center(), 30.0, 30.0);
         let id = wid_n("panel.tray", t.key);
@@ -301,10 +302,40 @@ fn tray(ui: &mut Ui, st: &mut AppState, r: Rect, all: &[Tray]) {
         if !name.is_empty() {
             crate::tips::tip(ui, id, b, || name.clone());
         }
-        if resp.clicked || resp.rclicked {
+        // El número está encima del icono: su clic es solo suyo.
+        if many > 0 && count(ui, t.key, b.center(), many, open.is_some()) {
+            st.ui.panels.crowd = if open.is_some() { None } else { Some(t.clone()) };
+            ui.request_repaint();
+        } else if resp.clicked || resp.rclicked {
             st.cmd(Command::Panel(Do::Tray(t.key, resp.rclicked)));
         }
     }
+}
+
+/// Cuántos hay como este, en su esquina; `true` si se pulsa, para verlos todos
+/// o volver a juntarlos.
+fn count(ui: &mut Ui, key: u64, icon: Point, n: usize, open: bool) -> bool {
+    let style = strong(9.0).center();
+    let text = n.to_string();
+    let w = (ui.c.measure(&text, &style, 40.0).0 + 7.0).max(13.0);
+    let r = Rect::from_center(Point::new(icon.x + 10.0, icon.y - 8.5), w, 13.0);
+    let (id, hit) = (wid_n("panel.tray.count", key), r.inset(-2.0, -2.0));
+    let resp = ui.button(id, hit);
+    let fill = if open || resp.hovered {
+        palette::BLUE
+    } else {
+        Color::hex(0x5A5A60)
+    };
+    ui.own_colors(|ui, _| {
+        ui.c.fill_rrect(r.inset(-1.5, -1.5), 8.0, Color::black(0.55));
+        ui.c.fill_rrect(r, 6.5, fill);
+        ui.c.text(&text, r, &style.color(Color::white(1.0)));
+    });
+    crate::tips::tip(ui, id, hit, || match open {
+        true => t!("Juntarlos", "Group them").into(),
+        false => t!("Verlos todos", "Show them all").into(),
+    });
+    resp.clicked
 }
 
 /// Si `id` es uno de estos iconos: el clic derecho es suyo.

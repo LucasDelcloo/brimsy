@@ -708,6 +708,8 @@ pub static TABLE: &[Entry] = &[
     ("La carga para en el 80 %. Windows pide permiso para cambiarlo", "Charging stops at 80%. Windows asks for permission to change it", "Laden stoppt bei 80 %. Windows fragt vor dem Ändern nach"),
     ("Parar la carga en el 80 %. Windows pide permiso", "Stop charging at 80%. Windows asks for permission", "Laden bei 80 % stoppen. Windows fragt nach"),
     ("Programas de fondo", "Background programs", "Hintergrundprogramme"),
+    ("Juntarlos", "Group them", "Gruppieren"),
+    ("Verlos todos", "Show them all", "Alle anzeigen"),
     ("Escribe para buscar un programa", "Type to find an app", "Tippen, um eine App zu finden"),
     ("Buscando tus programas…", "Looking for your apps…", "Ihre Apps werden gesucht…"),
     ("Buscar en el PC", "Search the PC", "PC durchsuchen"),

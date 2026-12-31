@@ -38,11 +38,12 @@ impl Programs {
         Some(now)
     }
 
+    /// El mismo dibujo lleva el mismo nombre: así se ven los repetidos.
     fn shown(&mut self, i: TrayIcon) -> Tray {
         let icon = i.picture.map(|(w, h, pixels)| {
             let mut of = DefaultHasher::new();
             pixels.hash(&mut of);
-            let key = format!("tray:{:x}:{:x}", i.key, of.finish());
+            let key = format!("tray:{w}x{h}:{:x}", of.finish());
             if self.sent.insert(key.clone()) {
                 let image = Some(ImageData::new(w, h, pixels));
                 self.sink.send(AppEvent::AppIcon {

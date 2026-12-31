@@ -15,6 +15,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ### Fixed
 - On the Wi-Fi of a train or a hotel, the button to its sign-in page could be missing. It now shows whenever you are on a Wi-Fi without internet.
 - *No internet* and *Back online* wait while the notch is busy. They were skipped, and a connection lost while the PC slept was never told.
+- A program that leaves the same icon behind over and over shows it once in the arrow panel, with a number. A click on the number shows them all.
 - Plus and minus in Settings go one step per click. All but the top one on a page went two.
 - The Shelf glides when you scroll it and follows two fingers on a touchpad, instead of jumping from card to card. A mouse wheel no longer overshoots there or in the Clipboard's images.
 - The notifications panel opens with the list already there. With many notifications it stayed empty for a while, because each one was read again.

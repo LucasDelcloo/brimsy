@@ -684,6 +684,37 @@ pub struct Tray {
     pub icon: String,
 }
 
+/// Desde cuántos iconos iguales se enseña uno solo con su número: dos pueden
+/// ser dos programas; muchos son uno que no recoge los viejos.
+pub const CROWD: usize = 3;
+
+impl Tray {
+    /// El mismo dibujo y el mismo nombre.
+    fn alike(&self, o: &Tray) -> bool {
+        !self.icon.is_empty() && self.icon == o.icon && self.tip == o.tip
+    }
+}
+
+/// Los que se enseñan, y cuántos hay de los que van juntos (en los demás, 0). De
+/// esos se ve el último que llegó, que es el que seguro contesta; con `open`,
+/// todos los que son como él, y el número en el primero.
+pub fn gathered<'a>(all: &'a [Tray], open: Option<&Tray>) -> Vec<(&'a Tray, usize)> {
+    let mut out = Vec::with_capacity(all.len());
+    for (i, t) in all.iter().enumerate() {
+        let same = || all.iter().filter(|o| o.alike(t));
+        let n = same().count();
+        let first = !all[..i].iter().any(|o| o.alike(t));
+        if n < CROWD {
+            out.push((t, 0));
+        } else if open.is_some_and(|o| o.alike(t)) {
+            out.push((t, if first { n } else { 0 }));
+        } else if first {
+            out.push((same().max_by_key(|o| o.key).unwrap_or(t), n));
+        }
+    }
+    out
+}
+
 impl Quick {
     /// Si todo lo que emite está apagado; `None` si no hay nada que apagar.
     pub fn airplane(&self) -> Option<bool> {
@@ -1144,6 +1175,30 @@ mod tests {
             typed: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn many_of_the_same_icon_show_as_one() {
+        let t = |key, tip: &str, icon: &str| Tray {
+            key,
+            tip: tip.into(),
+            icon: icon.into(),
+        };
+        let all = [
+            t(1, "Mail", "m"),
+            t(2, "Graphics", "g"),
+            t(3, "Graphics", "g"),
+            t(4, "Chat", "c"),
+            t(7, "Graphics", "g"),
+            t(5, "Chat", "c"),
+            t(6, "Graphics", "other"),
+        ];
+        let keys = |open| gathered(&all, open).iter().map(|(t, n)| (t.key, *n)).collect::<Vec<_>>();
+        assert_eq!(keys(None), [(1, 0), (7, 3), (4, 0), (5, 0), (6, 0)]);
+        let open = keys(Some(&all[2]));
+        assert_eq!(open, [(1, 0), (2, 3), (3, 0), (4, 0), (7, 0), (5, 0), (6, 0)]);
+        let blank = [t(1, "", ""), t(2, "", ""), t(3, "", "")];
+        assert_eq!(gathered(&blank, None).len(), 3, "sin dibujo no se sabe");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use notchi_core::fade::{Glide, HOVER_S};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::panels::{
     ago, groups, wipe, Ago, Data, Device, Do, Gear, Kind, Mic, Network, Note, Notes, Output, Portal, Power, PowerMode, Radio, Screen,
-    Secret, Show, Sound, Way, Wifi,
+    Secret, Show, Sound, Tray, Way, Wifi,
 };
 use notchi_core::t;
 use notchi_core::todo::{fmt_month, fmt_time, EntryState};
@@ -92,6 +92,8 @@ pub struct PanelsUi {
     pub health: health::HealthUi,
     /// Las pantallas en lugar de los botones rápidos.
     projecting: bool,
+    /// Los programas de fondo repetidos que se han desplegado.
+    crowd: Option<Tray>,
     /// Todos los micrófonos en lugar de los programas.
     inputs: bool,
     /// Los micrófonos, y el fondo del aparato en uso en cada lista: al cambiar
@@ -205,7 +207,7 @@ fn device_id(d: &Device) -> u64 {
 /// Lo alto que es el notch con el panel `kind`.
 pub fn height(kind: Kind, d: &Data, p: &PanelsUi) -> f32 {
     let inside = match kind {
-        Kind::More => more::height(d),
+        Kind::More => more::height(d, p),
         Kind::Start => start::HEIGHT,
         Kind::Network => {
             let middle = d.network.as_ref().map_or(0.0, |n| middle(n, p));

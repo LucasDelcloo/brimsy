@@ -697,6 +697,8 @@ pub static TABLE: &[Entry] = &[
     ("La carga para en el 80 %. Windows pide permiso para cambiarlo", "Charging stops at 80%. Windows asks for permission to change it", "电量充到 80% 时停止。更改此设置需要 Windows 授权"),
     ("Parar la carga en el 80 %. Windows pide permiso", "Stop charging at 80%. Windows asks for permission", "电量充到 80% 时停止充电。需要 Windows 授权"),
     ("Programas de fondo", "Background programs", "后台程序"),
+    ("Juntarlos", "Group them", "合并显示"),
+    ("Verlos todos", "Show them all", "全部显示"),
     ("Escribe para buscar un programa", "Type to find an app", "输入以查找应用"),
     ("Buscando tus programas…", "Looking for your apps…", "正在查找你的应用…"),
     ("Buscar en el PC", "Search the PC", "搜索此电脑"),
