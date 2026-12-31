@@ -27,6 +27,15 @@ impl RowScroll {
         self.wheel_t = now;
     }
 
+    /// Lo mismo en una tira con paradas. Las muescas enteras de un ratón van
+    /// derechas a la suya: pasarse y volver se ve como un tirón.
+    pub fn wheel_to_stops(&mut self, wheel: f32, row: f32, max: f32, now: f64, settle: impl Fn(f32) -> f32) {
+        self.wheel(wheel, row, max, now);
+        if wheel.fract() == 0.0 {
+            self.to = settle(self.to).clamp(0.0, max);
+        }
+    }
+
     /// Lo justo para quedar entre `least` y `most`.
     pub fn reveal(&mut self, least: f32, most: f32) {
         self.to = self.to.clamp(least, most);
@@ -95,6 +104,27 @@ mod tests {
             rest(&mut s, 200.0, &mut t);
             assert_eq!(s.at(), ROW, "en {parts} partes");
         }
+    }
+
+    #[test]
+    fn a_mouse_notch_goes_straight_to_its_stop() {
+        // Las paradas del Estante, con un trozo de tarjeta a cada lado.
+        let stop = |x: f32| ((x / ROW + 0.25).round() - 0.25) * ROW;
+        let (mut s, mut t) = (RowScroll::default(), 5.0);
+        s.wheel_to_stops(-1.0, ROW, 200.0, t, stop);
+        let mut last = 0.0;
+        for _ in 0..60 {
+            t += 1.0 / 60.0;
+            s.step(200.0, t, false, stop);
+            assert!(s.at() >= last && s.at() <= 0.75 * ROW + 0.01, "{} tras {last}", s.at());
+            last = s.at();
+        }
+        assert_eq!(s.at(), 0.75 * ROW);
+        // Los dedos se siguen: poco movimiento, poco desplazamiento.
+        s.wheel_to_stops(-0.2, ROW, 200.0, t, stop);
+        t += 1.0 / 60.0;
+        s.step(200.0, t, false, stop);
+        assert!(s.at() > last && s.at() < 0.95 * ROW);
     }
 
     #[test]

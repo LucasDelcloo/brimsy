@@ -507,7 +507,7 @@ fn draw_images(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if max > 0.0 {
         let w = ui.wheel_in(strip);
         if w != 0.0 {
-            cu.scroll.wheel(w, pitch, max, now);
+            cu.scroll.wheel_to_stops(w, pitch, max, now, |x| stop(x, order.len()));
         }
     }
     let calm = ui.input.calm;

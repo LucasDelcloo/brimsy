@@ -71,14 +71,6 @@ pub fn stop(scroll: f32, n: usize) -> f32 {
     (((scroll / pitch + PEEK).round() - PEEK) * pitch).clamp(0.0, max_scroll(n))
 }
 
-/// El desplazamiento tras `wheel` muescas de rueda (negativo, hacia el
-/// usuario, avanza), de tarjeta en tarjeta y sin salirse.
-pub fn scroll_by(scroll: f32, wheel: f32, n: usize) -> f32 {
-    let pitch = pitch(n);
-    let first = (scroll / pitch + PEEK).round();
-    stop((first - wheel - PEEK) * pitch, n)
-}
-
 /// Las tarjetas que se ven, aunque sea en parte.
 pub fn visible_range(n: usize, scroll: f32) -> Range<usize> {
     let first = ((scroll / pitch(n)).floor().max(0.0) as usize).min(n);
@@ -102,6 +94,11 @@ mod tests {
             assert!(max_scroll(n) < 0.01, "{n}");
         }
         assert_eq!(card_rect(BODY, 0, 1, 0.0).w, card_rect(BODY, 0, 4, 0.0).w);
+    }
+
+    /// Una muesca desde `scroll`, hasta su parada.
+    fn scroll_by(scroll: f32, wheel: f32, n: usize) -> f32 {
+        stop(scroll - wheel * pitch(n), n)
     }
 
     #[test]

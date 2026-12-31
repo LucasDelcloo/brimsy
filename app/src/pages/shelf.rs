@@ -10,8 +10,9 @@ use crate::state::AppState;
 use crate::ui::{wid, wid_n, CursorKind, PillStyle, Ui};
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::i18n::Text;
+use notchi_core::row_scroll::RowScroll;
 use notchi_core::shelf::{drop_label, fmt_size, path_name, title_and_kind, DropVerdict, ItemKind, PathInfo, Selection, ShelfItem};
-use notchi_core::shelf_layout::{card_rect, close_rect, max_scroll, scroll_by, thumb_rect, visible_range, STRIP, TOP_ROW, VISIBLE};
+use notchi_core::shelf_layout::{card_rect, close_rect, max_scroll, pitch, stop, thumb_rect, visible_range, STRIP, TOP_ROW, VISIBLE};
 use notchi_core::shell_app::is_shell_app;
 use notchi_core::t;
 
@@ -76,8 +77,8 @@ pub const ACCENT: Color = palette::TASK_VIOLET;
 /// Estado transitorio de la página.
 #[derive(Debug, Default)]
 pub struct ShelfUi {
-    /// Desplazamiento de la tira, en dp.
-    pub scroll: f32,
+    /// Desplazamiento de la tira.
+    scroll: RowScroll,
     pub selection: Selection,
     /// Hasta cuándo un clic en Clear vacía el Shelf (0: no está armado).
     pub clear_armed_until: f64,
@@ -256,7 +257,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         st.ui.shelf.clearing = None;
     }
     if n == 0 {
-        st.ui.shelf.scroll = 0.0;
+        st.ui.shelf.scroll = RowScroll::default();
         st.ui.shelf.selection.exit();
         let content = Rect::new(strip.x, at(TOP_ROW).y, strip.w, strip.bottom() - at(TOP_ROW).y);
         let icon = Rect::new(
@@ -275,11 +276,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     if n > VISIBLE {
         let w = ui.wheel_in(strip);
         if w != 0.0 {
-            st.ui.shelf.scroll = scroll_by(st.ui.shelf.scroll, w, n);
+            st.ui.shelf.scroll.wheel_to_stops(w, pitch(n), max_scroll(n), now, |x| stop(x, n));
         }
     }
-    st.ui.shelf.scroll = st.ui.shelf.scroll.clamp(0.0, max_scroll(n));
-    let scroll = st.ui.shelf.scroll;
+    if st.ui.shelf.scroll.step(max_scroll(n), now, ui.input.calm, |x| stop(x, n)) {
+        ui.request_anim();
+    }
+    let s = ui.c.scale();
+    let scroll = (st.ui.shelf.scroll.at() * s).round() / s;
 
     // Un clic al lado de las tarjetas suelta la selección. Va antes que ellas:
     // lo que se pone después queda encima.
