@@ -1,6 +1,6 @@
 //! Cuándo una fuente del sistema da noticia (spec de avisos y HUDs, 6.4;
 //! D89): el primer valor nunca avisa, el cargador solo al cambiar, la red
-//! confirma la pérdida a los 3 s y calla tras volver de suspensión, una
+//! confirma la pérdida a los 3 s (tras una suspensión, más tarde), una
 //! tecla mantenida es una sola pulsación, y el nombre corto del idioma.
 
 /// Una pérdida de Internet es noticia si dura esto.
@@ -41,6 +41,12 @@ pub enum NetNews {
     Back,
 }
 
+/// Lo que queda por decir cuando el notch se libere: volver borra una pérdida
+/// que nadie vio, y caer otra vez, una vuelta que tampoco.
+pub fn still_to_tell(waiting: Option<NetNews>, news: NetNews) -> Option<NetNews> {
+    waiting.is_none_or(|w| w == news).then_some(news)
+}
+
 /// La conexión a Internet, con su espera de `NET_CONFIRM_S`.
 #[derive(Clone, Debug, Default)]
 pub struct NetWatch {
@@ -50,24 +56,26 @@ pub struct NetWatch {
 }
 
 impl NetWatch {
-    /// Un valor nuevo. Una pérdida empieza a contar (salvo en calma, que
-    /// se olvida); volver tras una pérdida avisada es `Back` al momento.
-    pub fn update(&mut self, online: bool, now: f64, quiet: bool) -> Option<NetNews> {
+    /// Un valor nuevo. Una pérdida empieza a contar, y durante la calma
+    /// (`quiet` segundos más) espera a que acabe; volver tras una pérdida avisada es `Back` al momento.
+    pub fn update(&mut self, online: bool, now: f64, quiet: f64) -> Option<NetNews> {
         let prev = self.online.replace(online);
         if online {
             self.lost_since = None;
             return std::mem::take(&mut self.reported_lost).then_some(NetNews::Back);
         }
-        if prev == Some(true) && !quiet {
-            self.lost_since = Some(now);
+        if prev == Some(true) {
+            self.lost_since = Some(now + quiet);
         }
         None
     }
 
-    /// Volvió el PC de suspensión: una pérdida que contaba de antes de
-    /// dormir se olvida (la Wi-Fi cae al suspender; D95).
-    pub fn forget(&mut self) {
-        self.lost_since = None;
+    /// Volvió el PC de suspensión: la Wi-Fi cae al suspender, así que una
+    /// pérdida que contaba empieza otra vez, tras `quiet` segundos (D95).
+    pub fn resumed(&mut self, now: f64, quiet: f64) {
+        if let Some(t) = &mut self.lost_since {
+            *t = now + quiet;
+        }
     }
 
     /// Cuándo llamar a [`NetWatch::tick`], si hay una pérdida contando.
@@ -164,36 +172,22 @@ mod tests {
     #[test]
     fn net_loss_is_news_after_three_seconds() {
         let mut w = NetWatch::default();
-        assert_eq!(w.update(true, 0.0, false), None);
-        assert_eq!(w.update(false, 10.0, false), None);
+        assert_eq!(w.update(true, 0.0, 0.0), None);
+        assert_eq!(w.update(false, 10.0, 0.0), None);
         assert_eq!(w.due(), Some(13.0));
         assert_eq!(w.tick(12.9), None);
         assert_eq!(w.tick(13.0), Some(NetNews::Lost));
         assert_eq!(w.due(), None);
         assert_eq!(w.tick(14.0), None);
-        assert_eq!(w.update(true, 20.0, false), Some(NetNews::Back));
-    }
-
-    #[test]
-    fn resume_forgets_a_pending_loss() {
-        // La Wi-Fi cae al suspender y el PC duerme antes de los 3 s: al
-        // despertar no se avisa de esa pérdida.
-        let mut w = NetWatch::default();
-        w.update(true, 0.0, false);
-        w.update(false, 10.0, false);
-        assert!(w.due().is_some());
-        w.forget();
-        assert_eq!(w.due(), None);
-        assert_eq!(w.tick(14.0), None);
-        assert_eq!(w.update(true, 20.0, false), None, "sin pérdida avisada no hay Back");
+        assert_eq!(w.update(true, 20.0, 0.0), Some(NetNews::Back));
     }
 
     #[test]
     fn a_short_drop_is_not_news() {
         let mut w = NetWatch::default();
-        w.update(true, 0.0, false);
-        w.update(false, 10.0, false);
-        assert_eq!(w.update(true, 11.0, false), None);
+        w.update(true, 0.0, 0.0);
+        w.update(false, 10.0, 0.0);
+        assert_eq!(w.update(true, 11.0, 0.0), None);
         assert_eq!(w.due(), None);
         assert_eq!(w.tick(14.0), None);
     }
@@ -201,18 +195,9 @@ mod tests {
     #[test]
     fn back_online_needs_a_reported_loss() {
         let mut w = NetWatch::default();
-        assert_eq!(w.update(false, 0.0, false), None);
+        assert_eq!(w.update(false, 0.0, 0.0), None);
         assert_eq!(w.due(), None, "el primer valor no cuenta como pérdida");
-        assert_eq!(w.update(true, 5.0, false), None);
-    }
-
-    #[test]
-    fn a_loss_during_the_quiet_is_forgotten() {
-        let mut w = NetWatch::default();
-        w.update(true, 0.0, false);
-        assert_eq!(w.update(false, 5.0, true), None);
-        assert_eq!(w.due(), None);
-        assert_eq!(w.update(true, 30.0, false), None);
+        assert_eq!(w.update(true, 5.0, 0.0), None);
     }
 
     #[test]
@@ -253,5 +238,51 @@ mod tests {
         assert_eq!(klid_from_hkl(0x040A_040A), Klid::Direct("0000040A".into()));
         assert_eq!(klid_from_hkl(0x0809_0409), Klid::Direct("00000809".into()));
         assert_eq!(klid_from_hkl(0xF002_0409), Klid::LayoutId(2));
+    }
+
+    #[test]
+    fn after_sleeping_a_loss_waits_for_the_wifi_to_return() {
+        // La Wi-Fi cae al suspender y el PC duerme antes de los 3 s.
+        let asleep = || {
+            let mut w = NetWatch::default();
+            w.update(true, 0.0, 0.0);
+            w.update(false, 10.0, 0.0);
+            w.resumed(100.0, 10.0);
+            assert_eq!(w.tick(105.0), None);
+            w
+        };
+        let mut w = asleep();
+        assert_eq!(w.update(true, 106.0, 4.0), None, "volvió enseguida");
+        assert_eq!(w.due(), None);
+        let mut w = asleep();
+        assert_eq!(w.tick(113.0), Some(NetNews::Lost), "sigue sin Internet");
+        assert_eq!(w.update(true, 300.0, 0.0), Some(NetNews::Back));
+        let mut w = NetWatch::default();
+        w.update(false, 0.0, 0.0);
+        w.resumed(100.0, 10.0);
+        assert_eq!(w.due(), None, "nunca hubo");
+    }
+
+    #[test]
+    fn what_waited_is_told_only_if_it_still_holds() {
+        use NetNews::*;
+        assert_eq!(still_to_tell(None, Lost), Some(Lost));
+        assert_eq!(still_to_tell(None, Back), Some(Back));
+        assert_eq!(still_to_tell(Some(Lost), Back), None);
+        assert_eq!(still_to_tell(Some(Back), Lost), None);
+    }
+
+    #[test]
+    fn a_loss_during_the_quiet_waits_for_its_end() {
+        let mut w = NetWatch::default();
+        w.update(true, 0.0, 0.0);
+        assert_eq!(w.update(false, 5.0, 8.0), None);
+        assert_eq!(w.tick(15.9), None);
+        assert_eq!(w.tick(16.0), Some(NetNews::Lost));
+        let mut w = NetWatch::default();
+        w.update(true, 0.0, 0.0);
+        w.update(false, 5.0, 8.0);
+        assert_eq!(w.update(true, 12.0, 1.0), None, "volvió a tiempo");
+        assert_eq!(w.tick(30.0), None);
     }
 }

@@ -50,7 +50,7 @@ use notchi_core::shortcuts::Action;
 use notchi_core::stopclock::{earliest, Choice, Seen};
 use notchi_core::store::{load_json, save_json_atomic, LoadOutcome, Store};
 use notchi_core::swipe::Swipe;
-use notchi_core::sysnews::{quiet, ChargerWatch, NetNews, NetWatch, BRIGHTNESS_QUIET_S, RESUME_QUIET_S};
+use notchi_core::sysnews::{quiet, still_to_tell, ChargerWatch, NetNews, NetWatch, BRIGHTNESS_QUIET_S, RESUME_QUIET_S};
 use notchi_core::timeline::Timeline;
 use notchi_core::visit::{BatteryWatch, Moment};
 use notchi_core::water::{self, ReminderQueue, WaterEntry};
@@ -618,6 +618,8 @@ pub struct App {
     late_note: Option<(notchi_core::panels::Note, f64)>,
     /// La descarga que llegó con el notch ocupado, y cuándo.
     late_download: Option<(PeekKind, f64)>,
+    /// Lo de la red que no pudo salir, y cuándo.
+    late_net: Option<(NetNews, f64)>,
     /// La última imagen que entró en el historial, y cuándo.
     last_image: Option<(u64, f64)>,
     /// Los que ya se dijeron y aún no están en la lista de Windows.
@@ -866,6 +868,7 @@ impl App {
             note_ids: None,
             late_note: None,
             late_download: None,
+            late_net: None,
             last_image: None,
             early_notes: Vec::new(),
             hushed: Vec::new(),
@@ -2700,7 +2703,7 @@ impl App {
                 services::calendars::nudge();
                 services::calendars::look_again();
                 self.check_appointments();
-                self.net.forget();
+                self.net.resumed(clock::mono(), RESUME_QUIET_S);
                 self.net_news(None);
             }
             AppEvent::Bluetooth {
@@ -2799,7 +2802,8 @@ impl App {
                     self.last_wifi = wifi;
                 }
                 let now = clock::mono();
-                let news = self.net.update(online, now, quiet(now, self.resumed_at, RESUME_QUIET_S));
+                let calm = self.resumed_at.map_or(0.0, |t| (t + RESUME_QUIET_S - now).max(0.0));
+                let news = self.net.update(online, now, calm);
                 self.net_news(news);
             }
         }
@@ -4358,6 +4362,13 @@ impl App {
             }
         }
         if !self.must_wait(Caller::Pc) {
+            let net = self.late_net.take().filter(|(_, at)| clock::mono() - at < LATE_NOTE_S);
+            let known = |n: &NetNews| *n == NetNews::Lost && self.airplane == Some(true);
+            let kind = net.filter(|(n, _)| !known(n)).map(|(n, _)| net_peek(n, self.last_wifi.clone()));
+            if let Some(k) = kind.filter(|k| system_peek_allowed(k, &self.st.settings)) {
+                pinfo!("peek: {}, late", system_log_name(&k));
+                return self.show_peek(k, false);
+            }
             let fresh = |(_, at): &(PeekKind, f64)| clock::mono() - at < LATE_NOTE_S;
             let late = self.late_download.take().filter(fresh);
             if let Some((k, _)) = late.filter(|(k, _)| system_peek_allowed(k, &self.st.settings)) {
@@ -4661,7 +4672,19 @@ impl App {
         // Con el modo avión se sabe por qué: ya lo ha dicho él.
         let expected = |n: &NetNews| *n == NetNews::Lost && self.airplane == Some(true);
         if let Some(n) = news.filter(|n| !expected(n)) {
-            self.offer_system(net_peek(n, self.last_wifi.clone()));
+            self.tell_net(n);
+        }
+    }
+
+    /// Con el notch ocupado espera, si al quedar libre sigue siendo verdad.
+    fn tell_net(&mut self, n: NetNews) {
+        let waited = self.late_net.take().map(|(w, _)| w);
+        let Some(n) = still_to_tell(waited, n) else { return };
+        let kind = net_peek(n, self.last_wifi.clone());
+        let wanted = system_peek_allowed(&kind, &self.st.settings) && !self.st.settings.hushes(Caller::Pc);
+        if !self.shows_system(kind) && wanted {
+            pinfo!("network: {n:?} waits for the notch");
+            self.late_net = Some((n, clock::mono()));
         }
     }
 
