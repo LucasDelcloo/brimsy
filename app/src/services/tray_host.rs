@@ -668,9 +668,9 @@ mod tests {
     /// archivo cada clic que recibe.
     struct Program(PROCESS_INFORMATION);
     impl Program {
-        fn start(desk: &str, script: &std::path::Path, out: &std::path::Path) -> Self {
+        fn start(desk: &str, script: &std::path::Path, out: &std::path::Path, kind: &str) -> Self {
             let line = format!(
-                "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File \"{}\" \"{}\"",
+                "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File \"{}\" \"{}\" {kind}",
                 script.display(),
                 out.display()
             );
@@ -708,18 +708,21 @@ mod tests {
     }
 
     const PROGRAM: &str = r#"
-param($out)
+param($out, $kind)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $i = New-Object System.Windows.Forms.NotifyIcon
 $i.Icon = [System.Drawing.SystemIcons]::Information
 $i.Text = 'Sample sync'
 $i.add_MouseClick({ param($s, $e) Add-Content $out "click $($e.Button)" })
 $i.add_MouseDoubleClick({ param($s, $e) Add-Content $out "double $($e.Button)" })
+if ($kind -eq 'native') { $i.ContextMenu = New-Object System.Windows.Forms.ContextMenu(,@((New-Object System.Windows.Forms.MenuItem 'Open'), (New-Object System.Windows.Forms.MenuItem 'Quit'))) }
+if ($kind -eq 'own') { $i.ContextMenuStrip = New-Object System.Windows.Forms.ContextMenuStrip; [void]$i.ContextMenuStrip.Items.Add('Open'); [void]$i.ContextMenuStrip.Items.Add('Quit') }
+Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool EndMenu(); }'
 $i.Visible = $true
 Add-Content $out 'ready'
 $t = New-Object System.Windows.Forms.Timer
 $t.Interval = 100
-$t.add_Tick({ if (Test-Path "$out.tip") { $i.Text = 'Up to date' }; if (Test-Path "$out.off") { $i.Visible = $false } })
+$t.add_Tick({ if (Test-Path "$out.end") { [void][M]::EndMenu(); if ($i.ContextMenuStrip) { $i.ContextMenuStrip.Close() } }; if (Test-Path "$out.tip") { $i.Text = 'Up to date' }; if (Test-Path "$out.off") { $i.Visible = $false } })
 $t.Start()
 [System.Windows.Forms.Application]::Run()
 "#;
@@ -755,7 +758,7 @@ $t.Start()
         let said = |what: &str| std::fs::read_to_string(&out).unwrap_or_default().matches(what).count();
 
         // El programa llega antes que quien escucha, como casi siempre.
-        let program = Program::start(&format!("winsta0\\{name}"), &script, &out);
+        let program = Program::start(&format!("winsta0\\{name}"), &script, &out, "none");
         until("its icon reached the taskbar", || HAS.lock().unwrap().len() == 1);
 
         let host = TrayHost::on(real, on_desk).unwrap();
@@ -806,6 +809,62 @@ $t.Start()
         std::thread::sleep(Duration::from_millis(200));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = unsafe { CloseDesktop(desk) };
+    }
+
+    /// El menú de Windows y uno que dibuja el programa, en un escritorio aparte.
+    #[test]
+    #[ignore = "crea un escritorio y abre dos programas en él; a mano"]
+    fn the_menu_of_a_program_is_followed_until_it_closes() {
+        use crate::services::tray_menu::{Now, Watch};
+        for kind in ["native", "own"] {
+            let name = format!("BrimsyMenu{}{kind}", std::process::id());
+            let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let desk = unsafe { CreateDesktopW(PCWSTR(wide.as_ptr()), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1000_0000, None) }.unwrap();
+            let at = desk.0 as isize;
+            let on_desk = move || unsafe { SetThreadDesktop(HDESK(at as *mut c_void)).unwrap() };
+            let dir = std::env::temp_dir().join(&name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let (script, out) = (dir.join("program.ps1"), dir.join("out.txt"));
+            std::fs::write(&script, PROGRAM).unwrap();
+            std::thread::scope(|s| {
+                s.spawn(|| {
+                    on_desk();
+                    unsafe {
+                        let module = GetModuleHandleW(None).unwrap();
+                        RegisterClassExW(&WNDCLASSEXW {
+                            cbSize: size_of::<WNDCLASSEXW>() as u32,
+                            lpfnWndProc: Some(on_message),
+                            hInstance: module.into(),
+                            lpszClassName: CLASS,
+                            ..Default::default()
+                        });
+                    }
+                    HAS.lock().unwrap().clear();
+                    let (bar, _) = taskbar(at, CLASS);
+                    let host = TrayHost::on(real, on_desk).unwrap();
+                    let program = Program::start(&format!("winsta0\\{name}"), &script, &out, kind);
+                    until("heard", || list().is_some_and(|l| l.len() == 1));
+                    let key = list().unwrap()[0].key;
+                    let from = Instant::now();
+                    let now = || from.elapsed().as_secs_f64();
+                    let mut menu = Watch::start(now());
+                    assert_eq!(menu.look(now()), Now::Waiting, "{kind}");
+                    click(key, true).unwrap();
+                    until("its menu", || match menu.look(now()) {
+                        Now::Over => panic!("{kind}: no menu"),
+                        n => n == Now::Open,
+                    });
+                    std::thread::sleep(Duration::from_millis(1800));
+                    assert_eq!(menu.look(now()), Now::Open, "{kind}: sigue abierto");
+                    std::fs::write(dir.join("out.txt.end"), "").unwrap();
+                    until("closed", || menu.look(now()) == Now::Over);
+                    drop((host, program, bar));
+                });
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = unsafe { CloseDesktop(desk) };
+        }
     }
 
     /// Con la barra de tareas de verdad, un momento. Solo dice cuántos hay.

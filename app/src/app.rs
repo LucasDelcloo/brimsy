@@ -125,6 +125,9 @@ const UPDATE_BUSY_S: u64 = 10 * 60;
 const ASIDE_MS: u32 = 30;
 /// Mientras un recorte de pantalla tapa el notch abierto: si ya acabó.
 const TIMER_SNIP: usize = 29;
+/// Mira si sigue abierto el menú de un programa de fondo.
+const TIMER_TRAY_MENU: usize = 41;
+const TRAY_MENU_MS: u32 = 100;
 /// La visita guiada pasa a lo siguiente, tras el "¡Bien!".
 const TIMER_TOUR: usize = 34;
 /// La penumbra de la visita, que se pone o se quita.
@@ -685,6 +688,8 @@ pub struct App {
     start_told: Option<u32>,
     /// Hasta cuándo no se pone delante: un programa de fondo abre su menú.
     menu_until: f64,
+    /// El menú que abrió con el botón derecho, mientras se ve.
+    tray_menu: Option<services::tray_menu::Watch>,
     /// Entre los dos contenidos que se funden, la fila se queda quieta.
     row_stays: bool,
     /// El último brillo conocido (el primero se guarda sin HUD, D97).
@@ -891,6 +896,7 @@ impl App {
             sides_told: None,
             start_told: None,
             menu_until: 0.0,
+            tray_menu: None,
             row_stays: false,
             brightness: None,
             caps: None,
@@ -2201,6 +2207,7 @@ impl App {
                 self.schedule_rest();
                 self.waiting_visit();
             }
+            TIMER_TRAY_MENU => self.look_at_tray_menu(),
             TIMER_AUTO_CLOSE => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_AUTO_CLOSE);
@@ -2518,7 +2525,7 @@ impl App {
             AppEvent::Foreground => {
                 // Lo abrió la barra y el puntero no llegó a entrar: se va al
                 // pasar a otra ventana.
-                if self.bar.is_some() && self.st.panel.is_some() && !self.hovering && clock::mono() >= self.menu_until {
+                if self.bar.is_some() && self.st.panel.is_some() && !self.hovering && !self.others_menu() {
                     self.collapse();
                 }
                 if !self.fullscreen {
@@ -3189,7 +3196,37 @@ impl App {
     /// ni el planificador (que no se cierra al apartar el ratón), ni un
     /// arrastre de archivos encima (D83).
     fn free_to_collapse(&self) -> bool {
-        !self.text_focus && self.input.pressed_id.is_none() && !self.planner_open && self.st.drop_zone.is_none() && !self.photo_keeps_open()
+        !self.text_focus
+            && self.input.pressed_id.is_none()
+            && !self.planner_open
+            && self.st.drop_zone.is_none()
+            && !self.photo_keeps_open()
+            && self.tray_menu.is_none()
+    }
+
+    /// Un programa de fondo está abriendo su menú o lo tiene abierto.
+    fn others_menu(&self) -> bool {
+        clock::mono() < self.menu_until || self.tray_menu.is_some()
+    }
+
+    /// Al cerrarse el menú, el notch vuelve a cerrarse como siempre.
+    fn look_at_tray_menu(&mut self) {
+        let now = clock::mono();
+        if self
+            .tray_menu
+            .as_mut()
+            .is_some_and(|m| m.look(now) != services::tray_menu::Now::Over)
+        {
+            return;
+        }
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_TRAY_MENU);
+        }
+        let had = self.tray_menu.take().is_some();
+        if had && self.expanded && !self.hovering && self.free_to_collapse() {
+            self.hover.pointer_outside(now);
+            self.sync_hover_timer();
+        }
     }
 
     // ------------------------------------------------------------ shelf
@@ -6210,7 +6247,7 @@ impl App {
     /// Vuelve a poner el notch (y su ventana visual) encima de las demás
     /// "siempre encima", sin activarlo (spec 6.3, D94).
     fn raise(&self) {
-        if clock::mono() < self.menu_until {
+        if self.others_menu() {
             return;
         }
         // O20: solo si algo tapa el notch; SetWindowPos con nada encima hace
@@ -7152,8 +7189,15 @@ impl App {
                 Command::PressMic => self.press_mic(),
                 Command::Panel(notchi_core::panels::Do::MicMute(on)) => self.set_mic(on),
                 Command::Panel(what) => {
-                    if matches!(what, notchi_core::panels::Do::Tray(..)) {
-                        self.menu_until = clock::mono() + 1.0;
+                    if let notchi_core::panels::Do::Tray(_, right) = what {
+                        let now = clock::mono();
+                        self.menu_until = now + 1.0;
+                        self.tray_menu = right.then(|| services::tray_menu::Watch::start(now));
+                        if right {
+                            unsafe {
+                                SetTimer(self.hwnd, TIMER_TRAY_MENU, TRAY_MENU_MS, None);
+                            }
+                        }
                     }
                     if let (notchi_core::panels::Do::Quiet(on), true) = (&what, self.st.settings.windows_notes) {
                         // Los avisos los enseña el notch: es él quien calla.

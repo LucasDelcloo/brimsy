@@ -46,6 +46,7 @@ pub mod side_button;
 pub mod sound;
 pub mod touchpad;
 pub mod tray_host;
+pub mod tray_menu;
 pub mod update;
 pub mod updater;
 pub mod windows_hud;

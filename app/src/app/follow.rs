@@ -198,7 +198,7 @@ impl App {
         let held = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
             .iter()
             .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0);
-        if held || clock::mono() < self.menu_until || services::fullscreen::snipping() {
+        if held || self.others_menu() || services::fullscreen::snipping() {
             return Free::NotYet;
         }
         Free::Yes

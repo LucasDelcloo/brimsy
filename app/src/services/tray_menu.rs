@@ -1,0 +1,132 @@
+//! El menú que abre un programa de fondo al pulsar su icono con el botón
+//! derecho. Lo dibuja el programa, con la ventana que quiera (la de Windows o
+//! una suya), y suele salir del notch: mientras se ve, el notch espera.
+
+use std::collections::HashSet;
+use std::ffi::c_void;
+
+use notchi_core::geom::{Point, Rect};
+use windows::core::w;
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, FindWindowExW, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE,
+    GWL_STYLE, WS_CAPTION, WS_EX_TOPMOST,
+};
+
+/// Lo que se espera a que salga (s).
+const APPEARS_S: f64 = 1.5;
+/// Lo lejos que puede quedar de donde se pulsó (px).
+const NEAR: f32 = 48.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Now {
+    /// Aún puede salir.
+    Waiting,
+    Open,
+    /// Se cerró, o no salió ninguno.
+    Over,
+}
+
+pub struct Watch {
+    /// Las ventanas que ya se veían.
+    before: HashSet<isize>,
+    at: Point,
+    until: f64,
+    menu: Option<isize>,
+}
+
+impl Watch {
+    /// Justo antes de decirle el clic al programa.
+    pub fn start(now: f64) -> Self {
+        let mut p = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut p) };
+        Self {
+            before: visible().into_iter().collect(),
+            at: Point::new(p.x as f32, p.y as f32),
+            until: now + APPEARS_S,
+            menu: None,
+        }
+    }
+
+    pub fn look(&mut self, now: f64) -> Now {
+        if let Some(m) = self.menu {
+            if unsafe { IsWindowVisible(hwnd(m)) }.as_bool() {
+                return Now::Open;
+            }
+            return Now::Over;
+        }
+        let new = visible().into_iter().filter(|h| !self.before.contains(h));
+        self.menu = new.into_iter().find(|h| is_menu(hwnd(*h), self.at));
+        match self.menu {
+            Some(_) => Now::Open,
+            None if now < self.until => Now::Waiting,
+            None => Now::Over,
+        }
+    }
+}
+
+fn hwnd(h: isize) -> HWND {
+    HWND(h as *mut c_void)
+}
+
+/// Las ventanas de los demás que se ven.
+fn visible() -> Vec<isize> {
+    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
+        (*(out.0 as *mut Vec<isize>)).push(h.0 as isize);
+        true.into()
+    }
+    let mut all: Vec<isize> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut all as *mut _ as isize));
+        // Los menús de Windows, por si no los cuenta.
+        let mut last = HWND::default();
+        while let Ok(h) = FindWindowExW(None, last, w!("#32768"), None) {
+            if h.is_invalid() || all.len() > 4096 {
+                break;
+            }
+            all.push(h.0 as isize);
+            last = h;
+        }
+    }
+    let me = std::process::id();
+    all.retain(|h| unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd(*h), Some(&mut pid));
+        pid != me && IsWindowVisible(hwnd(*h)).as_bool()
+    });
+    all
+}
+
+fn is_menu(h: HWND, at: Point) -> bool {
+    let mut r = RECT::default();
+    let (style, ex) = unsafe { (GetWindowLongW(h, GWL_STYLE) as u32, GetWindowLongW(h, GWL_EXSTYLE) as u32) };
+    let plain = style & WS_CAPTION.0 != WS_CAPTION.0 && ex & WS_EX_TOPMOST.0 != 0;
+    let r = unsafe { GetWindowRect(h, &mut r) }.map(|()| {
+        let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+        Rect::new(r.left as f32, r.top as f32, w, h)
+    });
+    plain && r.is_ok_and(|r| opened_at(r, at))
+}
+
+/// Un menú sale donde se pulsó, y las sombras y restos sin tamaño no lo son.
+fn opened_at(r: Rect, at: Point) -> bool {
+    let near = |least: f32, most: f32, x: f32| x >= least - NEAR && x <= most + NEAR;
+    r.w >= 24.0 && r.h >= 12.0 && near(r.x, r.right(), at.x) && near(r.y, r.bottom(), at.y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_menu_opens_where_the_icon_was_pressed() {
+        let at = Point::new(900.0, 300.0);
+        assert!(opened_at(Rect::new(900.0, 300.0, 200.0, 400.0), at));
+        assert!(
+            opened_at(Rect::new(690.0, -90.0, 200.0, 380.0), at),
+            "hacia arriba y a la izquierda"
+        );
+        assert!(!opened_at(Rect::new(1500.0, 1000.0, 380.0, 150.0), at), "un aviso en la esquina");
+        assert!(!opened_at(Rect::new(900.0, 300.0, 1.0, 1.0), at));
+    }
+}
