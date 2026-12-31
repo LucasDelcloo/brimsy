@@ -16,8 +16,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Lo que se espera a que salga (s).
 const APPEARS_S: f64 = 1.5;
-/// Lo lejos que puede quedar de donde se pulsó (px).
-const NEAR: f32 = 48.0;
+/// Lo lejos que puede quedar de donde se pulsó (px): algunos (Argus) ponen su
+/// ventana donde quieren, a un lado.
+const NEAR: f32 = 320.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Now {
@@ -33,12 +34,15 @@ pub struct Watch {
     before: HashSet<isize>,
     at: Point,
     until: f64,
+    /// Con el botón derecho sale un menú casi siempre; con el izquierdo, a
+    /// veces una ventanita.
+    right: bool,
     menu: Option<isize>,
 }
 
 impl Watch {
     /// Justo antes de decirle el clic al programa.
-    pub fn start(now: f64) -> Self {
+    pub fn start(now: f64, right: bool) -> Self {
         let mut p = POINT::default();
         let _ = unsafe { GetCursorPos(&mut p) };
         // El clic que lo pide no cuenta.
@@ -47,8 +51,14 @@ impl Watch {
             before: visible().into_iter().collect(),
             at: Point::new(p.x as f32, p.y as f32),
             until: now + APPEARS_S,
+            right,
             menu: None,
         }
+    }
+
+    /// Si el notch tiene que esperar.
+    pub fn holds(&self) -> bool {
+        self.right || self.menu.is_some()
     }
 
     pub fn look(&mut self, now: f64) -> Now {
@@ -59,7 +69,10 @@ impl Watch {
             return Now::Over;
         }
         let new = visible().into_iter().filter(|h| !self.before.contains(h));
-        self.menu = new.into_iter().find(|h| is_menu(hwnd(*h), self.at));
+        self.menu = new
+            .filter_map(|h| Some((h, menu_away(hwnd(h), self.at)?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(h, _)| h);
         match self.menu {
             Some(_) => Now::Open,
             None if now < self.until => Now::Waiting,
@@ -122,7 +135,8 @@ fn is_windows_menu(h: HWND) -> bool {
     String::from_utf16_lossy(&name[..n]) == "#32768"
 }
 
-fn is_menu(h: HWND, at: Point) -> bool {
+/// A qué distancia salió, si es un menú.
+fn menu_away(h: HWND, at: Point) -> Option<f32> {
     let mut r = RECT::default();
     let (style, ex) = unsafe { (GetWindowLongW(h, GWL_STYLE) as u32, GetWindowLongW(h, GWL_EXSTYLE) as u32) };
     // Algunos programas (Argus) lo dibujan en una ventana con barra de título,
@@ -133,13 +147,15 @@ fn is_menu(h: HWND, at: Point) -> bool {
         let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
         Rect::new(r.left as f32, r.top as f32, w, h)
     });
-    plain && r.is_ok_and(|r| opened_at(r, at))
+    away(r.ok().filter(|_| plain)?, at)
 }
 
-/// Un menú sale donde se pulsó, y las sombras y restos sin tamaño no lo son.
-fn opened_at(r: Rect, at: Point) -> bool {
-    let near = |least: f32, most: f32, x: f32| x >= least - NEAR && x <= most + NEAR;
-    r.w >= 24.0 && r.h >= 12.0 && near(r.x, r.right(), at.x) && near(r.y, r.bottom(), at.y)
+/// Un menú sale cerca de donde se pulsó, y las sombras y restos sin tamaño no
+/// lo son.
+fn away(r: Rect, at: Point) -> Option<f32> {
+    let beside = |least: f32, most: f32, x: f32| (least - x).max(x - most).max(0.0);
+    let d = beside(r.x, r.right(), at.x).max(beside(r.y, r.bottom(), at.y));
+    (r.w >= 24.0 && r.h >= 12.0 && d <= NEAR).then_some(d)
 }
 
 #[cfg(test)]
@@ -149,12 +165,13 @@ mod tests {
     #[test]
     fn a_menu_opens_where_the_icon_was_pressed() {
         let at = Point::new(900.0, 300.0);
-        assert!(opened_at(Rect::new(900.0, 300.0, 200.0, 400.0), at));
+        assert_eq!(away(Rect::new(900.0, 300.0, 200.0, 400.0), at), Some(0.0));
+        assert_eq!(away(Rect::new(995.0, 290.0, 560.0, 680.0), at), Some(95.0), "el de Argus");
         assert!(
-            opened_at(Rect::new(690.0, -90.0, 200.0, 380.0), at),
+            away(Rect::new(690.0, -90.0, 200.0, 380.0), at).is_some(),
             "hacia arriba y a la izquierda"
         );
-        assert!(!opened_at(Rect::new(1500.0, 1000.0, 380.0, 150.0), at), "un aviso en la esquina");
-        assert!(!opened_at(Rect::new(900.0, 300.0, 1.0, 1.0), at));
+        assert_eq!(away(Rect::new(1500.0, 1000.0, 380.0, 150.0), at), None, "un aviso en la esquina");
+        assert_eq!(away(Rect::new(900.0, 300.0, 1.0, 1.0), at), None);
     }
 }

@@ -3202,7 +3202,7 @@ impl App {
             && !self.planner_open
             && self.st.drop_zone.is_none()
             && !self.photo_keeps_open()
-            && self.tray_menu.is_none()
+            && !self.tray_menu.as_ref().is_some_and(|m| m.holds())
     }
 
     /// Un programa de fondo está abriendo su menú o lo tiene abierto.
@@ -7198,12 +7198,10 @@ impl App {
                     if let notchi_core::panels::Do::Tray(_, right) = what {
                         let now = clock::mono();
                         self.menu_until = now + 1.0;
-                        self.tray_menu = right.then(|| services::tray_menu::Watch::start(now));
-                        if right {
-                            self.glass.hold(true);
-                            unsafe {
-                                SetTimer(self.hwnd, TIMER_TRAY_MENU, TRAY_MENU_MS, None);
-                            }
+                        self.tray_menu = Some(services::tray_menu::Watch::start(now, right));
+                        self.glass.hold(true);
+                        unsafe {
+                            SetTimer(self.hwnd, TIMER_TRAY_MENU, TRAY_MENU_MS, None);
                         }
                     }
                     if let (notchi_core::panels::Do::Quiet(on), true) = (&what, self.st.settings.windows_notes) {

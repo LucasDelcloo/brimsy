@@ -721,7 +721,7 @@ if ($kind -eq 'flyout') {
   # Como el de Argus: una ventana con barra de titulo, aunque no se vea.
   $f = New-Object System.Windows.Forms.Form
   $f.FormBorderStyle = 'FixedToolWindow'; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.StartPosition = 'Manual'
-  $i.add_MouseUp({ $f.Location = [System.Windows.Forms.Cursor]::Position; $f.Show() })
+  $i.add_MouseUp({ $p = [System.Windows.Forms.Cursor]::Position; $f.Location = New-Object System.Drawing.Point(($p.X + 95), $p.Y); $f.Show() })
 }
 Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool EndMenu(); }'
 $i.Visible = $true
@@ -853,9 +853,9 @@ $t.Start()
                     let key = list().unwrap()[0].key;
                     let from = Instant::now();
                     let now = || from.elapsed().as_secs_f64();
-                    let mut menu = Watch::start(now());
+                    let mut menu = Watch::start(now(), kind != "flyout");
                     assert_eq!(menu.look(now()), Now::Waiting, "{kind}");
-                    click(key, true).unwrap();
+                    click(key, kind != "flyout").unwrap();
                     until("its menu", || match menu.look(now()) {
                         Now::Over => panic!("{kind}: no menu"),
                         n => n == Now::Open,
@@ -887,7 +887,7 @@ $t.Start()
         std::thread::scope(|s| {
             s.spawn(|| {
                 on_desk();
-                let mut menu = Watch::start(0.0);
+                let mut menu = Watch::start(0.0, true);
                 assert_eq!(menu.look(0.1), Now::Waiting);
                 let (tell, told) = std::sync::mpsc::channel();
                 let shown = s.spawn(move || {
