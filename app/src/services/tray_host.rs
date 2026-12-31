@@ -717,12 +717,18 @@ $i.add_MouseClick({ param($s, $e) Add-Content $out "click $($e.Button)" })
 $i.add_MouseDoubleClick({ param($s, $e) Add-Content $out "double $($e.Button)" })
 if ($kind -eq 'native') { $i.ContextMenu = New-Object System.Windows.Forms.ContextMenu(,@((New-Object System.Windows.Forms.MenuItem 'Open'), (New-Object System.Windows.Forms.MenuItem 'Quit'))) }
 if ($kind -eq 'own') { $i.ContextMenuStrip = New-Object System.Windows.Forms.ContextMenuStrip; [void]$i.ContextMenuStrip.Items.Add('Open'); [void]$i.ContextMenuStrip.Items.Add('Quit') }
+if ($kind -eq 'flyout') {
+  # Como el de Argus: una ventana con barra de titulo, aunque no se vea.
+  $f = New-Object System.Windows.Forms.Form
+  $f.FormBorderStyle = 'FixedToolWindow'; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.StartPosition = 'Manual'
+  $i.add_MouseUp({ $f.Location = [System.Windows.Forms.Cursor]::Position; $f.Show() })
+}
 Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool EndMenu(); }'
 $i.Visible = $true
 Add-Content $out 'ready'
 $t = New-Object System.Windows.Forms.Timer
 $t.Interval = 100
-$t.add_Tick({ if (Test-Path "$out.end") { [void][M]::EndMenu(); if ($i.ContextMenuStrip) { $i.ContextMenuStrip.Close() } }; if (Test-Path "$out.tip") { $i.Text = 'Up to date' }; if (Test-Path "$out.off") { $i.Visible = $false } })
+$t.add_Tick({ if (Test-Path "$out.end") { [void][M]::EndMenu(); if ($i.ContextMenuStrip) { $i.ContextMenuStrip.Close() }; if ($f) { $f.Hide() } }; if (Test-Path "$out.tip") { $i.Text = 'Up to date' }; if (Test-Path "$out.off") { $i.Visible = $false } })
 $t.Start()
 [System.Windows.Forms.Application]::Run()
 "#;
@@ -816,7 +822,7 @@ $t.Start()
     #[ignore = "crea un escritorio y abre dos programas en él; a mano"]
     fn the_menu_of_a_program_is_followed_until_it_closes() {
         use crate::services::tray_menu::{Now, Watch};
-        for kind in ["native", "own"] {
+        for kind in ["native", "own", "flyout"] {
             let name = format!("BrimsyMenu{}{kind}", std::process::id());
             let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
             let desk = unsafe { CreateDesktopW(PCWSTR(wide.as_ptr()), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1000_0000, None) }.unwrap();
@@ -865,6 +871,46 @@ $t.Start()
             let _ = std::fs::remove_dir_all(&dir);
             let _ = unsafe { CloseDesktop(desk) };
         }
+    }
+
+    /// El de Brimsy: con un dock que lo cuente, su icono también está en la fila.
+    #[test]
+    #[ignore = "crea un escritorio y abre un menú en él; a mano"]
+    fn the_menu_of_brimsy_is_followed_too() {
+        use crate::services::tray_menu::{Now, Watch};
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{WINDOW_EX_STYLE, WM_CANCELMODE, WS_POPUP};
+        let name: Vec<u16> = format!("BrimsyOwn{}", std::process::id()).encode_utf16().chain([0]).collect();
+        let desk = unsafe { CreateDesktopW(PCWSTR(name.as_ptr()), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1000_0000, None) }.unwrap();
+        let at = desk.0 as isize;
+        let on_desk = move || unsafe { SetThreadDesktop(HDESK(at as *mut c_void)).unwrap() };
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                on_desk();
+                let mut menu = Watch::start(0.0);
+                assert_eq!(menu.look(0.1), Now::Waiting);
+                let (tell, told) = std::sync::mpsc::channel();
+                let shown = s.spawn(move || {
+                    on_desk();
+                    let mut p = POINT::default();
+                    let _ = unsafe { GetCursorPos(&mut p) };
+                    let owner =
+                        unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, 1, 1, None, None, None, None) }
+                            .unwrap();
+                    tell.send(owner.0 as isize).unwrap();
+                    let items = crate::tray::menu_items(&notchi_core::settings::Settings::default(), None, false);
+                    crate::tray::show_menu(owner, p, &items)
+                });
+                let owner = told.recv().unwrap();
+                until("its menu", || menu.look(0.2) == Now::Open);
+                std::thread::sleep(Duration::from_millis(400));
+                assert_eq!(menu.look(9.0), Now::Open);
+                unsafe { SendNotifyMessageW(hwnd(owner as u32), WM_CANCELMODE, WPARAM(0), LPARAM(0)) }.unwrap();
+                assert!(shown.join().unwrap().is_none());
+                assert_eq!(menu.look(9.5), Now::Over);
+            });
+        });
+        let _ = unsafe { CloseDesktop(desk) };
     }
 
     /// Con la barra de tareas de verdad, un momento. Solo dice cuántos hay.

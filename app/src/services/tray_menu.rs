@@ -8,9 +8,10 @@ use std::ffi::c_void;
 use notchi_core::geom::{Point, Rect};
 use windows::core::w;
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE,
-    GWL_STYLE, WS_CAPTION, WS_EX_TOPMOST,
+    EnumWindows, FindWindowExW, GetClassNameW, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
+    GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 /// Lo que se espera a que salga (s).
@@ -40,6 +41,8 @@ impl Watch {
     pub fn start(now: f64) -> Self {
         let mut p = POINT::default();
         let _ = unsafe { GetCursorPos(&mut p) };
+        // El clic que lo pide no cuenta.
+        pressed();
         Self {
             before: visible().into_iter().collect(),
             at: Point::new(p.x as f32, p.y as f32),
@@ -50,7 +53,7 @@ impl Watch {
 
     pub fn look(&mut self, now: f64) -> Now {
         if let Some(m) = self.menu {
-            if unsafe { IsWindowVisible(hwnd(m)) }.as_bool() {
+            if unsafe { IsWindowVisible(hwnd(m)) }.as_bool() && !pressed_beside(hwnd(m)) {
                 return Now::Open;
             }
             return Now::Over;
@@ -69,7 +72,23 @@ fn hwnd(h: isize) -> HWND {
     HWND(h as *mut c_void)
 }
 
-/// Las ventanas de los demás que se ven.
+/// Si se ha pulsado un botón del ratón desde la última vez.
+fn pressed() -> bool {
+    let since = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) } != 0;
+    // Los dos siempre: mirarlo es lo que lo olvida.
+    since(VK_LBUTTON) | since(VK_RBUTTON)
+}
+
+/// Se pulsó fuera de él: aunque su ventana se quede, ya no se está usando.
+fn pressed_beside(h: HWND) -> bool {
+    let (mut p, mut r) = (POINT::default(), RECT::default());
+    pressed()
+        && unsafe { GetCursorPos(&mut p).and_then(|()| GetWindowRect(h, &mut r)) }.is_ok()
+        && !((r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y))
+}
+
+/// Las ventanas que se ven: todas las de los demás, y de aquí solo los menús
+/// (el icono de Brimsy también puede estar en la fila).
 fn visible() -> Vec<isize> {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         (*(out.0 as *mut Vec<isize>)).push(h.0 as isize);
@@ -92,15 +111,24 @@ fn visible() -> Vec<isize> {
     all.retain(|h| unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(hwnd(*h), Some(&mut pid));
-        pid != me && IsWindowVisible(hwnd(*h)).as_bool()
+        IsWindowVisible(hwnd(*h)).as_bool() && (pid != me || is_windows_menu(hwnd(*h)))
     });
     all
+}
+
+fn is_windows_menu(h: HWND) -> bool {
+    let mut name = [0u16; 16];
+    let n = unsafe { GetClassNameW(h, &mut name) }.max(0) as usize;
+    String::from_utf16_lossy(&name[..n]) == "#32768"
 }
 
 fn is_menu(h: HWND, at: Point) -> bool {
     let mut r = RECT::default();
     let (style, ex) = unsafe { (GetWindowLongW(h, GWL_STYLE) as u32, GetWindowLongW(h, GWL_EXSTYLE) as u32) };
-    let plain = style & WS_CAPTION.0 != WS_CAPTION.0 && ex & WS_EX_TOPMOST.0 != 0;
+    // Algunos programas (Argus) lo dibujan en una ventana con barra de título,
+    // aunque no se vea: las de herramientas también valen.
+    let titled = style & WS_CAPTION.0 == WS_CAPTION.0 && ex & WS_EX_TOOLWINDOW.0 == 0;
+    let plain = !titled && ex & WS_EX_TOPMOST.0 != 0;
     let r = unsafe { GetWindowRect(h, &mut r) }.map(|()| {
         let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
         Rect::new(r.left as f32, r.top as f32, w, h)
