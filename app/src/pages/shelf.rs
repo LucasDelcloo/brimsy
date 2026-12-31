@@ -521,7 +521,7 @@ fn draw_drop_zone(ui: &mut Ui, st: &AppState, zone: Rect, v: DropVerdict) {
         let t = if ui.input.calm { 9.0 } else { (ui.now - st.drop_since) as f32 };
         let face = mouth_of(zone);
         let pose = notchi_core::scenes::catching(t, (0.35, -0.85));
-        draw_hungry(ui, face, pose);
+        draw_hungry(ui, face, HUNGRY_K, pose);
         let (up, turn) = notchi_core::scenes::dangling(t);
         let shown = (t / 0.14).clamp(0.0, 0.95);
         crate::props::draw_box(ui, Point::new(face.x + 42.0, face.y - 2.0 + up), 0.86, turn, shown);
@@ -544,14 +544,43 @@ fn draw_drop_zone(ui: &mut Ui, st: &AppState, zone: Rect, v: DropVerdict) {
     }
 }
 
+/// Lo que mide el notch mientras se arrastra un archivo por la pantalla.
+pub const CARRY: (f32, f32, f32) = (236.0, 98.0, 24.0);
+
+/// El sitio donde soltarlo, antes de llegar: ella lo sigue con la boca abierta.
+/// Con el archivo encima se enciende.
+pub fn draw_carry(ui: &mut Ui, st: &AppState, body: Rect) {
+    let over = st.drop_zone.is_some();
+    let lit = ui.ease(wid("shelf.carry"), 0.0, if over { 1.0 } else { 0.0 }, 0.14);
+    let zone = Rect::new(body.x + 10.0, body.y + 9.0, body.w - 20.0, body.h - 19.0);
+    ui.c.fill_rrect(zone, DROP_RADIUS, ACCENT.with_alpha(0.12 + 0.16 * lit));
+    ui.c.stroke_rrect(zone, DROP_RADIUS, ACCENT.mul_alpha(0.75 + 0.25 * lit), 1.5 + lit);
+    let face = Point::new(zone.center().x, zone.y + 32.0);
+    if notchi_core::acting::Play::Catch.comes(&st.settings) {
+        let t = (ui.now - st.carry_since) as f32;
+        let pose = notchi_core::scenes::begging(t, st.mascot_look, ui.input.calm);
+        ui.c.clip(body);
+        draw_hungry(ui, face, 1.4, pose);
+        ui.c.unclip();
+        // Mientras dure el arrastre: sigue al puntero.
+        ui.request_live();
+    } else {
+        ui.c.icon(Icon::Tray, Rect::from_center(face, EMPTY_ICON, EMPTY_ICON), ACCENT);
+    }
+    let label = st.drop_zone.and_then(drop_label);
+    let label = label.unwrap_or_else(|| t!("Suéltelo aquí", "Drop it here").to_string());
+    let text = Rect::new(zone.x, zone.bottom() - 22.0, zone.w, 16.0);
+    ui.c.text(&label, text, &TextStyle::new(DROP_SIZE).color(ACCENT).center());
+}
+
 /// Dónde está su cara en la zona de soltar, y lo grande que es.
 fn mouth_of(zone: Rect) -> Point {
     Point::new(zone.center().x, zone.y + 36.0)
 }
 const HUNGRY_K: f32 = 1.2;
 
-fn draw_hungry(ui: &mut Ui, face: Point, pose: notchi_core::mascot::Pose) {
-    crate::props::placed(ui, face, 0.0, HUNGRY_K, |ui| {
+fn draw_hungry(ui: &mut Ui, face: Point, k: f32, pose: notchi_core::mascot::Pose) {
+    crate::props::placed(ui, face, 0.0, k, |ui| {
         let room = Rect::from_center(Point::new(0.0, 0.0), 80.0, 40.0);
         crate::mascot::draw_mascot(ui, room, pose);
     });
@@ -565,7 +594,7 @@ fn draw_gulp(ui: &mut Ui, zone: Rect, t: f32) {
     crate::props::faded(ui, out, |ui| {
         ui.c.fill_rrect(zone, DROP_RADIUS, ACCENT.with_alpha(0.10));
         ui.c.stroke_rrect(zone, DROP_RADIUS, ACCENT.mul_alpha(0.8), 1.5);
-        draw_hungry(ui, face, pose);
+        draw_hungry(ui, face, HUNGRY_K, pose);
         let from = zone.y - 4.0;
         let at = Point::new(face.x, from + (face.y + 5.0 - from) * fall);
         let shown = 1.0 - ((t - 0.18) / 0.08).clamp(0.0, 1.0);

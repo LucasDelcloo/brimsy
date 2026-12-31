@@ -10,6 +10,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - With the taskbar row on, the arrow panel shows the icons of the programs in the background (Discord, OneDrive and the like) without Rusty Files too. Click, double-click and right-click do what they do in the Windows taskbar.
 - Num Lock and airplane mode show in the notch when they change. They and the microphone each have a switch under *Volume and keys* in Settings; the microphone went with the one for the volume. With airplane mode on, Brimsy no longer adds that the internet is gone.
 - The mascot joins in: it watches a paper plane take off and land, nods along with the keys of Num Lock, and sees the microphone crossed out. Each has a switch under *Reacts to keys and shortcuts*.
+- Start dragging a file in Explorer or Rusty Files and the notch comes out with a place to drop it. The mascot follows your pointer with its mouth open. *Show where to drop* in Settings, under Shelf, turns it off.
 - Muting the sound now puts a cross over the mascot's mouth, and it takes a breath when the sound is back.
 
 ### Fixed

@@ -1368,6 +1368,9 @@ pub struct Settings {
     /// Brimsy sin tenerlo escrito sigue como estaba.
     #[serde(default = "no", deserialize_with = "or_bool::<_, false>")]
     pub shelf_downloads: bool,
+    /// Al arrastrar un archivo, el notch sale y enseña dónde soltarlo.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub shelf_hint: bool,
     /// Avisar de versiones nuevas preguntando a GitHub al arrancar y cada seis
     /// horas. Encendido de serie; quien lo apagó lo tiene escrito y sigue así.
     #[serde(deserialize_with = "or_bool::<_, true>")]
@@ -1461,6 +1464,7 @@ impl Default for Settings {
             clip_images: true,
             snip_notice: true,
             shelf_downloads: true,
+            shelf_hint: true,
             update_check: true,
         }
     }

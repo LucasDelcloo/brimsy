@@ -36,8 +36,10 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
         on_ground(ui, light).with_alpha(1.0 - 0.65 * pose.asleep),
     );
     let ink = screen.with_alpha(1.0 - 0.35 * pose.asleep);
+    // De par en par, los ojos le hacen sitio a la boca.
+    let gape = (pose.mouth - 1.0).max(0.0);
     for side in [-1.0f32, 1.0] {
-        let eye = Point::new(c.x + side * 9.0 + pose.look * 2.4, cy - 0.8 + pose.look_y * 1.6);
+        let eye = Point::new(c.x + side * 9.0 + pose.look * 2.4, cy - 0.8 + pose.look_y * 1.6 - 2.2 * gape);
         let (open, bend) = pose.lids_of(side);
         draw_brow(ui, &pose, Point::new(eye.x, cy - 6.2), side, ink, 0.85);
         if let Some(turns) = pose.spin.filter(|_| open < 0.15) {
@@ -54,16 +56,16 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
             }
         } else {
             let k = pose.eyes(0.14);
-            let at = Rect::from_center(eye, 7.6 * k, (8.6 * k * open).max(2.0));
+            let at = Rect::from_center(eye, 7.6 * k, (8.6 * k * open * (1.0 - 0.2 * gape)).max(2.0));
             ui.c.fill_rrect(at, (at.h / 2.0).min(2.2 * pose.pupils()), ink);
         }
         let bolt = Rect::from_center(Point::new(c.x + side * 23.6, cy), 2.6, 7.0);
         ui.c.fill_rrect(bolt, 1.3, on_ground(ui, spark(tint)).with_alpha(pose.cheeks));
     }
     let talk = Rect::from_center(
-        Point::new(c.x + pose.look, cy + 5.9),
+        Point::new(c.x + pose.look, cy + 5.9 - 0.9 * gape),
         5.0 + 2.0 * pose.mouth,
         1.2 + 2.2 * pose.mouth,
     );
-    ui.c.fill_rrect(talk, talk.h / 2.0, ink.with_alpha(0.55 + 0.4 * pose.mouth));
+    ui.c.fill_rrect(talk, talk.h / 2.0, ink.with_alpha((0.55 + 0.4 * pose.mouth).min(0.95)));
 }

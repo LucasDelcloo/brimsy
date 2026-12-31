@@ -521,6 +521,21 @@ pub fn catching(t: f32, look: (f32, f32)) -> Pose {
     }
 }
 
+/// Con un archivo aún en el aire: lo sigue con la mirada y con todo el cuerpo,
+/// la boca abierta y dando saltitos. `calm`, sin ellos.
+pub fn begging(t: f32, look: (f32, f32), calm: bool) -> Pose {
+    let hop = if calm { 0.0 } else { (t * 7.0).sin().abs() };
+    Pose {
+        mouth: 1.6 * smooth(t / 0.16) + 0.3 * hop,
+        cheeks: 1.0,
+        sway: 5.0 * look.0,
+        tilt: 7.0 * look.0,
+        bob: 1.5 * look.1.max(0.0) - 3.0 * hop,
+        stretch: 0.05 * hop,
+        ..catching(9.0, look)
+    }
+}
+
 /// La caja que la acompaña mientras: lo que sube y lo que gira.
 pub fn dangling(t: f32) -> (f32, f32) {
     let on = waiting(t);
@@ -725,6 +740,21 @@ fn smooth(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn begging_follows_what_is_carried_with_its_mouth_open() {
+        let (left, right) = (begging(1.0, (-1.0, 0.5), true), begging(1.0, (1.0, 0.5), true));
+        assert!(left.look < 0.0 && left.sway < 0.0 && right.look > 0.0 && right.sway > 0.0);
+        assert!(left.mouth > 1.0, "de par en par");
+        assert_eq!(
+            begging(1.0, (0.0, 0.0), true),
+            begging(1.4, (0.0, 0.0), true),
+            "sin animaciones no salta"
+        );
+        for i in 0..200 {
+            assert!(begging(i as f32 * 0.02, (1.0, 1.0), false).mouth <= 2.0);
+        }
+    }
 
     #[test]
     fn the_words_come_when_the_mascot_leaves_the_middle() {

@@ -20,6 +20,10 @@ Texts stay in memory; images wait in `%LOCALAPPDATA%\Brimsy\clips`. Both are gon
 
 It never records what you type. To show Caps Lock, Num Lock and the keyboard language, and for the keys that move the notch aside, open its Start or stop the tour (Shift, the Windows key, Escape), it looks at each key and lets it through. With all of that off, it doesn't look at the keyboard at all.
 
+### Files you drag
+
+To show where you can drop a file, Brimsy notices that a drag starts in a file manager, not what you drag. It only learns which files they are when you move them onto the notch. *Show where to drop* turns this off.
+
 ### Microphone and camera
 
 The dot only knows which program uses them, from Windows' own list. Brimsy never listens or looks. Clicking the dot, or its key, mutes the microphone in Windows.

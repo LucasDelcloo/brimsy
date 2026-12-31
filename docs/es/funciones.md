@@ -12,7 +12,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
   Mientras suena una canción, el notch cerrado enseña su carátula, el título y el artista en vez de la batería y el reloj. Elija qué se ve, o *Nada*, en *Canción* (Configuración → Música).
 - **Pomodoro.** Concentración y descansos con las duraciones que quiera, además de un temporizador suelto de 1 a 180 minutos y un cronómetro. Lo que corre se ve también junto a la hora en el notch cerrado.
 - **Agua.** Un objetivo diario, un botón por vaso y recordatorios si los quiere.
-- **Estante.** Suelte archivos en el notch y sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.
+- **Estante.** Empiece a arrastrar un archivo y el notch sale a recogerlo. Sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.
 - **Portapapeles.** Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Escriba para encontrar un texto, o copie el texto de una imagen. Lo que un gestor de contraseñas marca como privado nunca se guarda.
 - **Tareas y planificador.** Escriba una y pulse Enter. En el planificador, arrastre tareas entre días y póngales hora, nota, lista de color o repetición.
 - **Dispositivos.** Las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y muchos aparatos inalámbricos con su propio receptor. Pulse uno para saber más de él, o para desconectar el sonido Bluetooth. Está apagada hasta que la encienda.

@@ -67,6 +67,7 @@ pub fn draw(ui: &mut Ui, c: Point, pose: Pose, tint: MascotTint) {
         ui.c.fill_rrect(cheek, 1.1, blush(tint).with_alpha(pose.cheeks));
     }
     // Siempre tiene la boca un poco abierta: es lo que hace un fantasma.
-    let (w, h) = (2.6 + 1.6 * pose.mouth, 2.0 + 3.4 * pose.mouth);
+    // Más abierta se le saldría por el borde: crece a lo ancho.
+    let (w, h) = (2.6 + 1.6 * pose.mouth, 2.0 + 3.4 * pose.mouth.min(1.0));
     ui.c.fill_rrect(Rect::new(face.x - w / 2.0, face.y + 4.4, w, h), w.min(h) / 2.0, dark);
 }

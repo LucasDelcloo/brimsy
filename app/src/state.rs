@@ -29,6 +29,8 @@ pub enum Mode {
     Peek(PeekKind),
     /// Un HUD de teclado (plan posterior).
     Hud(HudKind),
+    /// Se arrastra un archivo por la pantalla: dónde soltarlo.
+    Carry,
     /// El planificador: el notch crece hasta `AppState::planner_size` y la
     /// ventana se agranda mientras está abierto (D62).
     Planner,
@@ -416,6 +418,9 @@ pub struct AppState {
     /// Desde cuándo, y cuándo se soltaron los últimos: la mascota se los traga
     /// (`notchi_core::scenes::gulped`).
     pub drop_since: f64,
+    /// El notch enseña dónde soltar lo que se arrastra, y desde cuándo.
+    pub carry: bool,
+    pub carry_since: f64,
     pub gulp_at: Option<f64>,
     /// Los ayudantes de IA que trabajan ahora.
     pub agents: notchi_core::agent::Agents,
@@ -567,6 +572,8 @@ impl AppState {
             moves: Default::default(),
             drop_zone: None,
             drop_since: 0.0,
+            carry: false,
+            carry_since: 0.0,
             gulp_at: None,
             mascot: None,
             visits: Default::default(),

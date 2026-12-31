@@ -34,6 +34,7 @@ pub fn content_key(m: &Mode) -> u32 {
         Mode::Lyrics => 20,
         Mode::Peek(_) => 30,
         Mode::Hud(_) => 40,
+        Mode::Carry => 45,
         Mode::Planner => 50,
         Mode::Tour(s) => 100 + *s as u32,
         Mode::Panel(notchi_core::panels::Kind::Menu(p)) => 70 + *p as u32,
@@ -367,7 +368,6 @@ pub fn measure_told(ui: &mut Ui, st: &mut AppState, kind: &PeekKind) {
     }
 }
 
-fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
 /// El notch no mide menos que cerrado: lo que sobra de un aviso corto va a los
 /// dos lados, si a la derecha no hay nada.
 pub fn told_body(st: &AppState, body: Rect, kind: &PeekKind) -> Rect {
@@ -382,8 +382,9 @@ pub fn told_body(st: &AppState, body: Rect, kind: &PeekKind) -> Rect {
     Rect::new(body.x + spare / 2.0, body.y, body.w - spare, body.h)
 }
 
-    let mut title_w = body.w - TOLD_TEXT_X - TOLD_RIGHT + 2.0;
+fn draw_told(ui: &mut Ui, st: &AppState, body: Rect, kind: &PeekKind) {
     let body = told_body(st, body, kind);
+    let mut title_w = body.w - TOLD_TEXT_X - TOLD_RIGHT + 2.0;
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(body.x + x, body.y + y, w, h);
     let icon_c = Point::new(body.x + 32.0, body.y + 30.0);
     match kind {

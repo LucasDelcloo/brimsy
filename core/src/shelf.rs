@@ -243,6 +243,30 @@ impl Shelf {
     }
 }
 
+/// Los programas desde los que se arrastran archivos, por el nombre de su
+/// ejecutable sin extensión.
+pub fn is_file_manager(name: &str) -> bool {
+    const THEM: [&str; 16] = [
+        "explorer",
+        "rustyfiles",
+        "files",
+        "totalcmd",
+        "totalcmd64",
+        "dopus",
+        "doublecmd",
+        "onecommander",
+        "xyplorer",
+        "freecommander",
+        "q-dir",
+        "q-dir_x64",
+        "everything",
+        "everything64",
+        "7zfm",
+        "winrar",
+    ];
+    THEM.iter().any(|t| t.eq_ignore_ascii_case(name))
+}
+
 /// Lo que dice la zona de soltar.
 pub fn drop_label(v: DropVerdict) -> Option<String> {
     Some(match v {
@@ -425,6 +449,12 @@ mod tests {
 
     fn item_paths(s: &Shelf) -> Vec<&str> {
         s.items.iter().map(|i| i.path.as_str()).collect()
+    }
+
+    #[test]
+    fn files_are_dragged_out_of_file_managers() {
+        assert!(is_file_manager("Explorer") && is_file_manager("rustyfiles"));
+        assert!(!is_file_manager("chrome") && !is_file_manager("") && !is_file_manager("explorer2"));
     }
 
     #[test]

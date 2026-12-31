@@ -20,6 +20,10 @@ Los textos se quedan en memoria; las imágenes esperan en `%LOCALAPPDATA%\Brimsy
 
 Nunca guarda lo que escribe. Para enseñar Bloq Mayús, Bloq Num y el idioma del teclado, y para las teclas que apartan el notch, abren su Inicio o paran la visita (Mayús, la de Windows, Escape), mira cada tecla y la deja pasar. Con todo eso apagado, no mira el teclado.
 
+### Los archivos que arrastra
+
+Para enseñarle dónde soltar un archivo, Brimsy se entera de que empieza un arrastre en un gestor de archivos, no de qué arrastra. Solo sabe qué archivos son cuando los lleva hasta el notch. *Enseñar dónde soltar* lo apaga.
+
 ### Micrófono y cámara
 
 El punto solo sabe qué programa los usa, por la lista del propio Windows. Brimsy nunca escucha ni mira. Pulsar el punto, o su tecla, silencia el micrófono en Windows.

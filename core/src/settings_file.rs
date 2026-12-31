@@ -85,6 +85,7 @@ const TRAVELS: &[&str] = &[
     "clip_images",
     "snip_notice",
     "shelf_downloads",
+    "shelf_hint",
 ];
 
 /// Lo que se queda como esté en cada PC.

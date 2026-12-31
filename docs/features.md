@@ -12,7 +12,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
   While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Music).
 - **Pomodoro.** Focus and breaks with your own lengths, plus a loose timer of 1 to 180 minutes and a stopwatch. What runs also counts beside the clock in the closed notch.
 - **Water.** A daily goal, one button per glass, and reminders if you want them.
-- **Shelf.** Drop files on the notch and drag them out anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.
+- **Shelf.** Start dragging a file and the notch comes out to catch it. Drag files out again anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.
 - **Clipboard.** Recent texts, and your screenshots and images as small pictures. Pin them, or drag several out at once. Type to find a text, or copy the text out of a picture. What password managers mark as private is never saved.
 - **Tasks and planner.** Type one and press Enter. In the planner, drag tasks between days and give them a time, a note, a colour list or a repeat.
 - **Devices.** The batteries of your Bluetooth headphones and mice, Xbox controllers and many wireless devices with their own receiver. Click one for more about it, or to disconnect Bluetooth audio. It is off until you turn it on.

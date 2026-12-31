@@ -159,6 +159,10 @@ const BIG_STORE: usize = 256 * 1024;
 const SAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(3);
 /// Confirmar una pérdida de Internet (`NetWatch::due`, D95).
 const TIMER_NET: usize = 15;
+/// Un archivo en el aire: lo que se espera antes de salir, y cada cuánto se
+/// mira si ya se soltó.
+const TIMER_CARRY: usize = 42;
+const CARRY_WAIT_MS: u32 = 150;
 /// Lo que dura un HUD; otro del mismo tipo lo reinicia (D92).
 const HUD_S: f64 = 1.5;
 /// Cuánto dura un aviso (el de agua o "Time's up") si nadie lo toca.
@@ -618,6 +622,8 @@ pub struct App {
     late_note: Option<(notchi_core::panels::Note, f64)>,
     /// La descarga que llegó con el notch ocupado, y cuándo.
     late_download: Option<(PeekKind, f64)>,
+    /// Quien avisa de que se arrastra un archivo.
+    file_drags: Option<services::file_drag::FileDragWatch>,
     /// Lo de la red que no pudo salir, y cuándo.
     late_net: Option<(NetNews, f64)>,
     /// La última imagen que entró en el historial, y cuándo.
@@ -868,6 +874,7 @@ impl App {
             note_ids: None,
             late_note: None,
             late_download: None,
+            file_drags: None,
             late_net: None,
             last_image: None,
             early_notes: Vec::new(),
@@ -984,6 +991,7 @@ impl App {
         // (con otra, la orden va a esa; D141).
         self.sync_clip_listener();
         self.sync_downloads();
+        self.sync_file_drag();
         self.hotkeys.set(&self.st.settings.shortcuts, false);
         if std::env::args().skip(1).any(|a| a == "--settings") {
             self.open_settings();
@@ -2216,6 +2224,7 @@ impl App {
                 self.waiting_visit();
             }
             TIMER_TRAY_MENU => self.look_at_tray_menu(),
+            TIMER_CARRY => self.look_at_carry(),
             TIMER_AUTO_CLOSE => {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_AUTO_CLOSE);
@@ -2256,6 +2265,7 @@ impl App {
                 | TIMER_WAKE
                 | TIMER_SERVICES
                 | TIMER_ASIDE
+                | TIMER_CARRY
                 | TIMER_DIM
                 | follow::TIMER_FOLLOW
                 | follow::TIMER_FOLLOW_NAP
@@ -2533,6 +2543,7 @@ impl App {
                 self.aside_step();
             }
             AppEvent::AsideLock => self.toggle_aside_lock(),
+            AppEvent::FileDrag(on) => self.file_drag(on),
             AppEvent::Fullscreen(on) => {
                 if on != self.fullscreen {
                     self.set_fullscreen(on);
@@ -3265,12 +3276,69 @@ impl App {
         if !open {
             return false;
         }
-        self.set_page(PageKind::Shelf);
         self.st.drop_zone = Some(v);
         self.st.drop_since = clock::mono();
+        // El sitio donde soltarlo ya está a la vista; la página se abre después.
+        if accept && self.st.carry && !self.expanded {
+            self.request_frame();
+            return true;
+        }
+        self.set_page(PageKind::Shelf);
         // Abrirse así cuenta como abrirlo con el ratón (avisos, hover).
         self.expand();
         accept
+    }
+
+    /// Se arrastra algo desde un gestor de archivos: si sigue en el aire un
+    /// momento después, el notch sale a enseñar dónde soltarlo.
+    fn file_drag(&mut self, on: bool) {
+        if !on {
+            return self.carry_over();
+        }
+        let s = &self.st.settings;
+        if s.shelf_hint && s.pages.shelf && !self.locked && !self.aside.locked() {
+            unsafe {
+                SetTimer(self.hwnd, TIMER_CARRY, CARRY_WAIT_MS, None);
+            }
+        }
+    }
+
+    /// `TIMER_CARRY`: lo enseña, y luego mira si ya se soltó, por si Windows no
+    /// lo dice.
+    fn look_at_carry(&mut self) {
+        let down = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) } < 0;
+        if !self.simulate && !down(VK_LBUTTON) && !down(VK_RBUTTON) {
+            return self.carry_over();
+        }
+        if self.st.carry {
+            return;
+        }
+        self.look_at_fullscreen();
+        if self.fullscreen || self.expanded || self.aside.away() {
+            return;
+        }
+        pinfo!("shelf: a file is being dragged");
+        self.st.carry = true;
+        self.st.carry_since = clock::mono();
+        self.leave_rest(RestExit::Open);
+        self.request_frame();
+    }
+
+    /// Se acabó el arrastre: el notch vuelve, y sale lo que esperaba.
+    fn carry_over(&mut self) {
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_CARRY);
+        }
+        if !std::mem::take(&mut self.st.carry) {
+            return;
+        }
+        if !self.expanded {
+            self.st.drop_zone = None;
+            self.show_next_alert();
+            self.schedule_rest();
+            self.waiting_visit();
+        }
+        self.request_frame();
     }
 
     /// El arrastre se fue sin soltar.
@@ -3284,6 +3352,10 @@ impl App {
     /// izquierda, y el contorno "traga" (D81, D83).
     pub(crate) fn drop_in(&mut self, paths: Vec<String>) -> usize {
         self.st.drop_zone = None;
+        if std::mem::take(&mut self.st.carry) && !self.expanded {
+            self.set_page(PageKind::Shelf);
+            self.expand();
+        }
         let n = self.st.store.shelf.add(&paths, clock::local_now());
         pinfo!("shelf: added {n}");
         // En la visita también se ve entre lo de ejemplo.
@@ -3604,6 +3676,9 @@ impl App {
 
     /// Lo que se vería sin apartarlo.
     fn wanted_mode(&self) -> Mode {
+        if self.st.carry && !self.expanded {
+            return Mode::Carry;
+        }
         if let Some(kind) = self.st.panel.filter(|_| self.expanded && !self.planner_open) {
             return Mode::Panel(kind);
         }
@@ -3683,7 +3758,9 @@ impl App {
         self.st.now = self.st.now.max(anim_t);
         let now = self.st.now;
 
-        if self.st.visits.showing().is_some() {
+        if self.st.carry {
+            self.st.mascot_look = self.pointer_look();
+        } else if self.st.visits.showing().is_some() {
             self.st.mascot_look = self.pointer_look();
             self.st.visits.look = self.st.mascot_look;
         }
@@ -4818,7 +4895,7 @@ impl App {
     /// Notch abierto o en pantalla completa: los recordatorios esperan y lo
     /// demás se pierde (D88).
     fn covered(&self) -> bool {
-        blocked_by(self.expanded, self.fullscreen) || self.aside.away()
+        blocked_by(self.expanded, self.fullscreen) || self.aside.away() || self.st.carry
     }
 
     /// Lo mismo, y también cuando "No molestar" calla a `who`.
@@ -5275,6 +5352,25 @@ impl App {
             _ => None,
         };
         pinfo!("downloads: {}", if self.downloads.is_some() { "watched" } else { "not watched" });
+    }
+
+    fn sync_file_drag(&mut self) {
+        let want = self.st.settings.shelf_hint && self.st.settings.pages.shelf && !self.simulate;
+        if want == self.file_drags.is_some() {
+            return;
+        }
+        self.file_drags = if want {
+            match services::file_drag::FileDragWatch::start(self.sink.clone()) {
+                Ok(w) => Some(w),
+                Err(e) => {
+                    pwarn!("shelf: dragging is not noticed ({e})");
+                    None
+                }
+            }
+        } else {
+            self.carry_over();
+            None
+        };
     }
 
     /// Terminaron estas descargas: al Estante las que quepan, y se dice.
@@ -5900,6 +5996,7 @@ impl App {
         self.sync_mic();
         self.sync_clip_listener();
         self.sync_downloads();
+        self.sync_file_drag();
         if old.keep_clipboard != new.keep_clipboard {
             if new.keep_clipboard {
                 self.save_clips();
@@ -7386,6 +7483,12 @@ fn win_held() -> bool {
     [VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
+/// Lo ancho que es el notch cerrado ahora, hasta lo que mide un aviso.
+fn shut_w(st: &AppState) -> f32 {
+    let shut = if rests(st) { Mode::Rest } else { Mode::Closed };
+    geom_for_mode(&shut, st, false).w.min(crate::acting::PEEK_W)
+}
+
 /// Apartado queda una raya; con el cerrado escondido (`hidden`), ni eso.
 fn aside_geom(hidden: bool) -> Geom {
     match hidden {
@@ -7426,6 +7529,7 @@ fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
             (pages::PAGE_H + st.ui.tour.extra(*s)).min(st.planner_size.1.max(pages::PAGE_H)),
             32.0,
         ),
+        Mode::Carry => Geom::new(pages::shelf::CARRY.0, pages::shelf::CARRY.1, pages::shelf::CARRY.2),
         Mode::Peek(PeekKind::Snip) => Geom::new(crate::snip_peek::W, 60.0, 19.0),
         Mode::Peek(k) => {
             let fit = st.peek_fit.as_ref().filter(|(of, w)| of == k && *w > 0.0);
@@ -7463,6 +7567,7 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
         Mode::Open(page) => pages::draw_open(ui, st, body, *page),
         Mode::Lyrics => pages::draw_lyrics_mode(ui, st, body),
         Mode::Tour(step) => pages::tour::draw_open(ui, st, body, *step),
+        Mode::Carry => pages::shelf::draw_carry(ui, st, body),
         Mode::Peek(PeekKind::Tour) => pages::tour::draw_hello(ui, st, body),
         Mode::Peek(PeekKind::Water) => activities::draw_water_peek(ui, st, body),
         Mode::Peek(PeekKind::Task(id)) => activities::draw_task_peek(ui, st, body, *id),
@@ -7485,12 +7590,6 @@ fn draw_mode(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect) {
                     });
                 }
             }
-/// Lo ancho que es el notch cerrado ahora, hasta lo que mide un aviso.
-fn shut_w(st: &AppState) -> f32 {
-    let shut = if rests(st) { Mode::Rest } else { Mode::Closed };
-    geom_for_mode(&shut, st, false).w.min(crate::acting::PEEK_W)
-}
-
             // Con varias sesiones, el nombre de la suya en vez de la carpeta.
             let named = match k {
                 PeekKind::Agent(n) => {

@@ -1013,8 +1013,25 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 
 /// Lo que llega solo al Estante, y qué guarda.
 fn shelf(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     ctl.enable(ui, s.pages.shelf);
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.shelf.hint",
+        Some((Icon::Folder, Color::hex(0x0A84FF))),
+        t!("Enseñar dónde soltar", "Show where to drop"),
+        Some(if s.pages.shelf {
+            t!(
+                "El notch sale cuando arrastra un archivo",
+                "The notch comes out when you drag a file"
+            )
+        } else {
+            t!("Su página está apagada", "Its page is off")
+        }),
+        &mut s.shelf_hint,
+    );
     switch_row(
         ui,
         ctl,

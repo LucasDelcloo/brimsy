@@ -51,7 +51,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages"],
-        Section::Shelf => &["shelf_downloads"],
+        Section::Shelf => &["shelf_downloads", "shelf_hint"],
         Section::Clipboard => &["keep_clipboard", "clip_images"],
         Section::Notices => &["dnd", "dnd_holds"],
         Section::AppNotices => &["windows_notes", "note_time", "snip_notice"],

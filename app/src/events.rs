@@ -198,6 +198,8 @@ pub enum AppEvent {
     AsideButton(bool),
     /// El que lo fija apartado, pulsado.
     AsideLock,
+    /// Se empieza a arrastrar algo desde un gestor de archivos, o se acaba.
+    FileDrag(bool),
     /// Bloq Mayús tras una pulsación.
     CapsLock(bool),
     /// Bloq Num, igual.

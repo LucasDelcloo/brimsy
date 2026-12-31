@@ -143,7 +143,7 @@ pub struct Pose {
     pub cheeks: f32,
     /// Hacia dónde miran, de arriba (-1) a abajo (1).
     pub look_y: f32,
-    /// La boca: 0 no se ve, 1 abierta del todo.
+    /// La boca: 0 no se ve, 1 abierta. Hasta 2, de par en par.
     pub mouth: f32,
     /// Cuánto se agrandan los ojos (0 a 1): un susto.
     pub wide: f32,

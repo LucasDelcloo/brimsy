@@ -17,6 +17,7 @@ mod claude_limits;
 pub mod clip_images;
 pub mod clipboard;
 pub mod downloads;
+pub mod file_drag;
 pub mod follow;
 pub mod fullscreen;
 pub mod gamepad;

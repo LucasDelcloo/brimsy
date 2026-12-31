@@ -74,6 +74,9 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(a) = v.get("aside") {
         return a.as_bool().map(AppEvent::AsideButton);
     }
+    if let Some(d) = v.get("file_drag") {
+        return d.as_bool().map(AppEvent::FileDrag);
+    }
     if v.get("aside_lock").is_some() {
         return Some(AppEvent::AsideLock);
     }
@@ -348,6 +351,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::RustyRow => "row",
         AppEvent::AsideButton(_) => "aside",
         AppEvent::AsideLock => "aside_lock",
+        AppEvent::FileDrag(_) => "file_drag",
         AppEvent::Brightness(_) => "brightness",
         AppEvent::Microphone { .. } => "mic",
         AppEvent::Resumed => "resume",
