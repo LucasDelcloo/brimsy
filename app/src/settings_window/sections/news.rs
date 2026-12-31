@@ -13,7 +13,7 @@ use notchi_core::mascot::Pose;
 /// La versión de la que habla esta página. Una prueba falla si se sube la del
 /// programa sin repasarla.
 #[cfg(test)]
-const FOR: &str = "0.11.2";
+const FOR: &str = "0.11.3";
 
 /// Una de las casillas.
 struct Tile {
@@ -81,6 +81,32 @@ const TILES: [Tile; 4] = [
 ];
 
 const NEW: &[Item] = &[
+    Item {
+        icon: Icon::Folder,
+        text: Text::new(
+            "Arrastre un archivo y el notch lo recoge",
+            "Drag a file and the notch comes to catch it",
+        ),
+        to: Some((Section::Shelf, Some(Text::new("Enseñar dónde soltar", "Show where to drop")))),
+    },
+    Item {
+        icon: Icon::Battery,
+        text: Text::new(
+            "Cuánto le queda a la batería de su portátil",
+            "How much of your laptop's battery is left",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Plane,
+        text: Text::new("Bloq Num y el modo avión, en el notch", "Num Lock and airplane mode in the notch"),
+        to: Some((Section::Huds, None)),
+    },
+    Item {
+        icon: Icon::Timer,
+        text: Text::new("Un minuto más cuando acaba el temporizador", "One more minute when a timer ends"),
+        to: Some((Section::Pomodoro, None)),
+    },
     Item {
         icon: Icon::Lyrics,
         text: Text::new("Brimsy habla chino simplificado", "Brimsy speaks Simplified Chinese"),
@@ -185,6 +211,19 @@ const CHANGED: &[Item] = &[
 ];
 
 const FIXED: &[Item] = &[
+    Item {
+        icon: Icon::Wifi,
+        text: Text::new(
+            "La página de acceso del Wi-Fi está siempre a mano",
+            "The sign-in page of a Wi-Fi is always there",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Bell,
+        text: Text::new("Muchas notificaciones se abren al momento", "Many notifications open at once"),
+        to: None,
+    },
     Item {
         icon: Icon::Sparkle,
         text: Text::new("Los iconos de las apps se ven nítidos", "The icons of apps are sharp"),
