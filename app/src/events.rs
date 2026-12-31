@@ -200,6 +200,10 @@ pub enum AppEvent {
     AsideLock,
     /// Bloq Mayús tras una pulsación.
     CapsLock(bool),
+    /// Bloq Num, igual.
+    NumLock(bool),
+    /// El modo avión de Windows; el primero, cómo está al arrancar.
+    Airplane(bool),
     /// La distribución de teclado: nombre corto ("SPA") y el suyo ("Spanish").
     Language {
         short: String,

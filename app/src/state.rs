@@ -104,6 +104,8 @@ pub enum HudKind {
     },
     Brightness(u8),
     CapsLock(bool),
+    NumLock(bool),
+    Airplane(bool),
     /// El nombre corto ("SPA") y el de la distribución ("Spanish").
     Language {
         short: String,
@@ -111,6 +113,13 @@ pub enum HudKind {
     },
     /// Lo que hizo un atajo de teclado con el notch cerrado.
     Did(Did),
+}
+
+impl HudKind {
+    /// Lo que enseña es un icono y unas palabras, y mide lo que digan.
+    pub fn in_words(&self) -> bool {
+        matches!(self, Self::CapsLock(_) | Self::NumLock(_) | Self::Airplane(_) | Self::Did(_))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

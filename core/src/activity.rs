@@ -9,6 +9,8 @@ pub enum HudTag {
     Volume,
     Brightness,
     CapsLock,
+    NumLock,
+    Airplane,
     Language,
     /// La respuesta a un atajo de teclado.
     Did,

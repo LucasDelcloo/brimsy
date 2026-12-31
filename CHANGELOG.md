@@ -8,6 +8,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - *Battery health*: a button in the battery panel says how much of a laptop's battery is left since it was new. A click shows how it went down over the years and how long a full charge lasts, inside the notch. *Full report* there opens the report Windows makes, in your browser.
 - When a timer or a Pomodoro phase ends, your mascot comes with its alarm clock instead of the page just opening. Buttons beside it start or skip the break, start the next focus, or give the timer one more minute.
 - With the taskbar row on, the arrow panel shows the icons of the programs in the background (Discord, OneDrive and the like) without Rusty Files too. Click, double-click and right-click do what they do in the Windows taskbar.
+- Num Lock and airplane mode show in the notch when they change. They and the microphone each have a switch under *Volume and keys* in Settings; the microphone went with the one for the volume. With airplane mode on, Brimsy no longer adds that the internet is gone.
 
 ### Fixed
 - Plus and minus in Settings go one step per click. All but the top one on a page went two.

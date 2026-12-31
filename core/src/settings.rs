@@ -975,7 +975,14 @@ pub struct HudToggles {
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub caps_lock: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub num_lock: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
     pub language: bool,
+    /// Callado o no con la tecla del teclado, o desde otro programa.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub microphone: bool,
+    #[serde(deserialize_with = "or_bool::<_, true>")]
+    pub airplane: bool,
 }
 
 impl Default for HudToggles {
@@ -984,7 +991,10 @@ impl Default for HudToggles {
             volume: true,
             brightness: true,
             caps_lock: true,
+            num_lock: true,
             language: true,
+            microphone: true,
+            airplane: true,
         }
     }
 }
@@ -1484,7 +1494,8 @@ pub struct ServiceNeeds {
     pub bell: bool,
     /// El hilo WMI del HUD de brillo.
     pub brightness: bool,
-    /// El gancho de teclado de Bloq Mayús, idioma y la tecla que aparta el notch.
+    pub airplane: bool,
+    /// El gancho de teclado de Bloq Mayús, Bloq Num, idioma y la tecla que aparta el notch.
     pub keys: bool,
     /// Los servicios de batería de dispositivos (HID, mandos).
     pub devices: bool,
@@ -1504,7 +1515,12 @@ pub fn needs(s: &Settings) -> ServiceNeeds {
         tray_icons: s.taskbar_row,
         bell: s.taskbar_row || s.windows_notes,
         brightness: s.huds.brightness,
-        keys: s.huds.caps_lock || s.huds.language || s.aside.keys().next().is_some() || (s.taskbar_row && s.taskbar_win_key),
+        airplane: s.huds.airplane,
+        keys: s.huds.caps_lock
+            || s.huds.num_lock
+            || s.huds.language
+            || s.aside.keys().next().is_some()
+            || (s.taskbar_row && s.taskbar_win_key),
         devices: s.devices.enabled,
         clipboard: s.pages.clipboard,
     }
@@ -2065,6 +2081,7 @@ b	c"
             tray_icons: false,
             bell: false,
             brightness: true,
+            airplane: true,
             keys: true,
             devices: false,
             clipboard: true,
@@ -2097,6 +2114,10 @@ b	c"
         let mut k = Settings::default();
         k.huds.caps_lock = false;
         k.huds.language = false;
+        k.aside.first = crate::step_aside::Trigger::Off;
+        assert!(needs(&k).keys, "Bloq Num solo");
+        k.aside = Settings::default().aside;
+        k.huds.num_lock = false;
         assert!(needs(&k).keys, "Mayús aparta el notch");
         k.aside.first = crate::step_aside::Trigger::Off;
         assert!(!needs(&k).keys);

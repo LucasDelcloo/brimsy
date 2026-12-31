@@ -127,6 +127,12 @@ pub fn parse(json: &str) -> Option<AppEvent> {
     if let Some(on) = v.get("caps") {
         return on.as_bool().map(AppEvent::CapsLock);
     }
+    if let Some(on) = v.get("num") {
+        return on.as_bool().map(AppEvent::NumLock);
+    }
+    if let Some(on) = v.get("airplane") {
+        return on.as_bool().map(AppEvent::Airplane);
+    }
     if v.get("water").is_some() {
         return Some(AppEvent::SimWater);
     }
@@ -348,6 +354,8 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::SimMove => "move",
         AppEvent::SimAppointment(_) => "appointment",
         AppEvent::CapsLock(_) => "caps",
+        AppEvent::NumLock(_) => "num",
+        AppEvent::Airplane(_) => "airplane",
         AppEvent::SimWater => "water",
         AppEvent::SimTask(_) => "task",
         AppEvent::SimRang(_) => "rang",

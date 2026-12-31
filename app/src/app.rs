@@ -696,6 +696,8 @@ pub struct App {
     brightness: Option<u8>,
     /// Bloq Mayús y la distribución de teclado conocidos (D98).
     caps: Option<bool>,
+    num: Option<bool>,
+    airplane: Option<bool>,
     lang: Option<(String, String)>,
     /// Cuándo cambió el cargador por última vez (la calma del brillo, D89).
     charger_changed_at: Option<f64>,
@@ -900,6 +902,8 @@ impl App {
             row_stays: false,
             brightness: None,
             caps: None,
+            num: None,
+            airplane: None,
             lang: None,
             charger_changed_at: None,
             resumed_at: None,
@@ -2476,6 +2480,16 @@ impl App {
                     self.offer_hud(HudKind::CapsLock(on));
                 }
             }
+            AppEvent::NumLock(on) => {
+                if changed_after_first(&mut self.num, on) {
+                    self.offer_hud(HudKind::NumLock(on));
+                }
+            }
+            AppEvent::Airplane(on) => {
+                if changed_after_first(&mut self.airplane, on) {
+                    self.offer_hud(HudKind::Airplane(on));
+                }
+            }
             AppEvent::Language { short, layout } => {
                 if changed_after_first(&mut self.lang, (short.clone(), layout.clone())) {
                     self.offer_hud(HudKind::Language { short, layout });
@@ -2761,7 +2775,7 @@ impl App {
                     pinfo!("microphone: {state:?}, from outside");
                 }
                 // El panel de sonido ya lo enseña.
-                let news = news && self.st.settings.huds.volume && state.muted().is_some();
+                let news = news && self.st.settings.huds.microphone && state.muted().is_some();
                 if asked || news && self.st.panel != Some(notchi_core::panels::Kind::Volume) {
                     self.offer_hud(HudKind::Did(Did::Mic(state)));
                 }
@@ -4644,7 +4658,9 @@ impl App {
                 }
             }
         }
-        if let Some(n) = news {
+        // Con el modo avión se sabe por qué: ya lo ha dicho él.
+        let expected = |n: &NetNews| *n == NetNews::Lost && self.airplane == Some(true);
+        if let Some(n) = news.filter(|n| !expected(n)) {
             self.offer_system(net_peek(n, self.last_wifi.clone()));
         }
     }
@@ -4932,12 +4948,12 @@ impl App {
 
     /// El micrófono importa: un programa lo usa y se ve, o está abierto el
     /// panel de sonido. Si no, solo se escucha por si lo calla la tecla del
-    /// teclado, que saca su HUD como la del volumen.
+    /// teclado, que saca su HUD.
     fn sync_mic(&mut self) {
         let s = &self.st.settings;
         let shown = self.st.mic_dot().is_some() && (s.in_use_dot || s.taskbar_row);
         let want = shown || self.st.panel == Some(notchi_core::panels::Kind::Volume);
-        let ear = want || s.huds.volume;
+        let ear = want || s.huds.microphone;
         if self.simulate || (want, ear) == (self.mic_heard, self.mic_ear) {
             return;
         }
@@ -8060,6 +8076,8 @@ fn hud_tag(k: &HudKind) -> HudTag {
         HudKind::Volume { .. } => HudTag::Volume,
         HudKind::Brightness(_) => HudTag::Brightness,
         HudKind::CapsLock(_) => HudTag::CapsLock,
+        HudKind::NumLock(_) => HudTag::NumLock,
+        HudKind::Airplane(_) => HudTag::Airplane,
         HudKind::Language { .. } => HudTag::Language,
         HudKind::Did(_) => HudTag::Did,
     }
@@ -8071,6 +8089,8 @@ fn hud_allowed(k: &HudKind, s: &Settings) -> bool {
         HudKind::Volume { .. } => s.huds.volume,
         HudKind::Brightness(_) => s.huds.brightness,
         HudKind::CapsLock(_) => s.huds.caps_lock,
+        HudKind::NumLock(_) => s.huds.num_lock,
+        HudKind::Airplane(_) => s.huds.airplane,
         HudKind::Language { .. } => s.huds.language,
         HudKind::Did(_) => true,
     }
@@ -8190,6 +8210,8 @@ fn hud_log(k: &HudKind) -> String {
         HudKind::Volume { level, .. } => format!("volume {level}"),
         HudKind::Brightness(n) => format!("brightness {n}"),
         HudKind::CapsLock(on) => format!("caps {}", if *on { "on" } else { "off" }),
+        HudKind::NumLock(on) => format!("num {}", if *on { "on" } else { "off" }),
+        HudKind::Airplane(on) => format!("airplane {}", if *on { "on" } else { "off" }),
         HudKind::Language { short, .. } => format!("language {short}"),
         HudKind::Did(d) => format!("{d:?}"),
     }

@@ -449,7 +449,7 @@ fn huds() -> Vec<HudKind> {
         HudKind::Did(Did::Mic(State::Missing)),
     ];
     for on in [true, false] {
-        all.push(HudKind::CapsLock(on));
+        all.extend([HudKind::CapsLock(on), HudKind::NumLock(on), HudKind::Airplane(on)]);
         all.extend([Did::Dnd(on), Did::Timer(on), Did::Aside(on), Did::Clock(Choice::Stopwatch, on)].map(HudKind::Did));
         all.push(HudKind::Did(Did::Mic(if on { State::Live } else { State::Muted })));
     }
@@ -472,7 +472,7 @@ fn every_quick_notice_fits_and_keeps_its_mascot_in_every_language() {
                 let free = shot.margin();
                 wrong.check(free >= 5.0, || format!("{}: a {free} px del borde", name()));
                 let answers = crate::acting::of_hud(&k, st.pomodoro.phase).is_some_and(|p| p.comes(&st.settings));
-                let words = matches!(k, HudKind::CapsLock(_) | HudKind::Did(_));
+                let words = k.in_words();
                 if answers && words {
                     st.settings.mascot = false;
                     let alone = lab.once(&mut st, &m, shot.geom);

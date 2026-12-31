@@ -1,9 +1,9 @@
-//! Bloq Mayús y la distribución de teclado (spec de avisos y HUDs, 6.4; D98).
+//! Bloq Mayús, Bloq Num y la distribución de teclado (spec de avisos y HUDs, 6.4; D98).
 //!
 //! Un gancho `WH_KEYBOARD_LL` en su propio hilo, `notchi-keys`, que no hace
 //! nada más: así una tecla nunca espera al hilo de UI (un frame pesado, un
 //! menú abierto) y Windows no lo da por colgado. El gancho no guarda, no
-//! cuenta y no anota ninguna tecla: mira si es Bloq Mayús o un modificador
+//! cuenta y no anota ninguna tecla: mira si es Bloq Mayús, Bloq Num o un modificador
 //! que suelta (o el que aparta el notch), se lo dice a su hilo con un mensaje
 //! y llama a `CallNextHookEx` al momento. Nunca se traga una tecla.
 //!
@@ -29,8 +29,8 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
-    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
+    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK,
+    VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::Shell::SHLoadIndirectString;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -41,6 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Del gancho a su hilo: se pulsó Bloq Mayús / se soltó un modificador.
 const WM_CAPS: u32 = WM_APP + 20;
+const WM_NUM: u32 = WM_APP + 26;
 const WM_LANG: u32 = WM_APP + 21;
 /// Del gancho a su hilo: se pulsó un modificador; mirar la distribución de
 /// ahora, antes del posible cambio (si cambió por otra vía, como la barra de
@@ -74,6 +75,8 @@ struct Keys {
     tid: u32,
     caps: KeyEdge,
     caps_timer: usize,
+    num: KeyEdge,
+    num_timer: usize,
     lang_timer: usize,
     layout: LayoutWatch,
     aside: bool,
@@ -195,7 +198,8 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
     KEYS.with(|k| k.borrow_mut().tid = tid);
     let _ = ready.send(Ok(tid));
     // Los valores de ahora: la app los guarda sin avisar.
-    sink.send(AppEvent::CapsLock(caps_on()));
+    sink.send(AppEvent::CapsLock(is_on(VK_CAPITAL)));
+    sink.send(AppEvent::NumLock(is_on(VK_NUMLOCK)));
     if let Some((hwnd, hkl)) = foreground_layout() {
         KEYS.with(|k| k.borrow_mut().layout.update(hwnd, hkl));
         if let Some((short, layout)) = layout_names(hkl) {
@@ -210,6 +214,11 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
                 let t = k.caps_timer;
                 k.caps_timer = unsafe { SetTimer(HWND::default(), t, SETTLE_MS, None) };
             }),
+            WM_NUM => KEYS.with(|k| {
+                let mut k = k.borrow_mut();
+                let t = k.num_timer;
+                k.num_timer = unsafe { SetTimer(HWND::default(), t, SETTLE_MS, None) };
+            }),
             WM_LANG => KEYS.with(|k| {
                 let mut k = k.borrow_mut();
                 let t = k.lang_timer;
@@ -221,16 +230,19 @@ fn run(sink: EventSink, ready: mpsc::Sender<windows::core::Result<u32>>) {
             WM_ASIDE => sink.send(AppEvent::AsideKey(msg.wParam.0 != 0)),
             WM_TIMER => {
                 let id = msg.wParam.0;
-                let (caps, lang) = KEYS.with(|k| {
+                let (caps, num, lang) = KEYS.with(|k| {
                     let k = k.borrow();
-                    (id == k.caps_timer, id == k.lang_timer)
+                    (id == k.caps_timer, id == k.num_timer, id == k.lang_timer)
                 });
                 unsafe {
                     let _ = KillTimer(HWND::default(), id);
                 }
                 if caps {
                     KEYS.with(|k| k.borrow_mut().caps_timer = 0);
-                    sink.send(AppEvent::CapsLock(caps_on()));
+                    sink.send(AppEvent::CapsLock(is_on(VK_CAPITAL)));
+                } else if num {
+                    KEYS.with(|k| k.borrow_mut().num_timer = 0);
+                    sink.send(AppEvent::NumLock(is_on(VK_NUMLOCK)));
                 } else if lang {
                     KEYS.with(|k| k.borrow_mut().lang_timer = 0);
                     lang_check(&sink);
@@ -279,6 +291,13 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     let _ = unsafe { PostThreadMessageW(k.tid, WM_CAPS, WPARAM(0), LPARAM(0)) };
                 }
             });
+        } else if vk == VK_NUMLOCK.0 as u32 && (down || up) {
+            KEYS.with(|k| {
+                let mut k = k.borrow_mut();
+                if k.num.press(down) {
+                    let _ = unsafe { PostThreadMessageW(k.tid, WM_NUM, WPARAM(0), LPARAM(0)) };
+                }
+            });
         } else if (up || down) && is_switch_key(vk) {
             let msg = if up { WM_LANG } else { WM_LANG_BEFORE };
             KEYS.with(|k| {
@@ -318,8 +337,8 @@ fn is_switch_key(vk: u32) -> bool {
     .any(|k| k.0 as u32 == vk)
 }
 
-fn caps_on() -> bool {
-    let state = unsafe { GetKeyState(VK_CAPITAL.0 as i32) };
+fn is_on(key: VIRTUAL_KEY) -> bool {
+    let state = unsafe { GetKeyState(key.0 as i32) };
     state & 1 != 0
 }
 

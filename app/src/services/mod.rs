@@ -3,6 +3,7 @@
 
 pub mod agent_turn;
 pub mod agent_usage;
+pub mod airplane;
 pub mod app_icons;
 pub mod audio;
 pub mod backdrop;
@@ -76,6 +77,7 @@ pub struct Services {
     /// Se guarda para que, al soltarlo, quite su manejador de WinRT.
     network: Option<network::NetworkService>,
     in_use: Option<in_use::InUseService>,
+    airplane: Option<airplane::AirplaneService>,
     /// Se guarda para que, al soltarlo, quite su ventana.
     tray_icons: Option<tray_host::TrayHost>,
     /// La batería de los dispositivos HID (su hilo y su registro de llegadas).
@@ -176,6 +178,9 @@ impl Services {
                 in_use::InUseService::start(sink.clone()),
             )
         });
+        toggle(&mut self.airplane, needs.airplane, "airplane mode", || {
+            try_start("airplane mode", "no notice of it", airplane::AirplaneService::start(sink.clone()))
+        });
         toggle(&mut self.tray_icons, needs.tray_icons, "tray icons", || {
             try_start("tray icons", "the panel opens the ones of Windows", tray_host::TrayHost::start())
         });
@@ -208,7 +213,7 @@ impl Services {
         toggle(&mut self.keys, needs.keys, "keys", || {
             try_start(
                 "keys",
-                "no Caps Lock or language HUD, no key to move the notch aside",
+                "no Caps Lock, Num Lock or language HUD, no key to move the notch aside",
                 keys::KeysService::start(sink.clone()),
             )
         });

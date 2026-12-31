@@ -1420,7 +1420,7 @@ fn pc_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
 
 /// Lo que enseña el notch al cambiar algo: el volumen, el brillo, una tecla.
 fn huds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 5]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 8]);
     let h = &mut s.huds;
     switch_row(
         ui,
@@ -1446,6 +1446,16 @@ fn huds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         rows[2],
+        "set.h.microphone",
+        Some((Icon::Mic, Color::hex(0xFF453A))),
+        t!("Micrófono", "Microphone"),
+        Some(t!("Dice si queda silenciado o no", "Says whether it is muted or not")),
+        &mut h.microphone,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[3],
         "set.h.caps",
         Some((Icon::CapsLock, Color::hex(0x8E8E93))),
         t!("Bloq Mayús", "Caps Lock"),
@@ -1455,19 +1465,39 @@ fn huds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     switch_row(
         ui,
         ctl,
-        rows[3],
+        rows[4],
+        "set.h.num",
+        Some((Icon::NumLock, Color::hex(0x8E8E93))),
+        t!("Bloq Num", "Num Lock"),
+        Some(t!("Dice si queda activado o no", "Says whether it is on or off")),
+        &mut h.num_lock,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[5],
         "set.h.language",
         Some((Icon::Keyboard, Color::hex(0x8E8E93))),
         t!("Idioma del teclado", "Keyboard language"),
         Some(t!("Dice a cuál ha cambiado", "Says which one you switched to")),
         &mut h.language,
     );
+    switch_row(
+        ui,
+        ctl,
+        rows[6],
+        "set.h.airplane",
+        Some((Icon::Plane, Color::hex(0x0A84FF))),
+        t!("Modo avión", "Airplane mode"),
+        Some(t!("Dice si queda activado o no", "Says whether it is on or off")),
+        &mut h.airplane,
+    );
     let covered = s.huds.volume || s.huds.brightness;
     ctl.enable(ui, covered);
     switch_row(
         ui,
         ctl,
-        rows[4],
+        rows[7],
         "set.hide_windows_hud",
         Some((Icon::Volume, Color::hex(0x0A84FF))),
         t!("Quitar la barra de volumen de Windows", "Hide Windows' volume bar"),
@@ -1482,8 +1512,8 @@ fn huds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Con Bloq Mayús e Idioma del teclado apagados, Brimsy deja de mirar el teclado.",
-            "With Caps Lock and Keyboard language off, Brimsy stops watching the keyboard."
+            "Con Bloq Mayús, Bloq Num e Idioma del teclado apagados, Brimsy deja de mirar el teclado.",
+            "With Caps Lock, Num Lock and Keyboard language off, Brimsy stops watching the keyboard."
         ),
     );
 }

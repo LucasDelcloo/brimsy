@@ -84,6 +84,8 @@ pub enum Icon {
     Scales,
     /// ⇪: el HUD de Bloq Mayús.
     CapsLock,
+    /// Una almohadilla: el HUD de Bloq Num.
+    NumLock,
     /// Las secciones de la ventana de ajustes (D108): pantalla, paleta,
     /// cuatro cuadros (páginas), campana (avisos), la cara de la mascota e "i".
     Monitor,
@@ -278,6 +280,7 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01"),
             s("M8 14h8"),
         ],
+        NumLock => p![s("M9.5 4.5l-2 15M16.5 4.5l-2 15M5 9.5h15M4 14.5h15")],
         CapsLock => p![s("M12 4l7 7.5h-4V15H9v-3.5H5z"), s("M9 19h6")],
         Mouse => p![s("M12 3a5.5 5.5 0 0 1 5.5 5.5v7a5.5 5.5 0 0 1-11 0v-7A5.5 5.5 0 0 1 12 3z"), s("M6.5 10h11M12 3v7")],
         Gamepad => p![
@@ -490,6 +493,7 @@ mod tests {
         Icon::Devices,
         Icon::Scales,
         Icon::CapsLock,
+        Icon::NumLock,
         Icon::Monitor,
         Icon::Laptop,
         Icon::Palette,

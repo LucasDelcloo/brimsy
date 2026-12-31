@@ -397,9 +397,10 @@ pub fn keys_width(ui: &mut Ui, st: &AppState, k: &HudKind) -> f32 {
 
 /// Lo que ensancha el HUD lo que dice; los de una barra miden lo suyo.
 pub fn said_width(k: &HudKind, st: &AppState) -> f32 {
-    match k {
-        HudKind::CapsLock(_) | HudKind::Did(_) => st.hud_text_w,
-        _ => 0.0,
+    if k.in_words() {
+        st.hud_text_w
+    } else {
+        0.0
     }
 }
 

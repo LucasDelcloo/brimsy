@@ -433,6 +433,10 @@ pub fn draw_click_peek(ui: &mut Ui, st: &mut AppState, body: Rect, kind: &PeekKi
 const MUTE: Text = Text::new("Silencio", "Mute");
 const CAPS_ON: Text = Text::new("Bloq Mayús activado", "Caps Lock on");
 const CAPS_OFF: Text = Text::new("Bloq Mayús desactivado", "Caps Lock off");
+const NUM_ON: Text = Text::new("Bloq Num activado", "Num Lock on");
+const NUM_OFF: Text = Text::new("Bloq Num desactivado", "Num Lock off");
+const PLANE_ON: Text = Text::new("Modo avión activado", "Airplane mode on");
+const PLANE_OFF: Text = Text::new("Modo avión desactivado", "Airplane mode off");
 const DND_ON: Text = Text::new("No molestar activado", "Do not disturb on");
 const DND_OFF: Text = Text::new("No molestar desactivado", "Do not disturb off");
 pub const TIMER_ON: Text = Text::new("Temporizador en marcha", "Timer running");
@@ -453,6 +457,8 @@ pub fn hud_value(k: &HudKind) -> String {
         HudKind::Volume { level, .. } | HudKind::Brightness(level) => level.to_string(),
         HudKind::CapsLock(true) => CAPS_ON.to_string(),
         HudKind::CapsLock(false) => CAPS_OFF.to_string(),
+        HudKind::NumLock(on) => (if *on { NUM_ON } else { NUM_OFF }).to_string(),
+        HudKind::Airplane(on) => (if *on { PLANE_ON } else { PLANE_OFF }).to_string(),
         HudKind::Language { short, .. } => short.clone(),
         HudKind::Did(Did::Dnd(on)) => (if *on { DND_ON } else { DND_OFF }).to_string(),
         HudKind::Did(Did::Clock(Choice::Stopwatch, on)) => (if *on { WATCH_ON } else { WATCH_OFF }).to_string(),
@@ -520,8 +526,8 @@ pub fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect, k: &HudKind) {
             }
             ui.c.text(&value, Rect::new(x0 + SIP_W + SIP_GAP, body.y, tw + 2.0, body.h), &style);
         }
-        HudKind::CapsLock(_) | HudKind::Did(_) if crate::acting::draw_keys(ui, st, body, k, &value) => {}
-        HudKind::CapsLock(_) | HudKind::Did(_) => {
+        k if k.in_words() && crate::acting::draw_keys(ui, st, body, k, &value) => {}
+        HudKind::CapsLock(_) | HudKind::NumLock(_) | HudKind::Airplane(_) | HudKind::Did(_) => {
             let (icon, lit) = match k {
                 HudKind::Did(Did::Dnd(on)) => (if *on { Icon::MoonFill } else { Icon::Moon }, on.then_some(palette::PURPLE)),
                 HudKind::Did(Did::Timer(on)) => (Icon::Timer, on.then_some(palette::FOCUS)),
@@ -533,6 +539,8 @@ pub fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect, k: &HudKind) {
                     muted => (Icon::MicOff, muted.map(|_| palette::RED)),
                 },
                 HudKind::Did(Did::Drank(..)) => (Icon::Drop, Some(palette::WATER)),
+                HudKind::NumLock(on) => (Icon::NumLock, on.then_some(palette::GREEN)),
+                HudKind::Airplane(on) => (Icon::Plane, on.then_some(palette::CYAN)),
                 k => (Icon::CapsLock, (*k == HudKind::CapsLock(true)).then_some(palette::GREEN)),
             };
             let st = TextStyle::new(13.0).weight(Weight::Semibold);
@@ -1408,6 +1416,8 @@ mod tests {
         assert_eq!(hud_value(&HudKind::Brightness(70)), "70");
         assert_eq!(hud_value(&HudKind::CapsLock(true)), "Bloq Mayús activado");
         assert_eq!(hud_value(&HudKind::CapsLock(false)), "Bloq Mayús desactivado");
+        assert_eq!(hud_value(&HudKind::NumLock(true)), "Bloq Num activado");
+        assert_eq!(hud_value(&HudKind::Airplane(false)), "Modo avión desactivado");
         let lang = HudKind::Language {
             short: "SPA".into(),
             layout: "Spanish".into(),
