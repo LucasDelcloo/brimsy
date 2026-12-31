@@ -1212,7 +1212,7 @@ pub static TABLE: &[Entry] = &[
     ("Sonido muy alto", "Very loud sound", "声音很大"),
     ("El altavoz la echa para atrás", "The speaker blows it back", "扬声器会把它吹退"),
     ("Sonido silenciado", "Sound muted", "声音已静音"),
-    ("Cierra los ojos y la boca", "Closes its eyes and mouth", "闭上眼睛和嘴巴"),
+    ("Un aspa le tapa la boca, y al volver toma aire", "A cross covers its mouth, and it breathes again when sound returns", "嘴上打个叉，声音恢复时松一口气"),
     ("Pantalla muy brillante", "Very bright screen", "屏幕很亮"),
     ("Se pone gafas de sol", "Puts on sunglasses", "戴上墨镜"),
     ("Pantalla muy oscura", "Very dark screen", "屏幕很暗"),

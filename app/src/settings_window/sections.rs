@@ -1995,7 +1995,10 @@ fn bit_text(b: notchi_core::antics::Bit) -> (&'static str, &'static str) {
         ),
         Bit::Mute => (
             t!("Sonido silenciado", "Sound muted"),
-            t!("Cierra los ojos y la boca", "Closes its eyes and mouth"),
+            t!(
+                "Un aspa le tapa la boca, y al volver toma aire",
+                "A cross covers its mouth, and it breathes again when sound returns"
+            ),
         ),
         Bit::Bright => (
             t!("Pantalla muy brillante", "Very bright screen"),

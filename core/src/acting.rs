@@ -47,6 +47,8 @@ pub enum Play {
     /// El micrófono, callado y abierto.
     MicMute,
     MicLive,
+    /// Vuelve el sonido.
+    Unmute,
     /// El brillo pasa a ser mucho, gafas de sol; o muy poco, ojos como platos.
     Dazzled,
     Dusk,
@@ -90,7 +92,7 @@ pub struct Thing {
 }
 
 impl Play {
-    pub const ALL: [Play; 36] = [
+    pub const ALL: [Play; 37] = [
         Play::Catch,
         Play::Loaded,
         Play::Thirsty,
@@ -122,6 +124,7 @@ impl Play {
         Play::Ask,
         Play::Blast,
         Play::Mute,
+        Play::Unmute,
         Play::Mask,
         Play::Fresh,
         Play::Focus,
@@ -176,7 +179,7 @@ impl Play {
             Play::Dazzled => Bit::Bright,
             Play::Dusk => Bit::Dark,
             Play::Blast => Bit::Loud,
-            Play::Mute => Bit::Mute,
+            Play::Mute | Play::Unmute => Bit::Mute,
             Play::Mask | Play::Fresh => Bit::Dnd,
             Play::Focus | Play::Break | Play::Pause => Bit::Timer,
             Play::Charge | Play::Guard => Bit::Charger,
@@ -378,6 +381,7 @@ pub fn sound_play(from: (u8, bool), to: (u8, bool)) -> Option<Play> {
     let quiet = |(level, muted): (u8, bool)| muted || level == 0;
     match (quiet(from), quiet(to)) {
         (false, true) => Some(Play::Mute),
+        (true, false) => Some(Play::Unmute),
         (false, false) if from.0 < LOUD && to.0 >= LOUD => Some(Play::Blast),
         _ => None,
     }
@@ -495,7 +499,10 @@ mod tests {
     fn the_sound_only_counts_when_it_crosses_the_line() {
         assert_eq!(sound_play((80, false), (92, false)), Some(Play::Blast));
         assert_eq!(sound_play((92, false), (98, false)), None, "ya estaba alto");
-        assert_eq!(sound_play((40, true), (40, false)), None, "vuelve el sonido");
+        assert_eq!(sound_play((40, true), (40, false)), Some(Play::Unmute));
+        assert_eq!(sound_play((0, false), (2, false)), Some(Play::Unmute));
+        assert_eq!(Play::Mute.pose(1.2).wear, Some((Wear::Cross, 1.0)));
+        assert_eq!(Play::Unmute.pose(1.2).wear, None);
         assert_eq!(sound_play((40, false), (40, true)), Some(Play::Mute));
         assert_eq!(sound_play((2, false), (0, false)), Some(Play::Mute));
         assert_eq!(sound_play((0, false), (0, true)), None, "ya no se oía");

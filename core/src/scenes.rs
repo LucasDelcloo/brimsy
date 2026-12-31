@@ -135,7 +135,7 @@ pub(crate) fn secs(p: Play) -> f64 {
         Play::Cheer => 1.4,
         Play::Later | Play::Ticked => REPLY_S,
         Play::Ask => 5.0,
-        Play::Blast | Play::Mute => 1.9,
+        Play::Blast | Play::Mute | Play::Unmute => 1.9,
         Play::Mask => 1.4,
         Play::Fresh => 0.75,
         Play::Focus => 0.6,
@@ -339,16 +339,31 @@ pub(crate) fn pose(p: Play, t: f32) -> Pose {
                 0.45 * on,
             )
         }
-        // Ni pío: los ojos bien cerrados.
+        // Ni pío: un aspa le tapa la boca, y parpadea.
         Play::Mute => {
-            let shut = smooth((t - 0.3) / 0.16);
+            let cross = ((t - 0.3) / 0.26).clamp(0.0, 1.0);
             Pose {
-                open: 1.0 - shut,
-                asleep: 0.7 * shut,
-                cheeks: 0.75 - 0.3 * shut,
+                open: 1.0 - arc((t - 0.52) / 0.2),
+                brow: 0.5 * smooth((t - 0.5) / 0.2),
+                stretch: -0.05 * arc((t - 0.5) / 0.24),
+                wear: (cross > 0.0).then_some((Wear::Cross, cross)),
                 lamp: Some(RED),
                 hidden: come_and_go(t, 0.24, end - 0.26),
                 ..awake
+            }
+        }
+        // El aspa se borra, toma aire y sonríe.
+        Play::Unmute => {
+            let cross = 1.0 - ((t - 0.3) / 0.22).clamp(0.0, 1.0);
+            let breath = arc((t - 0.5) / 0.55);
+            Pose {
+                mouth: 0.8 * breath,
+                brow: 0.5 * (1.0 - smooth((t - 0.3) / 0.2)),
+                stretch: 0.07 * breath,
+                wear: (cross > 0.0).then_some((Wear::Cross, cross)),
+                lamp: Some(GREEN),
+                hidden: come_and_go(t, 0.24, end - 0.26),
+                ..awake.toward(happy, (t - 0.95) / 0.2)
             }
         }
         // El antifaz baja a los ojos y ella se hunde bajo la luna.

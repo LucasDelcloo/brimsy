@@ -158,7 +158,7 @@ pub fn left(k: &HudKind, scene: Option<(Play, f64)>) -> f64 {
     let Some((p, at)) = scene else { return 0.0 };
     let its = match k {
         HudKind::Brightness(_) => matches!(p, Play::Dazzled | Play::Dusk),
-        HudKind::Volume { .. } => matches!(p, Play::Blast | Play::Mute),
+        HudKind::Volume { .. } => matches!(p, Play::Blast | Play::Mute | Play::Unmute),
         _ => false,
     };
     if its {

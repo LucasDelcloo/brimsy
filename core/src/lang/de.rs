@@ -1227,7 +1227,7 @@ pub static TABLE: &[Entry] = &[
     ("Sonido muy alto", "Very loud sound", "Sehr lauter Ton"),
     ("El altavoz la echa para atrás", "The speaker blows it back", "Der Lautsprecher bläst es zurück"),
     ("Sonido silenciado", "Sound muted", "Ton stumm"),
-    ("Cierra los ojos y la boca", "Closes its eyes and mouth", "Schließt Augen und Mund"),
+    ("Un aspa le tapa la boca, y al volver toma aire", "A cross covers its mouth, and it breathes again when sound returns", "Ein Kreuz vor dem Mund, und es atmet auf, wenn der Ton zurück ist"),
     ("Pantalla muy brillante", "Very bright screen", "Sehr heller Bildschirm"),
     ("Se pone gafas de sol", "Puts on sunglasses", "Setzt eine Sonnenbrille auf"),
     ("Pantalla muy oscura", "Very dark screen", "Sehr dunkler Bildschirm"),

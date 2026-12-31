@@ -1,5 +1,5 @@
-//! Lo que se pone la mascota: unas gafas de sol, unos auriculares, un antifaz o
-//! un gorro de fiesta. Cada una
+//! Lo que se pone la mascota: unas gafas de sol, unos auriculares, un antifaz,
+//! un gorro de fiesta o un aspa en la boca. Cada una
 //! tiene los ojos y la cabeza en su sitio, y de ahí salen sus medidas.
 
 use super::*;
@@ -54,6 +54,12 @@ fn coming(c: Point, k: f32) -> (Point, f32) {
 /// `light`: el notch es claro.
 pub fn draw(ui: &mut Ui, c: Point, pose: &Pose, kind: MascotKind, (wear, k): (Wear, f32), light: bool) {
     let f = frame_of(kind);
+    // El aspa no baja: se traza en su sitio.
+    if wear == Wear::Cross {
+        // Más pequeña donde los ojos quedan cerca de la boca.
+        let half = (0.5 * (f.mouth - f.eye.1)).clamp(2.6, 3.4);
+        return draw_cross(ui, Point::new(c.x, c.y + f.mouth), half, k);
+    }
     let (c, shown) = coming(c, k);
     match wear {
         Wear::Shades => {
@@ -68,6 +74,21 @@ pub fn draw(ui: &mut Ui, c: Point, pose: &Pose, kind: MascotKind, (wear, k): (We
         }
         Wear::SleepMask => draw_mask(ui, Point::new(c.x, c.y + f.eye.1), mask_size(kind, &f), shown),
         Wear::PartyHat => draw_hat(ui, Point::new(c.x + 2.0, c.y + f.top - hat_up(kind)), shown),
+        Wear::Cross => {}
+    }
+}
+
+/// El aspa, un trazo y después el otro. Un borde oscuro la separa de la cara.
+fn draw_cross(ui: &mut Ui, c: Point, half: f32, k: f32) {
+    let stroke = |i: f32| (2.0 * k - i).clamp(0.0, 1.0);
+    for (color, width) in [(Color::hex(0x17171A), 4.4), (palette::RED, 2.3)] {
+        for (side, on) in [(1.0, stroke(0.0)), (-1.0, stroke(1.0))] {
+            if on > 0.0 {
+                let from = Point::new(c.x - side * half, c.y - half);
+                let to = Point::new(from.x + side * 2.0 * half * on, from.y + 2.0 * half * on);
+                ui.c.line(from, to, color, width);
+            }
+        }
     }
 }
 

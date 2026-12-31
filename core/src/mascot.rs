@@ -124,6 +124,8 @@ pub enum Wear {
     SleepMask,
     /// El gorro de fiesta.
     PartyHat,
+    /// Un aspa en la boca: ni pío.
+    Cross,
 }
 
 /// Cómo está la mascota en un instante.
