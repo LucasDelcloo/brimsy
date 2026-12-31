@@ -3627,7 +3627,7 @@ impl App {
     /// puntero: respuesta inmediata mientras corre el retardo de apertura.
     fn geom_for(&self, m: &Mode) -> Geom {
         if self.aside.away() {
-            return Geom::new(ASIDE_GEOM.0, ASIDE_GEOM.1, ASIDE_GEOM.2);
+            return aside_geom(self.st.settings.hidden() && !self.st.ui.tour.teaches_aside());
         }
         self.glide_geom(self.with_coach(geom_for_mode(m, &self.st, self.hovering && !self.expanded), m))
     }
@@ -5143,7 +5143,7 @@ impl App {
         if away {
             self.collapse();
             let g = geom_for_mode(&self.wanted_mode(), &self.st, false);
-            self.aside_spot = Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h).inset(-shoulder_for(g.r) - 2.0, 0.0);
+            self.aside_spot = Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h.max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0);
             self.hovering = false;
             self.input.mouse = None;
             self.want_side_button(false);
@@ -7385,6 +7385,14 @@ fn win_held() -> bool {
     [VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
+/// Apartado queda una raya; con el cerrado escondido (`hidden`), ni eso.
+fn aside_geom(hidden: bool) -> Geom {
+    match hidden {
+        true => Geom::new(ASIDE_GEOM.0, 0.0, 0.0),
+        false => Geom::new(ASIDE_GEOM.0, ASIDE_GEOM.1, ASIDE_GEOM.2),
+    }
+}
+
 /// Geometría de cada modo (sección 5.5 del diseño).
 fn geom_for_mode(m: &Mode, st: &AppState, lifted: bool) -> Geom {
     let g = match m {
@@ -8903,6 +8911,7 @@ mod tests {
     fn geometry_follows_the_spec() {
         let st = AppState::new(Settings::default(), Store::default());
         assert_eq!(geom_for_mode(&Mode::Closed, &st, false), Geom::new(150.0, 30.0, 14.0));
+        assert_eq!((aside_geom(false).h, aside_geom(true).h), (3.0, 0.0));
         assert_eq!(geom_for_mode(&Mode::Planner, &st, false), Geom::new(760.0, 460.0, 32.0));
         assert_eq!(
             geom_for_mode(&Mode::Open(PageKind::Music), &st, false),
