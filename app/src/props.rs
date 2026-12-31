@@ -6,7 +6,7 @@ use crate::icons::Icon;
 use crate::ui::Ui;
 use notchi_core::geom::{palette, Color, Point, Rect};
 use notchi_core::mascot::Pose;
-use notchi_core::scenes::{curl, puff, Prop};
+use notchi_core::scenes::{curl, flight, puff, Prop};
 use notchi_core::svgpath::Seg;
 use windows::Foundation::Numerics::Matrix3x2;
 
@@ -53,7 +53,7 @@ fn block(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color) {
 }
 
 /// Dibuja `prop`. `c` es el centro de la escena: el del aviso, el de la cara o,
-/// en el despertador y el café, el del propio objeto.
+/// en el despertador, el café, el micrófono y las teclas, el del propio objeto.
 pub fn draw(ui: &mut Ui, c: Point, prop: Prop, pose: &Pose, room_h: f32) {
     ui.own_colors(|ui, light| match prop {
         Prop::Pad { shown, up, turn } => {
@@ -71,6 +71,14 @@ pub fn draw(ui: &mut Ui, c: Point, prop: Prop, pose: &Pose, room_h: f32) {
         Prop::Confetti(t) => confetti(ui, c, t),
         Prop::Alarm { swing, ring } => placed(ui, c, 0.16 * swing, 1.0, |ui| alarm(ui, ring)),
         Prop::Wind { at, shown } => wind(ui, c, at, shown),
+        Prop::Mic {
+            shudder,
+            muted,
+            slash,
+            wave,
+        } => placed(ui, p(c.x + 0.9 * shudder, c.y), 0.0, 1.0, |ui| mic(ui, muted, slash, wave, light)),
+        Prop::PaperPlane { u, takeoff, runway, dust } => paper_plane(ui, c, (u, takeoff), runway, dust, light),
+        Prop::Numpad { lit, led } => placed(ui, c, 0.0, 1.0, |ui| numpad(ui, lit, led)),
         Prop::Coffee { at, steam } => placed(ui, c, 0.0, 1.0, |ui| coffee(ui, at, steam, light)),
     });
 }
@@ -198,6 +206,85 @@ fn coffee(ui: &mut Ui, at: f32, steam: f32, light: bool) {
         let most = if light { 0.35 } else { 0.7 };
         let ink = air.with_alpha(most * steam * (std::f32::consts::PI * t).sin().max(0.0));
         c.fill_circle(p(x, -4.5 - 6.5 * t), 1.3, ink);
+    }
+}
+
+/// Un micrófono de estudio, siempre derecho: la raya cruza de arriba abajo.
+fn mic(ui: &mut Ui, muted: bool, slash: f32, wave: f32, light: bool) {
+    let c = &mut *ui.c;
+    let stand = if light { Color::hex(0x636366) } else { CORD };
+    c.arc(p(0.0, -2.5), 5.8, 0.25, 0.5, stand, 1.4);
+    c.line(p(0.0, 3.3), p(0.0, 7.5), stand, 1.4);
+    c.line(p(-3.4, 8.0), p(3.4, 8.0), stand, 1.6);
+    let head = Rect::from_center(p(0.0, -4.0), 7.4, 12.0);
+    c.fill_rrect(head, 3.7, if light { Color::hex(0x48484A) } else { SHELL });
+    for y in [-7.0, -5.2] {
+        c.line(p(-1.8, y), p(1.8, y), CORD, 0.8);
+    }
+    c.fill_circle(p(0.0, -1.2), 1.5, if muted { palette::RED } else { palette::GREEN });
+    for (i, r) in [9.0, 12.0].into_iter().enumerate() {
+        let on = (wave * 2.0 - i as f32).clamp(0.0, 1.0);
+        c.arc(
+            p(0.0, -3.5),
+            r,
+            0.17,
+            0.16,
+            palette::GREEN.with_alpha(on * (1.0 - 0.4 * i as f32)),
+            1.4,
+        );
+    }
+    if slash > 0.02 {
+        let (from, to) = (p(-7.0, -9.5), p(7.0 * (2.0 * slash - 1.0), -9.5 + 17.0 * slash));
+        // El corte la separa del micrófono.
+        c.line(from, to, if light { Color::white(1.0) } else { Color::black(1.0) }, 4.2);
+        c.line(from, to, palette::RED, 2.0);
+    }
+}
+
+/// El avioncito de papel y su pista; `c` es el centro de la cara.
+fn paper_plane(ui: &mut Ui, c: Point, (u, takeoff): (f32, bool), runway: f32, dust: f32, light: bool) {
+    let ground = c.y + 13.0;
+    let mid = c.x + if takeoff { -29.0 } else { 33.0 };
+    let ink = if light { Color::black(0.35) } else { Color::white(0.4) };
+    for x in [-7.0, 0.0, 7.0] {
+        let x = mid + x;
+        ui.c.line(p(x - 2.0, ground), p(x + 2.0, ground), ink.with_alpha(ink.a * runway), 1.2);
+    }
+    if dust > 0.0 && dust < 1.0 {
+        for (x, r) in [(-6.0, 1.9), (-10.0, 1.4)] {
+            let at = p(c.x + 33.0 + x - 4.0 * dust, ground - 1.5 - 3.0 * dust);
+            ui.c.fill_circle(at, r * (0.6 + dust), ink.with_alpha(ink.a * (1.0 - dust)));
+        }
+    }
+    let (x, y, turn) = flight(u, takeoff);
+    placed(ui, p(c.x + x, c.y + y), turn, 1.0, |ui| {
+        let tri =
+            |a: (f32, f32), b: (f32, f32), c: (f32, f32)| [Seg::MoveTo(a.0, a.1), Seg::LineTo(b.0, b.1), Seg::LineTo(c.0, c.1), Seg::Close];
+        let (nose, fold) = ((8.0, 0.5), (-4.0, 1.5));
+        let edge = if light { Color::hex(0x636366) } else { Color::black(1.0) };
+        let (wing, keel) = (tri(nose, (-7.0, -5.0), fold), tri(nose, fold, (-3.0, 5.5)));
+        ui.c.path(&keel, Some(Color::hex(0x9FC3E6)), Some((edge, 0.9)));
+        ui.c.path(&wing, Some(Color::hex(0xF5F9FF)), Some((edge, 0.9)));
+    });
+}
+
+/// Las teclas del 1 al 9, de abajo arriba como en un teclado, y su luz.
+fn numpad(ui: &mut Ui, lit: f32, led: f32) {
+    let c = &mut *ui.c;
+    let body = Rect::from_center(p(0.0, 0.0), 18.0, 23.0);
+    c.fill_rrect(body, 3.6, Color::hex(0x2F3036));
+    c.stroke_rrect(body, 3.6, Color::hex(0x6E707A), 1.0);
+    c.fill_circle(p(5.0, -8.2), 1.4, Color::hex(0x55575F));
+    if led > 0.0 {
+        c.fill_circle(p(5.0, -8.2), 1.4, palette::GREEN.with_alpha(led));
+    }
+    for i in 0..9 {
+        let (x, y) = (-5.0 + 5.0 * (i % 3) as f32, 7.4 - 5.0 * (i / 3) as f32);
+        let on = (lit - i as f32).clamp(0.0, 1.0);
+        block(c, x, y, 4.0, 4.0, 1.1, Color::hex(0x55575F));
+        if on > 0.0 {
+            block(c, x, y, 4.0, 4.0, 1.1, palette::BLUE.with_alpha(on));
+        }
     }
 }
 

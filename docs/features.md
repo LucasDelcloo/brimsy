@@ -29,7 +29,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
 
 ## Notices
 
-Headphones, charger, low battery, a task that is due, your next appointment, a new screenshot, Internet lost and back, volume, brightness, Caps Lock. Turn off the ones you don't want in Settings → Notifications and HUD.
+Headphones, charger, low battery, a task that is due, your next appointment, a new screenshot, Internet lost and back, volume, brightness, the microphone, Caps Lock, Num Lock, airplane mode. Turn off the ones you don't want in Settings → Notifications and HUD.
 
 *Do not disturb* holds them back. You choose which ones, like on a phone.
 

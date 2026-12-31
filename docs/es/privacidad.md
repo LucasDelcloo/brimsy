@@ -18,7 +18,7 @@ Los textos se quedan en memoria; las imágenes esperan en `%LOCALAPPDATA%\Brimsy
 
 ### Teclado
 
-Nunca guarda lo que escribe. Para enseñar Bloq Mayús y el idioma del teclado, y para las teclas que apartan el notch, abren su Inicio o paran la visita (Mayús, la de Windows, Escape), mira cada tecla y la deja pasar. Con todo eso apagado, no mira el teclado.
+Nunca guarda lo que escribe. Para enseñar Bloq Mayús, Bloq Num y el idioma del teclado, y para las teclas que apartan el notch, abren su Inicio o paran la visita (Mayús, la de Windows, Escape), mira cada tecla y la deja pasar. Con todo eso apagado, no mira el teclado.
 
 ### Micrófono y cámara
 

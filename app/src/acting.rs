@@ -88,6 +88,14 @@ pub fn of_hud(k: &HudKind, phase: Phase) -> Option<Play> {
     Some(match k {
         HudKind::CapsLock(true) => Play::Shout,
         HudKind::CapsLock(false) => Play::Calm,
+        HudKind::NumLock(true) => Play::NumOn,
+        HudKind::NumLock(false) => Play::NumOff,
+        HudKind::Airplane(true) => Play::AirplaneOn,
+        HudKind::Airplane(false) => Play::AirplaneOff,
+        HudKind::Did(Did::Mic(mic)) => match mic.muted()? {
+            true => Play::MicMute,
+            false => Play::MicLive,
+        },
         HudKind::Did(Did::Dnd(true)) => Play::Mask,
         HudKind::Did(Did::Dnd(false)) => Play::Fresh,
         HudKind::Did(Did::Timer(false)) => Play::Pause,
@@ -114,7 +122,7 @@ pub fn peek_secs(play: Option<Play>, s: &Settings, calm: bool, secs: f64) -> f64
 pub fn hud_secs(k: &HudKind, scene: Option<(Play, f64)>, s: &Settings, secs: f64) -> f64 {
     match (k, scene) {
         _ if peeks_in(k) => (left(k, scene) + 0.4).max(secs),
-        (HudKind::Did(_), Some((p, _))) if p.comes(s) => (LEAD_S + p.secs() + 0.3).max(secs),
+        (k, Some((p, _))) if k.in_words() && p.comes(s) => (LEAD_S + p.secs() + 0.3).max(secs),
         _ => secs,
     }
 }
@@ -368,11 +376,20 @@ pub fn draw_keys(ui: &mut Ui, st: &AppState, body: Rect, k: &HudKind, value: &st
         let face = Point::new(x + ROOM.0 / 2.0, body.center().y);
         draw_mascot(ui, Rect::from_center(face, ROOM.0, ROOM.1), pose);
     } else {
-        let face = Point::new(x + KEY_ROOM / 2.0, body.center().y);
+        let face = Point::new(x + runup(play) + KEY_ROOM / 2.0, body.center().y);
         draw_scaled(ui, body, face, k, pose);
-        if let Some(cup) = play.prop(t) {
-            let at = Point::new(face.x + KEY_ROOM / 2.0 + CUP_W / 2.0, face.y + 2.0);
-            props::draw(ui, at, cup, &pose, body.h);
+        if let Some(prop) = play.prop(t) {
+            let beside = face.x + KEY_ROOM / 2.0;
+            let at = match prop {
+                // Vuela alrededor de ella.
+                Prop::PaperPlane { .. } => face,
+                Prop::Mic { .. } => Point::new(beside + 6.0, face.y + 0.5),
+                Prop::Numpad { .. } => Point::new(beside + PAD_W / 2.0, face.y),
+                _ => Point::new(beside + CUP_W / 2.0, face.y + 2.0),
+            };
+            ui.c.clip(body);
+            props::draw(ui, at, prop, &pose, body.h);
+            ui.c.unclip();
         }
     }
     ui.c.text(value, Rect::new(x + room + KEY_GAP, body.y, tw + 2.0, body.h), &style);
@@ -412,6 +429,10 @@ fn key_words(play: Play, value: &str) -> (&str, Color, f32, f32) {
         Play::Focus => (&*FOCUS_ON, palette::FOCUS, KEY_K, KEY_ROOM),
         Play::Break => (&*BREAK_ON, palette::GREEN, KEY_K, KEY_ROOM + CUP_W),
         Play::Pause => (value, palette::TEXT_DIM, KEY_K, KEY_ROOM),
+        Play::MicMute | Play::MicLive => (value, palette::TEXT, KEY_K, KEY_ROOM + MIC_W),
+        Play::NumOn | Play::NumOff => (value, palette::TEXT, KEY_K, KEY_ROOM + PAD_W),
+        Play::AirplaneOn => (value, palette::TEXT, KEY_K, runup(play) + KEY_ROOM),
+        Play::AirplaneOff => (value, palette::TEXT, KEY_K, KEY_ROOM + RUNWAY_W),
         _ => (value, palette::TEXT, KEY_K, KEY_ROOM),
     }
 }
@@ -420,6 +441,18 @@ fn key_words(play: Play, value: &str) -> (&str, Color, f32, f32) {
 const KEY_K: f32 = 0.74;
 const KEY_ROOM: f32 = 48.0;
 const CUP_W: f32 = 16.0;
+const MIC_W: f32 = 18.0;
+const PAD_W: f32 = 18.0;
+const RUNWAY_W: f32 = 20.0;
+
+/// Lo que hay delante de ella: la pista de la que despega el avioncito.
+fn runup(play: Play) -> f32 {
+    if play == Play::AirplaneOn {
+        RUNWAY_W - 6.0
+    } else {
+        0.0
+    }
+}
 
 /// La que se asoma junto a la barra cuando el brillo o el volumen cruzan el
 /// límite. Devuelve

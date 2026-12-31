@@ -65,6 +65,42 @@ pub enum Prop {
         at: f32,
         steam: f32,
     },
+    /// El micrófono: lo que tiembla, si está callado, lo que lleva la raya que
+    /// lo tacha y cuánto se ven sus ondas.
+    Mic {
+        shudder: f32,
+        muted: bool,
+        slash: f32,
+        wave: f32,
+    },
+    /// El avioncito: por dónde va, cuánto se ve la pista, y el polvo al tocarla.
+    PaperPlane {
+        u: f32,
+        takeoff: bool,
+        runway: f32,
+        dust: f32,
+    },
+    /// El teclado numérico: cuántas teclas hay encendidas, y su luz.
+    Numpad {
+        lit: f32,
+        led: f32,
+    },
+}
+
+/// Dónde está el avioncito respecto al centro de la cara (dp), y lo que gira
+/// (radianes, el morro abajo es positivo). Pasa por encima de la cabeza.
+pub fn flight(u: f32, takeoff: bool) -> (f32, f32, f32) {
+    let at = |u: f32| match takeoff {
+        true => (
+            -33.0 + 70.0 * u,
+            8.0 - 21.0 * smooth((u - 0.1) / 0.4) - 18.0 * ((u - 0.5) / 0.5).max(0.0).powi(2),
+        ),
+        false => (-26.0 + 59.0 * u, -24.0 + 32.0 * smooth((u - 0.35) / 0.65)),
+    };
+    let (x, y) = at(u);
+    // Hacia dónde va, sin ponerse nunca de punta.
+    let ((ax, ay), (bx, by)) = (at(u - 0.02), at(u + 0.02));
+    (x, y, (0.45 * (by - ay)).atan2(bx - ax))
 }
 
 pub fn stage(p: Play) -> Option<Stage> {
@@ -105,6 +141,12 @@ pub(crate) fn secs(p: Play) -> f64 {
         Play::Focus => 0.6,
         Play::Break => 2.4,
         Play::Pause => 0.6,
+        Play::MicMute => 0.95,
+        Play::MicLive => 1.0,
+        Play::AirplaneOn => 1.3,
+        Play::AirplaneOff => 1.35,
+        Play::NumOn => 1.15,
+        Play::NumOff => 1.05,
         _ => 0.0,
     }
 }
@@ -353,6 +395,60 @@ pub(crate) fn pose(p: Play, t: f32) -> Pose {
             stretch: 0.06 * arc(t / 0.6),
             ..awake
         },
+        // Mira cómo lo tachan, y parpadea.
+        Play::MicMute => Pose {
+            open: 1.0 - arc((t - 0.45) / 0.2),
+            look: 0.72 * smooth(t / 0.16),
+            brow: 0.4 * smooth((t - 0.2) / 0.2),
+            lamp: Some(RED),
+            ..awake
+        },
+        // Vuelve a oírse: un guiño.
+        Play::MicLive => Pose {
+            look: 0.72 * smooth(t / 0.16) * (1.0 - smooth((t - 0.6) / 0.2)),
+            lamp: Some(GREEN),
+            ..winking(t - 0.22, 0.12, 0.4)
+        },
+        // Lo sigue con los ojos y la cabeza hasta que se va por arriba.
+        Play::AirplaneOn => {
+            let (on, u) = (smooth(t / 0.16), smooth((t - 0.15) / 0.95));
+            Pose {
+                look: on * (-0.75 + 1.6 * u),
+                look_y: on * (0.2 - 1.02 * u),
+                tilt: on * (-4.5 + 10.7 * u),
+                lamp: Some(ORANGE),
+                ..awake
+            }
+        }
+        // Lo ve bajar a su lado, y un saltito de alivio.
+        Play::AirplaneOff => {
+            let (on, u) = (smooth(t / 0.16), landing(t));
+            let (bob, stretch) = hops(t - LANDED_S, 0.36, 2.6, 1);
+            let watching = Pose {
+                look: on * (-0.6 + 1.35 * u),
+                look_y: on * (-0.75 + 1.05 * u),
+                ..awake
+            };
+            Pose {
+                bob,
+                stretch,
+                ..watching.toward(happy, (t - LANDED_S) / 0.16)
+            }
+        }
+        // Cuenta con la cabeza mientras se encienden, y guiña.
+        Play::NumOn => Pose {
+            look: 0.72 * smooth(t / 0.16) * (1.0 - smooth((t - 0.9) / 0.2)),
+            bob: 1.6 * (arc((t - 0.25) / 0.2) + arc((t - 0.5) / 0.2)),
+            lamp: Some(BLUE),
+            ..winking(t - 0.7, 0.12, 0.28)
+        },
+        // Se apagan, y ella suelta el aire.
+        Play::NumOff => Pose {
+            open: 1.0 - 0.75 * arc((t - 0.5) / 0.4),
+            look: 0.65 * smooth(t / 0.14) * (1.0 - smooth((t - 0.7) / 0.3)),
+            stretch: -0.06 * arc((t - 0.45) / 0.55),
+            ..awake
+        },
         _ => awake,
     }
 }
@@ -493,6 +589,40 @@ pub(crate) fn prop(p: Play, t: f32) -> Option<Prop> {
             at: t * 0.7,
             steam: smooth((end - t) / 0.4),
         },
+        Play::MicMute => Prop::Mic {
+            shudder: (t * 60.0).sin() * arc((t - 0.3) / 0.3),
+            muted: true,
+            slash: smooth((t - 0.2) / 0.14),
+            wave: 0.0,
+        },
+        Play::MicLive => Prop::Mic {
+            shudder: 0.0,
+            muted: t < 0.2,
+            slash: 1.0 - smooth((t - 0.1) / 0.16),
+            wave: smooth((t - 0.26) / 0.4),
+        },
+        // Rueda despacio y se va cada vez más deprisa.
+        Play::AirplaneOn => Prop::PaperPlane {
+            u: ((t - 0.12) / 0.95).clamp(0.0, 1.0).powf(1.4),
+            takeoff: true,
+            runway: 1.0 - smooth((t - 0.7) / 0.4),
+            dust: 0.0,
+        },
+        Play::AirplaneOff => Prop::PaperPlane {
+            u: landing(t),
+            takeoff: false,
+            runway: smooth((t - 0.2) / 0.3),
+            dust: ((t - LANDED_S + 0.08) / 0.45).clamp(0.0, 1.0),
+        },
+        Play::NumOn => Prop::Numpad {
+            lit: 9.0 * ((t - 0.12) / 0.6).clamp(0.0, 1.0),
+            led: smooth((t - 0.1) / 0.1),
+        },
+        // Al revés: de la 9 a la 1.
+        Play::NumOff => Prop::Numpad {
+            lit: 9.0 * (1.0 - ((t - 0.16) / 0.55).clamp(0.0, 1.0)),
+            led: 1.0 - smooth((t - 0.08) / 0.08),
+        },
         _ => return None,
     };
     Some(one)
@@ -505,6 +635,12 @@ const BLUE: u32 = 0x0A84FF;
 const ORANGE: u32 = 0xFF9F0A;
 const PURPLE: u32 = 0xBF5AF2;
 const CORAL: u32 = 0xFF7A59;
+
+/// Cuándo toca la pista, y por dónde va hasta entonces: frena al llegar.
+const LANDED_S: f32 = 0.86;
+fn landing(t: f32) -> f32 {
+    1.0 - (1.0 - ((t - 0.04) / (LANDED_S - 0.04)).clamp(0.0, 1.0)).powf(1.5)
+}
 
 /// Guiña desde `on` segundos y, a los `until`, sonríe con los dos.
 fn winking(t: f32, on: f32, until: f32) -> Pose {
@@ -617,6 +753,32 @@ mod tests {
         assert!(one.lids_of(1.0).0 < 0.05 && one.lids_of(-1.0).0 > 0.4);
         let both = Play::Ticked.pose(REPLY_S);
         assert!(both.lids_of(1.0).0 < 0.05 && both.lids_of(-1.0).0 < 0.05);
+    }
+
+    #[test]
+    fn the_keys_end_as_the_key_was_left() {
+        let end = |p: Play| p.prop(9.0).unwrap();
+        assert_eq!(end(Play::NumOn), Prop::Numpad { lit: 9.0, led: 1.0 });
+        assert_eq!(end(Play::NumOff), Prop::Numpad { lit: 0.0, led: 0.0 });
+        let mic = |muted, slash, wave| Prop::Mic {
+            shudder: 0.0,
+            muted,
+            slash,
+            wave,
+        };
+        assert_eq!(end(Play::MicMute), mic(true, 1.0, 0.0));
+        assert_eq!(end(Play::MicLive), mic(false, 0.0, 1.0));
+    }
+
+    #[test]
+    fn the_plane_leaves_over_the_top_and_lands_level() {
+        let (_, y, turn) = flight(0.0, true);
+        assert!(y > 7.0 && turn.abs() < 0.05, "en la pista");
+        assert!(flight(0.4, true).2 < -0.3, "sube");
+        assert!(flight(1.0, true).1 < -26.0, "ya no se ve");
+        assert!(flight(0.0, false).1 < -22.0 && flight(0.7, false).2 > 0.3, "baja");
+        let (_, y, turn) = flight(1.0, false);
+        assert!((y - 8.0).abs() < 0.1 && turn.abs() < 0.1, "posado");
     }
 
     #[test]

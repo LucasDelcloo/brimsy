@@ -38,6 +38,15 @@ pub enum Play {
     /// Bloq Mayús: grita, y deja de gritar.
     Shout,
     Calm,
+    /// Bloq Num, puesto y quitado.
+    NumOn,
+    NumOff,
+    /// El modo avión: un avioncito de papel despega, y aterriza.
+    AirplaneOn,
+    AirplaneOff,
+    /// El micrófono, callado y abierto.
+    MicMute,
+    MicLive,
     /// El brillo pasa a ser mucho, gafas de sol; o muy poco, ojos como platos.
     Dazzled,
     Dusk,
@@ -81,7 +90,7 @@ pub struct Thing {
 }
 
 impl Play {
-    pub const ALL: [Play; 30] = [
+    pub const ALL: [Play; 36] = [
         Play::Catch,
         Play::Loaded,
         Play::Thirsty,
@@ -91,6 +100,12 @@ impl Play {
         Play::Listen,
         Play::Shout,
         Play::Calm,
+        Play::NumOn,
+        Play::NumOff,
+        Play::AirplaneOn,
+        Play::AirplaneOff,
+        Play::MicMute,
+        Play::MicLive,
         Play::Dazzled,
         Play::Dusk,
         Play::Pad,
@@ -155,6 +170,9 @@ impl Play {
             Play::Listen => Bit::Headphones,
             Play::Pad => Bit::Controller,
             Play::Shout | Play::Calm => Bit::CapsLock,
+            Play::NumOn | Play::NumOff => Bit::NumLock,
+            Play::AirplaneOn | Play::AirplaneOff => Bit::Airplane,
+            Play::MicMute | Play::MicLive => Bit::MicMute,
             Play::Dazzled => Bit::Bright,
             Play::Dusk => Bit::Dark,
             Play::Blast => Bit::Loud,

@@ -29,7 +29,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
 
 ## Avisos
 
-Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una captura nueva, Internet perdido y recuperado, volumen, brillo, Bloq Mayús. Apague los que no quiera en Configuración → Avisos y HUD.
+Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una captura nueva, Internet perdido y recuperado, volumen, brillo, el micrófono, Bloq Mayús, Bloq Num, el modo avión. Apague los que no quiera en Configuración → Avisos y HUD.
 
 *No molestar* los retiene. Usted elige cuáles, como en un teléfono.
 

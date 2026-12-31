@@ -43,8 +43,11 @@ pub enum Bit {
     WakesUp,
     Dizzy,
     CapsLock,
+    NumLock,
+    Airplane,
     Loud,
     Mute,
+    MicMute,
     Bright,
     Dark,
     Dnd,
@@ -57,7 +60,7 @@ pub enum Bit {
 }
 
 impl Bit {
-    pub const ALL: [Bit; 31] = [
+    pub const ALL: [Bit; 34] = [
         Bit::Drinks,
         Bit::Goals,
         Bit::AllDone,
@@ -78,8 +81,11 @@ impl Bit {
         Bit::WakesUp,
         Bit::Dizzy,
         Bit::CapsLock,
+        Bit::NumLock,
+        Bit::Airplane,
         Bit::Loud,
         Bit::Mute,
+        Bit::MicMute,
         Bit::Bright,
         Bit::Dark,
         Bit::Dnd,
@@ -106,7 +112,16 @@ impl Bit {
             | Bit::Snips => Group::Notices,
             Bit::Stays | Bit::WakesUp => Group::Lingers,
             Bit::Dizzy => Group::Petted,
-            Bit::CapsLock | Bit::Loud | Bit::Mute | Bit::Bright | Bit::Dark | Bit::Dnd | Bit::Timer => Group::Keys,
+            Bit::CapsLock
+            | Bit::NumLock
+            | Bit::Airplane
+            | Bit::Loud
+            | Bit::Mute
+            | Bit::MicMute
+            | Bit::Bright
+            | Bit::Dark
+            | Bit::Dnd
+            | Bit::Timer => Group::Keys,
             Bit::Camera | Bit::Microphone => Group::Calls,
             Bit::HelperWaits | Bit::HelperDone | Bit::HelperFails => Group::Helpers,
         }
@@ -195,8 +210,8 @@ pub struct Antics {
     /// Se mece cuando empieza la música.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub music: bool,
-    /// Contesta a las teclas y a los atajos: Bloq Mayús, el brillo, el
-    /// volumen, "No molestar" y el Pomodoro.
+    /// Contesta a las teclas y a los atajos: Bloq Mayús, Bloq Num, el modo
+    /// avión, el brillo, el volumen, el micrófono, "No molestar" y el Pomodoro.
     #[serde(deserialize_with = "or_bool::<_, false>")]
     pub keys: bool,
     /// Se entera de que un programa empieza a usar la cámara o el micrófono.
@@ -359,9 +374,9 @@ mod tests {
         for m in [MascotMood::Quiet, MascotMood::Normal, MascotMood::Playful] {
             assert_eq!(Antics::from(m).mood(), Some(m));
         }
-        assert_eq!(Antics::from(MascotMood::Quiet).count(), (3, 33), "los ayudantes, siempre");
-        assert_eq!(Antics::from(MascotMood::Normal).count(), (23, 33));
-        assert_eq!(Antics::from(MascotMood::Playful).count(), (33, 33));
+        assert_eq!(Antics::from(MascotMood::Quiet).count(), (3, 36), "los ayudantes, siempre");
+        assert_eq!(Antics::from(MascotMood::Normal).count(), (23, 36));
+        assert_eq!(Antics::from(MascotMood::Playful).count(), (36, 36));
         assert!(!Antics::from(MascotMood::Quiet).any() && Antics::from(MascotMood::Normal).any());
     }
 
@@ -387,7 +402,7 @@ mod tests {
 
     #[test]
     fn what_was_switched_off_is_kept_by_name() {
-        assert_eq!(Bit::ALL.map(|b| b as usize), std::array::from_fn::<_, 31, _>(|i| i));
+        assert_eq!(Bit::ALL.map(|b| b as usize), std::array::from_fn::<_, 34, _>(|i| i));
         let mut a = Antics::from(MascotMood::Playful);
         a.set_bit(Bit::Dnd, false);
         a.set_bit(Bit::Snips, false);

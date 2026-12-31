@@ -1968,6 +1968,27 @@ fn bit_text(b: notchi_core::antics::Bit) -> (&'static str, &'static str) {
             t!("Bloq Mayús", "Caps Lock"),
             t!("Grita, y al quitarlo suelta el aire", "Shouts, and breathes out when it's off"),
         ),
+        Bit::NumLock => (
+            t!("Bloq Num", "Num Lock"),
+            t!(
+                "Suma las teclas con la cabeza, y al quitarlo suelta el aire",
+                "Nods along as the keys light up, and breathes out when it's off"
+            ),
+        ),
+        Bit::Airplane => (
+            t!("Modo avión", "Airplane mode"),
+            t!(
+                "Ve despegar un avión de papel, y lo ve aterrizar",
+                "Watches a paper plane take off, and land again"
+            ),
+        ),
+        Bit::MicMute => (
+            t!("Micrófono silenciado", "Microphone muted"),
+            t!(
+                "Mira cómo lo tachan, y le guiña al volver",
+                "Watches it get crossed out, and winks when it's back"
+            ),
+        ),
         Bit::Loud => (
             t!("Sonido muy alto", "Very loud sound"),
             t!("El altavoz la echa para atrás", "The speaker blows it back"),

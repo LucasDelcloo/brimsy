@@ -18,7 +18,7 @@ Texts stay in memory; images wait in `%LOCALAPPDATA%\Brimsy\clips`. Both are gon
 
 ### Keyboard
 
-It never records what you type. To show Caps Lock and the keyboard language, and for the keys that move the notch aside, open its Start or stop the tour (Shift, the Windows key, Escape), it looks at each key and lets it through. With all of that off, it doesn't look at the keyboard at all.
+It never records what you type. To show Caps Lock, Num Lock and the keyboard language, and for the keys that move the notch aside, open its Start or stop the tour (Shift, the Windows key, Escape), it looks at each key and lets it through. With all of that off, it doesn't look at the keyboard at all.
 
 ### Microphone and camera
 
