@@ -516,7 +516,7 @@ fn draw_drop_zone(ui: &mut Ui, st: &AppState, zone: Rect, v: DropVerdict) {
     ui.c.stroke_rrect(zone, DROP_RADIUS, color.mul_alpha(0.8), 1.5);
     let fits = matches!(v, DropVerdict::Keep(_));
     let mut label_y = zone.center().y + 4.0;
-    if fits && notchi_core::acting::Play::Catch.comes(&st.settings) {
+    if fits && notchi_core::acting::catches(&st.settings) {
         // La mascota, con la boca abierta y mirando la caja.
         let t = if ui.input.calm { 9.0 } else { (ui.now - st.drop_since) as f32 };
         let face = mouth_of(zone);
@@ -556,7 +556,7 @@ pub fn draw_carry(ui: &mut Ui, st: &AppState, body: Rect) {
     ui.c.fill_rrect(zone, DROP_RADIUS, ACCENT.with_alpha(0.12 + 0.16 * lit));
     ui.c.stroke_rrect(zone, DROP_RADIUS, ACCENT.mul_alpha(0.75 + 0.25 * lit), 1.5 + lit);
     let face = Point::new(zone.center().x, zone.y + 32.0);
-    if notchi_core::acting::Play::Catch.comes(&st.settings) {
+    if notchi_core::acting::catches(&st.settings) {
         let t = (ui.now - st.carry_since) as f32;
         let pose = notchi_core::scenes::begging(t, st.mascot_look, ui.input.calm);
         ui.c.clip(body);
@@ -570,7 +570,7 @@ pub fn draw_carry(ui: &mut Ui, st: &AppState, body: Rect) {
     let label = st.drop_zone.and_then(drop_label);
     let label = label.unwrap_or_else(|| t!("Suéltelo aquí", "Drop it here").to_string());
     let text = Rect::new(zone.x, zone.bottom() - 22.0, zone.w, 16.0);
-    ui.c.text(&label, text, &TextStyle::new(DROP_SIZE).color(ACCENT).center());
+    ui.c.text(&label, text, &TextStyle::new(DROP_SIZE).color(Color::white(0.92)).center());
 }
 
 /// Dónde está su cara en la zona de soltar, y lo grande que es.

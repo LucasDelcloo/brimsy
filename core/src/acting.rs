@@ -356,6 +356,12 @@ fn around(s: &Settings) -> bool {
     s.mascot && !s.hushes(crate::hush::Caller::Mascot)
 }
 
+/// Si espera con la boca abierta lo que el usuario arrastra al Estante. Eso lo
+/// hace él con la mano: "No molestar" no la calla, como a un aviso.
+pub fn catches(s: &Settings) -> bool {
+    s.mascot && s.antics().does(Play::Catch.bit())
+}
+
 /// Si está, y hace `b`.
 pub fn plays(s: &Settings, b: Bit) -> bool {
     around(s) && s.antics().does(b)
@@ -467,6 +473,10 @@ mod tests {
         s.dnd = true;
         assert!(!Play::Thirsty.comes(&s) && !Play::Calm.comes(&s), "No molestar la calla");
         assert!(Play::Mask.comes(&s) && !Play::Fresh.comes(&s), "pero antes se despide");
+        assert!(
+            catches(&s) && !Play::Catch.comes(&s),
+            "lo que se arrastra sí, el aviso de una descarga no"
+        );
         s.mascot_mood = MascotMood::Normal;
         assert!(!Play::Mask.comes(&s), "solo si contesta a las teclas");
         s.dnd = false;
@@ -474,7 +484,7 @@ mod tests {
             assert!(!p.comes(&s), "{p:?}");
         }
         s.mascot = false;
-        assert!(!Play::Listen.comes(&s) && !plays(&s, Bit::Snips));
+        assert!(!Play::Listen.comes(&s) && !plays(&s, Bit::Snips) && !catches(&s));
     }
 
     #[test]

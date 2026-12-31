@@ -3364,7 +3364,7 @@ impl App {
         }
         self.refresh_shelf();
         self.store_changed();
-        let hungry = n > 0 && !self.input.calm && notchi_core::acting::Play::Catch.comes(&self.st.settings);
+        let hungry = n > 0 && !self.input.calm && notchi_core::acting::catches(&self.st.settings);
         self.st.gulp_at = hungry.then(clock::mono);
         self.island.gulp();
         if !self.cursor_on_target() {
