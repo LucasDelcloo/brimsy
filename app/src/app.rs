@@ -638,6 +638,8 @@ pub struct App {
     glass_preview: Option<GlassPrefs>,
     /// Lo mismo, con un estilo sin cristal.
     solid_preview: Option<notchi_core::style_presets::SolidPrefs>,
+    /// Por qué no se ve el cristal, como lo sabe la ventana de ajustes.
+    glass_off_told: Option<notchi_core::glass::GlassOff>,
     /// El último cristal dibujado era claro: tinta oscura, también mientras
     /// está congelado (D133).
     glass_dark_ink: bool,
@@ -881,6 +883,7 @@ impl App {
             hushed: Vec::new(),
             glass_preview: None,
             solid_preview: None,
+            glass_off_told: None,
             glass_dark_ink: false,
             skin: None,
             fullscreen_watch: None,
@@ -3901,6 +3904,11 @@ impl App {
         self.glass
             .sync(copy_on, self.hwnd, &self.sink, self.monitor.handle, window_px, &mut self.gfx);
         self.glass.set_pace(&prefs, self.expanded, !self.island.settled());
+        let off = self.glass_off();
+        if off != self.glass_off_told {
+            self.glass_off_told = off;
+            self.refresh_settings_window();
+        }
         let mut glass_fading = false;
         let mut glass_flip_due = None;
         let glass_ready = match tuning.filter(|_| copy_on) {
@@ -4785,6 +4793,18 @@ impl App {
     /// entonces se queda la GPU en reposo y se copia la pantalla (D116).
     fn glass_running(&self) -> bool {
         self.glass_wanted() && self.glass.can_run() && self.gfx.glass_available()
+    }
+
+    /// Por qué el cristal elegido no se ve, si es que no puede. Con la skin de
+    /// Rusty Files no se cuenta: el estilo no se elige aquí.
+    fn glass_off(&self) -> Option<notchi_core::glass::GlassOff> {
+        if self.skin.is_some() || !self.style().is_glass() {
+            return None;
+        }
+        let hardware = self.gfx.glass_hardware();
+        self.glass
+            .off()
+            .or_else(|| (!hardware).then_some(notchi_core::glass::GlassOff::NoGraphics))
     }
 
     /// El cristal en marcha de verdad: corriendo y fuera del reposo largo.
@@ -5802,11 +5822,13 @@ impl App {
     /// Los mensajes de la ventana de ajustes. La pinta con los ajustes de
     /// ahora y aplica lo que cambie; al cerrarla la suelta entera.
     fn handle_settings(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        let glass_off = self.glass_off();
         let win = self.settings_win.as_mut()?;
         if msg == WM_PAINT {
             let settings = shown_settings(&self.st.settings, self.st.autostart);
             win.set_devices(self.st.devices.all());
             win.set_taken(self.hotkeys.taken());
+            win.set_glass_off(glass_off);
             let new = win.paint(&settings, clock::mono());
             // Un deslizador del cristal que se arrastra: el notch lo enseña
             // sin guardarlo; al soltarlo, `apply_settings` lo aplica (D133).

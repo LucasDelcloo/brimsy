@@ -357,6 +357,22 @@ pub fn tuning_for(style: Style) -> Option<&'static Tuning> {
     }
 }
 
+/// Por qué el cristal elegido no corre en este PC y se ve el ahumado: lo
+/// cuentan los ajustes, debajo de los estilos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlassOff {
+    /// Windows es de antes de poder dejar una ventana fuera de las capturas.
+    OldWindows,
+    /// Windows no deja el notch fuera de las capturas: se copiaría a sí mismo.
+    NotHidden,
+    /// La pantalla está girada.
+    Rotated,
+    /// Windows no deja copiar esta pantalla.
+    NoCopy,
+    /// Se dibuja sin la tarjeta gráfica, o no puede con el sombreador.
+    NoGraphics,
+}
+
 /// Si el cristal (y con él la copia de la pantalla) tiene que estar en
 /// marcha: con el Esmerilado o el Líquido y el notch a la vista (spec 7.4).
 /// Que salga o no en las capturas no cambia el estilo: solo si la copia es

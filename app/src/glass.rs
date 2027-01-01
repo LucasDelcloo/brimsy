@@ -675,7 +675,7 @@ use crate::events::EventSink;
 use crate::gfx::Gfx;
 use crate::services::backdrop::{Backdrop, Frame, Status};
 use crate::window;
-use notchi_core::glass::{shadow_alpha, thickness, tint_for_contrast, Flip, Tuning, LIGHT_DIR, LIGHT_TINT, LIGHT_WHITE};
+use notchi_core::glass::{shadow_alpha, thickness, tint_for_contrast, Flip, GlassOff, Tuning, LIGHT_DIR, LIGHT_TINT, LIGHT_WHITE};
 use notchi_core::glass_prefs::{pace_ms, shadow_scaled, GlassMode, GlassPrefs};
 use std::sync::Arc;
 use std::time::Duration;
@@ -760,7 +760,7 @@ pub struct Glass {
     under_px: RECT,
     /// Por qué se dejó de copiar para siempre (ahumado desde entonces, hasta
     /// que el cristal se apague y se vuelva a encender).
-    stopped: Option<String>,
+    stopped: Option<GlassOff>,
     /// No se pudo en esa pantalla (girada, por ejemplo); en otra, quizá sí.
     stopped_on: Option<isize>,
     probe_hits: u32,
@@ -881,13 +881,14 @@ impl Glass {
             Some(b) if b >= EXCLUDE_FROM_CAPTURE_BUILD => {}
             b => {
                 let b = b.map_or("unknown".into(), |b| b.to_string());
-                self.stop_for(hwnd, gfx, format!("Windows build {b} can't leave a window out of capture"));
+                let why = format!("Windows build {b} can't leave a window out of capture");
+                self.stop_for(hwnd, gfx, GlassOff::OldWindows, &why);
                 return;
             }
         }
         if !self.excluded {
             if !window::exclude_from_capture(hwnd, true) {
-                self.stop_for(hwnd, gfx, "Windows didn't leave the notch out of capture".into());
+                self.stop_for(hwnd, gfx, GlassOff::NotHidden, "Windows didn't leave the notch out of capture");
                 return;
             }
             self.excluded = true;
@@ -940,6 +941,11 @@ impl Glass {
         self.stopped.is_none()
     }
 
+    /// Por qué se rindió, si lo hizo.
+    pub fn off(&self) -> Option<GlassOff> {
+        self.stopped
+    }
+
     fn include_in_capture(&mut self, hwnd: HWND) {
         if self.excluded {
             window::exclude_from_capture(hwnd, false);
@@ -955,9 +961,9 @@ impl Glass {
         }
     }
 
-    fn stop_for(&mut self, hwnd: HWND, gfx: &mut Gfx, why: String) {
+    fn stop_for(&mut self, hwnd: HWND, gfx: &mut Gfx, off: GlassOff, why: &str) {
         pinfo!("glass: smoke instead ({why})");
-        self.stopped = Some(why);
+        self.stopped = Some(off);
         self.copy = None;
         self.include_in_capture(hwnd);
         self.drop_frame(gfx);
@@ -968,8 +974,8 @@ impl Glass {
     pub fn on_backdrop(&mut self, hwnd: HWND, gfx: &mut Gfx) -> bool {
         let probe_x = self.probe_px;
         let Some(c) = self.copy.as_mut() else { return false };
-        if let Status::Failed(why) = c.status() {
-            self.stop_for(hwnd, gfx, why);
+        if let Status::Failed(stop) = c.status() {
+            self.stop_for(hwnd, gfx, stop.off, &stop.why);
             self.stopped_on = Some(self.monitor);
             return true;
         }
@@ -982,7 +988,7 @@ impl Glass {
             // Vista dos veces seguidas: Windows sí mete el notch en la copia.
             self.probe_hits += 1;
             if self.probe_hits >= 2 {
-                self.stop_for(hwnd, gfx, "Windows put the notch into its own screen copy".into());
+                self.stop_for(hwnd, gfx, GlassOff::NotHidden, "Windows put the notch into its own screen copy");
                 return true;
             }
             return false;

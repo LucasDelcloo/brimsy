@@ -25,6 +25,7 @@ use crate::icons::Icon;
 use crate::ui::{wid, wid_n, CursorKind, FieldLook, Ui};
 use crate::window::Display;
 use notchi_core::geom::{Color, Point, Rect};
+use notchi_core::glass::GlassOff;
 use notchi_core::pomodoro::{phase_name, Phase, Preset};
 use notchi_core::settings::{
     choose_monitor, BatteryStyle, ClosedBattery, DateFormat, MonitorChoice, Settings, Style, TimeFormat, MASCOT_AFTER_OPTIONS,
@@ -509,6 +510,9 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         style_preview(ui, r, *style);
         name_at(ui, r, name, chosen);
     }
+    if let Some(off) = ctl.glass_off.filter(|_| !following && s.style.is_glass()) {
+        p.note(ui, ctl, glass_off_note(off));
+    }
     // Un Rusty Files de antes no cuenta su letra ni sus colores.
     let told = crate::addon::look_path().is_some_and(|f| f.is_file());
     if following && !told {
@@ -529,6 +533,33 @@ fn styles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
                 "Brimsy follows Rusty Files' theme, colours, font, text size and backdrop. The mascot keeps its own colours. Your own style and glass here are kept for when you pick another one."
             ),
         );
+    }
+}
+
+/// Por qué se ve el ahumado con un estilo de cristal elegido. Sin esto, los
+/// estilos de cristal y sus ajustes parecen no hacer nada.
+fn glass_off_note(off: GlassOff) -> &'static str {
+    match off {
+        GlassOff::OldWindows => t!(
+            "Ve el Ahumado: el cristal necesita Windows 10 versión 2004 o posterior.",
+            "You see Smoked: glass needs Windows 10 version 2004 or newer."
+        ),
+        GlassOff::NotHidden => t!(
+            "Ve el Ahumado: el cristal copia lo que hay detrás del notch, y Windows no deja al notch fuera de esa copia.",
+            "You see Smoked: glass copies what is behind the notch, and Windows doesn't leave the notch out of that copy."
+        ),
+        GlassOff::Rotated => t!(
+            "Ve el Ahumado: el cristal no funciona en una pantalla girada.",
+            "You see Smoked: glass doesn't work on a rotated screen."
+        ),
+        GlassOff::NoCopy => t!(
+            "Ve el Ahumado: el cristal copia lo que hay detrás del notch, y Windows no lo permite en esta pantalla.",
+            "You see Smoked: glass copies what is behind the notch, and Windows doesn't allow that on this screen."
+        ),
+        GlassOff::NoGraphics => t!(
+            "Ve el Ahumado: el cristal necesita la tarjeta gráfica, y Brimsy no puede usarla. Instalar su controlador puede ayudar.",
+            "You see Smoked: glass needs the graphics card, and Brimsy can't use it. Installing its driver may help."
+        ),
     }
 }
 
@@ -2448,4 +2479,52 @@ fn todo(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &l,
     );
     ctl.enable(ui, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gfx::Gfx;
+    use crate::ui::Input;
+    use windows::Win32::Foundation::{HWND, RECT};
+
+    /// El alto de la página del aspecto con `style`, y el cristal parado por `off`.
+    fn look_height(style: Style, off: Option<GlassOff>) -> f32 {
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(900, 700).unwrap();
+        let mut canvas = gfx.begin(RECT::default()).unwrap();
+        let (mut input, mut hits) = (Input::default(), Vec::new());
+        let mut ui = Ui::new(&mut canvas, &mut input, &mut hits, 1.0);
+        let mut ctl = Ctl::default();
+        ctl.begin(&notchi_core::settings_theme::LIGHT, 1.0, (900.0, 700.0));
+        ctl.glass_off = off;
+        let s = Settings {
+            style,
+            ..Default::default()
+        };
+        let area = Rect::new(0.0, 0.0, 640.0, 700.0);
+        draw(&mut ui, &mut ctl, area, 0.0, Section::Appearance, &s, &[], &[]).1
+    }
+
+    #[test]
+    fn the_look_says_when_its_glass_cannot_run() {
+        for style in [Style::Frost, Style::Liquid] {
+            let plain = look_height(style, None);
+            for off in [
+                GlassOff::OldWindows,
+                GlassOff::NotHidden,
+                GlassOff::Rotated,
+                GlassOff::NoCopy,
+                GlassOff::NoGraphics,
+            ] {
+                assert!(look_height(style, Some(off)) > plain, "{style:?} {off:?}");
+            }
+        }
+        let light = look_height(Style::Light, None);
+        assert_eq!(
+            look_height(Style::Light, Some(GlassOff::NoCopy)),
+            light,
+            "sin cristal no hay nada que contar"
+        );
+    }
 }

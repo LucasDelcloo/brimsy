@@ -946,6 +946,9 @@ pub struct Gfx {
     frozen_glass: Option<(Image, RECT)>,
     /// El sombreador no puede correr aquí (no compiló, GPU antigua): ahumado.
     glass_broken: bool,
+    /// El último dispositivo dibujaba sin la tarjeta gráfica: se sabe también
+    /// con la GPU soltada en reposo.
+    gpu_was_soft: bool,
     glass_failures: u32,
     glass_ok: u32,
     /// `prepare_glass` dibujó el cristal de este frame.
@@ -1108,6 +1111,7 @@ impl Gfx {
                 glass_broken: false,
                 glass_failures: 0,
                 glass_ok: 0,
+                gpu_was_soft: false,
                 glass_drawn: false,
                 frozen_glass: None,
             })
@@ -1271,6 +1275,7 @@ impl Gfx {
                             g.adapter,
                             if g.soft_adapter { " (software rasterizer)" } else { "" }
                         );
+                        self.gpu_was_soft = g.warp || g.soft_adapter;
                         self.gpu = Some(g);
                         self.visual_at = None;
                         self.renderer_changed = true;
@@ -1464,6 +1469,12 @@ impl Gfx {
     /// compilarlo ni al dibujar): si no, ni copia de pantalla ni GPU por él.
     pub fn glass_available(&self) -> bool {
         !self.glass_broken
+    }
+
+    /// Hay una tarjeta gráfica que puede dibujar el cristal, hasta donde se
+    /// sabe: sin haberla arrancado aún, sí.
+    pub fn glass_hardware(&self) -> bool {
+        self.gpu_allowed && !self.gpu_was_soft && !self.glass_broken
     }
 
     /// Guarda en memoria el cristal que se dibujó en `area` (píxeles de la

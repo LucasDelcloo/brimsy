@@ -1036,6 +1036,11 @@ impl SettingsWindow {
         self.devices = devices;
     }
 
+    /// Por qué no se ve el cristal elegido, si no puede.
+    pub fn set_glass_off(&mut self, off: Option<notchi_core::glass::GlassOff>) {
+        self.ctl.glass_off = off;
+    }
+
     pub fn paint(&mut self, settings: &Settings, now: f64) -> Option<Settings> {
         let mut rc = RECT::default();
         unsafe {

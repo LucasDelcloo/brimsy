@@ -184,6 +184,8 @@ pub struct Ctl {
     pub record: Option<Record>,
     /// Los atajos que ya tenía otro programa.
     pub taken: Vec<notchi_core::shortcuts::Action>,
+    /// Por qué no se ve el cristal elegido, si no puede.
+    pub glass_off: Option<notchi_core::glass::GlassOff>,
     /// Las explicaciones desplegadas.
     told: std::collections::HashSet<WidgetId>,
     /// Lo que mide desplegada cada fila que guarda otras.

@@ -22,6 +22,7 @@
 //! el escritorio en 16. El log dice por qué.
 
 use crate::events::{AppEvent, EventSink};
+use notchi_core::glass::GlassOff;
 use notchi_core::hdr::{white_from_level, HalfToSrgb, DEFAULT_WHITE};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -52,8 +53,24 @@ pub struct Frame {
 pub enum Status {
     Starting,
     Running,
-    /// Se rindió del todo (el notch pinta el ahumado); por qué, para el log.
-    Failed(String),
+    /// Se rindió del todo (el notch pinta el ahumado).
+    Failed(Stop),
+}
+
+/// Por qué se rindió: para los ajustes, y con detalle para el log.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stop {
+    pub off: GlassOff,
+    pub why: String,
+}
+
+impl From<String> for Stop {
+    fn from(why: String) -> Self {
+        Self {
+            off: GlassOff::NoCopy,
+            why,
+        }
+    }
 }
 
 struct Shared {
@@ -114,13 +131,13 @@ impl Backdrop {
                     Ok(()) => return,
                     Err(why) => why,
                 };
-                crate::pinfo!("glass: screen copy stopped ({status}); smoke style instead");
+                crate::pinfo!("glass: screen copy stopped ({}); smoke style instead", status.why);
                 *s.status.lock().unwrap_or_else(|p| p.into_inner()) = Status::Failed(status);
                 sink.send(AppEvent::Backdrop);
             })
             .ok();
         if thread.is_none() {
-            *shared.status.lock().unwrap_or_else(|p| p.into_inner()) = Status::Failed("couldn't start the copy thread".into());
+            *shared.status.lock().unwrap_or_else(|p| p.into_inner()) = Status::Failed("couldn't start the copy thread".to_string().into());
             tell.send(AppEvent::Backdrop);
         }
         Self { shared, thread, taken: 0 }
@@ -392,7 +409,7 @@ fn backoff(s: &Shared, tries: u32) -> bool {
 }
 
 /// El bucle de copia. Ok(()) cuando se le pide parar; Err(por qué) si no puede seguir.
-fn run(s: &Shared, sink: &EventSink, monitor: isize) -> std::result::Result<(), String> {
+fn run(s: &Shared, sink: &EventSink, monitor: isize) -> std::result::Result<(), Stop> {
     unsafe {
         let started = Instant::now();
         let mut device: Option<(ID3D11Device, ID3D11DeviceContext)> = None;
@@ -440,7 +457,10 @@ fn run(s: &Shared, sink: &EventSink, monitor: isize) -> std::result::Result<(), 
             for i in order {
                 let (adapter, output, odesc) = &found[i];
                 if !matches!(odesc.Rotation, DXGI_MODE_ROTATION_IDENTITY | DXGI_MODE_ROTATION_UNSPECIFIED) {
-                    return Err("the display is rotated".into());
+                    return Err(Stop {
+                        off: GlassOff::Rotated,
+                        why: "the display is rotated".into(),
+                    });
                 }
                 if device.is_none() || luid(adapter) != device_on_luid {
                     match device_on(adapter) {
@@ -550,7 +570,7 @@ fn run(s: &Shared, sink: &EventSink, monitor: isize) -> std::result::Result<(), 
                         let half = tdesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
                         if tdesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM && !half {
                             let _ = dup.ReleaseFrame();
-                            return Err(format!("the display sends {:?} pixels", tdesc.Format));
+                            return Err(format!("the display sends {:?} pixels", tdesc.Format).into());
                         }
                         let convert = if half { to_srgb.as_ref() } else { None };
                         match copy_area(
