@@ -14,6 +14,7 @@ What is already done is in the [changelog](CHANGELOG.md).
 
 - **Simpler Settings.** Fewer entries, and each setting in one place ([#18](https://github.com/LucasDelcloo/brimsy/issues/18)).
 - **One place for the closed notch.** Choose there what it shows.
+- **Add a device.** A quiet card on the Devices page looks for Bluetooth devices nearby and pairs them, without leaving the notch.
 
 ## Being looked at
 
