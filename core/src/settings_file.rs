@@ -287,7 +287,7 @@ mod tests {
             style: Style::Frost,
             hide_in_capture: false,
             windows_notes: true,
-            hide_windows_hud: true,
+            hide_windows_hud: false,
             taskbar_row: true,
             top_bar: TopBar::Always,
             claude_limits: true,

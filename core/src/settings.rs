@@ -1299,8 +1299,9 @@ pub struct Settings {
     /// Cuánto se ven esos avisos y los de los ayudantes de IA.
     #[serde(deserialize_with = "lenient")]
     pub note_time: NoteTime,
-    /// Quita la barra de volumen y brillo de Windows: ya está el HUD.
-    #[serde(deserialize_with = "or_bool::<_, false>")]
+    /// Quita la barra de volumen y brillo de Windows: ya está el HUD. De
+    /// fábrica sí, o se ven dos a la vez.
+    #[serde(deserialize_with = "or_bool::<_, true>")]
     pub hide_windows_hud: bool,
     /// Un punto en el notch mientras un programa usa el micrófono o la cámara.
     #[serde(deserialize_with = "or_bool::<_, true>")]
@@ -1442,7 +1443,7 @@ impl Default for Settings {
             notch_width: NotchWidth::Normal,
             windows_notes: false,
             note_time: NoteTime::default(),
-            hide_windows_hud: false,
+            hide_windows_hud: true,
             in_use_dot: true,
             dnd: false,
             dnd_holds: Default::default(),
@@ -1782,6 +1783,13 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_windows_bar_is_hidden_unless_you_said_no() {
+        let of = |json| serde_json::from_str::<Settings>(json).unwrap().sanitized().hide_windows_hud;
+        assert!(Settings::default().hide_windows_hud && of("{}") && of(r#"{"hide_windows_hud":"x"}"#));
+        assert!(!of(r#"{"hide_windows_hud":false}"#), "lo que ya estaba elegido se queda");
+    }
 
     #[test]
     fn the_battery_of_rusty_files_is_the_one_its_dock_shows() {

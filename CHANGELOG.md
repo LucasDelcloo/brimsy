@@ -4,6 +4,9 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ## Unreleased
 
+### Changed
+- On a new install, Windows' own volume and brightness bar stays away from the start, so you no longer see two. If you already use Brimsy, your choice stays as it is: *Hide Windows' volume bar*, under *Volume and keys* in Settings.
+
 ### Fixed
 - When *Frosted* or *Liquid* can't work on a PC, the notch looks like *Smoked* and the settings of the glass change nothing. Settings now says so under the styles, with the reason.
 
