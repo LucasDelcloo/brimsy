@@ -105,7 +105,7 @@ impl Drain {
     pub fn per_hour(&self, id: &DeviceId) -> Option<f64> {
         let l = self.learned.get(&id.0)?;
         let enough = l.lost >= MIN_LOST && l.used_s >= MIN_USED_S;
-        enough.then(|| l.lost * 3600.0 / l.used_s).filter(|r| r.is_finite())
+        enough.then_some(l.lost * 3600.0 / l.used_s).filter(|r| r.is_finite())
     }
 
     /// Las horas de uso que le quedan; cargando o dormido no se dice.
