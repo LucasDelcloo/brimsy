@@ -1210,11 +1210,6 @@ impl App {
         self.layout_surface();
     }
 
-    /// Dimensiona y coloca la ventana para el notch más grande que puede
-    /// mostrar: el modo Letras, o el planificador mientras está abierto o
-    /// encogiendo (`big_surface`, D62), más el rebote del muelle. El notch se
-    /// dibuja centrado en ella y siempre en el mismo sitio de la pantalla. Se
-    /// llama al principio de cada frame: si el tamaño no cambia, no hace nada.
     fn effective_offset(&self) -> f32 {
         self.offset_preview.unwrap_or(self.st.settings.notch_offset)
     }
@@ -1226,6 +1221,16 @@ impl App {
         notchi_core::placement::anchor_x(self.effective_offset(), mon_w_dp, closed.w, shoulder_for(closed.r))
     }
 
+    /// Centro horizontal local (dp) para un cuerpo `g`, incluyendo el
+    /// desplazamiento hacia dentro junto a un borde del monitor.
+    fn shifted_cx(&self, g: Geom) -> f32 {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let anchor = self.anchor_x_dp();
+        let clamped = notchi_core::placement::clamped_center_x(anchor, mon_w_dp, g.w, shoulder_for(g.r));
+        self.cx + (clamped - anchor)
+    }
+
     fn sync_island_shift(&mut self) {
         let s = self.gfx.scale();
         let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
@@ -1234,7 +1239,7 @@ impl App {
         let clamped = notchi_core::placement::clamped_center_x(anchor, mon_w_dp, tgt.w, shoulder_for(tgt.r));
         let desired_shift = clamped - anchor;
         if self.repositioning || self.offset_preview.is_some() {
-            self.island.snap_shift(0.0);
+            self.island.snap_shift(desired_shift);
         } else if (desired_shift - self.island.shift_target()).abs() > 0.05 {
             self.island.set_shift(desired_shift);
         }
@@ -1250,7 +1255,7 @@ impl App {
                 self.set_aside(false);
             }
             self.collapse();
-            self.island.snap_shift(0.0);
+            self.sync_island_shift();
         } else if self.drag_offset {
             self.drag_offset = false;
             unsafe {
@@ -1261,6 +1266,11 @@ impl App {
         self.request_frame();
     }
 
+    /// Dimensiona y coloca la ventana para el notch más grande que puede
+    /// mostrar: el modo Letras, o el planificador mientras está abierto o
+    /// encogiendo (`big_surface`, D62), más el rebote del muelle. El notch se
+    /// dibuja centrado en ella y siempre en el mismo sitio de la pantalla. Se
+    /// llama al principio de cada frame: si el tamaño no cambia, no hace nada.
     fn layout_surface(&mut self) {
         let s = self.gfx.scale();
         let mon_w = self.monitor.rect.right - self.monitor.rect.left;
@@ -3946,10 +3956,17 @@ impl App {
 
         let scale = self.gfx.scale();
         let (sw, sh) = (self.surface.w, self.surface.h);
-        let body = self.island.body_rect_at(self.cx);
-        let canvas_r = self.island.canvas_rect_at(self.cx);
         let geom = self.island.current();
         let shoulder = shoulder_for(geom.r);
+        // Acotar también el centro animado en vivo para que ni el rebote del
+        // muelle recorte las orejas o esquinas contra el borde del monitor.
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / scale;
+        let anchor = self.anchor_x_dp();
+        let live_x = anchor + self.island.shift();
+        let live_clamped = notchi_core::placement::clamped_center_x(live_x, mon_w_dp, geom.w, shoulder);
+        let draw_cx = self.cx + (live_clamped - live_x);
+        let body = self.island.body_rect_at(draw_cx);
+        let canvas_r = self.island.canvas_rect_at(draw_cx);
         let content_alpha = self.island.content_alpha();
         // Limpiar lo que el notch cubría el frame anterior y este.
         let canvas_px = px_rect(canvas_r, scale, 1, sw, sh);
@@ -4042,12 +4059,11 @@ impl App {
         // oscura (D133); sin cristal, el ahumado con la blanca.
         let frozen_shown = !glass_ready && self.gfx.has_frozen_glass(canvas_px);
         let dark_ink = ink_is_dark(self.glass_dark_ink, glass_ready, frozen_shown);
-        let active_look = match &self.skin {
+        self.gfx.set_look(match &self.skin {
             Some(skin) => skin.look(dark_ink),
             None if dark_ink => notchi_core::look::GLASS_LIGHT,
             None => self.own_look(),
-        };
-        self.gfx.set_look(active_look);
+        });
         // Un cambio de lado que espera: un frame cuando venza, no un ritmo.
         if let Some(due) = glass_flip_due {
             let ms = ((due - now) * 1000.0).ceil().max(1.0) as u32;
@@ -4066,164 +4082,161 @@ impl App {
                     // panel abierto. (El renderer GPU lo lleva en su máscara.)
                     canvas.fill_rect(canvas_r, Color::black(1.0 / 255.0));
                 }
-                {
-                    let canvas = &mut canvas;
-                    // Con el cristal listo, su textura; si no (otro estilo, o el
-                    // cristal sin copia ni sombreador), el cuerpo con el `Look` del
-                    // estilo: el Esmerilado y el Líquido se ven entonces como el
-                    // Ahumado, nunca en blanco (D113).
-                    // Escondido no queda nada, ni el borde. Sin la GPU, la franja del
-                    // puntero es parte de este dibujo: tan tenue que no se ve.
-                    let gone = body.h < 0.5;
-                    if gone && !canvas.on_gpu() {
-                        canvas.fill_rect(taking_rect(body), Color::black(1.0 / 255.0));
-                    }
-                    let glassy = if gone {
-                        true
-                    } else if glass_ready {
-                        canvas.glass(canvas_r)
+                // Con el cristal listo, su textura; si no (otro estilo, o el
+                // cristal sin copia ni sombreador), el cuerpo con el `Look` del
+                // estilo: el Esmerilado y el Líquido se ven entonces como el
+                // Ahumado, nunca en blanco (D113).
+                // Escondido no queda nada, ni el borde. Sin la GPU, la franja del
+                // puntero es parte de este dibujo: tan tenue que no se ve.
+                let gone = body.h < 0.5;
+                if gone && !canvas.on_gpu() {
+                    canvas.fill_rect(taking_rect(body), Color::black(1.0 / 255.0));
+                }
+                let glassy = if gone {
+                    true
+                } else if glass_ready {
+                    canvas.glass(canvas_r)
+                } else {
+                    canvas.frozen_glass(canvas_px)
+                };
+                if !glassy {
+                    let border = Some(if self.repositioning { palette::BLUE } else { canvas.look().border });
+                    canvas.notch(body, geom.r, shoulder, palette::ISLAND, border);
+                } else if self.repositioning {
+                    canvas.stroke_rrect(body.inset(0.75, 0.75), geom.r, palette::BLUE, 1.5);
+                }
+
+                // El contenido escala sobre el centro superior, de donde cuelga el notch.
+                let pivot = Point::new(body.center().x, body.y);
+                if morphing {
+                    canvas.clip(body);
+                    canvas.push_shape_mask(body, geom.r, shoulder);
+                }
+
+                // Contenido saliente: dispuesto a su tamaño (viejo), centrado,
+                // encogiendo con el contorno en vez de recortarse, y fundiéndose
+                // con un smoothstep. Una sola capa, así encoge como una imagen.
+                if let Some((m, t0, g, from)) = self.outgoing.clone() {
+                    if now - t0 >= OUTGOING_FADE {
+                        self.outgoing = None;
                     } else {
-                        canvas.frozen_glass(canvas_px)
-                    };
-                    if !glassy {
-                        let border = Some(if self.repositioning { palette::BLUE } else { canvas.look().border });
-                        canvas.notch(body, geom.r, shoulder, palette::ISLAND, border);
-                    } else if self.repositioning {
-                        canvas.stroke_rrect(body.inset(0.75, 0.75), geom.r, palette::BLUE, 1.5);
-                    }
-
-                    // El contenido escala sobre el centro superior, de donde cuelga el notch.
-                    let pivot = Point::new(body.center().x, body.y);
-                    if morphing {
-                        canvas.clip(body);
-                        canvas.push_shape_mask(body, geom.r, shoulder);
-                    }
-
-                    // Contenido saliente: dispuesto a su tamaño (viejo), centrado,
-                    // encogiendo con el contorno en vez de recortarse, y fundiéndose
-                    // con un smoothstep. Una sola capa, así encoge como una imagen.
-                    if let Some((m, t0, g, from)) = self.outgoing.clone() {
-                        if now - t0 >= OUTGOING_FADE {
-                            self.outgoing = None;
-                        } else {
-                            let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
-                            let alpha = from * outgoing_left(now - t0);
-                            let shrink = (geom.w / g.w.max(1.0)).clamp(GHOST_MIN_SCALE, 1.0);
-                            let xf = scale_about(pivot, shrink);
-                            let st = &mut self.st;
-                            canvas.layered(old_body, alpha, xf, |c| {
-                                let mut ghost_input = Input::default();
-                                let mut ghost_hits = Vec::new();
-                                let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                                draw_mode(&mut ghost, st, &m, old_body);
-                            });
-                        }
-                    }
-
-                    // El contenido entrante se asienta desde el borde mientras aparece,
-                    // como una capa, para que su texto no se re-hinte cada frame.
-                    let out = if let Some((old, g, s)) = self.slide.clone() {
                         let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
-                        let page_w = lay.w.max(g.w);
-                        let moved = |at: f32| windows::Foundation::Numerics::Matrix3x2::translation(at * page_w, 0.0);
-                        let (input, st) = (&mut self.input, &mut self.st);
-                        canvas.layered(old_body, 1.0, moved(s.outgoing(now)), |c| {
+                        let alpha = from * outgoing_left(now - t0);
+                        let shrink = (geom.w / g.w.max(1.0)).clamp(GHOST_MIN_SCALE, 1.0);
+                        let xf = scale_about(pivot, shrink);
+                        let st = &mut self.st;
+                        canvas.layered(old_body, alpha, xf, |c| {
                             let mut ghost_input = Input::default();
                             let mut ghost_hits = Vec::new();
                             let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                            match (&old, &mode) {
-                                (Mode::Open(p), Mode::Open(_)) => pages::draw(*p, &mut ghost, st, old_body),
-                                (Mode::Panel(k), Mode::Panel(_)) => pages::panels::draw(&mut ghost, st, old_body, *k),
-                                (Mode::Tour(s), Mode::Tour(_)) => pages::tour::draw_step(&mut ghost, st, old_body, *s),
-                                _ => draw_mode(&mut ghost, st, &old, old_body),
-                            }
+                            draw_mode(&mut ghost, st, &m, old_body);
                         });
-                        let to = moved(s.incoming(now));
-                        if let (Mode::Open(_), Mode::Open(p)) = (&old, &mode) {
-                            // La cabecera es la misma en las dos: se queda quieta
-                            // encima y solo se mueven las páginas.
-                            let page = canvas.layered(lay, 1.0, to, |c| {
-                                draw_with(c, input, &mut hits, now, |ui| pages::draw(*p, ui, st, lay))
-                            });
-                            let header = draw_with(canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay, false));
-                            both(page, header)
-                        } else if let (Mode::Panel(_), Mode::Panel(k)) = (&old, &mode) {
-                            let panel = canvas.layered(lay, 1.0, to, |c| {
-                                draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
-                            });
-                            let row = draw_with(canvas, input, &mut hits, now, |ui| {
-                                pages::header::draw_row(ui, st, lay);
-                                pages::header::panel_arrows(ui, st, lay, *k);
-                            });
-                            both(panel, row)
-                        } else if let (Mode::Tour(_), Mode::Tour(s)) = (&old, &mode) {
-                            let step = canvas.layered(lay, 1.0, to, |c| {
-                                draw_with(c, input, &mut hits, now, |ui| pages::tour::draw_step(ui, st, lay, *s))
-                            });
-                            let frame = draw_with(canvas, input, &mut hits, now, |ui| pages::tour::draw_frame(ui, st, lay));
-                            both(step, frame)
-                        } else {
-                            // Con la letra desplegada la cabecera va en otro sitio.
-                            canvas.layered(lay, 1.0, to, |c| draw_content(c, input, &mut hits, st, &mode, lay, now))
-                        }
-                    } else if content_alpha < 1.0 {
-                        let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
-                        let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
-                        let (input, st) = (&mut self.input, &mut self.st);
-                        let content = canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
-                            draw_content(c, input, &mut hits, st, &mode, lay, now)
-                        });
-                        if st.row_apart {
-                            let row = draw_with(canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
-                            both(content, row)
-                        } else {
-                            content
-                        }
-                    } else {
-                        draw_content(canvas, &mut self.input, &mut hits, &mut self.st, &mode, lay, now)
-                    };
-                    let out = match coach {
-                        Some((r, alpha, true)) => {
-                            let (input, st) = (&mut self.input, &mut self.st);
-                            pages::coach::tell(st, now);
-                            let mut strip = |c: &mut Canvas| {
-                                draw_with(c, input, &mut hits, now, |ui| {
-                                    pages::stage::draw(ui, st, lay, true);
-                                    pages::coach::draw(ui, st, r);
-                                })
-                            };
-                            let still = windows::Foundation::Numerics::Matrix3x2::identity();
-                            both(
-                                out,
-                                if alpha < 1.0 {
-                                    canvas.layered(union_rect(lay, r), alpha, still, strip)
-                                } else {
-                                    strip(canvas)
-                                },
-                            )
-                        }
-                        Some((r, alpha, false)) => {
-                            let st = &mut self.st;
-                            let still = windows::Foundation::Numerics::Matrix3x2::identity();
-                            canvas.layered(union_rect(lay, r), alpha, still, |c| {
-                                let mut ghost_input = Input::default();
-                                let mut ghost_hits = Vec::new();
-                                let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                                pages::stage::draw(&mut ghost, st, lay, false);
-                                pages::coach::draw(&mut ghost, st, r);
-                            });
-                            out
-                        }
-                        None => out,
-                    };
-                    wheel_left = self.input.wheel;
-                    if morphing {
-                        canvas.pop_shape_mask();
-                        canvas.unclip();
                     }
-                    drawn = true;
-                    out
                 }
+
+                // El contenido entrante se asienta desde el borde mientras aparece,
+                // como una capa, para que su texto no se re-hinte cada frame.
+                let out = if let Some((old, g, s)) = self.slide.clone() {
+                    let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
+                    let page_w = lay.w.max(g.w);
+                    let moved = |at: f32| windows::Foundation::Numerics::Matrix3x2::translation(at * page_w, 0.0);
+                    let (input, st) = (&mut self.input, &mut self.st);
+                    canvas.layered(old_body, 1.0, moved(s.outgoing(now)), |c| {
+                        let mut ghost_input = Input::default();
+                        let mut ghost_hits = Vec::new();
+                        let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
+                        match (&old, &mode) {
+                            (Mode::Open(p), Mode::Open(_)) => pages::draw(*p, &mut ghost, st, old_body),
+                            (Mode::Panel(k), Mode::Panel(_)) => pages::panels::draw(&mut ghost, st, old_body, *k),
+                            (Mode::Tour(s), Mode::Tour(_)) => pages::tour::draw_step(&mut ghost, st, old_body, *s),
+                            _ => draw_mode(&mut ghost, st, &old, old_body),
+                        }
+                    });
+                    let to = moved(s.incoming(now));
+                    if let (Mode::Open(_), Mode::Open(p)) = (&old, &mode) {
+                        // La cabecera es la misma en las dos: se queda quieta
+                        // encima y solo se mueven las páginas.
+                        let page = canvas.layered(lay, 1.0, to, |c| {
+                            draw_with(c, input, &mut hits, now, |ui| pages::draw(*p, ui, st, lay))
+                        });
+                        let header = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay, false));
+                        both(page, header)
+                    } else if let (Mode::Panel(_), Mode::Panel(k)) = (&old, &mode) {
+                        let panel = canvas.layered(lay, 1.0, to, |c| {
+                            draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
+                        });
+                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| {
+                            pages::header::draw_row(ui, st, lay);
+                            pages::header::panel_arrows(ui, st, lay, *k);
+                        });
+                        both(panel, row)
+                    } else if let (Mode::Tour(_), Mode::Tour(s)) = (&old, &mode) {
+                        let step = canvas.layered(lay, 1.0, to, |c| {
+                            draw_with(c, input, &mut hits, now, |ui| pages::tour::draw_step(ui, st, lay, *s))
+                        });
+                        let frame = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::tour::draw_frame(ui, st, lay));
+                        both(step, frame)
+                    } else {
+                        // Con la letra desplegada la cabecera va en otro sitio.
+                        canvas.layered(lay, 1.0, to, |c| draw_content(c, input, &mut hits, st, &mode, lay, now))
+                    }
+                } else if content_alpha < 1.0 {
+                    let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
+                    let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
+                    let (input, st) = (&mut self.input, &mut self.st);
+                    let content = canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
+                        draw_content(c, input, &mut hits, st, &mode, lay, now)
+                    });
+                    if st.row_apart {
+                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
+                        both(content, row)
+                    } else {
+                        content
+                    }
+                } else {
+                    draw_content(&mut canvas, &mut self.input, &mut hits, &mut self.st, &mode, lay, now)
+                };
+                let out = match coach {
+                    Some((r, alpha, true)) => {
+                        let (input, st) = (&mut self.input, &mut self.st);
+                        pages::coach::tell(st, now);
+                        let mut strip = |c: &mut Canvas| {
+                            draw_with(c, input, &mut hits, now, |ui| {
+                                pages::stage::draw(ui, st, lay, true);
+                                pages::coach::draw(ui, st, r);
+                            })
+                        };
+                        let still = windows::Foundation::Numerics::Matrix3x2::identity();
+                        both(
+                            out,
+                            if alpha < 1.0 {
+                                canvas.layered(union_rect(lay, r), alpha, still, strip)
+                            } else {
+                                strip(&mut canvas)
+                            },
+                        )
+                    }
+                    Some((r, alpha, false)) => {
+                        let st = &mut self.st;
+                        let still = windows::Foundation::Numerics::Matrix3x2::identity();
+                        canvas.layered(union_rect(lay, r), alpha, still, |c| {
+                            let mut ghost_input = Input::default();
+                            let mut ghost_hits = Vec::new();
+                            let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
+                            pages::stage::draw(&mut ghost, st, lay, false);
+                            pages::coach::draw(&mut ghost, st, r);
+                        });
+                        out
+                    }
+                    None => out,
+                };
+                wheel_left = self.input.wheel;
+                if morphing {
+                    canvas.pop_shape_mask();
+                    canvas.unclip();
+                }
+                drawn = true;
+                out
             }
             Err(e) => {
                 pwarn!("begin frame failed: {e}");
@@ -5347,7 +5360,8 @@ impl App {
         }
     }
 
-    /// Aparta el notch: se encoge a una raya y deja pasar los clics.
+    /// Aparta el notch: se cierra, se queda en una raya y los clics pasan a lo
+    /// que hay debajo. Al volver sale lo que esperaba.
     fn set_aside(&mut self, away: bool) {
         pinfo!("aside: {}", if away { "away" } else { "back" });
         let shown = !away && self.st.ui.tour.teaches_aside();
@@ -5356,7 +5370,8 @@ impl App {
         if away {
             self.collapse();
             let g = geom_for_mode(&self.wanted_mode(), &self.st, false);
-            self.aside_spot = Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h.max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0);
+            let cx = self.shifted_cx(g);
+            self.aside_spot = Rect::new(cx - g.w / 2.0, 0.0, g.w, g.h.max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0);
             self.hovering = false;
             self.input.mouse = None;
             self.want_side_button(false);
@@ -7119,7 +7134,8 @@ impl App {
     /// su modo objetivo con las orejas (D78).
     fn target_hover_rect(&self) -> Rect {
         let g = self.geom_for(&self.target_mode());
-        Rect::new(self.cx - g.w / 2.0, 0.0, g.w, (g.h + 2.0).max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0)
+        let cx = self.shifted_cx(g);
+        Rect::new(cx - g.w / 2.0, 0.0, g.w, (g.h + 2.0).max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0)
     }
 
     /// Pide `WM_MOUSELEAVE` cuando el puntero deje la ventana.
@@ -7151,8 +7167,9 @@ impl App {
     /// objetivo, no sobre el contorno que aún se anima (D78).
     fn cursor_on_target(&self) -> bool {
         let g = self.geom_for(&self.target_mode());
+        let cx = self.shifted_cx(g);
         self.cursor_dip()
-            .is_some_and(|p| taking_rect(Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h)).contains(p))
+            .is_some_and(|p| taking_rect(Rect::new(cx - g.w / 2.0, 0.0, g.w, g.h)).contains(p))
     }
 
     fn dismiss_peek(&mut self) {

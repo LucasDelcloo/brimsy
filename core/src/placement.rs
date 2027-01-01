@@ -8,6 +8,10 @@ pub const DEFAULT_OFFSET: f32 = 0.5;
 /// Margen magnético alrededor del centro al arrastrar (dp).
 pub const SNAP_CENTER_DP: f32 = 10.0;
 
+/// Aire mínimo entre las orejas del notch y el borde físico del monitor (dp),
+/// para que ni la oreja cóncava ni la esquina inferior se recorten en los extremos.
+pub const EDGE_PAD_DP: f32 = 4.0;
+
 /// Acota un desplazamiento guardado o arrastrado a `0.0..=1.0`, con `0.5` si no
 /// es finito.
 pub fn sanitize_offset(v: f32) -> f32 {
@@ -23,7 +27,7 @@ pub fn sanitize_offset(v: f32) -> f32 {
 /// el cuerpo cerrado y sus orejas cóncavas; con `0.5` devuelve siempre el
 /// centro exacto del monitor.
 pub fn anchor_x(offset: f32, mon_w_dp: f32, closed_w: f32, shoulder: f32) -> f32 {
-    let margin = (closed_w / 2.0 + shoulder).max(0.0);
+    let margin = (closed_w / 2.0 + shoulder + EDGE_PAD_DP).max(0.0);
     let span = mon_w_dp - 2.0 * margin;
     if span <= 0.0 {
         return mon_w_dp / 2.0;
@@ -42,7 +46,7 @@ pub fn offset_from_x(x_dp: f32, mon_w_dp: f32, closed_w: f32, shoulder: f32, sna
     if snap_center && (x_dp - mon_w_dp / 2.0).abs() <= SNAP_CENTER_DP {
         return DEFAULT_OFFSET;
     }
-    let margin = (closed_w / 2.0 + shoulder).max(0.0);
+    let margin = (closed_w / 2.0 + shoulder + EDGE_PAD_DP).max(0.0);
     let span = mon_w_dp - 2.0 * margin;
     if span <= 0.0 {
         return DEFAULT_OFFSET;
@@ -51,9 +55,9 @@ pub fn offset_from_x(x_dp: f32, mon_w_dp: f32, closed_w: f32, shoulder: f32, sna
 }
 
 /// Acota el centro horizontal deseado de un cuerpo de ancho `body_w` (más sus
-/// orejas `shoulder`) para que nunca se salga del monitor.
+/// orejas `shoulder` y el aire de borde) para que nunca se recorte contra el monitor.
 pub fn clamped_center_x(desired_x_dp: f32, mon_w_dp: f32, body_w: f32, shoulder: f32) -> f32 {
-    let margin = (body_w / 2.0 + shoulder).max(0.0);
+    let margin = (body_w / 2.0 + shoulder + EDGE_PAD_DP).max(0.0);
     if mon_w_dp <= 2.0 * margin {
         return mon_w_dp / 2.0;
     }
@@ -96,8 +100,8 @@ mod tests {
     fn offset_clamps_within_margins_and_roundtrips() {
         let left = anchor_x(0.0, 1920.0, 150.0, 10.0);
         let right = anchor_x(1.0, 1920.0, 150.0, 10.0);
-        assert_eq!(left, 85.0);
-        assert_eq!(right, 1835.0);
+        assert_eq!(left, 85.0 + EDGE_PAD_DP);
+        assert_eq!(right, 1835.0 - EDGE_PAD_DP);
         let x = anchor_x(0.25, 1920.0, 150.0, 10.0);
         let back = offset_from_x(x, 1920.0, 150.0, 10.0, false);
         assert!((back - 0.25).abs() < 1e-5);
@@ -112,10 +116,10 @@ mod tests {
 
     #[test]
     fn expanded_body_clamps_inside_monitor() {
-        let c = clamped_center_x(85.0, 1920.0, 420.0, 22.0);
-        assert_eq!(c, 232.0);
-        let c_right = clamped_center_x(1835.0, 1920.0, 420.0, 22.0);
-        assert_eq!(c_right, 1688.0);
+        let c = clamped_center_x(89.0, 1920.0, 420.0, 22.0);
+        assert_eq!(c, 232.0 + EDGE_PAD_DP);
+        let c_right = clamped_center_x(1831.0, 1920.0, 420.0, 22.0);
+        assert_eq!(c_right, 1688.0 - EDGE_PAD_DP);
     }
 
     #[test]

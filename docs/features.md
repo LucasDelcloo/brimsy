@@ -51,7 +51,7 @@ It is off until you want it. The switch is in Settings → Appearance → Taskba
 
 ## Place, keys and sound
 
-- **Place.** Any display, or the one where your mouse or your window is. The closed notch can shrink to a thin line, or hide.
+- **Place.** Any display, or the one where your mouse or your window is, and anywhere along its top edge (drag it into place or use the slider in Settings → Display). The closed notch can shrink to a thin line, or hide.
 - **Out of the way.** Hold **Shift** near it, or the mouse's forward button on it, and click what is underneath. Or lock it aside with the mouse's back button or a shortcut: it then moves away by itself whenever the pointer comes close. It hides during full-screen games, videos and presentations, and never takes the keyboard on its own.
 - **Keys.** Shortcuts for every page, the timer, a drink, a new task, the microphone and Do not disturb.
 - **Sound.** Five sets of alert sounds, or none.
