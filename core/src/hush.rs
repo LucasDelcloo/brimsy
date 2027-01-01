@@ -14,8 +14,11 @@ pub enum Caller {
     Programs,
     /// El PC: batería, red, aparatos, descargas y versiones nuevas.
     Pc,
-    /// Agua, tareas, Pomodoro y moverse: esperan, no se pierden.
+    /// Agua, tareas, citas y moverse: esperan, no se pierden.
     Reminders,
+    /// El fin de una fase del Pomodoro o del temporizador: lo puso en marcha el
+    /// usuario, a menudo justo para trabajar sin que lo molesten.
+    Clock,
 }
 
 /// A quién calla, y si lo que sí sale lo hace sin sonar.
@@ -32,6 +35,8 @@ pub struct Quiet {
     pub pc: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub reminders: bool,
+    #[serde(deserialize_with = "or_bool::<_, false>")]
+    pub clock: bool,
     #[serde(deserialize_with = "or_bool::<_, true>")]
     pub sounds: bool,
 }
@@ -44,6 +49,7 @@ impl Default for Quiet {
             programs: true,
             pc: true,
             reminders: true,
+            clock: false,
             sounds: true,
         }
     }
@@ -57,6 +63,7 @@ impl Quiet {
             Caller::Programs => self.programs,
             Caller::Pc => self.pc,
             Caller::Reminders => self.reminders,
+            Caller::Clock => self.clock,
         }
     }
 }
@@ -66,6 +73,7 @@ mod tests {
     use super::*;
     use crate::settings::Settings;
 
+    /// Los que calla de serie.
     const ALL: [Caller; 5] = [Caller::Helpers, Caller::Mascot, Caller::Programs, Caller::Pc, Caller::Reminders];
 
     #[test]
@@ -74,6 +82,9 @@ mod tests {
         assert!(ALL.iter().all(|c| !s.hushes(*c)) && !s.muted(), "apagado no calla a nadie");
         s.dnd = true;
         assert!(ALL.iter().all(|c| s.hushes(*c)) && s.muted());
+        assert!(!s.hushes(Caller::Clock), "el reloj lo puso el usuario");
+        s.dnd_holds.clock = true;
+        assert!(s.hushes(Caller::Clock));
         s.dnd_holds.programs = false;
         s.dnd_holds.sounds = false;
         assert!(ALL.iter().all(|c| s.hushes(*c) == (*c != Caller::Programs)) && !s.muted());

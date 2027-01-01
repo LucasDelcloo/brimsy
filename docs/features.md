@@ -31,7 +31,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
 
 Headphones, charger, low battery, a task that is due, your next appointment, a new screenshot, Internet lost and back, volume, brightness, the microphone, Caps Lock, Num Lock, airplane mode. Turn off the ones you don't want in Settings → Notifications and HUD.
 
-*Do not disturb* holds them back. You choose which ones, like on a phone.
+*Do not disturb* holds them back. You choose which ones, like on a phone. The end of a Pomodoro phase or a timer still comes through, without a sound, unless you hold it back too.
 
 Seeing things twice? The notch can show the notifications of your apps, so they no longer come out in the corner, and hide Windows' own volume and brightness bar. Click a notification and the thing itself opens: that screenshot, that mail. Both are off until you turn them on.
 

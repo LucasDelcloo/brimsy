@@ -31,7 +31,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
 
 Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una captura nueva, Internet perdido y recuperado, volumen, brillo, el micrófono, Bloq Mayús, Bloq Num, el modo avión. Apague los que no quiera en Configuración → Avisos y HUD.
 
-*No molestar* los retiene. Usted elige cuáles, como en un teléfono.
+*No molestar* los retiene. Usted elige cuáles, como en un teléfono. El final de una fase del Pomodoro o del temporizador sí sale, sin sonar, salvo que lo retenga también.
 
 ¿Lo ve todo dos veces? El notch puede enseñar los avisos de sus programas, que dejan de salir en la esquina, y quitar la barra de volumen y brillo de Windows. Pulse un aviso y se abre lo que cuenta: esa captura, ese correo. Ambas cosas están apagadas hasta que las encienda.
 

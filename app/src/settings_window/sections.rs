@@ -1303,7 +1303,7 @@ fn view_preview(ui: &mut Ui, r: Rect, view: notchi_core::settings::DeviceView) {
 /// A quién calla "No molestar", como en un teléfono.
 fn dnd_holds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, q: &mut notchi_core::hush::Quiet) {
     p.header(ui, ctl, t!("Mientras está puesto, calla", "While it's on, keep away"));
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 6]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 7]);
     let all = [
         (
             "set.dnd.helpers",
@@ -1342,10 +1342,16 @@ fn dnd_holds(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, q: &mut notchi_core::hus
             "set.dnd.reminders",
             t!("Recordatorios", "Reminders"),
             t!(
-                "Agua, tareas, Pomodoro y pausas; salen al quitarlo",
-                "Water, tasks, Pomodoro and breaks; they come out afterwards"
+                "Agua, tareas, citas y pausas; salen al quitarlo",
+                "Water, tasks, appointments and breaks; they come out afterwards"
             ),
             &mut q.reminders,
+        ),
+        (
+            "set.dnd.clock",
+            t!("Pomodoro y temporizador", "Pomodoro and timer"),
+            t!("El aviso de que se acabó el tiempo", "The notice that the time is up"),
+            &mut q.clock,
         ),
         (
             "set.dnd.sounds",

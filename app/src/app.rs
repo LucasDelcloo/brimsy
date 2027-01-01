@@ -4415,12 +4415,13 @@ impl App {
     /// (abiertas y con el mismo momento; D76), después el agua si aún hace falta
     /// (D75).
     fn show_next_alert(&mut self) {
+        // Lo que tapó otro aviso; con su opción apagada, ya no sale. Antes que los
+        // recordatorios, que "No molestar" puede callar sin callarlo a él.
+        if !self.must_wait(Caller::Clock) && self.release_pomodoro() && self.peek.is_some() {
+            return;
+        }
         if self.must_wait(Caller::Reminders) {
             return self.show_late();
-        }
-        // Lo que tapó otro aviso; con su opción apagada, ya no sale.
-        if self.release_pomodoro() && self.peek.is_some() {
-            return;
         }
         if self.check_appointments() {
             return;
@@ -4986,7 +4987,7 @@ impl App {
     /// El fin de fase, o el del temporizador suelto, que esperaba a que se
     /// pudiera avisar. Devuelve si avisa ahora.
     fn release_pomodoro(&mut self) -> bool {
-        if self.fullscreen || self.st.settings.hushes(Caller::Reminders) {
+        if self.fullscreen || self.st.settings.hushes(Caller::Clock) {
             return false;
         }
         // Si entretanto se volvió a poner en marcha, ya no hay nada que decir.
@@ -7086,7 +7087,7 @@ impl App {
             e.next,
             if e.auto_started { "started" } else { "waiting" }
         );
-        match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Reminders)) {
+        match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Clock)) {
             // Los dos a la vez: un solo aviso, el del temporizador.
             PomodoroAction::Alert if rang => {}
             PomodoroAction::Alert => self.pomodoro_alert(true),
@@ -7107,7 +7108,7 @@ impl App {
             return false;
         }
         pinfo!("timer: ended");
-        match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Reminders)) {
+        match pomodoro_on_phase_end(self.fullscreen || self.st.settings.hushes(Caller::Clock)) {
             PomodoroAction::Alert => {
                 self.timer_alert(true);
                 true
@@ -8068,9 +8069,8 @@ fn is_reminder(kind: &PeekKind) -> bool {
 fn caller_of(kind: &PeekKind) -> Option<Caller> {
     Some(match kind {
         PeekKind::Snip | PeekKind::Zip { .. } | PeekKind::TaskTold { .. } => return None,
-        PeekKind::Water | PeekKind::Task(_) | PeekKind::PhaseOver | PeekKind::TimerOver | PeekKind::Appointment(_) | PeekKind::Move => {
-            Caller::Reminders
-        }
+        PeekKind::Water | PeekKind::Task(_) | PeekKind::Appointment(_) | PeekKind::Move => Caller::Reminders,
+        PeekKind::PhaseOver | PeekKind::TimerOver => Caller::Clock,
         PeekKind::Agent(_) => Caller::Helpers,
         PeekKind::Note(n) => note_caller(n),
         PeekKind::Charger { .. }
@@ -8721,6 +8721,8 @@ mod tests {
         // Un recorte lo hace el usuario: nunca se calla.
         assert_eq!(caller_of(&PeekKind::Snip), None);
         assert_eq!(caller_of(&PeekKind::Task(1)), Some(Caller::Reminders));
+        assert_eq!(caller_of(&PeekKind::PhaseOver), Some(Caller::Clock));
+        assert_eq!(caller_of(&PeekKind::TimerOver), Some(Caller::Clock));
         assert_eq!(
             caller_of(&PeekKind::Charger {
                 charging: true,
