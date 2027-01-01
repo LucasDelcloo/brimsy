@@ -33,7 +33,7 @@ const MENU_ITEM_H: f32 = 32.0;
 /// Radio de los botones y las listas (Fluent).
 const BTN_R: f32 = 4.0;
 /// Alto de los botones, las listas y el contador.
-const BTN_H: f32 = 32.0;
+pub(super) const BTN_H: f32 = 32.0;
 /// Lo que dice el interruptor a su izquierda.
 const ON: Text = Text::new("Activado", "On");
 const OFF: Text = Text::new("Desactivado", "Off");
@@ -137,6 +137,8 @@ pub struct Ctl {
     /// La página de la que se vuelve a la lista: con el teclado, el foco cae
     /// en su fila.
     pub left: Option<Section>,
+    /// El foco acaba de caer en esa fila: el panel va hasta ella.
+    pub landed: bool,
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
     off: Option<Off>,
     /// El control con el foco del teclado, por su orden en el fotograma.

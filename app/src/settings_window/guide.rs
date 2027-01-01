@@ -440,6 +440,12 @@ impl Coach {
             Step::Search if self.guide.praising() => None,
             Step::Search if seen.results => hit(wid_n("set.search.item", 0)),
             Step::Search => hit(wid("set.search")),
+            // Si una fila de la lista se abrió, el aro señala cómo volver:
+            // «‹ Páginas» o, si ya quedó arriba, su entrada en la columna.
+            Step::Pages if sidebar::back_of(seen.section).is_some() => {
+                let back = hit(wid_n("set.back", seen.section as u64)).filter(whole);
+                back.or_else(|| hit(wid_n("set.group", sidebar::group_of(Section::Pages) as u64)))
+            }
             step @ (Step::Look | Step::Pages | Step::Row | Step::Mascot | Step::Quiet | Step::Keys) => shown(ui, step, seen).filter(whole),
             Step::End => sidebar::page_of(seen.section)
                 .iter()
@@ -811,6 +817,7 @@ mod tests {
             };
             let guided = self.coach.draw(&mut ui, &mut self.ctl, &seen);
             self.ctl.finish(&mut ui);
+            let opened = self.ctl.go.take();
             drop(canvas);
             self.gfx.end().unwrap();
             self.input.end_frame();
@@ -829,6 +836,9 @@ mod tests {
                 None => {}
             }
             self.section = go.unwrap_or(self.section);
+            if let Some(to) = opened {
+                (self.section, self.scroll) = (to, 0.0);
+            }
         }
 
         /// Deja pasar `secs`, fotograma a fotograma.
@@ -924,6 +934,24 @@ mod tests {
             assert!(w.coach.leaving && w.coach.wait(w.now).is_none());
             w.wait(0.3);
             assert!(w.coach.gone(w.now));
+        }
+    }
+
+    #[test]
+    fn opening_a_page_on_its_step_points_the_way_back() {
+        for size in [SIZE, MIN] {
+            let mut w = World::new(Step::Pages, size);
+            w.wait(0.7);
+            let row = w.ring().expect("la primera fila");
+            w.click(Point::new(row.x + row.w * 0.4, row.center().y));
+            w.wait(0.7);
+            assert!(sidebar::back_of(w.section).is_some());
+            let back = w.ring().expect("cómo volver");
+            assert!(back.x > SIDEBAR_W && back.y < row.y);
+            w.click(back.center());
+            w.wait(0.7);
+            assert_eq!((w.section, w.coach.guide.step()), (Section::Pages, Step::Pages));
+            assert!(w.ring().is_some_and(|r| r.w > back.w), "otra vez la fila");
         }
     }
 

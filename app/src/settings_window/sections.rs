@@ -57,6 +57,8 @@ const TILES_H: f32 = 98.0;
 const LISTEN_H: f32 = 86.0;
 /// Donde empieza la primera tarjeta, bajo el título de la sección.
 const TOP: f32 = 84.0;
+/// Donde empieza el título.
+pub(super) const TITLE_Y: f32 = 26.0;
 
 /// El panel derecho mientras se dibuja: su borde izquierdo, su ancho y por
 /// dónde va (ya con el desplazamiento restado).
@@ -262,9 +264,10 @@ pub fn draw(
     let c = ctl.c();
     let mut s = settings.clone();
     let title = TextStyle::new(28.0).weight(Weight::Semibold).color(c.text);
+    let drop = super::sidebar::head_drop(section);
     ui.c.text(
         super::sidebar::label(section),
-        Rect::new(area.x + PAD, 26.0 - scroll, area.w - 2.0 * PAD, 40.0),
+        Rect::new(area.x + PAD, TITLE_Y + drop - scroll, area.w - 2.0 * PAD, 40.0),
         &title,
     );
     if let Some(group) = super::sidebar::parent(section) {
@@ -274,14 +277,14 @@ pub fn draw(
     let mut p = Panel {
         x: area.x,
         w: area.w,
-        y: TOP - scroll,
+        y: TOP + drop - scroll,
         after_card: false,
     };
     if let Some(list) = super::sidebar::back_of(section) {
         back_link(ui, ctl, area, scroll, section, list);
     }
     if page_kind(section).is_some_and(|k| !crate::pages::page_on(k, &s.pages)) {
-        page_off(ui, ctl, &mut p);
+        page_off(ui, ctl, &mut p, section);
     }
     match section {
         Section::General => general::general(ui, ctl, &mut p, &mut s),
@@ -340,7 +343,7 @@ fn back_link(ui: &mut Ui, ctl: &mut Ctl, area: Rect, scroll: f32, from: Section,
     let st = TextStyle::new(14.0).color(ctl.c().text);
     // Tan ancho como pide el botón, para que quede a la izquierda.
     let w = (ui.c.measure(&label, &st, area.w).0 + 24.0).max(80.0);
-    let slot = Rect::new(area.x + PAD, 2.0 - scroll, w, 32.0);
+    let slot = Rect::new(area.x + PAD, super::sidebar::BACK_Y - scroll, w, super::controls::BTN_H);
     if link_button(ui, ctl, wid_n("set.back", from as u64), slot, &label) {
         ctl.left = Some(from);
         ctl.go = Some(list);
@@ -349,16 +352,22 @@ fn back_link(ui: &mut Ui, ctl: &mut Ctl, area: Rect, scroll: f32, from: Section,
 
 /// Arriba de una página apagada: que lo está, y por dónde se enciende. No se
 /// apunta para el buscador.
-fn page_off(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
+fn page_off(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, section: Section) {
     let c = ctl.c();
-    let r = p.free_card(ui, ctl, notchi_core::settings_layout::ROW_H);
     let text = t!("Esta página está apagada", "This page is off");
-    let room = Rect::new(r.x + 18.0, r.y, r.w - 54.0 - LINK_W, r.h);
-    ui.c.text(text, room, &TextStyle::new(14.0).color(c.text));
-    let slot = Rect::new(r.right() - LINK_W - 18.0, r.y, LINK_W, r.h);
     let label = t!("Encender en Páginas", "Turn on in Pages");
+    // El botón pide lo suyo; el texto, lo que queda, en las líneas que haga
+    // falta.
+    let st = TextStyle::new(14.0).color(c.text).wrap();
+    let button = (ui.c.measure(label, &st, LINK_W).0 + 24.0).clamp(80.0, LINK_W);
+    let room = p.w - 2.0 * PAD - 18.0 - 12.0 - button - 18.0;
+    let h = ui.c.measure(text, &st, room).1;
+    let r = p.free_card(ui, ctl, notchi_core::settings_layout::ROW_H.max(h + 16.0));
+    ui.c.text(text, Rect::new(r.x + 18.0, r.y, room, r.h), &st);
+    let slot = Rect::new(r.right() - button - 18.0, r.y, button, r.h);
     if link_button(ui, ctl, wid_n("set.page.off", ctl.place), slot, label) {
-        ctl.left = None;
+        // Con el teclado, el foco cae en la fila de esta página.
+        ctl.left = Some(section);
         ctl.go = Some(Section::Pages);
     }
 }
@@ -1118,6 +1127,7 @@ fn opens(ui: &mut Ui, ctl: &mut Ctl, r: Rect, title: &str, to: Section, clicked:
         ctl.left = None;
         if ctl.focus.is_some() {
             ctl.focus = Some(ctl.drawn());
+            ctl.landed = true;
         }
     }
     let (_, key) = ctl.focus(r, notchi_core::settings_layout::CARD_R);

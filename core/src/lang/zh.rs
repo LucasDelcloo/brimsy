@@ -79,7 +79,7 @@ pub static TABLE: &[Entry] = &[
     ("visto hace {} min", "seen {} min ago", "{} 分钟前看到"),
     ("visto hace {} h", "seen {} h ago", "{} 小时前看到"),
     ("No hay dispositivos con batería conectados", "No devices with a battery connected", "没有连接带电池的设备"),
-    ("Active la lectura de la batería en Configuración > Dispositivos", "Turn on battery reading in Settings > Devices", "在设置 > 设备中开启电池读取"),
+    ("Active la lectura de la batería en Configuración > Páginas > Dispositivos", "Turn on battery reading in Settings > Pages > Devices", "在设置 > 页面 > 设备中开启电池读取"),
     // pages/lyrics.rs
     ("Buscando la letra…", "Looking for lyrics…", "正在查找歌词…"),
     ("No hay letra para esta canción", "No lyrics for this song", "这首歌没有歌词"),

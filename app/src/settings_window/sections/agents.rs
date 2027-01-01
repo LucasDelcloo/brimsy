@@ -200,7 +200,7 @@ fn none_yet(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     p.note(ui, ctl, text);
 }
 
-/// La página Agentes del notch: si está, y qué enseña de cada uno.
+/// La página Agentes del notch: qué enseña de cada uno.
 pub(super) fn agent_page(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     use notchi_core::agent_hooks::Helper;
     p.note(ui, ctl, t!("Cada ayudante conectado tiene su sitio, con su propia mascota haciendo lo que él hace. Con varios, un clic en uno lo enseña entero.", "Every connected helper has its place, with its own mascot doing what it does. With several, click one to see all of it."));

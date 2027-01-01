@@ -90,7 +90,7 @@ pub static TABLE: &[Entry] = &[
     ("visto hace {} min", "seen {} min ago", "vu il y a {} min"),
     ("visto hace {} h", "seen {} h ago", "vu il y a {} h"),
     ("No hay dispositivos con batería conectados", "No devices with a battery connected", "Aucun appareil sur batterie connecté"),
-    ("Active la lectura de la batería en Configuración > Dispositivos", "Turn on battery reading in Settings > Devices", "Activez la lecture de batterie dans Paramètres > Appareils"),
+    ("Active la lectura de la batería en Configuración > Páginas > Dispositivos", "Turn on battery reading in Settings > Pages > Devices", "Activez la lecture de batterie dans Paramètres > Pages > Appareils"),
     // pages/lyrics.rs
     ("Buscando la letra…", "Looking for lyrics…", "Recherche des paroles…"),
     ("No hay letra para esta canción", "No lyrics for this song", "Aucune parole pour ce titre"),

@@ -88,7 +88,7 @@ pub static TABLE: &[Entry] = &[
     ("visto hace {} min", "seen {} min ago", "{} min geleden gezien"),
     ("visto hace {} h", "seen {} h ago", "{} u geleden gezien"),
     ("No hay dispositivos con batería conectados", "No devices with a battery connected", "Geen apparaten met accu verbonden"),
-    ("Active la lectura de la batería en Configuración > Dispositivos", "Turn on battery reading in Settings > Devices", "Zet accu uitlezen aan in Instellingen > Apparaten"),
+    ("Active la lectura de la batería en Configuración > Páginas > Dispositivos", "Turn on battery reading in Settings > Pages > Devices", "Zet accu uitlezen aan in Instellingen > Pagina’s > Apparaten"),
     // pages/lyrics.rs
     ("Buscando la letra…", "Looking for lyrics…", "Songtekst zoeken…"),
     ("No hay letra para esta canción", "No lyrics for this song", "Geen songtekst voor dit nummer"),

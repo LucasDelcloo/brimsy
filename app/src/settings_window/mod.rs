@@ -326,6 +326,8 @@ pub struct SettingsWindow {
     /// antes de dibujar (D117).
     content_h: f32,
     bar: ScrollBar,
+    /// Por dónde iba la lista de Páginas al abrir una de las suyas.
+    list_scroll: f32,
     /// Hacia dónde se desliza: la sección, y cuánto más abajo de su título.
     going: Option<(Section, f32, Glide)>,
     /// El primer control de `section`, por su orden en la página.
@@ -396,6 +398,7 @@ impl SettingsWindow {
             settling: false,
             preview: None,
             scroll: 0.0,
+            list_scroll: 0.0,
             content_h: 0.0,
             bar: Default::default(),
             going: None,
@@ -1002,10 +1005,13 @@ impl SettingsWindow {
     }
 
     /// La página va a `to`, `below` más abajo de su título: en la misma, desde
-    /// donde esté; en otra, desde lo alto.
+    /// donde esté; en otra, desde lo alto, salvo al volver a la lista.
     fn go_to(&mut self, to: Section, below: f32) {
+        let mut stays = false;
         if sidebar::page_of(to) != sidebar::page_of(self.section) {
-            self.scroll = 0.0;
+            self.scroll = sidebar::turn(self.section, to, self.scroll, &mut self.list_scroll);
+            // De vuelta donde se estaba, no hay adonde deslizarse.
+            stays = self.scroll > 0.0 && below == 0.0;
             self.content_h = 0.0;
             self.going = None;
         }
@@ -1013,7 +1019,7 @@ impl SettingsWindow {
         self.ctl.close_menu();
         // Si ya se deslizaba, sigue con la velocidad que lleva.
         let glide = self.going.map_or(Glide::new(crate::clock::mono()), |(_, _, g)| g);
-        self.going = Some((to, below, glide));
+        self.going = (!stays).then_some((to, below, glide));
     }
 
     /// Lleva a lo de la página Agentes.
@@ -1200,7 +1206,7 @@ impl SettingsWindow {
                 self.preview = self.ctl.preview.take();
                 // Si el foco del teclado cayó fuera de la vista, el panel baja o sube hasta él.
                 let mut before = self.scroll;
-                if std::mem::take(&mut self.focus_moved) {
+                if std::mem::take(&mut self.focus_moved) | std::mem::take(&mut self.ctl.landed) {
                     // Los botones de la guía están siempre a la vista.
                     let page = self.ctl.focus.is_some_and(|i| i < in_page);
                     if let Some(f) = self.ctl.focus_rect.filter(|_| page) {

@@ -56,6 +56,32 @@ pub fn back_of(s: Section) -> Option<Section> {
     SUBPAGES.contains(&s).then_some(Section::Pages)
 }
 
+/// Por dónde queda la página al pasar de `from` a `to`, que no comparten
+/// página: desde lo alto, salvo al volver a la lista, que sigue donde se dejó
+/// (`kept`).
+pub fn turn(from: Section, to: Section, scroll: f32, kept: &mut f32) -> f32 {
+    if back_of(from) == Some(to) {
+        return *kept;
+    }
+    // Entre una página y otra de la lista, lo guardado sigue valiendo.
+    if back_of(from).is_none() && back_of(to).is_some() {
+        *kept = if back_of(to) == Some(from) { scroll } else { 0.0 };
+    }
+    0.0
+}
+
+/// Dónde empieza «‹ Páginas» en una de las páginas.
+pub const BACK_Y: f32 = 6.0;
+
+/// Cuánto baja la cabecera de `s` para dejarle sitio encima a «‹ Páginas».
+pub fn head_drop(s: Section) -> f32 {
+    if back_of(s).is_some() {
+        16.0
+    } else {
+        0.0
+    }
+}
+
 /// Los grupos desplegados (un bit cada uno), mientras Notchi siga en marcha:
 /// la ventana se rehace cada vez que se abre.
 static OPEN: AtomicU8 = AtomicU8::new(1);
@@ -361,5 +387,26 @@ mod tests {
         assert_eq!(page_of(Section::Pages), [Section::Pages]);
         assert_eq!(back_of(Section::Pages), None);
         assert_eq!(back_of(Section::News), None);
+    }
+
+    #[test]
+    fn going_back_finds_the_list_where_it_was_left() {
+        let mut kept = 0.0;
+        assert_eq!(turn(Section::Pages, Section::Water, 180.0, &mut kept), 0.0);
+        assert_eq!(turn(Section::Water, Section::Shelf, 40.0, &mut kept), 0.0);
+        assert_eq!(turn(Section::Shelf, Section::Pages, 25.0, &mut kept), 180.0);
+        // Abierta desde otra parte, no hay sitio al que volver.
+        assert_eq!(turn(Section::General, Section::Water, 90.0, &mut kept), 0.0);
+        assert_eq!(turn(Section::Water, Section::Pages, 25.0, &mut kept), 0.0);
+        assert_eq!(turn(Section::Pages, Section::General, 180.0, &mut kept), 0.0);
+    }
+
+    #[test]
+    fn the_back_button_sits_above_the_title() {
+        use super::super::controls::BTN_H;
+        for s in SUBPAGES {
+            assert!(BACK_Y + BTN_H <= super::super::sections::TITLE_Y + head_drop(s), "{s:?}");
+        }
+        assert_eq!(head_drop(Section::Pages), 0.0);
     }
 }
