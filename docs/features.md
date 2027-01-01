@@ -15,7 +15,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
 - **Shelf.** Start dragging a file and the notch comes out to catch it. Drag files out again anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.
 - **Clipboard.** Recent texts, and your screenshots and images as small pictures. Pin them, or drag several out at once. Type to find a text, or copy the text out of a picture. What password managers mark as private is never saved.
 - **Tasks and planner.** Type one and press Enter. In the planner, drag tasks between days and give them a time, a note, a colour list or a repeat.
-- **Devices.** The batteries of your Bluetooth headphones and mice, Xbox controllers and many wireless devices with their own receiver. Click one for more about it, or to disconnect Bluetooth audio. It is off until you turn it on.
+- **Devices.** The batteries of your Bluetooth headphones and mice, Xbox controllers and many wireless devices with their own receiver. It says which ones sleep and, once measured, about how many hours are left. Mice, keyboards, headphones and controllers without a battery to read are listed too. Click one for more about it, or to disconnect Bluetooth audio. It is off until you turn it on.
 - **Agents.** What your AI helpers are doing and how full they are. In the closed notch they stand to the right of the song, instead of hiding it. See [AI helpers](ai-helpers.md).
 
 <table>

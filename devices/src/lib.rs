@@ -38,6 +38,9 @@ pub use poller::{Extra, Poller};
 /// How a mouse is called when its receiver does not say the model.
 #[cfg(windows)]
 pub use providers::xctech::UNNAMED as UNNAMED_MOUSE;
+/// Whether that receiver is asked if its mouse is there: silent, it stands alone.
+#[cfg(windows)]
+pub use providers::xctech::is_receiver as tells_who_is_there;
 
 /// What a device is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

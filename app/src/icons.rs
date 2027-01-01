@@ -108,6 +108,8 @@ pub enum Icon {
     Shield,
     Wired,
     Eject,
+    /// Un conector: lo enchufado por USB.
+    Usb,
     /// "No molestar".
     Moon,
     MoonFill,
@@ -381,6 +383,7 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M15 20l3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z"),
             s("M6 8v1.5M10 8v1.5M14 8v1.5M18 8v1.5"),
         ],
+        Usb => p![s("M5 10h14v5.5a4.5 4.5 0 0 1-4.5 4.5h-5A4.5 4.5 0 0 1 5 15.5z"), s("M7.5 10V4h9v6M10.5 6.8v.4M13.5 6.8v.4M12 20v2.5")],
         Eject => p![s("M12 5l7.5 9h-15z"), s("M4.5 18.5h15")],
         Bell => p![s("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"), s("M10 20.5a2 2 0 0 0 4 0")],
         Face => p![
@@ -422,6 +425,7 @@ mod tests {
         Icon::Play,
         Icon::Pencil,
         Icon::Leaf,
+        Icon::Usb,
         Icon::Moon,
         Icon::MoonFill,
         Icon::Mic,

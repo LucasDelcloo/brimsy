@@ -85,9 +85,10 @@ impl DeviceBook {
         v
     }
 
-    /// Los `max` primeros de `visible` y cuántos sobran ("+N").
+    /// Los `max` primeros de `visible` con batería y cuántos sobran ("+N").
     pub fn bar(&self, hidden: &[String], max: usize) -> (Vec<Device>, usize) {
         let mut v = self.visible(hidden);
+        v.retain(|d| d.battery.is_some());
         let rest = v.len().saturating_sub(max);
         v.truncate(max);
         (v, rest)
@@ -230,7 +231,7 @@ mod tests {
         assert_eq!(pcts(&b.visible(&[])), vec![Some(10), Some(50), Some(80), None]);
         let (shown, rest) = b.bar(&[], 2);
         assert_eq!(pcts(&shown), vec![Some(10), Some(50)]);
-        assert_eq!(rest, 2);
+        assert_eq!(rest, 1, "sin batería no hay nada que enseñar en la barra");
     }
 
     #[test]

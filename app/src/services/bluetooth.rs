@@ -818,12 +818,13 @@ impl Worker {
     }
 
     /// Lee la batería de los conectados (con los plazos de siempre) y manda
-    /// lo que cambió; los que se fueron, `DeviceGone`. La próxima ronda, en
+    /// lo que cambió, también los que no la dicen si se sabe qué son; los que se fueron, `DeviceGone`. La próxima ronda, en
     /// `POLL_EVERY_S` si queda alguno conectado (spec de dispositivos, 5.3).
     fn battery_round(&mut self, now: Instant) {
-        use notchi_core::devices::{Battery, DeviceReading, Link, Source, Via};
+        use notchi_core::devices::{Battery, DeviceKind, DeviceReading, Link, Source, Via};
         let connected: Vec<String> = self.devices.iter().filter(|(_, d)| d.connected()).map(|(k, _)| k.clone()).collect();
         let mut seen = Vec::new();
+        let mut any = false;
         for key in &connected {
             let Some(dev) = self.devices.get(key) else { continue };
             let snap = Snapshot {
@@ -836,16 +837,17 @@ impl Worker {
             if audio.is_some() {
                 dev.audio = audio;
             }
-            let Some(pct) = battery else { continue };
+            let kind = kind_from_hints(&dev.endpoints).unwrap_or_else(|| kind_from(audio.unwrap_or(false), &dev.name));
+            any |= battery.is_some();
+            if battery.is_none() && kind == DeviceKind::Other {
+                continue;
+            }
             let r = DeviceReading {
                 id: device_id(key, dev.container),
                 source: Source::Bluetooth,
                 name: dev.name.clone(),
-                kind: kind_from_hints(&dev.endpoints).unwrap_or_else(|| kind_from(audio.unwrap_or(false), &dev.name)),
-                battery: Some(Battery {
-                    percent: pct,
-                    charging: None,
-                }),
+                kind,
+                battery: battery.map(|percent| Battery { percent, charging: None }),
                 parts: Default::default(),
                 asleep: false,
                 link: Link {
@@ -875,7 +877,7 @@ impl Worker {
         }
         let poll = Duration::from_secs_f64(notchi_core::devices::schedule::POLL_EVERY_S);
         // Solo si alguno da batería: si no, hasta que se conecte otro.
-        self.battery_due = (!seen.is_empty()).then(|| now + poll);
+        self.battery_due = any.then(|| now + poll);
     }
 }
 

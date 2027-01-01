@@ -1140,7 +1140,7 @@ fn grip(ui: &mut Ui, r: Rect, ink: Color) {
 /// Ajustes > Dispositivos (spec de dispositivos, 6.3).
 fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, list: &[notchi_core::devices::Device]) {
     use notchi_core::settings::DeviceView;
-    let more = [t!("Ratones, teclados, auriculares y mandos, por Bluetooth o con su propio receptor. Brimsy solo les pregunta cuánta batería les queda, y nada sale del PC. No todos lo dicen: los que callan no salen aquí.", "Mice, keyboards, headphones and controllers, over Bluetooth or with their own receiver. Brimsy only asks how much battery they have left, and nothing leaves your PC. Not every device tells: the ones that don't are not listed here.")];
+    let more = [t!("Ratones, teclados, auriculares y mandos, por Bluetooth o con su propio receptor. Brimsy solo les pregunta cuánta batería les queda, y nada sale del PC. No todos lo dicen: los que callan salen sin batería. Cuando ha medido lo que gasta uno, dice también las horas que le quedan.", "Mice, keyboards, headphones and controllers, over Bluetooth or with their own receiver. Brimsy only asks how much battery they have left, and nothing leaves your PC. Not every device tells: the ones that don't are listed without a battery. Once it has measured how fast one runs down, it also says how many hours are left.")];
     let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
     let green = Color::hex(0x30D158);
     switch_row(

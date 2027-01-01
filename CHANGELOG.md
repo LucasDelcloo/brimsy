@@ -4,6 +4,11 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ## Unreleased
 
+### New
+- The Devices page also shows mice, keyboards, headphones and controllers that don't tell their battery, such as a wired one, with how they are connected. They come after the others, and stay out of the top of the notch and the battery panel.
+- A device that sleeps says so on that page, with a moon next to its last known battery.
+- Once Brimsy has measured how fast a device runs down, the page says about how many hours of use are left. Click the device to see how much it uses per hour.
+
 ### Changed
 - On a new install, Windows' own volume and brightness bar stays away from the start, so you no longer see two. If you already use Brimsy, your choice stays as it is: *Hide Windows' volume bar*, under *Volume and keys* in Settings.
 

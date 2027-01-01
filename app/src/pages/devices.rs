@@ -1,5 +1,6 @@
 //! La página Dispositivos (spec de dispositivos, 6.2): cada uno con su icono,
-//! su nombre y su batería, de menos a más. En casillas o en una lista; un clic
+//! su nombre y su batería, de menos a más, y al final los que no la dicen, con
+//! cómo están conectados. Bajo la batería, si duerme o lo que le queda. En casillas o en una lista; un clic
 //! en uno enseña lo demás que se sabe de él y lo que se puede hacer.
 
 use crate::battery;
@@ -8,6 +9,7 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_in, PillStyle, Ui};
+use notchi_core::devices::drain::round_hours;
 use notchi_core::devices::{Device, Parts, Source, Via};
 use notchi_core::fade::Fade;
 use notchi_core::geom::{palette, Color, Point, Rect};
@@ -15,7 +17,7 @@ use notchi_core::i18n::Text;
 use notchi_core::settings::{BatteryStyle, DeviceView};
 use notchi_core::{t, tf};
 
-const EMPTY: Text = Text::new("No hay dispositivos con batería conectados", "No devices with a battery connected");
+const EMPTY: Text = Text::new("No hay dispositivos conectados", "No devices connected");
 const OFF: Text = Text::new(
     "Active la lectura de la batería en Configuración > Dispositivos",
     "Turn on battery reading in Settings > Devices",
@@ -80,10 +82,64 @@ pub fn via_text(d: &Device) -> Option<&'static str> {
     match (d.link.via, d.source) {
         (Some(Via::Receiver), _) => Some(t!("Receptor inalámbrico", "Wireless receiver")),
         (Some(Via::Cable), _) => Some(t!("Por cable", "On its cable")),
+        (Some(Via::Usb), _) => Some("USB"),
         (Some(Via::Bluetooth), _) | (None, Source::Bluetooth) => Some("Bluetooth"),
         (None, Source::Gamepad) => Some("Xbox"),
         (None, _) => None,
     }
+}
+
+/// Lo mismo, donde no cabe más que una palabra.
+fn via_short(d: &Device) -> Option<&'static str> {
+    match d.link.via {
+        Some(Via::Receiver) => Some(t!("Receptor", "Receiver")),
+        _ => via_text(d),
+    }
+}
+
+/// Lo que va bajo la batería de uno, si hay algo que decir.
+#[derive(Clone, Debug, PartialEq)]
+enum Note {
+    Asleep,
+    /// Las horas de uso que le quedan.
+    Left(u32),
+    /// No dice su batería: por dónde llega.
+    Via(&'static str),
+}
+
+impl Note {
+    fn of(d: &Device, st: &AppState) -> Option<Note> {
+        if d.asleep {
+            return Some(Note::Asleep);
+        }
+        if d.battery.is_none() {
+            return via_short(d).map(Note::Via);
+        }
+        st.store.drain.hours_left(d).map(|h| Note::Left(round_hours(h)))
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Note::Asleep => t!("En reposo", "Asleep").into(),
+            Note::Left(0) => t!("Menos de 1 h", "Under 1 h left").into(),
+            Note::Left(h) => tf!("Quedan {} h", "{} h left", h),
+            Note::Via(via) => (*via).into(),
+        }
+    }
+}
+
+/// Lo que se sabe de cuánto dura, en una línea: "About 43 h left · 2% per hour".
+fn lasts_text(d: &Device, st: &AppState) -> Option<String> {
+    let h = round_hours(st.store.drain.hours_left(d)?);
+    let rate = st.store.drain.per_hour(&d.id)?;
+    let tenths = (rate * 10.0).round() as u32;
+    let rate = notchi_core::i18n::decimal(rate, usize::from(tenths < 100 && !tenths.is_multiple_of(10)));
+    let left = match h {
+        0 => t!("Queda menos de 1 h", "Less than 1 h left").to_string(),
+        h => tf!("Quedan unas {} h", "About {} h left", h),
+    };
+    let rate = tf!("{} por hora", "{} per hour", notchi_core::i18n::percent(rate));
+    Some(format!("{left} · {rate}"))
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
@@ -187,6 +243,9 @@ fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<De
     };
     // Los que no caben están en el panel de la batería, que se desliza.
     let extra = list.len().saturating_sub(places.len());
+    let notes: Vec<Option<Note>> = list.iter().take(places.len()).map(|d| Note::of(d, st)).collect();
+    // Con una línea bajo la batería en alguna casilla, todas le dejan sitio.
+    let lined = notes.iter().any(Option::is_some);
     let mut picked = None;
     for (i, (d, r)) in list.iter().zip(&places).enumerate() {
         if extra > 0 && i + 1 == places.len() {
@@ -205,9 +264,9 @@ fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<De
         let radius = if tiles { TILE_R } else { ROW_R };
         let resp = ui.tile(id, *r, radius, rest, |ui, lit| {
             if tiles {
-                tile(ui, d, *r, style, lit);
+                tile(ui, d, *r, style, lit, lined, notes[i].as_ref());
             } else {
-                row(ui, d, *r, style, st.now);
+                row(ui, d, *r, style, st.now, notes[i].as_ref());
             }
         });
         if resp.clicked {
@@ -225,29 +284,66 @@ fn shade(d: &Device) -> f32 {
     }
 }
 
-/// Una casilla: el icono, el nombre y la batería, uno bajo otro.
-fn tile(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, lit: f32) {
+/// Una casilla: el icono, el nombre, la batería y su línea, uno bajo otro.
+fn tile(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, lit: f32, lined: bool, note: Option<&Note>) {
     let (a, cx) = (shade(d), r.center().x);
+    // Dónde va cada cosa, desde arriba: con la línea, algo más juntas.
+    let (icon_y, name_y, power_y) = if lined { (14.0, 23.5, 48.5) } else { (17.0, 30.0, 59.0) };
     let icon = crate::activities::device_icon(d.kind);
     ui.c.icon(
         icon,
-        Rect::from_center(Point::new(cx, r.y + 17.0), 20.0, 20.0),
+        Rect::from_center(Point::new(cx, r.y + icon_y), 20.0, 20.0),
         palette::TEXT.mul_alpha(a),
     );
     let name = TextStyle::new(11.5).weight(Weight::Semibold).center();
-    let at = Rect::new(r.x + 8.0, r.y + 30.0, r.w - 16.0, 18.0);
+    let at = Rect::new(r.x + 8.0, r.y + name_y, r.w - 16.0, 18.0);
     ui.c.text(&d.name, at, &name.color(palette::TEXT.mul_alpha(a)));
     let was = ui.c.alpha();
     ui.c.set_alpha(was * a);
-    battery::draw_device(ui, d, style, Point::new(cx, r.y + 59.0));
+    let c = Point::new(cx, r.y + power_y);
+    match via_icon(d) {
+        Some(icon) => ui.c.icon(icon, Rect::from_center(c, 14.0, 14.0), palette::TEXT_DIM),
+        None => battery::draw_device(ui, d, style, c),
+    }
     ui.c.set_alpha(was);
+    if let Some(n) = note {
+        note_line(ui, n, Rect::new(r.x + 4.0, r.y + 58.5, r.w - 8.0, 14.0));
+    }
     // Bajo el puntero: hay más que ver.
     let more = Rect::from_center(Point::new(r.right() - 12.0, r.y + 12.0), 10.0, 10.0);
     ui.c.icon(Icon::ChevronRight, more, palette::TEXT_DIM.mul_alpha(lit));
 }
 
+/// El dibujo del que no dice su batería, en el sitio de ella.
+fn via_icon(d: &Device) -> Option<Icon> {
+    if d.battery.is_some() {
+        return None;
+    }
+    match d.link.via? {
+        Via::Bluetooth => Some(Icon::Bluetooth),
+        Via::Cable | Via::Usb => Some(Icon::Usb),
+        Via::Receiver => Some(Icon::Wifi),
+    }
+}
+
+/// La línea de una casilla, centrada; la de uno que duerme, con su luna.
+fn note_line(ui: &mut Ui, n: &Note, r: Rect) {
+    let (text, st) = (n.text(), TextStyle::new(10.5).color(palette::TEXT_DIM));
+    if *n != Note::Asleep {
+        return ui.c.text(&text, r, &st.center());
+    }
+    let w = ui.c.measure(&text, &st, r.w - 12.0).0;
+    let x = r.center().x - (w + 12.0) / 2.0;
+    ui.c.icon(
+        Icon::MoonFill,
+        Rect::from_center(Point::new(x + 4.5, r.center().y), 9.0, 9.0),
+        palette::TEXT_DIM,
+    );
+    ui.c.text(&text, Rect::new(x + 12.0, r.y, w + 2.0, r.h), &st);
+}
+
 /// Una fila: lo mismo, seguido; si sobra sitio, también cómo está.
-fn row(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, now: f64) {
+fn row(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, now: f64, note: Option<&Note>) {
     let (a, cy) = (shade(d), r.center().y);
     let icon = crate::activities::device_icon(d.kind);
     ui.c.icon(
@@ -255,16 +351,36 @@ fn row(ui: &mut Ui, d: &Device, r: Rect, style: BatteryStyle, now: f64) {
         Rect::from_center(Point::new(r.x + 16.0, cy), 15.0, 15.0),
         palette::TEXT.mul_alpha(a),
     );
-    let bw = battery::numbered_width(style);
-    let was = ui.c.alpha();
-    ui.c.set_alpha(was * a);
-    battery::draw_device(ui, d, style, Point::new(r.right() - 8.0 - bw / 2.0, cy));
-    ui.c.set_alpha(was);
-    let mut right = r.right() - 8.0 - bw - 8.0;
-    let state = if d.asleep { ago_text(d.seen_s, now) } else { String::new() };
+    let small = TextStyle::new(11.0).color(palette::TEXT_DIM);
+    let mut right = r.right() - 8.0;
+    if let Some(Note::Via(via)) = note {
+        let w = ui.c.measure(via, &small, r.w / 2.0).0;
+        ui.c.text(via, Rect::new(right - w - 2.0, r.y, w + 2.0, r.h), &small.right());
+        right -= w + 8.0;
+    } else {
+        let bw = battery::numbered_width(style);
+        let was = ui.c.alpha();
+        ui.c.set_alpha(was * a);
+        battery::draw_device(ui, d, style, Point::new(right - bw / 2.0, cy));
+        ui.c.set_alpha(was);
+        right -= bw + 8.0;
+    }
+    if d.asleep {
+        ui.c.icon(
+            Icon::MoonFill,
+            Rect::from_center(Point::new(right - 5.0, cy), 10.0, 10.0),
+            palette::TEXT_DIM,
+        );
+        right -= 16.0;
+    }
+    let state = match note {
+        Some(Note::Asleep) => ago_text(d.seen_s, now),
+        Some(n @ Note::Left(_)) => n.text(),
+        _ => String::new(),
+    };
     if r.w > 250.0 && !state.is_empty() {
         let sr = Rect::new(right - 120.0, r.y, 120.0, r.h);
-        ui.c.text(&state, sr, &TextStyle::new(11.0).color(palette::TEXT_DIM).right());
+        ui.c.text(&state, sr, &small.right());
         right -= 128.0;
     }
     let name = TextStyle::new(12.0).weight(Weight::Semibold).color(palette::TEXT.mul_alpha(a));
@@ -279,6 +395,8 @@ fn state_text(d: &Device, gone: bool, linking: Option<bool>) -> String {
         None if gone => t!("Desconectado", "Disconnected"),
         None if d.asleep => t!("En reposo", "Asleep"),
         None if d.battery.and_then(|b| b.charging) == Some(true) => t!("Cargando", "Charging"),
+        // Está, y es lo único que se sabe.
+        None if d.battery.is_none() => t!("Conectado", "Connected"),
         None => t!("En uso", "In use"),
     };
     match via_text(d) {
@@ -302,11 +420,13 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
         palette::TEXT.mul_alpha(a),
     );
     let style = st.battery_style();
-    let bw = battery::numbered_width(style);
-    let was = ui.c.alpha();
-    ui.c.set_alpha(was * a);
-    battery::draw_device(ui, d, style, Point::new(area.right() - bw / 2.0, cy));
-    ui.c.set_alpha(was);
+    let bw = if d.battery.is_some() { battery::numbered_width(style) } else { 0.0 };
+    if bw > 0.0 {
+        let was = ui.c.alpha();
+        ui.c.set_alpha(was * a);
+        battery::draw_device(ui, d, style, Point::new(area.right() - bw / 2.0, cy));
+        ui.c.set_alpha(was);
+    }
     let x = area.x + 66.0;
     let w = area.right() - bw - 10.0 - x;
     let name = TextStyle::new(14.0).weight(Weight::Semibold).color(palette::TEXT);
@@ -350,6 +470,8 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
         ui.c.text(text, facts, &small);
     } else if !d.parts.is_empty() && !gone {
         parts(ui, &d.parts, facts);
+    } else if let Some(text) = lasts_text(d, st).filter(|_| !gone) {
+        ui.c.text(&text, facts, &small);
     } else if d.battery.is_some() {
         ui.c.text(&capital(&ago_text(d.seen_s, st.now)), facts, &small);
     }
@@ -398,6 +520,34 @@ mod tests {
         assert_eq!(ago_text(0.0, 720.0), "visto hace 12 min");
         assert_eq!(ago_text(0.0, 7200.0), "visto hace 2 h");
         assert_eq!(capital("vor 2 min"), "Vor 2 min");
+    }
+
+    fn device(json: &str) -> Device {
+        let mut book = notchi_core::devices::DeviceBook::default();
+        match crate::sim::parse(json) {
+            Some(crate::events::AppEvent::Device(r)) => book.upsert(r, 0.0),
+            other => panic!("{other:?}"),
+        };
+        book.all().remove(0)
+    }
+
+    #[test]
+    fn under_the_battery_it_says_what_there_is_to_say() {
+        let mut st = AppState::new(Default::default(), Default::default());
+        let plain = device(r#"{"device":{"id":"a","source":"present","name":"K","kind":"keyboard","via":"usb"}}"#);
+        assert_eq!(Note::of(&plain, &st), Some(Note::Via("USB")));
+        assert!(state_text(&plain, false, None).ends_with(" · USB"));
+        let mut mouse = device(r#"{"device":{"id":"b","source":"vendor","name":"M","kind":"mouse","battery":84,"via":"receiver"}}"#);
+        assert_eq!(Note::of(&mouse, &st), None, "sin medir, nada");
+        for (i, p) in (40..=50).rev().enumerate() {
+            mouse.battery.as_mut().unwrap().percent = p;
+            st.store.drain.see(&mouse, i as f64 * 1800.0);
+        }
+        assert_eq!(Note::of(&mouse, &st), Some(Note::Left(20)));
+        assert_eq!(lasts_text(&mouse, &st).unwrap(), "Quedan unas 20 h · 2 % por hora");
+        mouse.asleep = true;
+        assert_eq!(Note::of(&mouse, &st), Some(Note::Asleep));
+        assert_eq!(lasts_text(&mouse, &st), None);
     }
 
     #[test]

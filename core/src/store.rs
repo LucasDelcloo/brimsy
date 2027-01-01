@@ -48,6 +48,9 @@ pub struct Store {
     /// Las citas de las que ya se avisó: reiniciar Brimsy no lo repite.
     #[serde(deserialize_with = "crate::todo::lenient")]
     pub appointments_told: crate::appointments::Told,
+    /// Lo que gasta cada dispositivo por hora de uso.
+    #[serde(deserialize_with = "crate::todo::lenient")]
+    pub drain: crate::devices::Drain,
 }
 
 impl Default for Store {
@@ -61,6 +64,7 @@ impl Default for Store {
             shelf: crate::shelf::Shelf::default(),
             nearly: crate::nearly::Told::default(),
             appointments_told: Default::default(),
+            drain: Default::default(),
         }
     }
 }

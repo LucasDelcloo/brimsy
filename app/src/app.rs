@@ -2706,6 +2706,7 @@ impl App {
                 // El temporizador no cuenta lo dormido.
                 self.schedule_update();
                 self.resumed_at = Some(clock::mono());
+                self.st.store.drain.pause();
                 if self.slept_at.take().is_some_and(|at| clock::wall() - at > LONG_SLEEP_S) {
                     self.long_sleep = true;
                     self.stretch_awake();
@@ -2744,9 +2745,11 @@ impl App {
             AppEvent::Device(r) => {
                 let now = clock::mono();
                 let id = r.id.clone();
-                // Los de Bluetooth lo dicen ellos al conectarse.
+                // Los de Bluetooth lo dicen ellos al conectarse, y enchufar un
+                // cable no es noticia.
+                use notchi_core::devices::Source;
                 let asleep = r.asleep;
-                let new = (r.source != notchi_core::devices::Source::Bluetooth).then(|| (r.name.clone(), r.kind, r.battery));
+                let new = (!matches!(r.source, Source::Bluetooth | Source::Present)).then(|| (r.name.clone(), r.kind, r.battery));
                 if self.st.devices.upsert(r, now) {
                     if let Some((name, kind, battery)) = new {
                         // Dormido está: despertarse no es conectarse.
@@ -2756,6 +2759,10 @@ impl App {
                         }
                     }
                     self.check_low_battery(&id, now);
+                    let learned = self.st.devices.get(&id).is_some_and(|d| self.st.store.drain.see(&d, now));
+                    if learned {
+                        self.store_changed();
+                    }
                     // El panel de la batería puede estar a la vista.
                     self.request_frame();
                 }
@@ -2764,6 +2771,7 @@ impl App {
                 self.st.devices.gone(&id, source);
                 if self.st.devices.get(&id).is_none() {
                     self.gear.left(&id, clock::mono());
+                    self.st.store.drain.gone(&id);
                 }
                 self.request_frame();
             }

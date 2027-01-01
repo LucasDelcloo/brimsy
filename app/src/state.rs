@@ -520,6 +520,7 @@ impl AppState {
     pub fn forget_devices(&mut self) {
         self.devices.clear();
         self.low_battery = Default::default();
+        self.store.drain.pause();
         self.devices_round_s = None;
     }
 

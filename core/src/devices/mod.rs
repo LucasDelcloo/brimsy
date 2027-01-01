@@ -8,12 +8,14 @@ use serde::{Deserialize, Serialize};
 
 pub mod alert;
 pub mod book;
+pub mod drain;
 pub mod hidpp;
 pub mod news;
 pub mod schedule;
 pub mod table;
 
 pub use book::DeviceBook;
+pub use drain::Drain;
 
 /// Lo que es el dispositivo, para su icono y su nombre de reserva.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -37,6 +39,8 @@ pub enum Source {
     Bluetooth,
     /// `Windows.Gaming.Input` o XInput.
     Gamepad,
+    /// Solo se sabe que está: un ratón de cable, por ejemplo.
+    Present,
 }
 
 /// Un porcentaje (0..=100) y, si el dispositivo lo dice, si está cargando.
@@ -104,6 +108,8 @@ pub enum Via {
     Receiver,
     Bluetooth,
     Cable,
+    /// En un puerto USB, sin saber si es su cable o un receptor.
+    Usb,
 }
 
 /// Cómo está conectado, si se sabe.

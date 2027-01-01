@@ -3,14 +3,15 @@
 //! ronda. La lista de mandos se rellena sola poco después del primer acceso,
 //! así que la primera ronda puede no ver ninguno.
 
-use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Source};
+use notchi_core::devices::{Battery, DeviceId, DeviceKind, DeviceReading, Link, Source, Via};
 use notchi_core::i18n::Text;
-use windows::Gaming::Input::{Gamepad, RawGameController};
+use windows::core::Interface;
+use windows::Gaming::Input::{Gamepad, IGameController, RawGameController};
 use windows::System::Power::BatteryStatus;
 
 const NAME: Text = Text::new("Mando de Xbox", "Xbox controller");
 
-/// Una lectura por mando conectado que da su batería. Los de los fabricantes
+/// Una lectura por mando conectado que da su batería, o que va por cable. Los de los fabricantes
 /// `read` ya los leyó otro con su propio protocolo, y aquí no hay contenedor
 /// PnP con que unir las dos lecturas: saldrían dos veces.
 pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
@@ -27,8 +28,13 @@ pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
         let Ok(report) = pad.TryGetBatteryReport() else { continue };
         let full = report.FullChargeCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
         let left = report.RemainingCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
-        let Some(percent) = percent(left, full) else { continue };
         let charging = report.Status().ok().map(|s| s == BatteryStatus::Charging);
+        let battery = percent(left, full).map(|percent| Battery { percent, charging });
+        // Uno inalámbrico que calla acaba de llegar, o lo lee Bluetooth.
+        let wired = || pad.cast::<IGameController>().and_then(|c| c.IsWireless()) == Ok(false);
+        if battery.is_none() && !wired() {
+            continue;
+        }
         let id = raw
             .as_ref()
             .and_then(|r| r.NonRoamableId().ok())
@@ -41,13 +47,16 @@ pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
             .unwrap_or_else(|| NAME.to_string());
         out.push(DeviceReading {
             id,
-            source: Source::Gamepad,
+            source: if battery.is_some() { Source::Gamepad } else { Source::Present },
             name,
             kind: DeviceKind::Gamepad,
-            battery: Some(Battery { percent, charging }),
+            battery,
             parts: Default::default(),
             asleep: false,
-            link: Default::default(),
+            link: Link {
+                via: battery.is_none().then_some(Via::Usb),
+                address: None,
+            },
         });
     }
     out

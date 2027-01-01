@@ -46,7 +46,6 @@ pub struct HidInfo {
 
 impl HidInfo {
     /// El número de interfaz USB (`MI_03` → 3), si lo tiene.
-    #[allow(dead_code)] // lo usa la sonda (`tools/hid_probe`)
     pub fn interface(&self) -> Option<u8> {
         let i = self.instance_id.find("MI_")?;
         u8::from_str_radix(self.instance_id.get(i + 3..i + 5)?, 16).ok()

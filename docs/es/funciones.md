@@ -15,7 +15,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
 - **Estante.** Empiece a arrastrar un archivo y el notch sale a recogerlo. Sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.
 - **Portapapeles.** Los últimos textos, y sus capturas e imágenes en pequeño. Fíjelos, o saque varias arrastrando. Escriba para encontrar un texto, o copie el texto de una imagen. Lo que un gestor de contraseñas marca como privado nunca se guarda.
 - **Tareas y planificador.** Escriba una y pulse Enter. En el planificador, arrastre tareas entre días y póngales hora, nota, lista de color o repetición.
-- **Dispositivos.** Las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y muchos aparatos inalámbricos con su propio receptor. Pulse uno para saber más de él, o para desconectar el sonido Bluetooth. Está apagada hasta que la encienda.
+- **Dispositivos.** Las baterías de sus auriculares y ratones Bluetooth, mandos de Xbox y muchos aparatos inalámbricos con su propio receptor. Dice cuáles están en reposo y, cuando lo ha medido, unas cuántas horas les quedan. También salen los ratones, teclados, auriculares y mandos que no dicen su batería. Pulse uno para saber más de él, o para desconectar el sonido Bluetooth. Está apagada hasta que la encienda.
 - **Agentes.** Qué hacen sus ayudantes de IA y lo llenos que están. En el notch cerrado se ponen a la derecha de la canción, en vez de taparla. Vea [Ayudantes de IA](ayudantes-de-ia.md).
 
 <table>

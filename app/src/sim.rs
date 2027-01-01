@@ -301,6 +301,7 @@ fn source(s: &str) -> Option<Source> {
         "hid" => Source::HidStandard,
         "bluetooth" => Source::Bluetooth,
         "gamepad" => Source::Gamepad,
+        "present" => Source::Present,
         _ => return None,
     })
 }
@@ -310,6 +311,7 @@ fn via(s: &str) -> Option<Via> {
         "receiver" => Via::Receiver,
         "bluetooth" => Via::Bluetooth,
         "cable" => Via::Cable,
+        "usb" => Via::Usb,
         _ => return None,
     })
 }

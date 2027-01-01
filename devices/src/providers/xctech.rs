@@ -15,6 +15,9 @@ pub const UNNAMED: &str = "Wireless mouse";
 
 const MAKERS: [u16; 2] = [0x248A, 0x249A];
 const RECEIVER: u16 = 0x5C2F;
+pub fn is_receiver(vid: u16, pid: u16) -> bool {
+    MAKERS.contains(&vid) && pid == RECEIVER
+}
 const ON_CABLE: [u16; 3] = [0x5C2E, 0x5D2E, 0x5E2E];
 /// Report id 0 and 32 bytes, both ways.
 const LEN: usize = 33;
