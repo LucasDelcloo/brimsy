@@ -8,6 +8,7 @@
 //! lista desplegada. Cada control enfocable pide su turno con `focus`; el
 //! anillo azul y la lista se pintan al final (`finish`), encima de todo.
 
+use super::Section;
 use crate::gfx::{scale_about, TextStyle, Weight};
 use crate::icons::Icon;
 use crate::ui::{wid_n, CursorKind, Ui, WidgetId};
@@ -32,7 +33,7 @@ const MENU_ITEM_H: f32 = 32.0;
 /// Radio de los botones y las listas (Fluent).
 const BTN_R: f32 = 4.0;
 /// Alto de los botones, las listas y el contador.
-const BTN_H: f32 = 32.0;
+pub(super) const BTN_H: f32 = 32.0;
 /// Lo que dice el interruptor a su izquierda.
 const ON: Text = Text::new("Activado", "On");
 const OFF: Text = Text::new("Desactivado", "Off");
@@ -133,6 +134,11 @@ pub struct Target {
 
 #[derive(Default)]
 pub struct Ctl {
+    /// La página de la que se vuelve a la lista: con el teclado, el foco cae
+    /// en su fila. Con true, la fila se enseña también con el ratón.
+    pub left: Option<(Section, bool)>,
+    /// La fila a la que se acaba de llegar: el panel va hasta ella.
+    pub landed: Option<Rect>,
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
     off: Option<Off>,
     /// El control con el foco del teclado, por su orden en el fotograma.

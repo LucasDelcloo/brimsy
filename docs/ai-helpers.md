@@ -25,7 +25,7 @@ A click on a working mascot takes you to its window. In the Claude and Codex app
 
 ## The Agents page
 
-Turn it on in Settings → Pages → Agents. It shows every helper with its mascot, what it is doing and how full its conversation is. Click one for its context, the limits of your plan and the tokens of today.
+Turn it on with the Agents switch in Settings → Pages. It shows every helper with its mascot, what it is doing and how full its conversation is. Click one for its context, the limits of your plan and the tokens of today.
 
 The figures are there for Claude Code and Codex; the others show what they are doing. Claude Code's limits count your whole account, the desktop app included. Reading them is a switch of its own, *Read its limits*, and uses no tokens.
 

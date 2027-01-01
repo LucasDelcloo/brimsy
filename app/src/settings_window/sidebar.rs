@@ -23,18 +23,7 @@ const GROUPS: [&[Section]; 6] = [
         Section::Clock,
         Section::Mascot,
     ],
-    &[
-        Section::Pages,
-        Section::Music,
-        Section::Pomodoro,
-        Section::Water,
-        Section::Shelf,
-        Section::Todo,
-        Section::Calendar,
-        Section::Devices,
-        Section::Clipboard,
-        Section::AgentPage,
-    ],
+    &[Section::Pages],
     &[
         Section::Notices,
         Section::AppNotices,
@@ -47,12 +36,74 @@ const GROUPS: [&[Section]; 6] = [
     &[Section::About, Section::News],
 ];
 
+/// Las que se abren desde la lista de Páginas: no salen en la columna, que
+/// marca «Páginas», y cada una es su propia página. El calendario no es una de
+/// las del notch, pero también se entra por ahí.
+const SUBPAGES: [Section; 9] = [
+    Section::Music,
+    Section::Pomodoro,
+    Section::Water,
+    Section::Shelf,
+    Section::Todo,
+    Section::Devices,
+    Section::Clipboard,
+    Section::AgentPage,
+    Section::Calendar,
+];
+
+/// A dónde vuelve `s`, si se abrió desde la lista de otra.
+pub fn back_of(s: Section) -> Option<Section> {
+    SUBPAGES.contains(&s).then_some(Section::Pages)
+}
+
+/// Cómo se llega a una sección.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Land {
+    /// Por donde se vuelve: «‹ Páginas», la flecha, la columna. Si es a la
+    /// lista desde una de las suyas, sigue donde se dejó.
+    Back,
+    /// A un sitio, tantos puntos más abajo de su título: el buscador,
+    /// Novedades, la guía.
+    Below(f32),
+}
+
+/// Por dónde queda la página al pasar de `from` a `to`, que no comparten
+/// página, y cuánto más abajo del título de `to` hay que deslizarse; None si
+/// ya se está donde se dejó la lista (`kept`).
+pub fn turn(from: Section, to: Section, land: Land, scroll: f32, kept: &mut f32) -> (f32, Option<f32>) {
+    if land == Land::Back && back_of(from) == Some(to) {
+        return (*kept, (*kept <= 0.0).then_some(0.0));
+    }
+    // Entre una página y otra de la lista, lo guardado sigue valiendo.
+    if back_of(from).is_none() && back_of(to).is_some() {
+        *kept = if back_of(to) == Some(from) { scroll } else { 0.0 };
+    }
+    let below = match land {
+        Land::Back => 0.0,
+        Land::Below(below) => below,
+    };
+    (0.0, Some(below))
+}
+
+/// Dónde empieza «‹ Páginas» en una de las páginas.
+pub const BACK_Y: f32 = 6.0;
+
+/// Cuánto baja la cabecera de `s` para dejarle sitio encima a «‹ Páginas».
+pub fn head_drop(s: Section) -> f32 {
+    if back_of(s).is_some() {
+        16.0
+    } else {
+        0.0
+    }
+}
+
 /// Los grupos desplegados (un bit cada uno), mientras Notchi siga en marcha:
 /// la ventana se rehace cada vez que se abre.
 static OPEN: AtomicU8 = AtomicU8::new(1);
 
 /// Dónde está `s`: su grupo y su puesto en él.
 fn place(s: Section) -> (usize, usize) {
+    let s = back_of(s).unwrap_or(s);
     GROUPS
         .iter()
         .enumerate()
@@ -70,7 +121,6 @@ pub fn label(s: Section) -> &'static str {
     match s {
         Section::General => t!("Comportamiento", "Behavior"),
         Section::Appearance => t!("Aspecto", "Look"),
-        Section::Pages => t!("Orden y visibilidad", "Order and visibility"),
         Section::Notices => t!("No molestar", "Do not disturb"),
         Section::Agents => t!("Conexiones", "Connections"),
         Section::About => t!("Versión", "Version"),
@@ -87,7 +137,10 @@ pub fn parent(s: Section) -> Option<&'static str> {
 
 /// Las secciones que comparten página con `s`, por orden.
 pub fn page_of(s: Section) -> &'static [Section] {
-    GROUPS[place(s).0]
+    match SUBPAGES.iter().position(|x| *x == s) {
+        Some(i) => &SUBPAGES[i..=i],
+        None => GROUPS[place(s).0],
+    }
 }
 
 /// El grupo de `s`, por su orden en la lista.
@@ -243,7 +296,8 @@ impl Sidebar {
                     self.set(g, !open, animations().then_some(now));
                     ui.request_anim();
                 }
-                if elsewhere {
+                // Desde una de las páginas, el clic vuelve a la lista.
+                if elsewhere || back_of(section).is_some() {
                     go = Some(sections[0]);
                 }
             }
@@ -303,10 +357,10 @@ mod tests {
     #[test]
     fn every_section_is_in_one_group() {
         for s in Section::ALL {
-            let n = GROUPS.iter().flat_map(|g| g.iter()).filter(|x| **x == s).count();
+            let n = GROUPS.iter().flat_map(|g| g.iter()).chain(&SUBPAGES).filter(|x| **x == s).count();
             assert_eq!(n, 1, "{s:?}");
         }
-        assert_eq!(counts().iter().sum::<usize>(), Section::ALL.len());
+        assert_eq!(counts().iter().sum::<usize>() + SUBPAGES.len(), Section::ALL.len());
     }
 
     #[test]
@@ -333,9 +387,54 @@ mod tests {
                 assert_ne!(label(*a), label(*b));
             }
         }
-        assert_eq!(parent(Section::Pages), Some("Pages"));
-        assert_eq!(parent(Section::Water), None, "ya lo dice la primera");
-        assert!(page_of(Section::Water).contains(&Section::Pages));
+        assert_eq!(parent(Section::Pages), None, "está sola");
+        assert_eq!(parent(Section::Water), None, "ya lleva «‹ Pages»");
         assert_eq!(parent(Section::About), Some("About"));
+    }
+
+    #[test]
+    fn a_page_opens_on_its_own_and_goes_back_to_the_list() {
+        for s in SUBPAGES {
+            assert_eq!(page_of(s), [s]);
+            assert_eq!(back_of(s), Some(Section::Pages));
+            assert_eq!(group_of(s), group_of(Section::Pages), "la columna marca Páginas");
+        }
+        assert_eq!(page_of(Section::Pages), [Section::Pages]);
+        assert_eq!(back_of(Section::Pages), None);
+        assert_eq!(back_of(Section::News), None);
+    }
+
+    #[test]
+    fn going_back_finds_the_list_where_it_was_left() {
+        use Section::{General, Pages, Shelf, Water};
+        let mut kept = 0.0;
+        assert_eq!(turn(Pages, Water, Land::Back, 180.0, &mut kept), (0.0, Some(0.0)));
+        assert_eq!(turn(Water, Shelf, Land::Back, 40.0, &mut kept), (0.0, Some(0.0)));
+        assert_eq!(turn(Shelf, Pages, Land::Back, 25.0, &mut kept), (180.0, None));
+        // Abierta desde otra parte, no hay sitio al que volver.
+        assert_eq!(turn(General, Water, Land::Back, 90.0, &mut kept), (0.0, Some(0.0)));
+        assert_eq!(turn(Water, Pages, Land::Back, 25.0, &mut kept), (0.0, Some(0.0)));
+        assert_eq!(turn(Pages, General, Land::Back, 180.0, &mut kept), (0.0, Some(0.0)));
+    }
+
+    #[test]
+    fn a_search_result_in_the_list_does_not_bring_the_old_scroll() {
+        use Section::{Calendar, Pages};
+        let mut kept = 0.0;
+        // La lista abajo del todo, se abre el Calendario y se busca algo de
+        // una fila de arriba, o «toda la sección».
+        turn(Pages, Calendar, Land::Back, 420.0, &mut kept);
+        for below in [0.0, 96.0] {
+            assert_eq!(turn(Calendar, Pages, Land::Below(below), 0.0, &mut kept), (0.0, Some(below)));
+        }
+    }
+
+    #[test]
+    fn the_back_button_sits_above_the_title() {
+        use super::super::controls::BTN_H;
+        for s in SUBPAGES {
+            assert!(BACK_Y + BTN_H <= super::super::sections::TITLE_Y + head_drop(s), "{s:?}");
+        }
+        assert_eq!(head_drop(Section::Pages), 0.0);
     }
 }

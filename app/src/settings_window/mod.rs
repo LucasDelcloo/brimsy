@@ -31,6 +31,7 @@ use notchi_core::settings_layout::clamp_scroll;
 use notchi_core::settings_page::{reading, stack, Glide};
 use notchi_core::settings_theme::{colors, SettingsColors};
 use notchi_core::t;
+use sidebar::Land;
 use windows::core::{w, Result};
 use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
@@ -326,6 +327,8 @@ pub struct SettingsWindow {
     /// antes de dibujar (D117).
     content_h: f32,
     bar: ScrollBar,
+    /// Por dónde iba la lista de Páginas al abrir una de las suyas.
+    list_scroll: f32,
     /// Hacia dónde se desliza: la sección, y cuánto más abajo de su título.
     going: Option<(Section, f32, Glide)>,
     /// El primer control de `section`, por su orden en la página.
@@ -396,6 +399,7 @@ impl SettingsWindow {
             settling: false,
             preview: None,
             scroll: 0.0,
+            list_scroll: 0.0,
             content_h: 0.0,
             bar: Default::default(),
             going: None,
@@ -982,12 +986,17 @@ impl SettingsWindow {
                 self.focus_moved = true;
             }
             VK_SPACE | VK_RETURN => self.ctl.key = Some(CtlKey::Activate),
+            // En una de las páginas, la flecha izquierda vuelve a la lista.
+            VK_LEFT if self.ctl.focus.is_none() && sidebar::back_of(self.section).is_some() => {
+                self.ctl.left = Some((self.section, false));
+                self.go_to(Section::Pages, Land::Back);
+            }
             VK_LEFT | VK_RIGHT if self.ctl.focus.is_none() => self.sidebar.unfold(self.section, k == VK_RIGHT),
             VK_LEFT => self.ctl.key = Some(CtlKey::Prev),
             VK_RIGHT => self.ctl.key = Some(CtlKey::Next),
             VK_UP | VK_DOWN if self.ctl.focus.is_none() => {
                 let to = self.sidebar.step(self.section, k == VK_DOWN);
-                self.go_to(to, 0.0);
+                self.go_to(to, Land::Back);
             }
             _ => return (None, false),
         }
@@ -996,11 +1005,15 @@ impl SettingsWindow {
         done
     }
 
-    /// La página va a `to`, `below` más abajo de su título: en la misma, desde
-    /// donde esté; en otra, desde lo alto.
-    fn go_to(&mut self, to: Section, below: f32) {
+    /// La página va a `to`: en la misma, desde donde esté; en otra, desde lo
+    /// alto, salvo al volver a la lista.
+    fn go_to(&mut self, to: Section, land: Land) {
+        let mut below = match land {
+            Land::Back => Some(0.0),
+            Land::Below(below) => Some(below),
+        };
         if sidebar::page_of(to) != sidebar::page_of(self.section) {
-            self.scroll = 0.0;
+            (self.scroll, below) = sidebar::turn(self.section, to, land, self.scroll, &mut self.list_scroll);
             self.content_h = 0.0;
             self.going = None;
         }
@@ -1008,18 +1021,18 @@ impl SettingsWindow {
         self.ctl.close_menu();
         // Si ya se deslizaba, sigue con la velocidad que lleva.
         let glide = self.going.map_or(Glide::new(crate::clock::mono()), |(_, _, g)| g);
-        self.going = Some((to, below, glide));
+        self.going = below.map(|below| (to, below, glide));
     }
 
     /// Lleva a lo de la página Agentes.
     pub fn show_agent_page(&mut self) {
-        self.go_to(Section::AgentPage, 0.0);
+        self.go_to(Section::AgentPage, Land::Below(0.0));
         self.invalidate();
     }
 
     /// Lleva a las novedades de la versión.
     pub fn show_news(&mut self) {
-        self.go_to(Section::News, 0.0);
+        self.go_to(Section::News, Land::Below(0.0));
         self.invalidate();
     }
 
@@ -1074,7 +1087,7 @@ impl SettingsWindow {
                 let room = self.guide.as_mut().map_or(0.0, |g| g.begin(&mut ui, size));
                 let view = size.1 - room;
                 let ring = self.keyboard && self.ctl.focus.is_none();
-                go = self.sidebar.draw(&mut ui, c, size.1, self.section, ring).map(|s| (s, 0.0));
+                go = self.sidebar.draw(&mut ui, c, size.1, self.section, ring).map(|s| (s, Land::Back));
                 let page = search::Page {
                     size,
                     view,
@@ -1085,7 +1098,7 @@ impl SettingsWindow {
                 let mut found = false;
                 if let Some(to) = self.search.draw(&mut ui, c, &page) {
                     found = true;
-                    go = Some((to.section, to.scroll));
+                    go = Some((to.section, Land::Below(to.scroll)));
                     // El buscador mide las páginas con todo plegado.
                     self.ctl.fold_all();
                     for fold in to.fold {
@@ -1161,25 +1174,30 @@ impl SettingsWindow {
                     };
                     // Lo que acaba de pulsar el usuario va antes.
                     match g.draw(&mut ui, &mut self.ctl, &seen).filter(|_| go.is_none()) {
-                        Some(guide::Go::Row(s, y)) => go = top_of(s).map(|top| (s, y + scroll - top)),
+                        Some(guide::Go::Row(s, y)) => go = top_of(s).map(|top| (s, Land::Below(y + scroll - top))),
                         Some(guide::Go::Section(to)) => {
                             self.sidebar.reveal(to, now);
-                            go = Some((to, 0.0));
+                            go = Some((to, Land::Below(0.0)));
                         }
                         None => {}
                     }
                 }
                 self.ctl.finish(&mut ui);
                 if let Some(to) = self.ctl.go.take() {
+                    // Con el teclado, en una página recién abierta se empieza
+                    // por «‹ Páginas».
+                    if sidebar::back_of(to).is_some() && self.ctl.focus.is_some() {
+                        self.ctl.focus = Some(0);
+                    }
                     self.sidebar.reveal(to, now);
-                    go = Some((to, 0.0));
+                    go = Some((to, Land::Back));
                 }
                 // Desde Novedades, a la fila misma, que se queda marcada.
                 if let Some(to) = self.ctl.find.take() {
                     self.sidebar.reveal(to.section, now);
-                    go = Some((to.section, 0.0));
+                    go = Some((to.section, Land::Below(0.0)));
                     if let Some(row) = self.search.locate(&mut ui, c, &page, to) {
-                        go = Some((row.section, row.scroll));
+                        go = Some((row.section, Land::Below(row.scroll)));
                         self.ctl.fold_all();
                         for fold in row.fold {
                             self.ctl.unfold(fold);
@@ -1188,19 +1206,20 @@ impl SettingsWindow {
                 }
                 // Un deslizador del cristal que se arrastra: la app lo enseña ya (D133).
                 self.preview = self.ctl.preview.take();
-                // Si el foco del teclado cayó fuera de la vista, el panel baja o sube hasta él.
+                // Si el foco del teclado, o la fila a la que se viene, cayó fuera
+                // de la vista, el panel baja o sube hasta allí.
                 let mut before = self.scroll;
-                if std::mem::take(&mut self.focus_moved) {
-                    // Los botones de la guía están siempre a la vista.
-                    let page = self.ctl.focus.is_some_and(|i| i < in_page);
-                    if let Some(f) = self.ctl.focus_rect.filter(|_| page) {
-                        self.going = None;
-                        scrolled = true;
-                        if f.y < 12.0 {
-                            self.scroll += f.y - 24.0;
-                        } else if f.bottom() > view - 12.0 {
-                            self.scroll += f.bottom() - view + 24.0;
-                        }
+                let moved = std::mem::take(&mut self.focus_moved);
+                // Los botones de la guía están siempre a la vista.
+                let page = self.ctl.focus.is_some_and(|i| i < in_page);
+                let focused = self.ctl.focus_rect.filter(|_| moved && page);
+                if let Some(f) = self.ctl.landed.take().or(focused) {
+                    self.going = None;
+                    scrolled = true;
+                    if f.y < 12.0 {
+                        self.scroll += f.y - 24.0;
+                    } else if f.bottom() > view - 12.0 {
+                        self.scroll += f.bottom() - view + 24.0;
                     }
                 }
                 if let Some((to, below, glide)) = &mut self.going {
@@ -1263,8 +1282,8 @@ impl SettingsWindow {
         }
         self.ime_caret = self.input.caret_rect.take();
         self.input.end_frame();
-        if let Some((to, below)) = go {
-            self.go_to(to, below);
+        if let Some((to, land)) = go {
+            self.go_to(to, land);
             again = true;
         }
         if again {

@@ -98,7 +98,12 @@ impl Reset {
         // Algo tocado después: ya no hay vuelta atrás.
         self.undo = self.undo.take().filter(|(s, _)| *s != section || !changed);
         let id = wid_n("set.reset", section as u64);
-        let slot = Rect::new(area.right() - PAD - 180.0, 30.0 - scroll, 180.0, 32.0);
+        let slot = Rect::new(
+            area.right() - PAD - 180.0,
+            30.0 + super::super::sidebar::head_drop(section) - scroll,
+            180.0,
+            32.0,
+        );
         if changed {
             if link_button(ui, ctl, id, slot, t!("Restablecer", "Reset section")) {
                 self.undo = Some((section, now.clone()));

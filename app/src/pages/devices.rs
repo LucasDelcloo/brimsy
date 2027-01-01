@@ -17,8 +17,8 @@ use notchi_core::{t, tf};
 
 const EMPTY: Text = Text::new("No hay dispositivos con batería conectados", "No devices with a battery connected");
 const OFF: Text = Text::new(
-    "Active la lectura de la batería en Configuración > Dispositivos",
-    "Turn on battery reading in Settings > Devices",
+    "Active la lectura de la batería en Configuración > Páginas > Dispositivos",
+    "Turn on battery reading in Settings > Pages > Devices",
 );
 
 /// La parte de la página que ocupan, entre las flechas de los lados.
@@ -175,7 +175,7 @@ pub(super) fn places(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool
 fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<Device> {
     if list.is_empty() {
         let text: &str = if st.settings.devices.enabled { &EMPTY } else { &OFF };
-        ui.c.text(text, area, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
+        ui.c.text(text, area, &TextStyle::new(12.0).color(palette::TEXT_DIM).center().wrap());
         return None;
     }
     let (style, view) = (st.battery_style(), st.settings.devices.view);
