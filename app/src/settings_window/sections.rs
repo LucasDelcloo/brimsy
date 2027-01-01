@@ -4,7 +4,8 @@
 //! algo cambió.
 
 use super::controls::{
-    card_box, choice_tile, dropdown, link_button, row, segmented, slider, speaker, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
+    card_box, choice_tile, dropdown, link_button, row, segmented, slider, speaker, stepper, toggle_switch, value_text, Ctl, CtlKey,
+    SWITCH_LABEL_W,
 };
 use super::Section;
 use notchi_core::i18n::Text;
@@ -276,6 +277,12 @@ pub fn draw(
         y: TOP - scroll,
         after_card: false,
     };
+    if let Some(list) = super::sidebar::back_of(section) {
+        back_link(ui, ctl, area, scroll, section, list);
+    }
+    if page_kind(section).is_some_and(|k| !crate::pages::page_on(k, &s.pages)) {
+        page_off(ui, ctl, &mut p);
+    }
     match section {
         Section::General => general::general(ui, ctl, &mut p, &mut s),
         Section::Shortcuts => shortcuts::shortcuts(ui, ctl, &mut p, &mut s),
@@ -309,6 +316,51 @@ pub fn draw(
     }
     let content_h = p.y + scroll - CARD_GAP + PAD;
     ((s != *settings).then_some(s), content_h)
+}
+
+/// La página del notch que se ajusta en `section`, si es de alguna.
+fn page_kind(section: Section) -> Option<crate::pages::PageKind> {
+    use crate::pages::PageKind;
+    match section {
+        Section::Music => Some(PageKind::Music),
+        Section::Pomodoro => Some(PageKind::Pomodoro),
+        Section::Water => Some(PageKind::Water),
+        Section::Shelf => Some(PageKind::Shelf),
+        Section::Todo => Some(PageKind::Todo),
+        Section::Devices => Some(PageKind::Devices),
+        Section::Clipboard => Some(PageKind::Clipboard),
+        Section::AgentPage => Some(PageKind::Agents),
+        _ => None,
+    }
+}
+
+/// «‹ Páginas», encima del título: de vuelta a la lista.
+fn back_link(ui: &mut Ui, ctl: &mut Ctl, area: Rect, scroll: f32, from: Section, list: Section) {
+    let label = format!("‹ {}", super::sidebar::label(list));
+    let st = TextStyle::new(14.0).color(ctl.c().text);
+    // Tan ancho como pide el botón, para que quede a la izquierda.
+    let w = (ui.c.measure(&label, &st, area.w).0 + 24.0).max(80.0);
+    let slot = Rect::new(area.x + PAD, 2.0 - scroll, w, 32.0);
+    if link_button(ui, ctl, wid_n("set.back", from as u64), slot, &label) {
+        ctl.left = Some(from);
+        ctl.go = Some(list);
+    }
+}
+
+/// Arriba de una página apagada: que lo está, y por dónde se enciende. No se
+/// apunta para el buscador.
+fn page_off(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
+    let c = ctl.c();
+    let r = p.free_card(ui, ctl, notchi_core::settings_layout::ROW_H);
+    let text = t!("Esta página está apagada", "This page is off");
+    let room = Rect::new(r.x + 18.0, r.y, r.w - 54.0 - LINK_W, r.h);
+    ui.c.text(text, room, &TextStyle::new(14.0).color(c.text));
+    let slot = Rect::new(r.right() - LINK_W - 18.0, r.y, LINK_W, r.h);
+    let label = t!("Encender en Páginas", "Turn on in Pages");
+    if link_button(ui, ctl, wid_n("set.page.off", ctl.place), slot, label) {
+        ctl.left = None;
+        ctl.go = Some(Section::Pages);
+    }
 }
 
 /// Una fila con un interruptor que cambia `value`.
@@ -919,6 +971,8 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         .0
         .iter()
         .position(|p| ui.input.down && ui.input.pressed_id == Some(drag_id(*p)));
+    // Soltar tras arrastrar no es un clic que la abra.
+    let dragged = ctl.reorder.lifted().is_some();
     let released = s
         .pages
         .order
@@ -953,6 +1007,9 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             ui.c.fill_rrect(r, notchi_core::settings_layout::CARD_R, c.window);
         }
         card_box(ui, r, c);
+        if grab.hovered && !up {
+            ui.c.fill_rrect(r, notchi_core::settings_layout::CARD_R, c.hover);
+        }
         let ink = if up || grab.hovered { c.text2 } else { c.text2.with_alpha(0.4) };
         grip(ui, r, ink);
         let (key, title, icon, color) = match page {
@@ -978,6 +1035,12 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         let kind = crate::pages::PageKind::ALL.get(page as usize).copied();
         let sub = kind.map(page_does);
         let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, sub, SWITCH_W + MOVE_W, c);
+        let to = kind.map(section_of);
+        if let Some(to) = to {
+            if opens(ui, ctl, r, title, to, grab.clicked && !dragged) {
+                ctl.go = Some(to);
+            }
+        }
         let mut v = *value;
         if let Some(n) = toggle_switch(ui, ctl, wid(key), slot_r, v) {
             v = n;
@@ -1009,6 +1072,56 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "Drag a page, or use the arrows, to change the order. At least one page always stays on."
         ),
     );
+    // El calendario no es una página de la fila: aparte y sin interruptor.
+    p.header(ui, ctl, t!("Sin página", "Without a page"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let (r, to) = (rows[0], Section::Calendar);
+    let open = ui.interact(wid("set.page.calendar"), r, CursorKind::Hand);
+    if open.hovered {
+        ui.c.fill_rrect(r, notchi_core::settings_layout::CARD_R, c.hover);
+    }
+    let title = to.title();
+    let sub = t!(
+        "Se abre con un clic en la fecha y la hora, con el notch abierto",
+        "Opens with a click on the date and time in the open notch"
+    );
+    row(ui, r, Some((to.icon(), c.text)), title, Some(sub), 0.0, c);
+    if opens(ui, ctl, r, title, to, open.clicked) {
+        ctl.go = Some(to);
+    }
+}
+
+/// Dónde se ajusta la página del notch `k`.
+fn section_of(k: crate::pages::PageKind) -> Section {
+    use crate::pages::PageKind;
+    match k {
+        PageKind::Music => Section::Music,
+        PageKind::Pomodoro => Section::Pomodoro,
+        PageKind::Water => Section::Water,
+        PageKind::Shelf => Section::Shelf,
+        PageKind::Todo => Section::Todo,
+        PageKind::Devices => Section::Devices,
+        PageKind::Clipboard => Section::Clipboard,
+        PageKind::Agents => Section::AgentPage,
+    }
+}
+
+/// Lo que hace que una fila de la lista se abra: la flecha tras su título y el
+/// foco del teclado sobre toda ella. Devuelve si hay que abrir `to`.
+fn opens(ui: &mut Ui, ctl: &mut Ctl, r: Rect, title: &str, to: Section, clicked: bool) -> bool {
+    let c = ctl.c();
+    // Tras el título, donde las filas empiezan con su icono.
+    let x = r.x + 18.0 + super::controls::ICON_STEP;
+    let w = ui.c.measure(title, &TextStyle::new(14.0), r.w).0;
+    ui.c.icon(Icon::ChevronRight, Rect::new(x + w + 6.0, r.y + 15.0, 14.0, 14.0), c.text2);
+    if ctl.left == Some(to) && !super::search::looking() {
+        ctl.left = None;
+        if ctl.focus.is_some() {
+            ctl.focus = Some(ctl.drawn());
+        }
+    }
+    let (_, key) = ctl.focus(r, notchi_core::settings_layout::CARD_R);
+    clicked || key == Some(CtlKey::Activate)
 }
 
 /// Lo que llega solo al Estante, y qué guarda.
@@ -1110,7 +1223,7 @@ fn grip(ui: &mut Ui, r: Rect, ink: Color) {
 fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, list: &[notchi_core::devices::Device]) {
     use notchi_core::settings::DeviceView;
     let more = [t!("Ratones, teclados, auriculares y mandos, por Bluetooth o con su propio receptor. Brimsy solo les pregunta cuánta batería les queda, y nada sale del PC. No todos lo dicen: los que callan no salen aquí.", "Mice, keyboards, headphones and controllers, over Bluetooth or with their own receiver. Brimsy only asks how much battery they have left, and nothing leaves your PC. Not every device tells: the ones that don't are not listed here.")];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 2], &more);
     let green = Color::hex(0x30D158);
     switch_row(
         ui,
@@ -1143,21 +1256,11 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         }),
         &mut s.devices.in_bar,
     );
-    ctl.enable(ui, true);
-    switch_row(
-        ui,
-        ctl,
-        rows[2],
-        "set.dev.page",
-        None,
-        t!("Página Dispositivos", "Devices page"),
-        Some(t!("Con la batería de cada uno", "Lists each one with its battery")),
-        &mut s.pages.devices,
-    );
 
     ctl.enable(ui, on && s.pages.devices);
     let title = t!("En la página Dispositivos", "On the Devices page");
     p.header(ui, ctl, title);
+    p.note(ui, ctl, t!("Con la batería de cada uno", "Lists each one with its battery"));
     const VIEWS: [DeviceView; 2] = [DeviceView::Tiles, DeviceView::List];
     let names = [t!("Casillas", "Tiles"), t!("Lista", "List")];
     let at = VIEWS.iter().position(|v| *v == s.devices.view).unwrap_or(0);

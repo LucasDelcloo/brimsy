@@ -982,6 +982,11 @@ impl SettingsWindow {
                 self.focus_moved = true;
             }
             VK_SPACE | VK_RETURN => self.ctl.key = Some(CtlKey::Activate),
+            // En una de las páginas, la flecha izquierda vuelve a la lista.
+            VK_LEFT if self.ctl.focus.is_none() && sidebar::back_of(self.section).is_some() => {
+                self.ctl.left = Some(self.section);
+                self.go_to(Section::Pages, 0.0);
+            }
             VK_LEFT | VK_RIGHT if self.ctl.focus.is_none() => self.sidebar.unfold(self.section, k == VK_RIGHT),
             VK_LEFT => self.ctl.key = Some(CtlKey::Prev),
             VK_RIGHT => self.ctl.key = Some(CtlKey::Next),
@@ -1171,6 +1176,11 @@ impl SettingsWindow {
                 }
                 self.ctl.finish(&mut ui);
                 if let Some(to) = self.ctl.go.take() {
+                    // Con el teclado, en una página recién abierta se empieza
+                    // por «‹ Páginas».
+                    if sidebar::back_of(to).is_some() && self.ctl.focus.is_some() {
+                        self.ctl.focus = Some(0);
+                    }
                     self.sidebar.reveal(to, now);
                     go = Some((to, 0.0));
                 }

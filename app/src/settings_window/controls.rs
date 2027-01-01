@@ -8,6 +8,7 @@
 //! lista desplegada. Cada control enfocable pide su turno con `focus`; el
 //! anillo azul y la lista se pintan al final (`finish`), encima de todo.
 
+use super::Section;
 use crate::gfx::{scale_about, TextStyle, Weight};
 use crate::icons::Icon;
 use crate::ui::{wid_n, CursorKind, Ui, WidgetId};
@@ -133,6 +134,9 @@ pub struct Target {
 
 #[derive(Default)]
 pub struct Ctl {
+    /// La página de la que se vuelve a la lista: con el teclado, el foco cae
+    /// en su fila.
+    pub left: Option<Section>,
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
     off: Option<Off>,
     /// El control con el foco del teclado, por su orden en el fotograma.

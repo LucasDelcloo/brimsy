@@ -25,7 +25,7 @@ Un clic en una mascota que trabaja lleva a su ventana. En las apps de Claude y d
 
 ## La página Agentes
 
-Enciéndala en Configuración → Páginas → Agentes. Enseña cada ayudante con su mascota, lo que hace y lo llena que está su conversación. Pulse uno para ver su contexto, los límites de su plan y los tokens de hoy.
+Enciéndala con el interruptor de Agentes en Configuración → Páginas. Enseña cada ayudante con su mascota, lo que hace y lo llena que está su conversación. Pulse uno para ver su contexto, los límites de su plan y los tokens de hoy.
 
 Las cifras son de Claude Code y Codex; de los demás se ve lo que hacen. Los límites de Claude Code cuentan toda su cuenta, también la app de escritorio. Leerlos tiene su propio interruptor, *Leer sus límites*, y no gasta tokens.
 

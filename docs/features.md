@@ -6,10 +6,10 @@ The [README](../README.md) has the short version. This page has the details.
 
 ## Pages
 
-Change page with the wheel or by swiping sideways with two fingers. Choose which ones you want, and their order, in Settings → Pages.
+Change page with the wheel or by swiping sideways with two fingers. Choose which ones you want, and their order, in Settings → Pages. Click a page there for its own settings.
 
 - **Music and video.** Cover, clickable progress bar, playback and volume, for any player in Windows' media controls. With two players open at once, click the icon to go to the other. Lyrics run in time with the song; click a line to jump there.
-  While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Music).
+  While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Pages → Music).
 - **Pomodoro.** Focus and breaks with your own lengths, plus a loose timer of 1 to 180 minutes and a stopwatch. What runs also counts beside the clock in the closed notch.
 - **Water.** A daily goal, one button per glass, and reminders if you want them.
 - **Shelf.** Start dragging a file and the notch comes out to catch it. Drag files out again anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.
