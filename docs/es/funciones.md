@@ -51,7 +51,7 @@ Está apagada hasta que usted la quiera. El interruptor está en Configuración 
 
 ## Sitio, teclas y sonido
 
-- **Sitio.** Cualquier pantalla, o la pantalla donde está el ratón o la ventana que usa. El notch cerrado puede quedarse en una raya, o esconderse.
+- **Sitio.** Cualquier pantalla, o la pantalla donde está el ratón o la ventana que usa, y en cualquier punto de su borde superior (arrástrelo o use el deslizador en Configuración → Pantalla). El notch cerrado puede quedarse en una raya, o esconderse.
 - **No estorba.** Mantenga **Mayús** cerca, o el botón adelante del ratón encima, y pulse lo de debajo. O fíjelo apartado con el botón atrás del ratón o con un atajo: desde entonces se aparta solo cada vez que el puntero se acerca. Se esconde con juegos, vídeos y presentaciones a pantalla completa, y nunca coge el teclado por su cuenta.
 - **Teclas.** Atajos para cada página, el temporizador, un trago, una tarea nueva, el micrófono y No molestar.
 - **Sonido.** Cinco juegos de sonidos de aviso, o ninguno.

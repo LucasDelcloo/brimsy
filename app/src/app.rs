@@ -640,6 +640,12 @@ pub struct App {
     solid_preview: Option<notchi_core::style_presets::SolidPrefs>,
     /// Por qué no se ve el cristal, como lo sabe la ventana de ajustes.
     glass_off_told: Option<notchi_core::glass::GlassOff>,
+    /// Vista previa del deslizador de posición horizontal en Ajustes.
+    offset_preview: Option<f32>,
+    /// Modo de colocación por arrastre activo desde Ajustes.
+    repositioning: bool,
+    /// Arrastrando el notch con el botón izquierdo en modo colocación.
+    drag_offset: bool,
     /// El último cristal dibujado era claro: tinta oscura, también mientras
     /// está congelado (D133).
     glass_dark_ink: bool,
@@ -884,6 +890,9 @@ impl App {
             glass_preview: None,
             solid_preview: None,
             glass_off_told: None,
+            offset_preview: None,
+            repositioning: false,
+            drag_offset: false,
             glass_dark_ink: false,
             skin: None,
             fullscreen_watch: None,
@@ -1205,6 +1214,62 @@ impl App {
         self.layout_surface();
     }
 
+    fn effective_offset(&self) -> f32 {
+        self.offset_preview.unwrap_or(self.st.settings.notch_offset)
+    }
+
+    fn anchor_x_dp(&self) -> f32 {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let closed = geom_for_mode(&Mode::Closed, &self.st, false);
+        notchi_core::placement::anchor_x(self.effective_offset(), mon_w_dp, closed.w, shoulder_for(closed.r))
+    }
+
+    /// Centro horizontal local (dp) para un cuerpo `g`, incluyendo el
+    /// desplazamiento hacia dentro junto a un borde del monitor.
+    fn shifted_cx(&self, g: Geom) -> f32 {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let anchor = self.anchor_x_dp();
+        let clamped = notchi_core::placement::clamped_center_x(anchor, mon_w_dp, g.w, shoulder_for(g.r));
+        self.cx + (clamped - anchor)
+    }
+
+    fn sync_island_shift(&mut self) {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let anchor = self.anchor_x_dp();
+        let tgt = self.island.target();
+        let clamped = notchi_core::placement::clamped_center_x(anchor, mon_w_dp, tgt.w, shoulder_for(tgt.r));
+        let desired_shift = clamped - anchor;
+        if self.repositioning || self.offset_preview.is_some() {
+            self.island.snap_shift(desired_shift);
+        } else if (desired_shift - self.island.shift_target()).abs() > 0.05 {
+            self.island.set_shift(desired_shift);
+        }
+    }
+
+    fn set_repositioning(&mut self, on: bool) {
+        if self.repositioning == on {
+            return;
+        }
+        self.repositioning = on;
+        if on {
+            if self.aside.away() {
+                self.set_aside(false);
+            }
+            self.collapse();
+            self.sync_island_shift();
+        } else if self.drag_offset {
+            self.drag_offset = false;
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            self.save_settings();
+        }
+        self.request_frame();
+    }
+
     /// Dimensiona y coloca la ventana para el notch más grande que puede
     /// mostrar: el modo Letras, o el planificador mientras está abierto o
     /// encogiendo (`big_surface`, D62), más el rebote del muelle. El notch se
@@ -1223,19 +1288,24 @@ impl App {
             (widest, pages::PAGE_H)
         };
         let (w, h) = surface_size(&self.island, bw, bh, s, mon_w);
+        let (sx, cx) = notchi_core::placement::surface_and_cx(self.anchor_x_dp(), w, self.monitor.rect.left, mon_w, s);
         let surface = Surface {
-            x: self.monitor.rect.left + (mon_w - w) / 2,
+            x: sx,
             y: self.monitor.top(),
             w,
             h,
         };
-        if surface != self.surface {
+        let cx_changed = (cx - self.cx).abs() > 0.01;
+        if surface != self.surface || cx_changed {
+            let resized = (surface.w, surface.h) != (self.surface.w, self.surface.h);
             self.surface = surface;
-            self.cx = w as f32 / 2.0 / s;
+            self.cx = cx;
             self.prev_canvas_px = None;
             self.mask = None;
-            if let Err(e) = self.gfx.set_surface(w, h) {
-                pwarn!("window surface {w}x{h} failed: {e}");
+            if resized {
+                if let Err(e) = self.gfx.set_surface(w, h) {
+                    pwarn!("window surface {w}x{h} failed: {e}");
+                }
             }
             // Otra pantalla u otra escala: sus paneles van bajo el nuevo sitio.
             self.tell_sides();
@@ -1350,6 +1420,27 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSEMOVE => {
+                if self.drag_offset {
+                    let mut pt = POINT::default();
+                    if unsafe { GetCursorPos(&mut pt) }.is_ok() {
+                        let s = self.gfx.scale();
+                        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+                        let x_dp = (pt.x - self.monitor.rect.left) as f32 / s;
+                        let closed = geom_for_mode(&Mode::Closed, &self.st, false);
+                        let off = notchi_core::placement::offset_from_x(x_dp, mon_w_dp, closed.w, shoulder_for(closed.r), true);
+                        if (off - self.st.settings.notch_offset).abs() > 1e-4 {
+                            self.st.settings.notch_offset = off;
+                            self.layout_surface();
+                            self.sync_bar();
+                            self.refresh_settings_window();
+                            self.request_frame();
+                        }
+                    }
+                    return Some(LRESULT(0));
+                }
+                if self.repositioning {
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 if self.over_stale_mask(p) {
                     self.last_mouse = p;
@@ -1442,6 +1533,12 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                if self.repositioning {
+                    self.drag_offset = true;
+                    unsafe { SetCapture(self.hwnd) };
+                    self.request_frame();
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 self.dbl_press = msg == WM_LBUTTONDBLCLK;
                 self.input.mouse = Some(p);
@@ -1524,6 +1621,19 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
+                if self.drag_offset {
+                    self.drag_offset = false;
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    self.save_settings();
+                    self.refresh_settings_window();
+                    self.request_frame();
+                    return Some(LRESULT(0));
+                }
+                if self.repositioning {
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 self.input.mouse = Some(p);
                 let hit = self.hit_at(p).map(|h| h.id);
@@ -1559,15 +1669,22 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_CAPTURECHANGED_ => {
-                if lp.0 != self.hwnd.0 as isize && (self.input.down || self.input.pressed_id.is_some()) {
-                    self.input.down = false;
-                    self.input.pressed_id = None;
-                    self.jump = None;
-                    if self.hovering {
-                        // Si ya estaba fuera, Windows lo dice enseguida.
-                        self.track_leave();
+                if lp.0 != self.hwnd.0 as isize {
+                    if self.drag_offset {
+                        self.drag_offset = false;
+                        self.save_settings();
+                        self.request_frame();
                     }
-                    self.request_frame();
+                    if self.input.down || self.input.pressed_id.is_some() {
+                        self.input.down = false;
+                        self.input.pressed_id = None;
+                        self.jump = None;
+                        if self.hovering {
+                            // Si ya estaba fuera, Windows lo dice enseguida.
+                            self.track_leave();
+                        }
+                        self.request_frame();
+                    }
                 }
                 Some(LRESULT(0))
             }
@@ -1638,18 +1755,22 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_SETCURSOR => {
-                let kind = self
-                    .input
-                    .mouse
-                    .and_then(|p| self.hit_at(p))
-                    .map(|h| h.cursor)
-                    .unwrap_or(CursorKind::Arrow);
-                unsafe {
-                    let id = match kind {
+                let id = if self.repositioning {
+                    IDC_SIZEWE
+                } else {
+                    let kind = self
+                        .input
+                        .mouse
+                        .and_then(|p| self.hit_at(p))
+                        .map(|h| h.cursor)
+                        .unwrap_or(CursorKind::Arrow);
+                    match kind {
                         CursorKind::Arrow => IDC_ARROW,
                         CursorKind::Hand => IDC_HAND,
                         CursorKind::Text => IDC_IBEAM,
-                    };
+                    }
+                };
+                unsafe {
                     if let Ok(c) = LoadCursorW(None, id) {
                         SetCursor(c);
                     }
@@ -2883,7 +3004,7 @@ impl App {
         let away = notchi_core::taskbar_row::effects(&self.st.settings).hides_dock;
         let want = row.and_then(|r| r.pid).filter(|_| away).map(|dock| {
             let half = (CLOSED_SPOT.0 / 2.0 * self.gfx.scale()).round() as i32;
-            let mid = (self.monitor.rect.left + self.monitor.rect.right) / 2;
+            let mid = self.monitor.rect.left + (self.anchor_x_dp() * self.gfx.scale()).round() as i32;
             let top = self.monitor.top();
             let bottom = top + (CLOSED_SPOT.1 * self.gfx.scale()).round() as i32;
             let place = (mid - half, top, mid + half, bottom);
@@ -2942,12 +3063,11 @@ impl App {
         };
         let accent = self.skin.as_ref().map(|s| Color::hex(s.notch_accent));
         let font = self.skin.as_ref().and_then(|s| s.font.as_deref());
+        let center = self.monitor.rect.left + (self.anchor_x_dp() * self.gfx.scale()).round() as i32;
         if let Some(b) = &mut self.bar {
             b.sync(&self.st, mode, self.monitor, dpi, look, accent, font, self.fullscreen);
-            let mut r = RECT::default();
-            let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
             let half = self.st.settings.notch_width.dp() / 2.0;
-            self.st.row_in_bar = b.clear_of((r.left + r.right) / 2, half);
+            self.st.row_in_bar = b.clear_of(center, half);
         }
     }
 
@@ -3842,15 +3962,23 @@ impl App {
                 }
             }
         }
+        self.sync_island_shift();
         let dt = dt.clamp(0.0, 0.05) as f32;
         self.island.step(dt, now);
 
         let scale = self.gfx.scale();
         let (sw, sh) = (self.surface.w, self.surface.h);
-        let body = self.island.body_rect_at(self.cx);
-        let canvas_r = self.island.canvas_rect_at(self.cx);
         let geom = self.island.current();
         let shoulder = shoulder_for(geom.r);
+        // Acotar también el centro animado en vivo para que ni el rebote del
+        // muelle recorte las orejas o esquinas contra el borde del monitor.
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / scale;
+        let anchor = self.anchor_x_dp();
+        let live_x = anchor + self.island.shift();
+        let live_clamped = notchi_core::placement::clamped_center_x(live_x, mon_w_dp, geom.w, shoulder);
+        let draw_cx = self.cx + (live_clamped - live_x);
+        let body = self.island.body_rect_at(draw_cx);
+        let canvas_r = self.island.canvas_rect_at(draw_cx);
         let content_alpha = self.island.content_alpha();
         // Limpiar lo que el notch cubría el frame anterior y este.
         let canvas_px = px_rect(canvas_r, scale, 1, sw, sh);
@@ -3984,8 +4112,10 @@ impl App {
                     canvas.frozen_glass(canvas_px)
                 };
                 if !glassy {
-                    let border = Some(canvas.look().border);
+                    let border = Some(if self.repositioning { palette::BLUE } else { canvas.look().border });
                     canvas.notch(body, geom.r, shoulder, palette::ISLAND, border);
+                } else if self.repositioning {
+                    canvas.stroke_rrect(body.inset(0.75, 0.75), geom.r, palette::BLUE, 1.5);
                 }
 
                 // El contenido escala sobre el centro superior, de donde cuelga el notch.
@@ -5253,7 +5383,8 @@ impl App {
         if away {
             self.collapse();
             let g = geom_for_mode(&self.wanted_mode(), &self.st, false);
-            self.aside_spot = Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h.max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0);
+            let cx = self.shifted_cx(g);
+            self.aside_spot = Rect::new(cx - g.w / 2.0, 0.0, g.w, g.h.max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0);
             self.hovering = false;
             self.input.mouse = None;
             self.want_side_button(false);
@@ -5848,25 +5979,33 @@ impl App {
             let shown = win.take_preview();
             let preview = shown.as_ref().and_then(|s| s.glass_prefs(s.style).copied());
             let solid = shown.as_ref().and_then(|s| s.solid_prefs(s.style).copied());
+            let offset = shown.as_ref().map(|s| s.notch_offset);
             let recording = win.recording();
+            let repos = win.repositioning();
             if let Some(new) = new {
                 self.apply_settings(new);
             }
             self.sync_hotkeys(recording);
-            if preview != self.glass_preview || solid != self.solid_preview {
+            self.set_repositioning(repos);
+            if preview != self.glass_preview || solid != self.solid_preview || offset != self.offset_preview {
                 self.glass_preview = preview;
                 self.solid_preview = solid;
+                self.offset_preview = offset;
+                self.layout_surface();
                 self.request_frame();
             }
             return Some(LRESULT(0));
         }
         let (res, close) = win.handle(msg, wp, lp);
         let recording = win.recording() && !close;
+        let repos = win.repositioning() && !close;
         self.sync_hotkeys(recording);
+        self.set_repositioning(repos);
         if close {
             self.settings_win = None;
             pinfo!("settings: closed");
-            if self.glass_preview.take().is_some() | self.solid_preview.take().is_some() {
+            if self.glass_preview.take().is_some() | self.solid_preview.take().is_some() | self.offset_preview.take().is_some() {
+                self.layout_surface();
                 self.request_frame();
             }
             return Some(LRESULT(0));
@@ -5902,6 +6041,7 @@ impl App {
         // Lo que se arrastraba ya es de verdad (o se soltó): sin vista previa.
         self.glass_preview = None;
         self.solid_preview = None;
+        self.offset_preview = None;
         let old = std::mem::replace(&mut self.st.settings, new.clone());
         if old == new {
             return;
@@ -6024,6 +6164,7 @@ impl App {
         if self.aside.locked() && new.aside.lock_button() == 0 && new.shortcuts.get(Action::Aside).is_none() {
             self.toggle_aside_lock();
         }
+
         self.sync_windows(Some(&old));
         if let Some(s) = self.services.as_mut() {
             s.reconcile(&needs(&new), &self.sink);
@@ -6076,6 +6217,9 @@ impl App {
         }
         if e.scale_changed {
             self.set_dpi(self.monitor.dpi);
+        } else if (old.notch_offset - new.notch_offset).abs() > 1e-4 {
+            self.layout_surface();
+            self.sync_bar();
         }
         if old.alert_sound != new.alert_sound {
             // Se oye lo que se acaba de elegir.
@@ -7003,7 +7147,8 @@ impl App {
     /// su modo objetivo con las orejas (D78).
     fn target_hover_rect(&self) -> Rect {
         let g = self.geom_for(&self.target_mode());
-        Rect::new(self.cx - g.w / 2.0, 0.0, g.w, (g.h + 2.0).max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0)
+        let cx = self.shifted_cx(g);
+        Rect::new(cx - g.w / 2.0, 0.0, g.w, (g.h + 2.0).max(HIDDEN_HIT)).inset(-shoulder_for(g.r) - 2.0, 0.0)
     }
 
     /// Pide `WM_MOUSELEAVE` cuando el puntero deje la ventana.
@@ -7035,8 +7180,9 @@ impl App {
     /// objetivo, no sobre el contorno que aún se anima (D78).
     fn cursor_on_target(&self) -> bool {
         let g = self.geom_for(&self.target_mode());
+        let cx = self.shifted_cx(g);
         self.cursor_dip()
-            .is_some_and(|p| taking_rect(Rect::new(self.cx - g.w / 2.0, 0.0, g.w, g.h)).contains(p))
+            .is_some_and(|p| taking_rect(Rect::new(cx - g.w / 2.0, 0.0, g.w, g.h)).contains(p))
     }
 
     fn dismiss_peek(&mut self) {

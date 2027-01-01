@@ -828,6 +828,11 @@ impl SettingsWindow {
         self.ctl.record.is_some() || self.settling
     }
 
+    /// Si el usuario activó el modo de arrastrar el notch para colocarlo.
+    pub fn repositioning(&self) -> bool {
+        self.ctl.repositioning && self.section == Section::Display
+    }
+
     pub fn set_taken(&mut self, taken: &[notchi_core::shortcuts::Action]) {
         if self.ctl.taken != taken {
             self.ctl.taken = taken.to_vec();

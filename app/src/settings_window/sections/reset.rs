@@ -17,7 +17,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         // Sin el idioma ni el arranque con Windows: no son gustos del notch.
         Section::General => &["hover", "hover_close", "keep_place", "lift_on_hover", "right_click", "aside"],
         Section::Shortcuts => &["shortcuts"],
-        Section::Display => &["monitor"],
+        Section::Display => &["monitor", "notch_offset"],
         Section::Appearance => &[
             "style",
             "frost_glass",
