@@ -137,7 +137,7 @@ No account and no telemetry. By itself Brimsy goes online for two things: the ly
 
 ## Help
 
-[Questions](docs/questions.md) has the usual ones. Something broken, or an idea? [Open an issue](https://github.com/LucasDelcloo/brimsy/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+[Questions](docs/questions.md) has the usual ones. Something broken, or an idea? [Open an issue](https://github.com/LucasDelcloo/brimsy/issues). Found a security problem? See [SECURITY.md](SECURITY.md). Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). What is coming is in the [roadmap](ROADMAP.md).
 
 ## Where it comes from
 

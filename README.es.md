@@ -137,7 +137,7 @@ Sin cuenta y sin telemetría. Por sí solo, Brimsy se conecta a Internet para do
 
 ## Ayuda
 
-En [Preguntas](docs/es/preguntas.md) están las de siempre. ¿Algo no funciona, o tiene una idea? [Abra una issue](https://github.com/LucasDelcloo/brimsy/issues). ¿Un problema de seguridad? Vea [SECURITY.md](SECURITY.md). ¿Quiere ayudar? Empiece por [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés).
+En [Preguntas](docs/es/preguntas.md) están las de siempre. ¿Algo no funciona, o tiene una idea? [Abra una issue](https://github.com/LucasDelcloo/brimsy/issues). ¿Un problema de seguridad? Vea [SECURITY.md](SECURITY.md). ¿Quiere ayudar? Empiece por [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés). Lo que viene está en la [hoja de ruta](ROADMAP.md) (en inglés).
 
 ## De dónde viene
 
