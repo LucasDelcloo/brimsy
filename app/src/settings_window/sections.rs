@@ -345,7 +345,7 @@ fn back_link(ui: &mut Ui, ctl: &mut Ctl, area: Rect, scroll: f32, from: Section,
     let w = (ui.c.measure(&label, &st, area.w).0 + 24.0).max(80.0);
     let slot = Rect::new(area.x + PAD, super::sidebar::BACK_Y - scroll, w, super::controls::BTN_H);
     if link_button(ui, ctl, wid_n("set.back", from as u64), slot, &label) {
-        ctl.left = Some(from);
+        ctl.left = Some((from, false));
         ctl.go = Some(list);
     }
 }
@@ -366,8 +366,8 @@ fn page_off(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, section: Section) {
     ui.c.text(text, Rect::new(r.x + 18.0, r.y, room, r.h), &st);
     let slot = Rect::new(r.right() - button - 18.0, r.y, button, r.h);
     if link_button(ui, ctl, wid_n("set.page.off", ctl.place), slot, label) {
-        // Con el teclado, el foco cae en la fila de esta página.
-        ctl.left = Some(section);
+        // La fila de esta página queda a la vista; con el teclado, con el foco.
+        ctl.left = Some((section, true));
         ctl.go = Some(Section::Pages);
     }
 }
@@ -1123,11 +1123,14 @@ fn opens(ui: &mut Ui, ctl: &mut Ctl, r: Rect, title: &str, to: Section, clicked:
     let x = r.x + 18.0 + super::controls::ICON_STEP;
     let w = ui.c.measure(title, &TextStyle::new(14.0), r.w).0;
     ui.c.icon(Icon::ChevronRight, Rect::new(x + w + 6.0, r.y + 15.0, 14.0, 14.0), c.text2);
-    if ctl.left == Some(to) && !super::search::looking() {
+    if let Some((_, show)) = ctl.left.filter(|(s, _)| *s == to && !super::search::looking()) {
         ctl.left = None;
-        if ctl.focus.is_some() {
+        let keys = ctl.focus.is_some();
+        if keys {
             ctl.focus = Some(ctl.drawn());
-            ctl.landed = true;
+        }
+        if keys || show {
+            ctl.landed = Some(r);
         }
     }
     let (_, key) = ctl.focus(r, notchi_core::settings_layout::CARD_R);

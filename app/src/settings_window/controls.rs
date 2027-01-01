@@ -135,10 +135,10 @@ pub struct Target {
 #[derive(Default)]
 pub struct Ctl {
     /// La página de la que se vuelve a la lista: con el teclado, el foco cae
-    /// en su fila.
-    pub left: Option<Section>,
-    /// El foco acaba de caer en esa fila: el panel va hasta ella.
-    pub landed: bool,
+    /// en su fila. Con true, la fila se enseña también con el ratón.
+    pub left: Option<(Section, bool)>,
+    /// La fila a la que se acaba de llegar: el panel va hasta ella.
+    pub landed: Option<Rect>,
     /// Las filas que se dibujan ahora no hacen nada (`enable`).
     off: Option<Off>,
     /// El control con el foco del teclado, por su orden en el fotograma.
