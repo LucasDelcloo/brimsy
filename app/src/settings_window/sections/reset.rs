@@ -35,6 +35,7 @@ fn keys(s: Section) -> &'static [&'static str] {
             "closed_hidden",
             "closed_battery",
             "battery_style",
+            "closed_notch",
         ],
         Section::Taskbar => &[
             "taskbar_row",

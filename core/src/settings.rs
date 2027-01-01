@@ -1261,6 +1261,9 @@ pub struct Settings {
     pub closed_battery: ClosedBattery,
     #[serde(deserialize_with = "lenient")]
     pub battery_style: BatteryStyle,
+    /// Widgets extra del notch cerrado.
+    #[serde(deserialize_with = "lenient")]
+    pub closed_notch: crate::closed_notch::ClosedNotchSettings,
     /// La fila de arriba hace de barra de tareas (Inicio, iconos del sistema,
     /// reloj y avisos), y si lleva buscador. Apagada de serie: la visita la
     /// enseña y pregunta si se queda.
@@ -1391,6 +1394,7 @@ impl Default for Settings {
             follow_rusty_skin: true,
             follow_rusty_alone: false,
             monitor: MonitorChoice::Primary,
+            closed_notch: Default::default(),
             aside: Default::default(),
             pomodoro: PomodoroSettings::default(),
             water: WaterSettings::default(),
@@ -1691,6 +1695,7 @@ impl Settings {
     }
 
     pub fn sanitized(mut self) -> Self {
+        self.closed_notch = self.closed_notch.sanitized();
         let short = |s: &str| short_name(s, MASCOT_NAME_MAX);
         self.mascot_name = short(&self.mascot_name);
         self.tour_offers = self.tour_offers.min(crate::tour::OFFERS);

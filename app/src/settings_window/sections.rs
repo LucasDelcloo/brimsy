@@ -723,6 +723,88 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.closed_battery = BATTERY[i];
     }
+    closed_notch_content(ui, ctl, p, s);
+}
+
+/// Widgets opcionales del notch cerrado.
+fn closed_notch_content(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    use notchi_core::closed_notch::CustomIcon;
+    let c = ctl.c();
+    p.header(ui, ctl, t!("Contenido del notch cerrado", "Closed notch content"));
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 5]);
+    let w = &mut s.closed_notch.widgets;
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Reloj", "Clock"),
+        Some(t!("Muestra la hora en el centro", "Shows the clock in the center")),
+        SWITCH_LABEL_W,
+        c,
+    );
+    if let Some(v) = toggle_switch(ui, ctl, wid("set.closed.clock"), slot, w.show_clock) {
+        w.show_clock = v;
+    }
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("Estado de red", "Network status"),
+        Some(t!("Icono de Wi-Fi o cable", "Wi-Fi or Ethernet status icon")),
+        SWITCH_LABEL_W,
+        c,
+    );
+    if let Some(v) = toggle_switch(ui, ctl, wid("set.closed.wifi"), slot, w.show_wifi) {
+        w.show_wifi = v;
+    }
+    let slot = row(
+        ui,
+        rows[2],
+        None,
+        t!("Avisos sin leer", "Unread notifications"),
+        Some(t!("Campana y contador de avisos", "Bell icon and unread count")),
+        SWITCH_LABEL_W,
+        c,
+    );
+    if let Some(v) = toggle_switch(ui, ctl, wid("set.closed.notes"), slot, w.show_notifications) {
+        w.show_notifications = v;
+    }
+    let slot = row(
+        ui,
+        rows[3],
+        None,
+        t!("Volumen", "Volume"),
+        Some(t!("Icono del nivel de sonido", "Sound level status icon")),
+        SWITCH_LABEL_W,
+        c,
+    );
+    if let Some(v) = toggle_switch(ui, ctl, wid("set.closed.volume"), slot, w.show_volume) {
+        w.show_volume = v;
+    }
+    let slot = row(
+        ui,
+        rows[4],
+        None,
+        t!("Icono decorativo", "Decorative icon"),
+        Some(t!("Un icono fijo a la izquierda", "A fixed icon on the left side")),
+        SEGMENTED_W,
+        c,
+    );
+    let icon_names = [
+        t!("Ninguno", "None"),
+        t!("Destello", "Sparkle"),
+        t!("Café", "Coffee"),
+        t!("Hoja", "Leaf"),
+        t!("Escudo", "Shield"),
+        t!("Terminal", "Terminal"),
+        t!("Actividad", "Activity"),
+        t!("Música", "Music"),
+        t!("Calendario", "Calendar"),
+    ];
+    let at = CustomIcon::ALL.iter().position(|ic| *ic == w.custom_icon).unwrap_or(0);
+    if let Some(i) = dropdown(ui, ctl, wid("set.closed.icon"), slot, &icon_names, at) {
+        w.custom_icon = CustomIcon::ALL[i];
+    }
 }
 
 /// Cómo se dibuja la batería, cada una con su muestra.

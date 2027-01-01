@@ -777,13 +777,14 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     let cy = body.center().y;
     // Lo que va en el sitio de la batería: la miniatura del vídeo o la
     // carátula cuadrada de la canción que suena.
-    match closed_thumb(st) {
+    let left_after = match closed_thumb(st) {
         Some(m) if m.is_video() => {
             let r = Rect::new(body.x + 10.0, cy - CLOSED_THUMB.1 / 2.0, CLOSED_THUMB.0, CLOSED_THUMB.1);
             match &m.art {
                 Some(img) => ui.c.image(img, r, 5.0),
                 None => ui.c.fill_rrect(r, 5.0, palette::SURFACE),
             }
+            body.x + 10.0 + CLOSED_THUMB.0 + 4.0
         }
         Some(m) => {
             let r = Rect::new(body.x + 10.0, cy - CLOSED_COVER.1 / 2.0, CLOSED_COVER.0, CLOSED_COVER.1);
@@ -791,6 +792,7 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 Some(img) => ui.c.image(img, r, CLOSED_COVER_RADIUS),
                 None => ui.c.fill_rrect(r, CLOSED_COVER_RADIUS, palette::SURFACE),
             }
+            body.x + 10.0 + CLOSED_COVER.0 + 4.0
         }
         None => {
             if let Some(w) = closed_battery(st) {
@@ -800,8 +802,15 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
                     st.battery_style(),
                     Point::new(body.x + CLOSED_BATTERY_X + w / 2.0, cy),
                 );
+                body.x + CLOSED_BATTERY_X + w + 5.0
+            } else {
+                body.x + CLOSED_BATTERY_X
             }
         }
+    };
+    if let Some(icon) = custom_widget_icon(st.settings.closed_notch.widgets.custom_icon) {
+        let r = Rect::from_center(Point::new(left_after + 6.0, cy), 12.0, 12.0);
+        ui.c.icon(icon, r, palette::TEXT_DIM);
     }
     // La hora (o la fecha y la hora, D126) o, con `closed_music`, lo que
     // suena en dos líneas: el título arriba y el artista debajo. Mientras
@@ -830,20 +839,33 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
             (song, count) => {
                 let text = song.map_or_else(|| closed_label(st), |(title, _)| title);
                 match count {
-                    None => ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style()),
+                    None => {
+                        if !text.is_empty() {
+                            ui.c.text(&text, Rect::new(body.x + side, body.y, box_w, body.h), &closed_style());
+                        }
+                    }
                     Some((what, count)) => {
                         // Las dos juntas, en el centro. La cuenta va con su icono y su
                         // color: "04:59" sola se leería como otra hora.
                         let color = crate::pages::stopclock::accent(what);
                         let left = closed_style().align(crate::gfx::Align::Left);
-                        let text_w = ui.c.measure(&text, &left, 10_000.0).0;
                         let count_w = ui.c.measure(&count, &left, 10_000.0).0;
-                        let x = body.center().x - (text_w + COUNT_LEAD + count_w) / 2.0;
-                        ui.c.text(&text, Rect::new(x, body.y, text_w + 2.0, body.h), &left);
-                        let icon = Point::new(x + text_w + COUNT_LEAD - COUNT_GAP - COUNT_ICON / 2.0, cy);
-                        ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
-                        let at = Rect::new(x + text_w + COUNT_LEAD, body.y, count_w + 2.0, body.h);
-                        ui.c.text(&count, at, &left.color(color));
+                        if text.is_empty() {
+                            let total = COUNT_ICON + COUNT_GAP + count_w;
+                            let x = body.center().x - total / 2.0;
+                            let icon = Point::new(x + COUNT_ICON / 2.0, cy);
+                            ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
+                            let at = Rect::new(x + COUNT_ICON + COUNT_GAP, body.y, count_w + 2.0, body.h);
+                            ui.c.text(&count, at, &left.color(color));
+                        } else {
+                            let text_w = ui.c.measure(&text, &left, 10_000.0).0;
+                            let x = body.center().x - (text_w + COUNT_LEAD + count_w) / 2.0;
+                            ui.c.text(&text, Rect::new(x, body.y, text_w + 2.0, body.h), &left);
+                            let icon = Point::new(x + text_w + COUNT_LEAD - COUNT_GAP - COUNT_ICON / 2.0, cy);
+                            ui.c.icon(Icon::Timer, Rect::from_center(icon, COUNT_ICON, COUNT_ICON), color);
+                            let at = Rect::new(x + text_w + COUNT_LEAD, body.y, count_w + 2.0, body.h);
+                            ui.c.text(&count, at, &left.color(color));
+                        }
                     }
                 }
             }
@@ -853,12 +875,13 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
     // un poco; si no hay ninguno, en su sitio.
     let dots = st.settings.in_use_dot && st.in_use.any();
     let bars = closed_bars(st);
-    let up = if dots && (bars.is_some() || st.settings.dnd) { 3.0 } else { 0.0 };
+    let has_bars = bars.is_some();
+    let up = if dots && (has_bars || st.settings.dnd) { 3.0 } else { 0.0 };
     if let Some(m) = bars {
         draw_equalizer(ui, Point::new(body.right() - agents_w - DOTS_X, cy - up), m.is_playing(), st.now);
     }
     if st.settings.dnd {
-        let x = agents_w + if bars.is_some() { 19.0 + CLOSED_MOON } else { 19.0 };
+        let x = agents_w + if has_bars { 19.0 + CLOSED_MOON } else { 19.0 };
         let r = Rect::from_center(Point::new(body.right() - x, cy - up), 12.0, 12.0);
         ui.c.icon(Icon::MoonFill, r, palette::TEXT_DIM);
     }
@@ -868,6 +891,7 @@ pub fn draw_closed(ui: &mut Ui, st: &mut AppState, body: Rect) {
         in_use_dots(ui, st, body, y, side);
         mic_button(ui, st, body);
     }
+    draw_closed_right_widgets(ui, st, body, agents_w, has_bars, dots);
     // Los ayudantes que trabajan, a la derecha de la canción.
     if closed_song_area(st) {
         if !st.crowd.is_empty() {
@@ -1102,16 +1126,121 @@ fn closed_bars(st: &AppState) -> Option<&crate::state::MediaSession> {
     st.media.as_ref().filter(|_| st.settings.equalizer)
 }
 
+/// Icono decorativo elegido para el notch cerrado, si hay alguno.
+fn custom_widget_icon(c: notchi_core::closed_notch::CustomIcon) -> Option<Icon> {
+    use notchi_core::closed_notch::CustomIcon;
+    match c {
+        CustomIcon::None => None,
+        CustomIcon::Sparkle => Some(Icon::Sparkle),
+        CustomIcon::Coffee => Some(Icon::Coffee),
+        CustomIcon::Leaf => Some(Icon::Leaf),
+        CustomIcon::Shield => Some(Icon::Shield),
+        CustomIcon::Terminal => Some(Icon::Terminal),
+        CustomIcon::Activity => Some(Icon::Activity),
+        CustomIcon::Music => Some(Icon::Music),
+        CustomIcon::Calendar => Some(Icon::Calendar),
+    }
+}
+
+/// Ancho adicional a la izquierda para widgets opcionales del notch cerrado.
+fn closed_left_extras_w(st: &AppState) -> f32 {
+    if custom_widget_icon(st.settings.closed_notch.widgets.custom_icon).is_some() {
+        16.0
+    } else {
+        0.0
+    }
+}
+
+/// Ancho adicional a la derecha (hacia dentro desde ecualizador/luna/ayudantes)
+/// para widgets opcionales: notificaciones, Wi-Fi y volumen.
+fn closed_right_extras_w(st: &AppState) -> f32 {
+    let w = &st.settings.closed_notch.widgets;
+    let mut extra = 0.0;
+    if w.show_notifications {
+        extra += 16.0;
+        if st.notes_waiting() > 0 {
+            extra += 12.0;
+        }
+    }
+    if w.show_wifi {
+        extra += 16.0;
+    }
+    if w.show_volume {
+        extra += 16.0;
+    }
+    extra
+}
+
+/// Dibuja los widgets opcionales del lado derecho del notch cerrado (hacia
+/// dentro desde el ecualizador, la luna y los ayudantes).
+fn draw_closed_right_widgets(ui: &mut Ui, st: &AppState, body: Rect, agents_w: f32, has_bars: bool, has_dots: bool) {
+    let w = &st.settings.closed_notch.widgets;
+    if !w.show_notifications && !w.show_wifi && !w.show_volume {
+        return;
+    }
+    let cy = body.center().y;
+    let occupied = if has_bars && st.settings.dnd {
+        19.0 + CLOSED_MOON + 10.0
+    } else if has_bars || st.settings.dnd || has_dots {
+        19.0 + 11.0
+    } else {
+        12.0
+    };
+    let mut cursor = body.right() - agents_w - occupied;
+    if w.show_notifications {
+        let n = st.notes_waiting();
+        if n > 0 {
+            let label = if n > 9 { "9+".to_string() } else { n.to_string() };
+            let badge = Rect::new(cursor - 11.0, body.y, 13.0, body.h);
+            ui.c.text(
+                &label,
+                badge,
+                &TextStyle::new(10.0).weight(Weight::Semibold).color(palette::BLUE).center(),
+            );
+            cursor -= 12.0;
+        }
+        let color = if n > 0 { palette::BLUE } else { palette::TEXT_DIM };
+        let r = Rect::from_center(Point::new(cursor - 6.0, cy), 11.5, 11.5);
+        ui.c.icon(Icon::Bell, r, color);
+        cursor -= 16.0;
+    }
+    if w.show_wifi {
+        let (icon, color) = match st.online {
+            Some((true, true)) => (Icon::Wifi, palette::TEXT),
+            Some((true, false)) => (Icon::Wired, palette::TEXT),
+            Some((false, _)) => (Icon::WifiOff, palette::TEXT_DIM),
+            None => (Icon::Wifi, palette::TEXT_DIM),
+        };
+        let r = Rect::from_center(Point::new(cursor - 6.0, cy), 12.0, 12.0);
+        ui.c.icon(icon, r, color);
+        cursor -= 16.0;
+    }
+    if w.show_volume {
+        let (icon, color) = if st.volume.muted || st.volume.level <= 0.001 {
+            (Icon::VolumeMute, palette::TEXT_DIM)
+        } else if st.volume.level < 0.45 {
+            (Icon::VolumeLow, palette::TEXT)
+        } else {
+            (Icon::Volume, palette::TEXT)
+        };
+        let r = Rect::from_center(Point::new(cursor - 6.0, cy), 12.0, 12.0);
+        ui.c.icon(icon, r, color);
+    }
+}
+
 /// Lo que se reserva a cada lado del texto del notch cerrado: lo mismo en los
 /// dos, para que quede en el centro.
 pub fn closed_side(st: &AppState) -> f32 {
-    let left = match closed_thumb(st) {
+    let base_left = match closed_thumb(st) {
         Some(m) if m.is_video() => CLOSED_VIDEO_SIDE,
         Some(_) => CLOSED_COVER_SIDE,
         None => closed_battery(st).map_or(CLOSED_SIDE, |w| CLOSED_BATTERY_X + w + CLOSED_BATTERY_GAP),
     };
+    let left = base_left + closed_left_extras_w(st);
     let moon = st.settings.dnd && closed_bars(st).is_some();
-    left.max(if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE })
+    let base_right = if moon { CLOSED_SIDE + CLOSED_MOON } else { CLOSED_SIDE };
+    let right = base_right + closed_right_extras_w(st);
+    left.max(right)
 }
 
 /// El texto del notch cerrado: lo que suena (con `closed_music`) o la hora o,
@@ -1119,6 +1248,9 @@ pub fn closed_side(st: &AppState) -> f32 {
 pub fn closed_label(st: &AppState) -> String {
     if let Some((title, _)) = closed_song(st) {
         return title;
+    }
+    if !st.settings.closed_notch.widgets.show_clock {
+        return String::new();
     }
     let time = winfmt::time_short(&st.local, st.settings.time_format);
     if st.settings.clock_date {
@@ -1176,12 +1308,26 @@ pub fn closed_text_w(ui: &mut Ui, st: &AppState) -> f32 {
         // que medir (ni cuenta que enseñar).
         return 0.0;
     }
-    let mut w = |s: &str| ui.c.measure(s, &closed_style(), 10_000.0).0;
+    let mut w = |s: &str| {
+        if s.is_empty() {
+            0.0
+        } else {
+            ui.c.measure(s, &closed_style(), 10_000.0).0
+        }
+    };
     let text = match closed_song(st) {
-        Some((title, artist)) => w(&title).max(if artist.is_empty() { 0.0 } else { w(&artist) }),
+        Some((title, artist)) => w(&title).max(w(&artist)),
         None => w(&closed_label(st)),
     };
-    text + st.closed_count().map_or(0.0, |(_, c)| COUNT_LEAD + w(&c))
+    let count = st.closed_count().map_or(0.0, |(_, c)| {
+        let cw = w(&c);
+        if text == 0.0 {
+            COUNT_ICON + COUNT_GAP + cw
+        } else {
+            COUNT_LEAD + cw
+        }
+    });
+    text + count
 }
 
 pub fn closed_style() -> TextStyle {
