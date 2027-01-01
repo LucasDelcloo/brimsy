@@ -1574,6 +1574,12 @@ impl Settings {
         self.dnd && self.dnd_holds.holds(who)
     }
 
+    /// Si Windows tiene que callar sus avisos: porque los enseña el notch, o
+    /// porque "No molestar" calla los de los programas, salgan donde salgan.
+    pub fn calms_windows(&self) -> bool {
+        self.windows_notes || self.hushes(crate::hush::Caller::Programs)
+    }
+
     /// Lo que sale, sin sonar.
     pub fn muted(&self) -> bool {
         self.dnd && self.dnd_holds.sounds

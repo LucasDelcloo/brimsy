@@ -16,6 +16,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ### Fixed
 - When *Frosted* or *Liquid* can't work on a PC, the notch looks like *Smoked* and the settings of the glass change nothing. Settings now says so under the styles, with the reason.
 - On such a PC Brimsy tried the glass again with every frame, and filled its log with it. It now tries once, and the log tells which error Windows gave.
+- *Do not disturb* also holds back the notifications Windows shows in the corner, and their sound, when the notch doesn't show your apps' notifications. They came through as if it were off. Windows goes back to how it was when you turn it off.
 
 ## 0.11.3
 

@@ -1131,10 +1131,14 @@ impl App {
             return;
         }
         self.sync_windows_hud();
-        let s = &self.st.settings;
+        let calm = self.st.settings.calms_windows();
         // Al arrancar, también apagado: puede quedar algo por devolver.
-        if before.is_none_or(|b| b.windows_notes != s.windows_notes) {
-            services::panels::quiet::hold(s.windows_notes);
+        if before.is_none_or(|b| b.calms_windows() != calm) {
+            services::panels::quiet::hold(calm);
+            // El panel abierto lo dice ya, sin esperar a volver a leerlo.
+            if self.st.panels.quiet.is_some() {
+                self.st.panels.expect(&notchi_core::panels::Do::Quiet(calm), clock::mono());
+            }
         }
     }
 
@@ -7372,8 +7376,9 @@ impl App {
                             SetTimer(self.hwnd, TIMER_TRAY_MENU, TRAY_MENU_MS, None);
                         }
                     }
-                    if let (notchi_core::panels::Do::Quiet(on), true) = (&what, self.st.settings.windows_notes) {
-                        // Los avisos los enseña el notch: es él quien calla.
+                    if let (notchi_core::panels::Do::Quiet(on), true) = (&what, self.st.settings.calms_windows()) {
+                        // Es el notch quien calla: se quita aquí, o Windows y
+                        // la luna dirían cosas distintas.
                         self.set_dnd(*on);
                         continue;
                     }

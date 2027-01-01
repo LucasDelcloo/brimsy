@@ -611,6 +611,8 @@ impl AppState {
     pub fn quiet(&self) -> Option<bool> {
         match self.settings.windows_notes {
             true => Some(self.settings.dnd),
+            // Lo calla "No molestar" de aquí, aunque Windows aún no conteste.
+            false if self.settings.calms_windows() => Some(true),
             false => self.panels.quiet,
         }
     }

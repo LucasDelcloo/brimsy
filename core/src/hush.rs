@@ -90,6 +90,26 @@ mod tests {
         assert!(ALL.iter().all(|c| s.hushes(*c) == (*c != Caller::Programs)) && !s.muted());
     }
 
+    /// Los avisos que enseña Windows, y su sonido, también son de los programas.
+    #[test]
+    fn windows_is_calmed_when_the_notch_shows_its_notices_or_holds_them() {
+        for (notes, dnd, programs, calm) in [
+            (false, false, true, false),
+            (false, true, true, true),
+            (false, true, false, false),
+            (true, false, true, true),
+            (true, true, false, true),
+        ] {
+            let mut s = Settings {
+                windows_notes: notes,
+                dnd,
+                ..Settings::default()
+            };
+            s.dnd_holds.programs = programs;
+            assert_eq!(s.calms_windows(), calm, "{notes} {dnd} {programs}");
+        }
+    }
+
     #[test]
     fn an_older_file_still_holds_everyone() {
         let s: Settings = serde_json::from_str(r#"{"dnd":true}"#).unwrap();
