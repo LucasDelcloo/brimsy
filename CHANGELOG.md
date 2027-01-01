@@ -9,6 +9,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 
 ### Fixed
 - When *Frosted* or *Liquid* can't work on a PC, the notch looks like *Smoked* and the settings of the glass change nothing. Settings now says so under the styles, with the reason.
+- On such a PC Brimsy tried the glass again with every frame, and filled its log with it. It now tries once, and the log tells which error Windows gave.
 
 ## 0.11.3
 

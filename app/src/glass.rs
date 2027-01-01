@@ -678,7 +678,7 @@ use crate::window;
 use notchi_core::glass::{shadow_alpha, thickness, tint_for_contrast, Flip, GlassOff, Tuning, LIGHT_DIR, LIGHT_TINT, LIGHT_WHITE};
 use notchi_core::glass_prefs::{pace_ms, shadow_scaled, GlassMode, GlassPrefs};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 
 /// Lo que dura el fundido entre el cristal oscuro y el claro (segundos).
@@ -744,6 +744,33 @@ pub(crate) fn step_mix(mix: f32, light: bool, dt: f32, snap: bool) -> f32 {
 /// agujero).
 pub(crate) const EXCLUDE_FROM_CAPTURE_BUILD: u32 = 19041;
 
+/// Lo que se espera para probar otra vez con una pantalla que no se dejó copiar.
+const TRY_AGAIN: Duration = Duration::from_secs(300);
+
+/// Por qué el cristal se rindió, y hasta cuándo: el ahumado desde entonces.
+#[derive(Default)]
+struct GaveUp {
+    why: Option<GlassOff>,
+    /// No se pudo en esa pantalla (girada, por ejemplo); en otra, quizá sí.
+    on: Option<isize>,
+    /// Una copia que falla puede ser cosa de un rato; lo demás no cambia solo.
+    again: Option<Instant>,
+}
+
+impl GaveUp {
+    fn because(why: GlassOff, on: Option<isize>, now: Instant) -> Self {
+        Self {
+            why: Some(why),
+            on,
+            again: (why == GlassOff::NoCopy).then(|| now + TRY_AGAIN),
+        }
+    }
+
+    fn still(&self, now: Instant) -> Option<GlassOff> {
+        self.why.filter(|_| self.again.is_none_or(|t| now < t))
+    }
+}
+
 /// El cristal mientras está elegido: la copia de la pantalla, lo que hay
 /// bajo el notch y el cristal de cada frame.
 pub struct Glass {
@@ -758,11 +785,7 @@ pub struct Glass {
     frame: Option<Arc<Frame>>,
     under: Option<notchi_core::glass::Backdrop>,
     under_px: RECT,
-    /// Por qué se dejó de copiar para siempre (ahumado desde entonces, hasta
-    /// que el cristal se apague y se vuelva a encender).
-    stopped: Option<GlassOff>,
-    /// No se pudo en esa pantalla (girada, por ejemplo); en otra, quizá sí.
-    stopped_on: Option<isize>,
+    gave_up: GaveUp,
     probe_hits: u32,
     /// Dónde dibuja la sonda esta ventana (se pone en cada frame).
     probe_px: i32,
@@ -803,8 +826,7 @@ impl Glass {
             frame: None,
             under: None,
             under_px: RECT::default(),
-            stopped: None,
-            stopped_on: None,
+            gave_up: GaveUp::default(),
             probe_hits: 0,
             probe_px: 0,
             capture_test,
@@ -835,7 +857,9 @@ impl Glass {
     /// necesita copia). `rect` es la ventana en píxeles de pantalla.
     pub fn sync(&mut self, on: bool, hwnd: HWND, sink: &EventSink, monitor: isize, rect: RECT, gfx: &mut Gfx) {
         if !on {
-            self.stop(hwnd, gfx);
+            // Rendido también se llega aquí, y tiene que seguir rendido: si no, el
+            // siguiente frame lo intentaría otra vez, y así sin parar.
+            self.rest(hwnd, gfx);
             return;
         }
         let still = self.still;
@@ -870,11 +894,10 @@ impl Glass {
             }
             self.rect = rect;
         }
-        if self.stopped_on.is_some_and(|m| m != monitor) {
-            self.stopped = None;
-            self.stopped_on = None;
+        if self.gave_up.on.is_some_and(|m| m != monitor) {
+            self.gave_up = GaveUp::default();
         }
-        if self.copy.is_some() || self.stopped.is_some() {
+        if self.copy.is_some() || self.off().is_some() {
             return;
         }
         match window::windows_build() {
@@ -938,12 +961,12 @@ impl Glass {
     /// El cristal puede estar en marcha: no se rindió (sin copia posible,
     /// pantalla girada, Windows que no deja excluir el notch...).
     pub fn can_run(&self) -> bool {
-        self.stopped.is_none()
+        self.off().is_none()
     }
 
     /// Por qué se rindió, si lo hizo.
     pub fn off(&self) -> Option<GlassOff> {
-        self.stopped
+        self.gave_up.still(Instant::now())
     }
 
     fn include_in_capture(&mut self, hwnd: HWND) {
@@ -956,14 +979,14 @@ impl Glass {
     /// Cambió algo de las pantallas: donde la copia falló puede ir otra vez,
     /// también en la misma.
     pub fn screens_changed(&mut self) {
-        if self.stopped_on.take().is_some() {
-            self.stopped = None;
+        if self.gave_up.on.is_some() {
+            self.gave_up = GaveUp::default();
         }
     }
 
     fn stop_for(&mut self, hwnd: HWND, gfx: &mut Gfx, off: GlassOff, why: &str) {
         pinfo!("glass: smoke instead ({why})");
-        self.stopped = Some(off);
+        self.gave_up = GaveUp::because(off, None, Instant::now());
         self.copy = None;
         self.include_in_capture(hwnd);
         self.drop_frame(gfx);
@@ -976,7 +999,7 @@ impl Glass {
         let Some(c) = self.copy.as_mut() else { return false };
         if let Status::Failed(stop) = c.status() {
             self.stop_for(hwnd, gfx, stop.off, &stop.why);
-            self.stopped_on = Some(self.monitor);
+            self.gave_up.on = Some(self.monitor);
             return true;
         }
         // Sin copia que enseñar, cualquiera vale.
@@ -1159,17 +1182,22 @@ impl Glass {
         })
     }
 
-    /// Todo parado: otro estilo, el notch escondido o la app que se cierra.
+    /// Otro estilo, el notch escondido o la app que se cierra: todo parado, y la
+    /// próxima vez se prueba de nuevo, aunque se hubiera rendido.
+    pub fn stop(&mut self, hwnd: HWND, gfx: &mut Gfx) {
+        self.rest(hwnd, gfx);
+        self.gave_up = GaveUp::default();
+    }
+
+    /// Todo parado.
     /// La copia suelta su hilo, la memoria de la copia se libera y el notch
     /// vuelve a las capturas. Sin nada en marcha no hace nada.
-    pub fn stop(&mut self, hwnd: HWND, gfx: &mut Gfx) {
+    fn rest(&mut self, hwnd: HWND, gfx: &mut Gfx) {
         if self.copy.take().is_some() {
             pinfo!("glass: screen copy off");
         }
-        // La próxima vez empieza de cero, aunque se hubiera rendido; y toma
-        // el lado de lo de detrás de golpe (también al volver del reposo).
-        self.stopped = None;
-        self.stopped_on = None;
+        // La próxima vez toma el lado de lo de detrás de golpe (también al
+        // volver del reposo).
         self.probe_hits = 0;
         self.frozen = false;
         self.again = false;
@@ -1215,6 +1243,32 @@ mod tests {
             tint_light: 0.42,
             blur_quality: BlurQuality::Balanced,
         }
+    }
+
+    #[test]
+    fn a_glass_that_gave_up_stays_so_until_it_is_turned_off() {
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        let mut g = Glass::new(false);
+        g.stop_for(HWND::default(), &mut gfx, GlassOff::NotHidden, "test");
+        // Un frame tras otro, con el ahumado puesto.
+        for _ in 0..3 {
+            g.rest(HWND::default(), &mut gfx);
+            assert!(!g.can_run());
+            assert_eq!(g.off(), Some(GlassOff::NotHidden));
+        }
+        g.stop(HWND::default(), &mut gfx);
+        assert!(g.can_run(), "elegido otra vez, prueba otra vez");
+    }
+
+    #[test]
+    fn only_a_failed_copy_is_tried_again_after_a_while() {
+        let now = Instant::now();
+        let later = now + TRY_AGAIN;
+        let gone = |why| GaveUp::because(why, None, now).still(later);
+        assert_eq!(gone(GlassOff::NoCopy), None);
+        assert_eq!(gone(GlassOff::NotHidden), Some(GlassOff::NotHidden));
+        let soon = GaveUp::because(GlassOff::NoCopy, Some(1), now).still(now);
+        assert_eq!(soon, Some(GlassOff::NoCopy));
     }
 
     #[test]

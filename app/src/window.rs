@@ -240,7 +240,12 @@ fn visual() -> Option<HWND> {
 pub fn exclude_from_capture(hwnd: HWND, on: bool) -> bool {
     GLASS_WANTS.with(|g| g.set(on));
     let want = on || USER_WANTS.with(|u| u.get());
-    apply_capture(hwnd, want)
+    let ok = apply_capture(hwnd, want);
+    if on && !ok {
+        // Sin él no hay cristal que lo pida.
+        GLASS_WANTS.with(|g| g.set(false));
+    }
+    ok
 }
 
 /// El ajuste "Ocultar en capturas" (D117): el notch fuera de las capturas
@@ -259,15 +264,21 @@ fn apply_capture(hwnd: HWND, on: bool) -> bool {
     }
     let want = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
     let set = |h: HWND| unsafe {
-        if SetWindowDisplayAffinity(h, want).is_err() {
-            return false;
-        }
+        SetWindowDisplayAffinity(h, want).map_err(|e| format!("error {:#010X}", e.code().0))?;
         let mut got = 0u32;
-        GetWindowDisplayAffinity(h, &mut got).is_ok() && got == want.0
+        match GetWindowDisplayAffinity(h, &mut got) {
+            Ok(()) if got == want.0 => Ok(()),
+            Ok(()) => Err(format!("it stays at {got:#X}")),
+            Err(e) => Err(format!("asking it back: error {:#010X}", e.code().0)),
+        }
     };
     // Las dos, aunque la primera se niegue.
-    let island = set(hwnd);
-    let ok = visual().is_none_or(set) && island;
+    let (island, picture) = (set(hwnd), visual().map_or(Ok(()), set));
+    let ok = island.is_ok() && picture.is_ok();
+    let why = || {
+        let say = |r: &std::result::Result<(), String>| r.as_ref().err().cloned().unwrap_or("fine".into());
+        format!("notch {}, picture {}", say(&island), say(&picture))
+    };
     if ok {
         CAPTURE.with(|c| c.set(on));
         crate::pinfo!("capture: notch {}", if on { "left out" } else { "back in" });
@@ -279,9 +290,9 @@ fn apply_capture(hwnd: HWND, on: bool) -> bool {
                 let _ = SetWindowDisplayAffinity(v, WDA_NONE);
             }
         }
-        crate::pwarn!("capture: Windows refused to leave the notch out");
+        crate::pwarn!("capture: Windows refused to leave the notch out ({})", why());
     } else {
-        crate::pwarn!("capture: putting the notch back in failed");
+        crate::pwarn!("capture: putting the notch back in failed ({})", why());
     }
     ok
 }
