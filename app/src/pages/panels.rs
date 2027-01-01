@@ -40,8 +40,9 @@ const MAX_NETWORKS: usize = 5;
 /// Lo que se abre bajo una red o un dispositivo, y lo que tarda (s).
 const MORE: f32 = 40.0;
 const MORE_S: f64 = 0.2;
-const MAX_OUTPUTS: usize = 3;
 const MAX_APPS: usize = 4;
+/// Las salidas o los micrófonos, cuando se elige uno.
+const MAX_GEAR: usize = 4;
 const TILE: f32 = 50.0;
 /// Entre dos botones seguidos.
 const BETWEEN: f32 = 6.0;
@@ -94,8 +95,9 @@ pub struct PanelsUi {
     projecting: bool,
     /// Los programas de fondo repetidos que se han desplegado.
     crowd: Option<Tray>,
-    /// Todos los micrófonos en lugar de los programas.
-    inputs: bool,
+    /// Lo que se elige: todas las salidas, o todos los micrófonos, en lugar de
+    /// los programas.
+    choosing: Option<GearSide>,
     /// Los micrófonos, y el fondo del aparato en uso en cada lista: al cambiar
     /// va del viejo al nuevo.
     mics: SoftRows,
@@ -113,6 +115,13 @@ pub struct PanelsUi {
     copied_until: f64,
     /// El botón de apagado que espera su segundo clic, y hasta cuándo.
     pub armed: Option<(crate::pc::Act, f64)>,
+}
+
+/// Por dónde va el sonido.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GearSide {
+    Out,
+    In,
 }
 
 /// Una fila de la lista de avisos tal como se vio.
@@ -886,8 +895,8 @@ const COLORS: [Color; 5] = [
     palette::TASK_SKY,
 ];
 
-/// Cuántas filas hay bajo cada deslizador: las salidas; el micrófono en uso o,
-/// si se está eligiendo, todos; y los programas. Entre las tres, no más de seis.
+/// Cuántas filas hay bajo cada deslizador: la salida y el micrófono en uso o, del
+/// que se está eligiendo, todos; y los programas. Entre las tres, no más de seis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct SoundRows {
     outs: usize,
@@ -897,20 +906,28 @@ struct SoundRows {
 
 impl SoundRows {
     fn of(s: &Sound, p: &PanelsUi) -> Self {
+        let choosing = chosen(s, p);
+        let rows = |way: GearSide, all: &[Output]| match choosing == Some(way) {
+            true => all.len().min(MAX_GEAR),
+            false => all.len().min(1),
+        };
         // Una sola salida también se dice: es por donde se oye.
-        let outs = s.outputs.len().min(MAX_OUTPUTS);
-        if inputs_shown(s, p) {
-            let ins = s.inputs.len().min(MAX_APPS).min(6 - outs);
-            return Self { outs, ins, apps: 0 };
-        }
-        let ins = usize::from(s.mic.is_some() && !s.inputs.is_empty());
-        let apps = s.apps.len().min(MAX_APPS).min(6 - ins - outs);
+        let outs = rows(GearSide::Out, &s.outputs);
+        let ins = if s.mic.is_some() { rows(GearSide::In, &s.inputs) } else { 0 };
+        let apps = match choosing {
+            Some(_) => 0,
+            None => s.apps.len().min(MAX_APPS),
+        };
         Self { outs, ins, apps }
     }
 }
 
-fn inputs_shown(s: &Sound, p: &PanelsUi) -> bool {
-    p.inputs && s.mic.is_some() && s.inputs.len() > 1
+/// Lo que se está eligiendo, si aún hay entre qué elegir.
+fn chosen(s: &Sound, p: &PanelsUi) -> Option<GearSide> {
+    p.choosing.filter(|way| match way {
+        GearSide::Out => s.outputs.len() > 1,
+        GearSide::In => s.mic.is_some() && s.inputs.len() > 1,
+    })
 }
 
 fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
@@ -953,18 +970,14 @@ fn sound(ui: &mut Ui, st: &mut AppState, area: Rect) {
     if n.outs > 0 {
         let r = Rect::new(area.x, y, area.w, n.outs as f32 * ROW);
         y = r.bottom();
-        let p = &mut st.ui.panels;
-        let look = (palette::WATER, "panel.output", None);
-        if let Some(i) = devices(ui, &mut p.rows, &mut p.in_use[0], &s.outputs, r, look) {
-            st.cmd(Command::Panel(Do::Output(s.outputs[i].id.clone())));
-        }
+        gear(ui, st, &s, GearSide::Out, r);
     }
     if let Some(m) = s.mic {
         let r = Rect::new(area.x, y + GAP, area.w, ROW);
         mic_row(ui, st, m, r);
         let r = Rect::new(area.x, r.bottom(), area.w, n.ins as f32 * ROW);
         y = r.bottom();
-        microphones(ui, st, &s, r);
+        gear(ui, st, &s, GearSide::In, r);
     }
     if n.apps == 0 {
         return;
@@ -1057,27 +1070,43 @@ fn mic_row(ui: &mut Ui, st: &mut AppState, m: Mic, r: Rect) {
     }
 }
 
-/// Por qué micrófono se habla. Si hay más, al pulsarlo se ven todos en el sitio
-/// de los programas, y elegir uno los vuelve a guardar.
-fn microphones(ui: &mut Ui, st: &mut AppState, s: &Sound, r: Rect) {
+/// Por dónde se oye, o por qué micrófono se habla. Si hay más, al pulsarlo se ven
+/// todos en el sitio de los programas, y elegir uno los vuelve a guardar.
+fn gear(ui: &mut Ui, st: &mut AppState, s: &Sound, way: GearSide, r: Rect) {
     let p = &mut st.ui.panels;
-    let all = inputs_shown(s, p);
-    let now = s.inputs.iter().position(|o| o.current).unwrap_or(0);
-    let Some(one) = s.inputs.get(now) else { return };
-    let shown = if all { s.inputs.as_slice() } else { std::slice::from_ref(one) };
-    let open = (s.inputs.len() > 1).then_some(all);
-    let look = (palette::TASK_CORAL, "panel.input", open);
-    let Some(i) = devices(ui, &mut p.mics, &mut p.in_use[1], shown, r, look) else {
-        return;
+    let all = chosen(s, p) == Some(way);
+    let list = match way {
+        GearSide::Out => &s.outputs,
+        GearSide::In => &s.inputs,
     };
+    let now = list.iter().position(|o| o.current).unwrap_or(0);
+    let Some(one) = list.get(now) else { return };
+    let shown = if all { list.as_slice() } else { std::slice::from_ref(one) };
+    let open = (list.len() > 1).then_some(all);
+    let picked = match way {
+        GearSide::Out => {
+            let look = (palette::WATER, "panel.output", open);
+            devices(ui, &mut p.rows, &mut p.in_use[0], shown, r, look)
+        }
+        GearSide::In => {
+            let look = (palette::TASK_CORAL, "panel.input", open);
+            devices(ui, &mut p.mics, &mut p.in_use[1], shown, r, look)
+        }
+    };
+    let Some(i) = picked else { return };
     let was = shown[i].current;
     let id = shown[i].id.clone();
-    p.inputs = !all;
+    // Abrir una cierra la otra.
+    p.choosing = (!all).then_some(way);
+    p.rows.reset();
     p.mics.reset();
-    // La lista cambia de filas: el fondo no viene de donde estaba.
-    p.in_use[1] = Glide::default();
+    // Las listas cambian de filas: el fondo no viene de donde estaba.
+    p.in_use = Default::default();
     if all && !was {
-        st.cmd(Command::Panel(Do::Input(id)));
+        st.cmd(Command::Panel(match way {
+            GearSide::Out => Do::Output(id),
+            GearSide::In => Do::Input(id),
+        }));
     }
     ui.request_repaint();
 }
@@ -1981,14 +2010,18 @@ mod tests {
     fn every_panel_fits_where_the_planner_fits() {
         let typing = PanelsUi {
             typing: Some("Net 1".into()),
-            inputs: true,
+            choosing: Some(GearSide::In),
+            ..Default::default()
+        };
+        let speakers = PanelsUi {
+            choosing: Some(GearSide::Out),
             ..Default::default()
         };
         let devices = PanelsUi {
             devices: true,
             ..Default::default()
         };
-        for p in [PanelsUi::default(), typing, devices] {
+        for p in [PanelsUi::default(), typing, speakers, devices] {
             for d in [Data::default(), data(0, 0, 0, 0), data(40, 9, 30, 200), data(9, 3, 9, 1)] {
                 for k in ALL {
                     let h = height(k, &d, &p);
@@ -2032,6 +2065,29 @@ mod tests {
     }
 
     #[test]
+    fn speakers_and_microphones_open_the_same_way_one_at_a_time() {
+        let s = data(0, 3, 4, 0).sound.unwrap();
+        let rows = |choosing| {
+            let p = PanelsUi {
+                choosing,
+                ..Default::default()
+            };
+            let n = SoundRows::of(&s, &p);
+            (n.outs, n.ins, n.apps)
+        };
+        assert_eq!(rows(None), (1, 1, 4));
+        assert_eq!(rows(Some(GearSide::Out)), (3, 1, 0));
+        assert_eq!(rows(Some(GearSide::In)), (1, 3, 0));
+        // Con uno solo no hay nada que abrir.
+        let one = data(0, 1, 2, 0).sound.unwrap();
+        let p = PanelsUi {
+            choosing: Some(GearSide::Out),
+            ..Default::default()
+        };
+        assert_eq!((chosen(&one, &p), SoundRows::of(&one, &p).apps), (None, 2));
+    }
+
+    #[test]
     fn a_list_grows_the_notch_until_it_scrolls() {
         let height = |k, d: &Data| super::height(k, d, &PanelsUi::default());
         let h = |n| height(Kind::Network, &data(n, 0, 0, 0));
@@ -2041,7 +2097,6 @@ mod tests {
             height(Kind::Volume, &data(0, 1, 2, 0)) > height(Kind::Volume, &data(0, 0, 2, 0)),
             "una sola salida también dice su nombre"
         );
-        assert!(height(Kind::Volume, &data(0, 2, 2, 0)) > height(Kind::Volume, &data(0, 1, 2, 0)));
         assert_eq!(
             height(Kind::Notifications, &data(0, 0, 0, 40)),
             height(Kind::Notifications, &data(0, 0, 0, 90))
