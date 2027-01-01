@@ -4,7 +4,8 @@
 //! algo cambió.
 
 use super::controls::{
-    card_box, choice_tile, dropdown, link_button, row, segmented, slider, speaker, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
+    card_box, choice_tile, dropdown, link_button, row, segmented, slider, slider_live, speaker, stepper, toggle_switch, value_text, Ctl,
+    SWITCH_LABEL_W,
 };
 use super::Section;
 use notchi_core::i18n::Text;
@@ -461,6 +462,72 @@ fn display(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, displays
         Some(2) => s.monitor = MonitorChoice::Mouse,
         Some(_) => s.monitor = MonitorChoice::Work,
         None => {}
+    }
+
+    p.header(ui, ctl, t!("Posición del notch", "Notch position"));
+    let off_center = (s.notch_offset - notchi_core::placement::DEFAULT_OFFSET).abs() > 0.005;
+    let kinds: &[RowKind] = if off_center {
+        &[RowKind::TwoLine, RowKind::TwoLine, RowKind::Plain]
+    } else {
+        &[RowKind::TwoLine, RowKind::TwoLine]
+    };
+    let rows = p.card(ui, ctl, kinds);
+    let drag_sub = if ctl.repositioning {
+        t!(
+            "Arrastre el notch en la parte superior de la pantalla",
+            "Drag the notch along the top of the screen"
+        )
+    } else {
+        t!(
+            "Desbloquee el notch para moverlo a izquierda o derecha",
+            "Unlock the notch to drag it left or right"
+        )
+    };
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Arrastrar para colocar", "Drag to position"),
+        Some(drag_sub),
+        112.0,
+        c,
+    );
+    let btn_label = if ctl.repositioning {
+        t!("Listo", "Done")
+    } else {
+        t!("Colocar", "Reposition")
+    };
+    if link_button(ui, ctl, wid("set.notch_reposition"), slot, btn_label) {
+        ctl.repositioning = !ctl.repositioning;
+    }
+    let pct_val = (s.notch_offset * 100.0).round() as u32;
+    let pos_sub = if !off_center {
+        t!("Centro", "Center").to_string()
+    } else {
+        notchi_core::i18n::percent(pct_val)
+    };
+    let slot = row(
+        ui,
+        rows[1],
+        None,
+        t!("Desplazamiento horizontal", "Horizontal offset"),
+        Some(&pos_sub),
+        SLIDER_W,
+        c,
+    );
+    let sl = slider_live(ui, ctl, wid("set.notch_offset"), slot, s.notch_offset, (0.0, 1.0, 0.01));
+    if let Some(v) = sl.done {
+        s.notch_offset = notchi_core::placement::sanitize_offset(v);
+    } else if let Some(v) = sl.held {
+        let mut p = s.clone();
+        p.notch_offset = notchi_core::placement::sanitize_offset(v);
+        ctl.preview = Some(p);
+    }
+    if off_center {
+        let slot = row(ui, rows[2], None, t!("Volver al centro", "Return to center"), None, 112.0, c);
+        if link_button(ui, ctl, wid("set.notch_offset_reset"), slot, t!("Centrar", "Center")) {
+            s.notch_offset = notchi_core::placement::DEFAULT_OFFSET;
+        }
     }
 }
 

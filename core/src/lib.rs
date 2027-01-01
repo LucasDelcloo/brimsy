@@ -52,6 +52,7 @@ pub mod nowplaying;
 pub mod ocr;
 pub mod pageslide;
 pub mod panels;
+pub mod placement;
 pub mod planner_layout;
 pub mod players;
 pub mod pomodoro;

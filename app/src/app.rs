@@ -640,6 +640,12 @@ pub struct App {
     solid_preview: Option<notchi_core::style_presets::SolidPrefs>,
     /// Por qué no se ve el cristal, como lo sabe la ventana de ajustes.
     glass_off_told: Option<notchi_core::glass::GlassOff>,
+    /// Vista previa del deslizador de posición horizontal en Ajustes.
+    offset_preview: Option<f32>,
+    /// Modo de colocación por arrastre activo desde Ajustes.
+    repositioning: bool,
+    /// Arrastrando el notch con el botón izquierdo en modo colocación.
+    drag_offset: bool,
     /// El último cristal dibujado era claro: tinta oscura, también mientras
     /// está congelado (D133).
     glass_dark_ink: bool,
@@ -884,6 +890,9 @@ impl App {
             glass_preview: None,
             solid_preview: None,
             glass_off_told: None,
+            offset_preview: None,
+            repositioning: false,
+            drag_offset: false,
             glass_dark_ink: false,
             skin: None,
             fullscreen_watch: None,
@@ -1206,6 +1215,52 @@ impl App {
     /// encogiendo (`big_surface`, D62), más el rebote del muelle. El notch se
     /// dibuja centrado en ella y siempre en el mismo sitio de la pantalla. Se
     /// llama al principio de cada frame: si el tamaño no cambia, no hace nada.
+    fn effective_offset(&self) -> f32 {
+        self.offset_preview.unwrap_or(self.st.settings.notch_offset)
+    }
+
+    fn anchor_x_dp(&self) -> f32 {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let closed = geom_for_mode(&Mode::Closed, &self.st, false);
+        notchi_core::placement::anchor_x(self.effective_offset(), mon_w_dp, closed.w, shoulder_for(closed.r))
+    }
+
+    fn sync_island_shift(&mut self) {
+        let s = self.gfx.scale();
+        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+        let anchor = self.anchor_x_dp();
+        let tgt = self.island.target();
+        let clamped = notchi_core::placement::clamped_center_x(anchor, mon_w_dp, tgt.w, shoulder_for(tgt.r));
+        let desired_shift = clamped - anchor;
+        if self.repositioning || self.offset_preview.is_some() {
+            self.island.snap_shift(0.0);
+        } else if (desired_shift - self.island.shift_target()).abs() > 0.05 {
+            self.island.set_shift(desired_shift);
+        }
+    }
+
+    fn set_repositioning(&mut self, on: bool) {
+        if self.repositioning == on {
+            return;
+        }
+        self.repositioning = on;
+        if on {
+            if self.aside.away() {
+                self.set_aside(false);
+            }
+            self.collapse();
+            self.island.snap_shift(0.0);
+        } else if self.drag_offset {
+            self.drag_offset = false;
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            self.save_settings();
+        }
+        self.request_frame();
+    }
+
     fn layout_surface(&mut self) {
         let s = self.gfx.scale();
         let mon_w = self.monitor.rect.right - self.monitor.rect.left;
@@ -1219,19 +1274,24 @@ impl App {
             (widest, pages::PAGE_H)
         };
         let (w, h) = surface_size(&self.island, bw, bh, s, mon_w);
+        let (sx, cx) = notchi_core::placement::surface_and_cx(self.anchor_x_dp(), w, self.monitor.rect.left, mon_w, s);
         let surface = Surface {
-            x: self.monitor.rect.left + (mon_w - w) / 2,
+            x: sx,
             y: self.monitor.top(),
             w,
             h,
         };
-        if surface != self.surface {
+        let cx_changed = (cx - self.cx).abs() > 0.01;
+        if surface != self.surface || cx_changed {
+            let resized = (surface.w, surface.h) != (self.surface.w, self.surface.h);
             self.surface = surface;
-            self.cx = w as f32 / 2.0 / s;
+            self.cx = cx;
             self.prev_canvas_px = None;
             self.mask = None;
-            if let Err(e) = self.gfx.set_surface(w, h) {
-                pwarn!("window surface {w}x{h} failed: {e}");
+            if resized {
+                if let Err(e) = self.gfx.set_surface(w, h) {
+                    pwarn!("window surface {w}x{h} failed: {e}");
+                }
             }
             // Otra pantalla u otra escala: sus paneles van bajo el nuevo sitio.
             self.tell_sides();
@@ -1346,6 +1406,27 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSEMOVE => {
+                if self.drag_offset {
+                    let mut pt = POINT::default();
+                    if unsafe { GetCursorPos(&mut pt) }.is_ok() {
+                        let s = self.gfx.scale();
+                        let mon_w_dp = (self.monitor.rect.right - self.monitor.rect.left) as f32 / s;
+                        let x_dp = (pt.x - self.monitor.rect.left) as f32 / s;
+                        let closed = geom_for_mode(&Mode::Closed, &self.st, false);
+                        let off = notchi_core::placement::offset_from_x(x_dp, mon_w_dp, closed.w, shoulder_for(closed.r), true);
+                        if (off - self.st.settings.notch_offset).abs() > 1e-4 {
+                            self.st.settings.notch_offset = off;
+                            self.layout_surface();
+                            self.sync_bar();
+                            self.refresh_settings_window();
+                            self.request_frame();
+                        }
+                    }
+                    return Some(LRESULT(0));
+                }
+                if self.repositioning {
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 if self.over_stale_mask(p) {
                     self.last_mouse = p;
@@ -1438,6 +1519,12 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                if self.repositioning {
+                    self.drag_offset = true;
+                    unsafe { SetCapture(self.hwnd) };
+                    self.request_frame();
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 self.dbl_press = msg == WM_LBUTTONDBLCLK;
                 self.input.mouse = Some(p);
@@ -1520,6 +1607,19 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
+                if self.drag_offset {
+                    self.drag_offset = false;
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    self.save_settings();
+                    self.refresh_settings_window();
+                    self.request_frame();
+                    return Some(LRESULT(0));
+                }
+                if self.repositioning {
+                    return Some(LRESULT(0));
+                }
                 let p = self.mouse_dip(lp);
                 self.input.mouse = Some(p);
                 let hit = self.hit_at(p).map(|h| h.id);
@@ -1555,15 +1655,22 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_CAPTURECHANGED_ => {
-                if lp.0 != self.hwnd.0 as isize && (self.input.down || self.input.pressed_id.is_some()) {
-                    self.input.down = false;
-                    self.input.pressed_id = None;
-                    self.jump = None;
-                    if self.hovering {
-                        // Si ya estaba fuera, Windows lo dice enseguida.
-                        self.track_leave();
+                if lp.0 != self.hwnd.0 as isize {
+                    if self.drag_offset {
+                        self.drag_offset = false;
+                        self.save_settings();
+                        self.request_frame();
                     }
-                    self.request_frame();
+                    if self.input.down || self.input.pressed_id.is_some() {
+                        self.input.down = false;
+                        self.input.pressed_id = None;
+                        self.jump = None;
+                        if self.hovering {
+                            // Si ya estaba fuera, Windows lo dice enseguida.
+                            self.track_leave();
+                        }
+                        self.request_frame();
+                    }
                 }
                 Some(LRESULT(0))
             }
@@ -1634,18 +1741,22 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_SETCURSOR => {
-                let kind = self
-                    .input
-                    .mouse
-                    .and_then(|p| self.hit_at(p))
-                    .map(|h| h.cursor)
-                    .unwrap_or(CursorKind::Arrow);
-                unsafe {
-                    let id = match kind {
+                let id = if self.repositioning {
+                    IDC_SIZEWE
+                } else {
+                    let kind = self
+                        .input
+                        .mouse
+                        .and_then(|p| self.hit_at(p))
+                        .map(|h| h.cursor)
+                        .unwrap_or(CursorKind::Arrow);
+                    match kind {
                         CursorKind::Arrow => IDC_ARROW,
                         CursorKind::Hand => IDC_HAND,
                         CursorKind::Text => IDC_IBEAM,
-                    };
+                    }
+                };
+                unsafe {
                     if let Ok(c) = LoadCursorW(None, id) {
                         SetCursor(c);
                     }
@@ -2871,7 +2982,7 @@ impl App {
         let away = notchi_core::taskbar_row::effects(&self.st.settings).hides_dock;
         let want = row.and_then(|r| r.pid).filter(|_| away).map(|dock| {
             let half = (CLOSED_SPOT.0 / 2.0 * self.gfx.scale()).round() as i32;
-            let mid = (self.monitor.rect.left + self.monitor.rect.right) / 2;
+            let mid = self.monitor.rect.left + (self.anchor_x_dp() * self.gfx.scale()).round() as i32;
             let top = self.monitor.top();
             let bottom = top + (CLOSED_SPOT.1 * self.gfx.scale()).round() as i32;
             let place = (mid - half, top, mid + half, bottom);
@@ -2930,12 +3041,11 @@ impl App {
         };
         let accent = self.skin.as_ref().map(|s| Color::hex(s.notch_accent));
         let font = self.skin.as_ref().and_then(|s| s.font.as_deref());
+        let center = self.monitor.rect.left + (self.anchor_x_dp() * self.gfx.scale()).round() as i32;
         if let Some(b) = &mut self.bar {
             b.sync(&self.st, mode, self.monitor, dpi, look, accent, font, self.fullscreen);
-            let mut r = RECT::default();
-            let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
             let half = self.st.settings.notch_width.dp() / 2.0;
-            self.st.row_in_bar = b.clear_of((r.left + r.right) / 2, half);
+            self.st.row_in_bar = b.clear_of(center, half);
         }
     }
 
@@ -3830,6 +3940,7 @@ impl App {
                 }
             }
         }
+        self.sync_island_shift();
         let dt = dt.clamp(0.0, 0.05) as f32;
         self.island.step(dt, now);
 
@@ -3931,11 +4042,12 @@ impl App {
         // oscura (D133); sin cristal, el ahumado con la blanca.
         let frozen_shown = !glass_ready && self.gfx.has_frozen_glass(canvas_px);
         let dark_ink = ink_is_dark(self.glass_dark_ink, glass_ready, frozen_shown);
-        self.gfx.set_look(match &self.skin {
+        let active_look = match &self.skin {
             Some(skin) => skin.look(dark_ink),
             None if dark_ink => notchi_core::look::GLASS_LIGHT,
             None => self.own_look(),
-        });
+        };
+        self.gfx.set_look(active_look);
         // Un cambio de lado que espera: un frame cuando venza, no un ritmo.
         if let Some(due) = glass_flip_due {
             let ms = ((due - now) * 1000.0).ceil().max(1.0) as u32;
@@ -3954,159 +4066,164 @@ impl App {
                     // panel abierto. (El renderer GPU lo lleva en su máscara.)
                     canvas.fill_rect(canvas_r, Color::black(1.0 / 255.0));
                 }
-                // Con el cristal listo, su textura; si no (otro estilo, o el
-                // cristal sin copia ni sombreador), el cuerpo con el `Look` del
-                // estilo: el Esmerilado y el Líquido se ven entonces como el
-                // Ahumado, nunca en blanco (D113).
-                // Escondido no queda nada, ni el borde. Sin la GPU, la franja del
-                // puntero es parte de este dibujo: tan tenue que no se ve.
-                let gone = body.h < 0.5;
-                if gone && !canvas.on_gpu() {
-                    canvas.fill_rect(taking_rect(body), Color::black(1.0 / 255.0));
-                }
-                let glassy = if gone {
-                    true
-                } else if glass_ready {
-                    canvas.glass(canvas_r)
-                } else {
-                    canvas.frozen_glass(canvas_px)
-                };
-                if !glassy {
-                    let border = Some(canvas.look().border);
-                    canvas.notch(body, geom.r, shoulder, palette::ISLAND, border);
-                }
-
-                // El contenido escala sobre el centro superior, de donde cuelga el notch.
-                let pivot = Point::new(body.center().x, body.y);
-                if morphing {
-                    canvas.clip(body);
-                    canvas.push_shape_mask(body, geom.r, shoulder);
-                }
-
-                // Contenido saliente: dispuesto a su tamaño (viejo), centrado,
-                // encogiendo con el contorno en vez de recortarse, y fundiéndose
-                // con un smoothstep. Una sola capa, así encoge como una imagen.
-                if let Some((m, t0, g, from)) = self.outgoing.clone() {
-                    if now - t0 >= OUTGOING_FADE {
-                        self.outgoing = None;
-                    } else {
-                        let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
-                        let alpha = from * outgoing_left(now - t0);
-                        let shrink = (geom.w / g.w.max(1.0)).clamp(GHOST_MIN_SCALE, 1.0);
-                        let xf = scale_about(pivot, shrink);
-                        let st = &mut self.st;
-                        canvas.layered(old_body, alpha, xf, |c| {
-                            let mut ghost_input = Input::default();
-                            let mut ghost_hits = Vec::new();
-                            let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                            draw_mode(&mut ghost, st, &m, old_body);
-                        });
+                {
+                    let canvas = &mut canvas;
+                    // Con el cristal listo, su textura; si no (otro estilo, o el
+                    // cristal sin copia ni sombreador), el cuerpo con el `Look` del
+                    // estilo: el Esmerilado y el Líquido se ven entonces como el
+                    // Ahumado, nunca en blanco (D113).
+                    // Escondido no queda nada, ni el borde. Sin la GPU, la franja del
+                    // puntero es parte de este dibujo: tan tenue que no se ve.
+                    let gone = body.h < 0.5;
+                    if gone && !canvas.on_gpu() {
+                        canvas.fill_rect(taking_rect(body), Color::black(1.0 / 255.0));
                     }
-                }
+                    let glassy = if gone {
+                        true
+                    } else if glass_ready {
+                        canvas.glass(canvas_r)
+                    } else {
+                        canvas.frozen_glass(canvas_px)
+                    };
+                    if !glassy {
+                        let border = Some(if self.repositioning { palette::BLUE } else { canvas.look().border });
+                        canvas.notch(body, geom.r, shoulder, palette::ISLAND, border);
+                    } else if self.repositioning {
+                        canvas.stroke_rrect(body.inset(0.75, 0.75), geom.r, palette::BLUE, 1.5);
+                    }
 
-                // El contenido entrante se asienta desde el borde mientras aparece,
-                // como una capa, para que su texto no se re-hinte cada frame.
-                let out = if let Some((old, g, s)) = self.slide.clone() {
-                    let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
-                    let page_w = lay.w.max(g.w);
-                    let moved = |at: f32| windows::Foundation::Numerics::Matrix3x2::translation(at * page_w, 0.0);
-                    let (input, st) = (&mut self.input, &mut self.st);
-                    canvas.layered(old_body, 1.0, moved(s.outgoing(now)), |c| {
-                        let mut ghost_input = Input::default();
-                        let mut ghost_hits = Vec::new();
-                        let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                        match (&old, &mode) {
-                            (Mode::Open(p), Mode::Open(_)) => pages::draw(*p, &mut ghost, st, old_body),
-                            (Mode::Panel(k), Mode::Panel(_)) => pages::panels::draw(&mut ghost, st, old_body, *k),
-                            (Mode::Tour(s), Mode::Tour(_)) => pages::tour::draw_step(&mut ghost, st, old_body, *s),
-                            _ => draw_mode(&mut ghost, st, &old, old_body),
+                    // El contenido escala sobre el centro superior, de donde cuelga el notch.
+                    let pivot = Point::new(body.center().x, body.y);
+                    if morphing {
+                        canvas.clip(body);
+                        canvas.push_shape_mask(body, geom.r, shoulder);
+                    }
+
+                    // Contenido saliente: dispuesto a su tamaño (viejo), centrado,
+                    // encogiendo con el contorno en vez de recortarse, y fundiéndose
+                    // con un smoothstep. Una sola capa, así encoge como una imagen.
+                    if let Some((m, t0, g, from)) = self.outgoing.clone() {
+                        if now - t0 >= OUTGOING_FADE {
+                            self.outgoing = None;
+                        } else {
+                            let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
+                            let alpha = from * outgoing_left(now - t0);
+                            let shrink = (geom.w / g.w.max(1.0)).clamp(GHOST_MIN_SCALE, 1.0);
+                            let xf = scale_about(pivot, shrink);
+                            let st = &mut self.st;
+                            canvas.layered(old_body, alpha, xf, |c| {
+                                let mut ghost_input = Input::default();
+                                let mut ghost_hits = Vec::new();
+                                let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
+                                draw_mode(&mut ghost, st, &m, old_body);
+                            });
                         }
-                    });
-                    let to = moved(s.incoming(now));
-                    if let (Mode::Open(_), Mode::Open(p)) = (&old, &mode) {
-                        // La cabecera es la misma en las dos: se queda quieta
-                        // encima y solo se mueven las páginas.
-                        let page = canvas.layered(lay, 1.0, to, |c| {
-                            draw_with(c, input, &mut hits, now, |ui| pages::draw(*p, ui, st, lay))
-                        });
-                        let header = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay, false));
-                        both(page, header)
-                    } else if let (Mode::Panel(_), Mode::Panel(k)) = (&old, &mode) {
-                        let panel = canvas.layered(lay, 1.0, to, |c| {
-                            draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
-                        });
-                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| {
-                            pages::header::draw_row(ui, st, lay);
-                            pages::header::panel_arrows(ui, st, lay, *k);
-                        });
-                        both(panel, row)
-                    } else if let (Mode::Tour(_), Mode::Tour(s)) = (&old, &mode) {
-                        let step = canvas.layered(lay, 1.0, to, |c| {
-                            draw_with(c, input, &mut hits, now, |ui| pages::tour::draw_step(ui, st, lay, *s))
-                        });
-                        let frame = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::tour::draw_frame(ui, st, lay));
-                        both(step, frame)
-                    } else {
-                        // Con la letra desplegada la cabecera va en otro sitio.
-                        canvas.layered(lay, 1.0, to, |c| draw_content(c, input, &mut hits, st, &mode, lay, now))
                     }
-                } else if content_alpha < 1.0 {
-                    let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
-                    let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
-                    let (input, st) = (&mut self.input, &mut self.st);
-                    let content = canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
-                        draw_content(c, input, &mut hits, st, &mode, lay, now)
-                    });
-                    if st.row_apart {
-                        let row = draw_with(&mut canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
-                        both(content, row)
-                    } else {
-                        content
-                    }
-                } else {
-                    draw_content(&mut canvas, &mut self.input, &mut hits, &mut self.st, &mode, lay, now)
-                };
-                let out = match coach {
-                    Some((r, alpha, true)) => {
+
+                    // El contenido entrante se asienta desde el borde mientras aparece,
+                    // como una capa, para que su texto no se re-hinte cada frame.
+                    let out = if let Some((old, g, s)) = self.slide.clone() {
+                        let old_body = Rect::new(body.center().x - g.w / 2.0, body.y, g.w, g.h);
+                        let page_w = lay.w.max(g.w);
+                        let moved = |at: f32| windows::Foundation::Numerics::Matrix3x2::translation(at * page_w, 0.0);
                         let (input, st) = (&mut self.input, &mut self.st);
-                        pages::coach::tell(st, now);
-                        let mut strip = |c: &mut Canvas| {
-                            draw_with(c, input, &mut hits, now, |ui| {
-                                pages::stage::draw(ui, st, lay, true);
-                                pages::coach::draw(ui, st, r);
-                            })
-                        };
-                        let still = windows::Foundation::Numerics::Matrix3x2::identity();
-                        both(
-                            out,
-                            if alpha < 1.0 {
-                                canvas.layered(union_rect(lay, r), alpha, still, strip)
-                            } else {
-                                strip(&mut canvas)
-                            },
-                        )
-                    }
-                    Some((r, alpha, false)) => {
-                        let st = &mut self.st;
-                        let still = windows::Foundation::Numerics::Matrix3x2::identity();
-                        canvas.layered(union_rect(lay, r), alpha, still, |c| {
+                        canvas.layered(old_body, 1.0, moved(s.outgoing(now)), |c| {
                             let mut ghost_input = Input::default();
                             let mut ghost_hits = Vec::new();
                             let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
-                            pages::stage::draw(&mut ghost, st, lay, false);
-                            pages::coach::draw(&mut ghost, st, r);
+                            match (&old, &mode) {
+                                (Mode::Open(p), Mode::Open(_)) => pages::draw(*p, &mut ghost, st, old_body),
+                                (Mode::Panel(k), Mode::Panel(_)) => pages::panels::draw(&mut ghost, st, old_body, *k),
+                                (Mode::Tour(s), Mode::Tour(_)) => pages::tour::draw_step(&mut ghost, st, old_body, *s),
+                                _ => draw_mode(&mut ghost, st, &old, old_body),
+                            }
                         });
-                        out
+                        let to = moved(s.incoming(now));
+                        if let (Mode::Open(_), Mode::Open(p)) = (&old, &mode) {
+                            // La cabecera es la misma en las dos: se queda quieta
+                            // encima y solo se mueven las páginas.
+                            let page = canvas.layered(lay, 1.0, to, |c| {
+                                draw_with(c, input, &mut hits, now, |ui| pages::draw(*p, ui, st, lay))
+                            });
+                            let header = draw_with(canvas, input, &mut hits, now, |ui| pages::header::draw(ui, st, lay, false));
+                            both(page, header)
+                        } else if let (Mode::Panel(_), Mode::Panel(k)) = (&old, &mode) {
+                            let panel = canvas.layered(lay, 1.0, to, |c| {
+                                draw_with(c, input, &mut hits, now, |ui| pages::panels::draw(ui, st, lay, *k))
+                            });
+                            let row = draw_with(canvas, input, &mut hits, now, |ui| {
+                                pages::header::draw_row(ui, st, lay);
+                                pages::header::panel_arrows(ui, st, lay, *k);
+                            });
+                            both(panel, row)
+                        } else if let (Mode::Tour(_), Mode::Tour(s)) = (&old, &mode) {
+                            let step = canvas.layered(lay, 1.0, to, |c| {
+                                draw_with(c, input, &mut hits, now, |ui| pages::tour::draw_step(ui, st, lay, *s))
+                            });
+                            let frame = draw_with(canvas, input, &mut hits, now, |ui| pages::tour::draw_frame(ui, st, lay));
+                            both(step, frame)
+                        } else {
+                            // Con la letra desplegada la cabecera va en otro sitio.
+                            canvas.layered(lay, 1.0, to, |c| draw_content(c, input, &mut hits, st, &mode, lay, now))
+                        }
+                    } else if content_alpha < 1.0 {
+                        let grow = scale_about(pivot, CONTENT_SCALE_FROM + (1.0 - CONTENT_SCALE_FROM) * content_alpha);
+                        let xf = grow * windows::Foundation::Numerics::Matrix3x2::translation(0.0, -CONTENT_DROP * (1.0 - content_alpha));
+                        let (input, st) = (&mut self.input, &mut self.st);
+                        let content = canvas.layered(union_rect(lay, body), content_alpha, xf, |c| {
+                            draw_content(c, input, &mut hits, st, &mode, lay, now)
+                        });
+                        if st.row_apart {
+                            let row = draw_with(canvas, input, &mut hits, now, |ui| pages::header::draw_row(ui, st, lay));
+                            both(content, row)
+                        } else {
+                            content
+                        }
+                    } else {
+                        draw_content(canvas, &mut self.input, &mut hits, &mut self.st, &mode, lay, now)
+                    };
+                    let out = match coach {
+                        Some((r, alpha, true)) => {
+                            let (input, st) = (&mut self.input, &mut self.st);
+                            pages::coach::tell(st, now);
+                            let mut strip = |c: &mut Canvas| {
+                                draw_with(c, input, &mut hits, now, |ui| {
+                                    pages::stage::draw(ui, st, lay, true);
+                                    pages::coach::draw(ui, st, r);
+                                })
+                            };
+                            let still = windows::Foundation::Numerics::Matrix3x2::identity();
+                            both(
+                                out,
+                                if alpha < 1.0 {
+                                    canvas.layered(union_rect(lay, r), alpha, still, strip)
+                                } else {
+                                    strip(canvas)
+                                },
+                            )
+                        }
+                        Some((r, alpha, false)) => {
+                            let st = &mut self.st;
+                            let still = windows::Foundation::Numerics::Matrix3x2::identity();
+                            canvas.layered(union_rect(lay, r), alpha, still, |c| {
+                                let mut ghost_input = Input::default();
+                                let mut ghost_hits = Vec::new();
+                                let mut ghost = Ui::new(c, &mut ghost_input, &mut ghost_hits, now);
+                                pages::stage::draw(&mut ghost, st, lay, false);
+                                pages::coach::draw(&mut ghost, st, r);
+                            });
+                            out
+                        }
+                        None => out,
+                    };
+                    wheel_left = self.input.wheel;
+                    if morphing {
+                        canvas.pop_shape_mask();
+                        canvas.unclip();
                     }
-                    None => out,
-                };
-                wheel_left = self.input.wheel;
-                if morphing {
-                    canvas.pop_shape_mask();
-                    canvas.unclip();
+                    drawn = true;
+                    out
                 }
-                drawn = true;
-                out
             }
             Err(e) => {
                 pwarn!("begin frame failed: {e}");
@@ -5230,8 +5347,7 @@ impl App {
         }
     }
 
-    /// Aparta el notch: se cierra, se queda en una raya y los clics pasan a lo
-    /// que hay debajo. Al volver sale lo que esperaba.
+    /// Aparta el notch: se encoge a una raya y deja pasar los clics.
     fn set_aside(&mut self, away: bool) {
         pinfo!("aside: {}", if away { "away" } else { "back" });
         let shown = !away && self.st.ui.tour.teaches_aside();
@@ -5835,25 +5951,33 @@ impl App {
             let shown = win.take_preview();
             let preview = shown.as_ref().and_then(|s| s.glass_prefs(s.style).copied());
             let solid = shown.as_ref().and_then(|s| s.solid_prefs(s.style).copied());
+            let offset = shown.as_ref().map(|s| s.notch_offset);
             let recording = win.recording();
+            let repos = win.repositioning();
             if let Some(new) = new {
                 self.apply_settings(new);
             }
             self.sync_hotkeys(recording);
-            if preview != self.glass_preview || solid != self.solid_preview {
+            self.set_repositioning(repos);
+            if preview != self.glass_preview || solid != self.solid_preview || offset != self.offset_preview {
                 self.glass_preview = preview;
                 self.solid_preview = solid;
+                self.offset_preview = offset;
+                self.layout_surface();
                 self.request_frame();
             }
             return Some(LRESULT(0));
         }
         let (res, close) = win.handle(msg, wp, lp);
         let recording = win.recording() && !close;
+        let repos = win.repositioning() && !close;
         self.sync_hotkeys(recording);
+        self.set_repositioning(repos);
         if close {
             self.settings_win = None;
             pinfo!("settings: closed");
-            if self.glass_preview.take().is_some() | self.solid_preview.take().is_some() {
+            if self.glass_preview.take().is_some() | self.solid_preview.take().is_some() | self.offset_preview.take().is_some() {
+                self.layout_surface();
                 self.request_frame();
             }
             return Some(LRESULT(0));
@@ -5889,6 +6013,7 @@ impl App {
         // Lo que se arrastraba ya es de verdad (o se soltó): sin vista previa.
         self.glass_preview = None;
         self.solid_preview = None;
+        self.offset_preview = None;
         let old = std::mem::replace(&mut self.st.settings, new.clone());
         if old == new {
             return;
@@ -6011,6 +6136,7 @@ impl App {
         if self.aside.locked() && new.aside.lock_button() == 0 && new.shortcuts.get(Action::Aside).is_none() {
             self.toggle_aside_lock();
         }
+
         self.sync_windows(Some(&old));
         if let Some(s) = self.services.as_mut() {
             s.reconcile(&needs(&new), &self.sink);
@@ -6063,6 +6189,9 @@ impl App {
         }
         if e.scale_changed {
             self.set_dpi(self.monitor.dpi);
+        } else if (old.notch_offset - new.notch_offset).abs() > 1e-4 {
+            self.layout_surface();
+            self.sync_bar();
         }
         if old.alert_sound != new.alert_sound {
             // Se oye lo que se acaba de elegir.

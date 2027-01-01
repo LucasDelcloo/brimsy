@@ -1273,4 +1273,13 @@ pub static TABLE: &[Entry] = &[
     ("+{} min", "+{} min", "+{} min"),
     ("Avisar en el notch", "Notice in the notch", "Avertir dans l’encoche"),
     ("Con un botón para seguir", "With a button to carry on", "Avec un bouton pour continuer"),
+    ("Posición del notch", "Notch position", "Position de l’encoche"),
+    ("Arrastre el notch en la parte superior de la pantalla", "Drag the notch along the top of the screen", "Faites glisser l’encoche en haut de l’écran"),
+    ("Desbloquee el notch para moverlo a izquierda o derecha", "Unlock the notch to drag it left or right", "Déverrouillez l’encoche pour la déplacer à gauche ou à droite"),
+    ("Arrastrar para colocar", "Drag to position", "Glisser pour placer"),
+    ("Colocar", "Reposition", "Placer"),
+    ("Centro", "Center", "Centre"),
+    ("Desplazamiento horizontal", "Horizontal offset", "Décalage horizontal"),
+    ("Volver al centro", "Return to center", "Revenir au centre"),
+    ("Centrar", "Center", "Centrer"),
 ];

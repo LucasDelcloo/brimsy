@@ -85,6 +85,11 @@ fn or_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
     Ok(v.as_f64().map(|n| n as f32).unwrap_or(1.0))
 }
 
+fn or_offset<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_f64().map(|n| n as f32).unwrap_or(crate::placement::DEFAULT_OFFSET))
+}
+
 /// En qué monitor vive el notch.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MonitorChoice {
@@ -1172,6 +1177,9 @@ pub struct Settings {
     pub follow_rusty_alone: bool,
     #[serde(deserialize_with = "lenient")]
     pub monitor: MonitorChoice,
+    /// Posición horizontal del notch en el monitor: 0.0 izquierda .. 0.5 centro .. 1.0 derecha.
+    #[serde(deserialize_with = "or_offset")]
+    pub notch_offset: f32,
     #[serde(deserialize_with = "lenient")]
     pub pomodoro: PomodoroSettings,
     #[serde(deserialize_with = "lenient")]
@@ -1391,6 +1399,7 @@ impl Default for Settings {
             follow_rusty_skin: true,
             follow_rusty_alone: false,
             monitor: MonitorChoice::Primary,
+            notch_offset: crate::placement::DEFAULT_OFFSET,
             aside: Default::default(),
             pomodoro: PomodoroSettings::default(),
             water: WaterSettings::default(),
@@ -1691,6 +1700,7 @@ impl Settings {
     }
 
     pub fn sanitized(mut self) -> Self {
+        self.notch_offset = crate::placement::sanitize_offset(self.notch_offset);
         let short = |s: &str| short_name(s, MASCOT_NAME_MAX);
         self.mascot_name = short(&self.mascot_name);
         self.tour_offers = self.tour_offers.min(crate::tour::OFFERS);

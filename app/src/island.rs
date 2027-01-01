@@ -56,6 +56,9 @@ pub struct Island {
     w: Spring,
     h: Spring,
     r: Spring,
+    /// Desplazamiento horizontal en DIPs respecto al ancla `cx` (clamping al
+    /// abrir junto a un borde, o esquiva lateral del puntero).
+    shift: Spring,
     content: Spring,
     /// Si está puesto, el contenido aparece cuando `now` pasa este instante.
     fade_in_at: Option<f64>,
@@ -73,6 +76,7 @@ impl Island {
             w: Spring::new(g.w, GROW_W.0, GROW_W.1),
             h: Spring::new(g.h, GROW_H.0, GROW_H.1),
             r: Spring::new(g.r, RADIUS.0, RADIUS.1),
+            shift: Spring::new(0.0, SHRINK_W.0, SHRINK_W.1),
             content: Spring::new(1.0, CONTENT.0, CONTENT.1),
             fade_in_at: None,
             target: g,
@@ -89,7 +93,34 @@ impl Island {
     /// en marcha.
     pub fn set_calm(&mut self, calm: bool) {
         self.calm = calm;
+        if calm {
+            self.shift.snap(self.shift.target);
+        }
         self.aim();
+    }
+
+    /// Desplaza el centro horizontal del notch hacia `shift` (dp) con muelle.
+    pub fn set_shift(&mut self, shift: f32) {
+        let s = self.speed.0.max(self.speed.1);
+        self.shift.retune(SHRINK_W.0 * s * s, SHRINK_W.1 * s);
+        if self.calm {
+            self.shift.snap(shift);
+        } else {
+            self.shift.set_target(shift);
+        }
+    }
+
+    /// Salta directamente al desplazamiento horizontal `shift` (dp) sin animar.
+    pub fn snap_shift(&mut self, shift: f32) {
+        self.shift.snap(shift);
+    }
+
+    pub fn shift(&self) -> f32 {
+        self.shift.value
+    }
+
+    pub fn shift_target(&self) -> f32 {
+        self.shift.target
     }
 
     /// Lo deprisa que crece y encoge desde el próximo cambio.
@@ -173,6 +204,7 @@ impl Island {
         self.w.step(dt);
         self.h.step(dt);
         self.r.step(dt);
+        self.shift.step(dt);
         if let Some(t) = self.fade_in_at {
             if now >= t {
                 self.content.set_target(1.0);
@@ -192,7 +224,12 @@ impl Island {
     }
 
     pub fn settled(&self) -> bool {
-        self.fade_in_at.is_none() && self.w.is_settled() && self.h.is_settled() && self.r.is_settled() && self.content.is_settled_eps(0.002)
+        self.fade_in_at.is_none()
+            && self.w.is_settled()
+            && self.h.is_settled()
+            && self.r.is_settled()
+            && self.shift.is_settled()
+            && self.content.is_settled_eps(0.002)
     }
 
     pub fn current(&self) -> Geom {
@@ -208,17 +245,22 @@ impl Island {
         self.content.value.clamp(0.0, 1.0)
     }
 
-    /// El cuerpo del notch, colgando del borde superior, centrado en `cx` (dp).
+    /// El cuerpo del notch, colgando del borde superior, centrado en `cx + shift` (dp).
     pub fn body_rect_at(&self, cx: f32) -> Rect {
         let g = self.current();
-        Rect::new(cx - g.w / 2.0, 0.0, g.w, g.h)
+        Rect::new(cx + self.shift.value - g.w / 2.0, 0.0, g.w, g.h)
     }
 
-    /// El notch más sus orejas y el margen de clics, centrado en `cx` (dp).
+    /// El notch más sus orejas y el margen de clics, centrado en `cx + shift` (dp).
     pub fn canvas_rect_at(&self, cx: f32) -> Rect {
         let g = self.current();
         let side = self.side_room();
-        Rect::new(cx - g.w / 2.0 - side, 0.0, g.w + 2.0 * side, g.h + self.bottom_room())
+        Rect::new(
+            cx + self.shift.value - g.w / 2.0 - side,
+            0.0,
+            g.w + 2.0 * side,
+            g.h + self.bottom_room(),
+        )
     }
 
     /// Espacio que la ventana guarda a cada lado del cuerpo: orejas y margen.

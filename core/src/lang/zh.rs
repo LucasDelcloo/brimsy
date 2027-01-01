@@ -1258,4 +1258,13 @@ pub static TABLE: &[Entry] = &[
     ("+{} min", "+{} min", "+{} 分钟"),
     ("Avisar en el notch", "Notice in the notch", "在刘海中提醒"),
     ("Con un botón para seguir", "With a button to carry on", "带有继续按钮"),
+    ("Posición del notch", "Notch position", "刘海位置"),
+    ("Arrastre el notch en la parte superior de la pantalla", "Drag the notch along the top of the screen", "沿屏幕顶部拖动刘海"),
+    ("Desbloquee el notch para moverlo a izquierda o derecha", "Unlock the notch to drag it left or right", "解锁刘海以向左或向右拖动"),
+    ("Arrastrar para colocar", "Drag to position", "拖动定位"),
+    ("Colocar", "Reposition", "调整位置"),
+    ("Centro", "Center", "居中"),
+    ("Desplazamiento horizontal", "Horizontal offset", "水平偏移"),
+    ("Volver al centro", "Return to center", "恢复居中"),
+    ("Centrar", "Center", "居中"),
 ];

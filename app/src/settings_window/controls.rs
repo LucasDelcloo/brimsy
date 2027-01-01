@@ -182,6 +182,8 @@ pub struct Ctl {
     pub tune: usize,
     /// La casilla que escucha, si hay.
     pub record: Option<Record>,
+    /// Arrastrar el notch en pantalla para elegir su desplazamiento horizontal.
+    pub repositioning: bool,
     /// Los atajos que ya tenía otro programa.
     pub taken: Vec<notchi_core::shortcuts::Action>,
     /// Por qué no se ve el cristal elegido, si no puede.
