@@ -547,7 +547,9 @@
 
   class Stage {
     // `shape`: the notch, a "hill" that rises from below, or a loose "pill".
-    constructor(canvas, { still = false, shape = "notch", wide = ALONE } = {}) {
+    constructor(canvas, { still = false, shape = "notch", wide = ALONE, bare = false, sharp = 1.35 } = {}) {
+      this.sharp = sharp;
+      this.bare = bare;
       this.canvas = canvas;
       this.g = new Pen(canvas.getContext("2d"));
       this.still = still;
@@ -570,16 +572,43 @@
       this.resize();
       new ResizeObserver(() => this.resize()).observe(canvas);
       // Nobody moves where nobody looks.
-      if (shape !== "notch") new IntersectionObserver((e) => (this.seen = e.at(-1).isIntersecting)).observe(canvas);
-      const frame = (ms) => {
-        if (this.seen) this.frame(ms / 1000);
-        requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
+      new IntersectionObserver((e) => {
+        this.seen = e.at(-1).isIntersecting;
+        this.wake();
+      }).observe(canvas);
+      document.addEventListener("visibilitychange", () => this.wake());
+      this.wake();
+    }
+    // Every frame while something moves; ten looks a second once nothing has for
+    // a moment, until an eye blinks; and none at all where nobody can see it.
+    wake() {
+      this.quiet = 0;
+      clearTimeout(this.nap);
+      this.raf ||= requestAnimationFrame(this.loop);
+    }
+    loop = (ms) => {
+      this.raf = 0;
+      if (!this.seen || this.off || document.hidden) return;
+      this.quiet = this.frame(ms / 1000) ? 0 : this.quiet + 1;
+      if (this.still) return;
+      if (this.quiet > 12) this.nap = setTimeout(() => (this.raf ||= requestAnimationFrame(this.loop)), 90);
+      else this.raf = requestAnimationFrame(this.loop);
+    };
+    set dirty(on) {
+      this.stale = on;
+      if (on) this.wake();
+    }
+    get dirty() { return this.stale; }
+    // Put away for a while, with whatever it sits in.
+    rest(on) {
+      if (this.off === on) return;
+      this.off = on;
+      this.wake();
     }
     get now() { return performance.now() / 1000; }
     resize() {
-      const dpr = min(window.devicePixelRatio || 1, 3), r = this.canvas.getBoundingClientRect();
+      // Its own size, whatever it is scaled to at the moment; and a bit sharper, for when that is larger.
+      const dpr = min((window.devicePixelRatio || 1) * this.sharp, 4), r = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
       this.size = [r.width, r.height];
       this.dpr = dpr;
       this.canvas.width = Math.round(r.width * dpr);
@@ -641,6 +670,7 @@
     burst(id, moment, secs) {
       const a = this.find(id);
       if (a && !this.still) a.burst(moment, this.now, this.look, secs);
+      this.wake();
     }
     // Out of the way, or back.
     aside(on) {
@@ -663,17 +693,20 @@
       const dizzy = here.pets.length >= 4;
       if (dizzy) here.pets = [];
       if (!this.still) here.burst(dizzy ? "dizzy" : "petted", now, this.look);
+      this.wake();
       return here.id;
     }
     // Where the pointer is, from the middle of the notch.
     lookAt(x, y) {
       const r = this.canvas.getBoundingClientRect();
-      this.aim = [clamp((x - r.left - r.width / 2) / 420, -1, 1), clamp((y - r.top - min(r.height / ROOM, 120) / 2) / 360, -1, 1)];
+      this.aim = [clamp((x - r.left - r.width / 2) / 420, -1, 1), clamp((y - r.top - r.height / 2) / 360, -1, 1)];
+      this.wake();
     }
     frame(now) {
       const dt = min(now - this.last, 0.05);
       this.last = now;
-      if (this.still && !this.dirty) return;
+      if (this.still && !this.dirty) return false;
+      if (this.dirty) this.drawn = "";
       this.dirty = false;
       const ease = 1 - Math.exp(-dt * 11);
       for (const i of [0, 1]) this.look[i] = mix(this.look[i], this.aim[i], ease);
@@ -690,7 +723,7 @@
         a.x = this.still ? a.to : mix(a.x, a.to, 1 - Math.exp(-dt * 13));
       }
       this.actors = this.actors.filter((a) => a.up.to === 0 || (!this.still && a.hidden(now) < 0.999));
-      this.draw(now);
+      return this.draw(now);
     }
     // The outline, once to fill and once for the edge.
     outline(w, h, open) {
@@ -724,13 +757,25 @@
       const { c } = this.g, k = this.k.v, away = clamp(this.away.v, 0, 1);
       // Out of the way it is a thin line, as in the app.
       const w = mix(this.w.v, 120, away), h = mix(this.h.v, 2, away);
+      const cast = [];
+      for (const a of this.actors) {
+        const hidden = this.still ? 0 : a.hidden(now);
+        if (hidden > 0.999) continue;
+        cast.push([a, hidden, this.still ? MOMENTS[a.moment].pose(0.9, [0, 0]) : a.pose(now, this.look)]);
+      }
+      // The same picture as before needs no drawing.
+      const fine = (v) => (typeof v === "number" ? Math.round(v * 250) : Array.isArray(v) ? v.map(fine).join(",") : v);
+      const all = [k, w, h, away].map(fine).join() + cast.map(([a, hidden, pose]) => [a.kind, a.tint, a.x, hidden, ...Object.values(pose)].map(fine).join()).join("|");
+      if (all === this.drawn) return false;
+      this.drawn = all;
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, this.canvas.width, this.canvas.height);
       c.setTransform(k * this.dpr, 0, 0, k * this.dpr, (this.size[0] / 2) * this.dpr, 0);
       c.lineCap = c.lineJoin = "round";
       this.outline(w, h, false);
       c.fillStyle = "#000";
-      c.fill();
+      // In a notch that is there already, only the one who lives in it is drawn.
+      if (!this.bare) c.fill();
       if (this.shape === "notch") this.outline(w, h, true);
       c.strokeStyle = this.edge;
       c.lineWidth = 1 / k;
@@ -741,15 +786,11 @@
       else c.roundRect(-w / 2, this.shape === "pill" ? 0 : -2, w, h + (this.shape === "pill" ? 0 : 2), this.shape === "pill" ? 14 : [0, 0, min(14, h / 2), min(14, h / 2)]);
       c.clip();
       if (away > 0.001) c.globalAlpha = 1 - away;
-      for (const a of this.actors) {
-        const hidden = this.still ? 0 : a.hidden(now);
-        if (hidden > 0.999) continue;
-        const pose = this.still ? MOMENTS[a.moment].pose(0.9, [0, 0]) : a.pose(now, this.look);
-        drawMascot(this.g, a.x, pose, a.kind, a.tint, hidden, this.h.v);
-      }
+      for (const [a, hidden, pose] of cast) drawMascot(this.g, a.x, pose, a.kind, a.tint, hidden, this.h.v);
       if (this.more) this.g.fade(0.65, () => this.g.text(`+${this.more}`, w / 2 - 21, this.h.v / 2, 12, 600, "#fff"));
       c.restore();
       this.onresize?.(w * k, h * k);
+      return true;
     }
   }
 
