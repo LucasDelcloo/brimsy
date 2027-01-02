@@ -22,6 +22,7 @@
 //! while a throttled report or a watcher restart is due); nothing polls.
 
 use crate::events::{AppEvent, EventSink};
+use notchi_core::devices::schedule;
 use notchi_core::i18n::Text;
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -454,6 +455,8 @@ struct Worker {
     /// encendida, cuándo toca la próxima ronda y lo último que se mandó.
     devices_on: bool,
     battery_due: Option<Instant>,
+    /// Lo que queda de volver a preguntar al que se acaba de conectar.
+    battery_tries: u32,
     battery_sent: HashMap<String, notchi_core::devices::DeviceReading>,
 }
 
@@ -494,6 +497,7 @@ fn run(sink: EventSink, tx: Sender<Msg>, rx: Receiver<Msg>) {
         slots: Default::default(),
         devices_on: false,
         battery_due: None,
+        battery_tries: 0,
         battery_sent: HashMap::new(),
     };
     let started = Kind::ALL.iter().filter(|k| w.start_watch(**k)).count();
@@ -806,6 +810,9 @@ impl Worker {
         );
         if self.devices_on && (connected || self.battery_sent.contains_key(key)) {
             self.battery_due = Some(Instant::now());
+            if connected {
+                self.battery_tries = schedule::ASK_AGAIN;
+            }
         }
         self.sink.send(AppEvent::Bluetooth {
             id,
@@ -824,7 +831,7 @@ impl Worker {
         use notchi_core::devices::{Battery, DeviceKind, DeviceReading, Link, Source, Via};
         let connected: Vec<String> = self.devices.iter().filter(|(_, d)| d.connected()).map(|(k, _)| k.clone()).collect();
         let mut seen = Vec::new();
-        let mut any = false;
+        let (mut any, mut silent) = (false, false);
         for key in &connected {
             let Some(dev) = self.devices.get(key) else { continue };
             let snap = Snapshot {
@@ -839,6 +846,7 @@ impl Worker {
             }
             let kind = kind_from_hints(&dev.endpoints).unwrap_or_else(|| kind_from(audio.unwrap_or(false), &dev.name));
             any |= battery.is_some();
+            silent |= battery.is_none();
             if battery.is_none() && kind == DeviceKind::Other {
                 continue;
             }
@@ -875,9 +883,9 @@ impl Worker {
                 });
             }
         }
-        let poll = Duration::from_secs_f64(notchi_core::devices::schedule::POLL_EVERY_S);
         // Solo si alguno da batería: si no, hasta que se conecte otro.
-        self.battery_due = any.then(|| now + poll);
+        let wait = schedule::next_bluetooth(any, silent, &mut self.battery_tries);
+        self.battery_due = wait.map(|s| now + Duration::from_secs_f64(s));
     }
 }
 

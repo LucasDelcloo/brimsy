@@ -21,6 +21,23 @@ pub fn next_round(last_round_s: Option<f64>, now_s: f64, any_polled: bool) -> Op
     Some(last_round_s.map_or(now_s, |t| t + POLL_EVERY_S))
 }
 
+/// Uno recién conectado por Bluetooth puede tardar unos segundos en decir su
+/// batería: se le vuelve a preguntar estas veces, con esto entre medias.
+pub const ASK_AGAIN: u32 = 4;
+pub const ASK_AGAIN_S: f64 = 8.0;
+
+/// Lo que falta para la próxima ronda por Bluetooth. `any`: alguno dio su
+/// batería; `silent`: alguno conectado no; `tries`: lo que queda de
+/// [`ASK_AGAIN`].
+pub fn next_bluetooth(any: bool, silent: bool, tries: &mut u32) -> Option<f64> {
+    if silent && *tries > 0 {
+        *tries -= 1;
+        return Some(ASK_AGAIN_S);
+    }
+    *tries = 0;
+    any.then_some(POLL_EVERY_S)
+}
+
 /// Cuándo se atiende a un dispositivo que se despierta o cambia de nivel por
 /// su cuenta: enseguida (`SETTLE_S`, por si vienen varios), pero nunca antes de
 /// que la última ronda sea vieja.
@@ -51,6 +68,19 @@ mod tests {
         assert_eq!(look_again(false, 29.0), 2.0);
         assert_eq!(look_again(false, 600.0), 20.0);
         assert_eq!(look_again(true, 600.0), 10.0);
+    }
+
+    #[test]
+    fn one_that_just_connected_is_asked_a_few_times_more() {
+        let mut tries = ASK_AGAIN;
+        for _ in 0..ASK_AGAIN {
+            assert_eq!(next_bluetooth(true, true, &mut tries), Some(ASK_AGAIN_S));
+        }
+        assert_eq!(next_bluetooth(true, true, &mut tries), Some(POLL_EVERY_S));
+        assert_eq!(next_bluetooth(false, true, &mut tries), None, "no la dice: basta");
+        tries = ASK_AGAIN;
+        assert_eq!(next_bluetooth(true, false, &mut tries), Some(POLL_EVERY_S));
+        assert_eq!(tries, 0, "ya se sabe");
     }
 
     #[test]
