@@ -1316,4 +1316,5 @@ pub static TABLE: &[Entry] = &[
     ("La batería de sus auriculares sale enseguida", "Your headphones show their battery right away", "耳机会立即显示电量"),
     ("Configuración dice por qué no va el cristal", "Settings says why the glass can't work", "设置会说明玻璃效果为何无法使用"),
     ("La visita sigue justo después de un recorte", "The tour goes on right after a snip", "截图后导览会立即继续"),
+    ("Todas las páginas", "All pages", "所有页面"),
 ];

@@ -124,8 +124,23 @@ pub fn path(s: Section) -> String {
     }
 }
 
+/// Cuántas secciones enseña el apartado `g` en la lista. Páginas es una sola
+/// fila: la lista de páginas ya está en lo alto de la suya, y eran diez.
+fn listed(g: usize) -> usize {
+    match ENTRIES[g].2 {
+        [Section::Pages, ..] => 1,
+        all => all.len(),
+    }
+}
+
+/// Si `s` no tiene fila en la lista, y se llega por la página de su apartado.
+pub fn is_folded_away(s: Section) -> bool {
+    let (g, i) = place(s);
+    i >= listed(g)
+}
+
 fn counts() -> [usize; ENTRIES.len()] {
-    std::array::from_fn(|g| ENTRIES[g].2.len())
+    std::array::from_fn(listed)
 }
 
 pub struct Sidebar {
@@ -262,7 +277,7 @@ impl Sidebar {
             let (g, r) = (row.group, row.rect);
             let (icon, title, sections) = &ENTRIES[g];
             let resp = (r.bottom() > list.y).then(|| ui.interact(wid_n("set.group", g as u64), r, CursorKind::Hand));
-            let (here, more) = (at.0 == g, sections.len() > 1);
+            let (here, more) = (at.0 == g, listed(g) > 1);
             // Recogido, el apartado lleva la marca de su sección elegida.
             let selected = here && (!more || !self.folds[g].is_open());
             mark(ui, c, r, selected, resp.is_some_and(|r| r.hovered));
@@ -413,11 +428,11 @@ mod tests {
     fn only_the_entry_in_use_is_open() {
         let mut s = Sidebar::default();
         let open = |s: &Sidebar| (0..ENTRIES.len()).filter(|g| s.folds[*g].is_open()).collect::<Vec<_>>();
-        s.enter(group_of(Section::Water), None);
-        assert_eq!(open(&s), [group_of(Section::Pages)]);
+        s.enter(group_of(Section::Visits), None);
+        assert_eq!(open(&s), [group_of(Section::Mascot)]);
         // Recogido a mano, se queda así mientras no se vaya a otro.
-        s.unfold(Section::Water, false);
-        s.enter(group_of(Section::Music), None);
+        s.unfold(Section::Visits, false);
+        s.enter(group_of(Section::Mascot), None);
         assert!(open(&s).is_empty());
         s.enter(group_of(Section::Huds), None);
         assert_eq!(open(&s), [group_of(Section::Notices)]);
@@ -435,6 +450,20 @@ mod tests {
         }
         assert_eq!(seen, [Section::Aside, Section::Hiding, Section::Appearance, Section::Shape]);
         assert_eq!(s.step(Section::Appearance, false), Section::Opening);
+    }
+
+    #[test]
+    fn pages_is_one_row_that_leads_back_to_its_list() {
+        let (mut list, mut input) = (Sidebar::default(), Input::default());
+        let (hits, _) = settle(&mut list, &mut input, Section::Water, 700.0, 1.0);
+        for s in page_of(Section::Pages) {
+            assert!(hits.iter().all(|x| x.id != wid_n("set.sec", *s as u64)), "{s:?}");
+        }
+        input.clicked = Some((wid_n("set.group", group_of(Section::Pages) as u64), MouseButton::Left));
+        let (_, go) = settle(&mut list, &mut input, Section::Water, 700.0, 5.0);
+        assert_eq!(go, Some(Section::Pages));
+        assert_eq!(list.step(Section::Water, true), Section::Notices);
+        assert_eq!(list.step(Section::Water, false), Section::Taskbar);
     }
 
     /// Dibuja la lista hasta que se queda quieta, y devuelve sus filas.
@@ -459,11 +488,11 @@ mod tests {
         let h = super::super::MIN.1;
         let (mut list, mut input) = (Sidebar::default(), Input::default());
         settle(&mut list, &mut input, Section::General, h, 1.0);
-        let (hits, _) = settle(&mut list, &mut input, Section::Pages, h, 5.0);
+        let (hits, _) = settle(&mut list, &mut input, Section::Notices, h, 5.0);
         let find = |id| hits.iter().find(|x| x.id == id).map(|x| x.rect);
-        let head = find(wid_n("set.group", group_of(Section::Pages) as u64)).expect("su nombre");
+        let head = find(wid_n("set.group", group_of(Section::Notices) as u64)).expect("su nombre");
         assert!(head.y >= SIDEBAR_TOP, "{head:?}");
-        let end = find(wid_n("set.sec", Section::AgentPage as u64)).expect("la última");
+        let end = find(wid_n("set.sec", Section::Breaks as u64)).expect("la última");
         assert!(end.bottom() <= h || head.y < SIDEBAR_TOP + 8.0, "{head:?} {end:?}");
     }
 

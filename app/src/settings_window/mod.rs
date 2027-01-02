@@ -6,6 +6,7 @@
 //! una capa de DirectComposition y la barra de título es suya (`frame`). No guarda nada por su cuenta: cada cambio sale de
 //! `paint` como unos ajustes nuevos que la app aplica (`App::apply_settings`).
 
+mod back;
 mod controls;
 pub mod frame;
 mod glass;
@@ -356,6 +357,8 @@ pub struct SettingsWindow {
     /// antes de dibujar (D117).
     content_h: f32,
     bar: ScrollBar,
+    /// La barra que lleva de vuelta a la lista de Páginas.
+    back: back::Back,
     /// Hacia dónde se desliza: la sección, y cuánto más abajo de su título.
     going: Option<(Section, f32, Glide)>,
     /// El primer control de `section`, por su orden en la página.
@@ -428,6 +431,7 @@ impl SettingsWindow {
             scroll: 0.0,
             content_h: 0.0,
             bar: Default::default(),
+            back: Default::default(),
             going: None,
             first: 0,
             reset: Default::default(),
@@ -1039,8 +1043,10 @@ impl SettingsWindow {
             self.scroll = 0.0;
             self.content_h = 0.0;
             self.going = None;
+            self.back.clear();
         }
         self.section = to;
+        self.back.seek(to);
         self.ctl.close_menu();
         // Si ya se deslizaba, sigue con la velocidad que lleva.
         let glide = self.going.map_or(Glide::new(crate::clock::mono()), |(_, _, g)| g);
@@ -1148,8 +1154,14 @@ impl SettingsWindow {
                 if self.guide.as_ref().is_some_and(|g| g.covers(&ui, size)) {
                     ui.input.mouse = None;
                 }
+                // Ni lo que pasa por debajo de la barra de Páginas.
+                let top = self.back.room(now);
+                if mouse.is_some_and(|m| !ui.input.down && m.y < top && m.x >= panel.x) {
+                    ui.input.mouse = None;
+                }
                 let end = self.guide.as_ref().map_or(size.1, |g| g.page_end(size, now));
-                ui.c.clip(Rect::new(panel.x, panel.y, panel.w, end));
+                let page_r = Rect::new(panel.x, top, panel.w, (end - top).max(0.0));
+                ui.c.clip(page_r);
                 let shown = sidebar::page_of(self.section);
                 // En píxeles enteros: a medias, el texto tiembla al deslizarse.
                 let scroll = (self.scroll * s).round() / s;
@@ -1176,7 +1188,7 @@ impl SettingsWindow {
                 }
                 let (tops, content_h) = stack(&heights);
                 let top_of = |s: Section| shown.iter().position(|x| *x == s).map(|i| tops[i]);
-                let track = Rect::new(panel.right() - BAR_W, 6.0, BAR_W, view - 12.0);
+                let track = Rect::new(panel.right() - BAR_W, top + 6.0, BAR_W, view - top - 12.0);
                 let of = Extent { content: content_h, view };
                 let held = self.bar.draw(&mut ui, crate::ui::wid("set.bar"), track, of, self.scroll, c.text);
                 if let Some(to) = held.filter(|to| (to - self.scroll).abs() > 0.01) {
@@ -1189,11 +1201,14 @@ impl SettingsWindow {
                 ui.input.mouse = mouse;
                 // Camino de otra página, la marca espera a que se dibuje esa.
                 if go.is_none() {
-                    ui.c.clip(Rect::new(panel.x, panel.y, panel.w, end));
+                    ui.c.clip(page_r);
                     self.search.draw_lit(&mut ui, c, |s| top_of(s).map(|top| scroll - top));
                     ui.c.unclip();
                 }
                 let in_page = self.ctl.drawn();
+                if self.back.draw(&mut ui, &mut self.ctl, panel) && go.is_none() {
+                    go = Some((Section::Pages, 0.0));
+                }
                 if let Some(g) = &mut self.guide {
                     let seen = guide::Seen {
                         size,
@@ -1240,15 +1255,18 @@ impl SettingsWindow {
                     if let Some(f) = self.ctl.focus_rect.filter(|_| page) {
                         self.going = None;
                         scrolled = true;
-                        if f.y < 12.0 {
-                            self.scroll += f.y - 24.0;
+                        // Por si al subir sale la barra de Páginas.
+                        let low = back::above(self.section);
+                        if f.y < low + 12.0 {
+                            self.scroll += f.y - low - 24.0;
                         } else if f.bottom() > view - 12.0 {
                             self.scroll += f.bottom() - view + 24.0;
                         }
                     }
                 }
                 if let Some((to, below, glide)) = &mut self.going {
-                    let to = clamp_scroll(top_of(*to).unwrap_or(0.0) + *below, content_h, view);
+                    let start = top_of(*to).unwrap_or(0.0) - back::above(*to);
+                    let to = clamp_scroll(start + *below, content_h, view);
                     let next = if sidebar::animations() {
                         glide.step(self.scroll, to, now)
                     } else {
@@ -1265,6 +1283,10 @@ impl SettingsWindow {
                 let clamped = clamp_scroll(self.scroll, content_h, view);
                 again = clamped != before || ui.repaint_requested();
                 self.scroll = clamped;
+                if scrolled {
+                    self.back.let_go();
+                }
+                again |= self.back.follow(shown, &tops, clamped, self.going.is_none(), now);
                 // Al desplazarla a mano, la lista señala lo que se está leyendo.
                 let at = shown[reading(&tops, content_h, clamped, view)];
                 if scrolled && at != self.section {

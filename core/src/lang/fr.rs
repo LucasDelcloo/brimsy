@@ -1331,4 +1331,5 @@ pub static TABLE: &[Entry] = &[
     ("La batería de sus auriculares sale enseguida", "Your headphones show their battery right away", "Votre casque montre sa batterie aussitôt"),
     ("Configuración dice por qué no va el cristal", "Settings says why the glass can't work", "Les paramètres disent pourquoi le verre ne va pas"),
     ("La visita sigue justo después de un recorte", "The tour goes on right after a snip", "La visite reprend juste après une capture"),
+    ("Todas las páginas", "All pages", "Toutes les pages"),
 ];

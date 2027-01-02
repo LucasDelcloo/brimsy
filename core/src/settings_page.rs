@@ -25,6 +25,28 @@ pub fn reading(tops: &[f32], height: f32, scroll: f32, view: f32) -> usize {
     tops.iter().rposition(|top| *top <= line).unwrap_or(0)
 }
 
+/// Lo que hay justo debajo de una barra fija en lo alto de la página.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnderBar {
+    pub section: usize,
+    /// Su título ya pasó por debajo de la barra.
+    pub title_gone: bool,
+}
+
+/// El alto del título de una sección, desde donde empieza (dp).
+const TITLE: f32 = 40.0;
+
+/// Qué se ve bajo una barra que acaba en `line`. Medio dp de margen: el
+/// desplazamiento va en píxeles enteros.
+pub fn under_bar(tops: &[f32], line: f32) -> UnderBar {
+    let section = tops.iter().rposition(|top| *top <= line + 0.75).unwrap_or(0);
+    let top = tops.get(section).copied().unwrap_or(0.0);
+    UnderBar {
+        section,
+        title_gone: top + TITLE <= line,
+    }
+}
+
 /// Cómo de deprisa llega: a unos 0,3 s ya está casi, y luego frena.
 const STIFF: f32 = 15.0;
 /// A menos de esto (dp), y casi parada, se da por llegada.
