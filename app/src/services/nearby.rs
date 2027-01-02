@@ -20,7 +20,9 @@ use windows::Devices::Enumeration::{
     DevicePairingRequestedEventArgs, DevicePairingResult, DevicePairingResultStatus, DeviceWatcher, DeviceWatcherStatus,
 };
 use windows::Foundation::Collections::IIterable;
-use windows::Foundation::{AsyncOperationCompletedHandler, AsyncStatus, Deferral, IAsyncOperation, TypedEventHandler};
+use windows::Foundation::{
+    AsyncOperationCompletedHandler, AsyncStatus, Deferral, EventRegistrationToken, IAsyncOperation, TypedEventHandler,
+};
 
 use super::bluetooth::{kind_said, Kind};
 use super::panels::{self, bt};
@@ -71,21 +73,44 @@ enum Msg {
 }
 
 /// Windows espera la respuesta; al completar `deferral` sin aceptar, es un no.
+/// Al soltarla sin contestar, también: si no, Windows seguiría esperando.
 struct Wait {
     args: DevicePairingRequestedEventArgs,
-    deferral: Deferral,
+    deferral: Option<Deferral>,
 }
 
 impl Wait {
-    fn answer(self, a: &Answer) {
+    fn answer(mut self, a: &Answer) {
+        let Some(deferral) = self.deferral.take() else { return };
         let done = match a {
             Answer::Yes => self.args.Accept(),
             Answer::Code(pin) => self.args.AcceptWithPin(&HSTRING::from(pin.as_str())),
             Answer::No => Ok(()),
         };
-        if let Err(e) = done.and(self.deferral.Complete()) {
+        if let Err(e) = done.and(deferral.Complete()) {
             crate::pwarn!("nearby: the answer did not arrive ({:#010x})", e.code().0);
         }
+    }
+}
+
+impl Drop for Wait {
+    fn drop(&mut self) {
+        if let Some(d) = self.deferral.take() {
+            let _ = d.Complete();
+        }
+    }
+}
+
+/// Quien oye lo que pregunta Windows por un dispositivo. Al soltarlo deja de
+/// oír: en un segundo intento serían dos contestando a lo mismo.
+struct Ear {
+    custom: DeviceInformationCustomPairing,
+    token: EventRegistrationToken,
+}
+
+impl Drop for Ear {
+    fn drop(&mut self) {
+        let _ = self.custom.RemovePairingRequested(self.token);
     }
 }
 
@@ -229,6 +254,7 @@ struct Attempt {
     op: IAsyncOperation<DevicePairingResult>,
     wait: Option<Wait>,
     until: Instant,
+    _ear: Ear,
 }
 
 struct Worker {
@@ -324,6 +350,10 @@ impl Worker {
             self.rest();
             self.entries.clear();
             self.shut.clear();
+            if self.attempt.is_some() {
+                self.cancel();
+                self.failed("Bluetooth went off");
+            }
         }
     }
 
@@ -418,6 +448,10 @@ impl Worker {
                     self.fell_quiet(|e| e.round != round);
                     crate::pinfo!("nearby: {} seen, {} can be paired", self.seen, self.entries.len());
                     self.next = (self.left > 0).then(|| Instant::now() + PAUSE);
+                    if self.next.is_none() {
+                        // La última: sin soltarlos, seguirían gastando radio.
+                        self.watches.clear();
+                    }
                 }
             }
             Msg::Asked { attempt, question, wait } => match self.attempt.as_mut().filter(|_| attempt == self.attempts) {
@@ -497,8 +531,9 @@ impl Worker {
         };
         self.attempts += 1;
         match ask_windows(&info, self.attempts, &self.tx) {
-            Ok(op) => {
+            Ok((op, ear)) => {
                 self.attempt = Some(Attempt {
+                    _ear: ear,
                     op,
                     wait: None,
                     until: Instant::now() + PAIR_MOST,
@@ -539,10 +574,10 @@ impl Worker {
 }
 
 /// Pide a Windows que empareje; lo que pregunte y lo que salga llega por `tx`.
-fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Result<IAsyncOperation<DevicePairingResult>> {
+fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Result<(IAsyncOperation<DevicePairingResult>, Ear)> {
     let custom = info.Pairing()?.Custom()?;
     let t = tx.clone();
-    custom.PairingRequested(
+    let token = custom.PairingRequested(
         &TypedEventHandler::<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs>::new(move |_, args| {
             let Some(args) = args.as_ref() else { return Ok(()) };
             let pin = || args.Pin().map(|p| p.to_string_lossy()).unwrap_or_default();
@@ -560,7 +595,7 @@ fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Resu
             let wait = match waits {
                 true => Some(Wait {
                     args: args.clone(),
-                    deferral: args.GetDeferral()?,
+                    deferral: Some(args.GetDeferral()?),
                 }),
                 false => None,
             };
@@ -568,11 +603,12 @@ fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Resu
             Ok(())
         }),
     )?;
+    let ear = Ear { custom, token };
     let kinds = DevicePairingKinds::ConfirmOnly
         | DevicePairingKinds::DisplayPin
         | DevicePairingKinds::ConfirmPinMatch
         | DevicePairingKinds::ProvidePin;
-    let op = custom.PairAsync(kinds)?;
+    let op = ear.custom.PairAsync(kinds)?;
     let t = tx.clone();
     op.SetCompleted(&AsyncOperationCompletedHandler::<DevicePairingResult>::new(move |op, how| {
         let done = op.as_ref().filter(|_| how == AsyncStatus::Completed);
@@ -580,7 +616,7 @@ fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Resu
         let _ = t.send(Msg::Result { attempt, status });
         Ok(())
     }))?;
-    Ok(op)
+    Ok((op, ear))
 }
 
 #[cfg(test)]

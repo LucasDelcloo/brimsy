@@ -191,7 +191,7 @@ fn run(sink: EventSink, rx: Receiver<Msg>, tx: Sender<Msg>, stop: Arc<AtomicBool
             infos.retain(|i| !found.covers(i));
             let (rest, polled) = reader.round(&infos);
             let pads = super::gamepad::read_all(&found.pad_makers);
-            any_polled = polled || logi_polled || !found.readings.is_empty() || !pads.is_empty();
+            any_polled = polled || logi_polled || !found.readings.is_empty() || pads.iter().any(|p| p.battery.is_some());
             readings.extend(found.readings);
             readings.extend(rest);
             answered.extend(readings.iter().filter_map(|r| r.id.guid()).map(Into::into));

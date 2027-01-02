@@ -44,6 +44,11 @@ pub(super) fn draw(ui: &mut Ui, st: &mut AppState, nu: &mut NearbyUi, area: Rect
         .icon_button(wid("near.back"), arrow, Icon::ChevronLeft, palette::TEXT_DIM, 14.0)
         .clicked;
     let body = Rect::new(area.x + SIDE, area.y, area.w - SIDE, area.h);
+    // Ya no se pide: el campo se fue, y el teclado vuelve a su ventana.
+    let asks = matches!(st.nearby.chosen, Some((_, Phase::Asked(Question::Give), _)));
+    if !asks && ui.input.focused == Some(wid("near.code")) {
+        ui.blur();
+    }
     if let Some((found, phase, _)) = st.nearby.chosen.clone() {
         one(ui, st, nu, &found, &phase, body);
         if phase == Phase::Done {

@@ -25,10 +25,12 @@ pub fn read_all(read: &[u16]) -> Vec<DeviceReading> {
         if maker.is_some_and(|m| read.contains(&m)) {
             continue;
         }
-        let Ok(report) = pad.TryGetBatteryReport() else { continue };
-        let full = report.FullChargeCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
-        let left = report.RemainingCapacityInMilliwattHours().and_then(|v| v.Value()).ok();
-        let charging = report.Status().ok().map(|s| s == BatteryStatus::Charging);
+        // Uno de cable puede no dar informe ninguno.
+        let report = pad.TryGetBatteryReport().ok();
+        let report = report.as_ref();
+        let full = report.and_then(|r| r.FullChargeCapacityInMilliwattHours().and_then(|v| v.Value()).ok());
+        let left = report.and_then(|r| r.RemainingCapacityInMilliwattHours().and_then(|v| v.Value()).ok());
+        let charging = report.and_then(|r| r.Status().ok()).map(|s| s == BatteryStatus::Charging);
         let battery = percent(left, full).map(|percent| Battery { percent, charging });
         // Uno inalámbrico que calla acaba de llegar, o lo lee Bluetooth.
         let wired = || pad.cast::<IGameController>().and_then(|c| c.IsWireless()) == Ok(false);

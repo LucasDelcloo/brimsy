@@ -159,11 +159,16 @@ pub struct Sighting {
 }
 
 /// Los que se enseñan: con nombre, sin los ya emparejados, y una sola vez el
-/// que se anuncia por los dos lados (gana el clásico, que es el del sonido).
+/// que se anuncia por los dos lados (gana el clásico, que es el del sonido, si
+/// ya dijo su nombre).
 pub fn shown(all: &[Sighting], paired: &[String]) -> Vec<Found> {
     let known = |s: &Sighting| s.address.as_ref().is_some_and(|a| paired.contains(a));
-    let twin = |s: &Sighting| s.low_energy && s.address.is_some() && all.iter().any(|o| !o.low_energy && o.address == s.address);
-    let seen = all.iter().filter(|s| !s.found.name.trim().is_empty() && !known(s) && !twin(s));
+    let named = |s: &Sighting| !s.found.name.trim().is_empty();
+    let twin = |s: &Sighting| {
+        let same = |o: &Sighting| !o.low_energy && o.address == s.address && named(o);
+        s.low_energy && s.address.is_some() && all.iter().any(same)
+    };
+    let seen = all.iter().filter(|s| named(s) && !known(s) && !twin(s));
     seen.map(|s| s.found.clone()).collect()
 }
 
@@ -215,6 +220,15 @@ mod tests {
         ];
         let ids: Vec<String> = shown(&all, &["B".into()]).into_iter().map(|f| f.id).collect();
         assert_eq!(ids, ["buds", "pen", "lost"]);
+    }
+
+    #[test]
+    fn a_nameless_half_does_not_hide_the_named_one() {
+        let mut classic = sighting("pods", "A", false);
+        classic.found.name = String::new();
+        let all = [classic, sighting("pods-le", "A", true)];
+        let ids: Vec<String> = shown(&all, &[]).into_iter().map(|f| f.id).collect();
+        assert_eq!(ids, ["pods-le"]);
     }
 
     #[test]
