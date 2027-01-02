@@ -6,10 +6,10 @@ The [README](../README.md) has the short version. This page has the details.
 
 ## Pages
 
-Change page with the wheel or by swiping sideways with two fingers. Choose which ones you want, and their order, in Settings → Pages. A click on one there opens its own settings.
+Change page with the wheel or by swiping sideways with two fingers. Choose which ones you want, and their order, in Settings → Pages. The *Settings* button behind each one takes you to its own settings.
 
 - **Music and video.** Cover, clickable progress bar, playback and volume, for any player in Windows' media controls. With two players open at once, click the icon to go to the other. Lyrics run in time with the song; click a line to jump there.
-  While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Closed notch).
+  While a song plays, the closed notch shows its cover, title and artist instead of the battery and the clock. Choose what you see, or *Off*, under *Song* (Settings → Closed notch, or Settings → Pages → Music & video).
 - **Pomodoro.** Focus and breaks with your own lengths, plus a loose timer of 1 to 180 minutes and a stopwatch. What runs also counts beside the clock in the closed notch.
 - **Water.** A daily goal, one button per glass, and reminders if you want them.
 - **Shelf.** Start dragging a file and the notch comes out to catch it. Drag files out again anywhere. Show them in their folder, copy their path or zip them. Removing one never deletes the file. New downloads can land on it by themselves.
@@ -29,7 +29,7 @@ Change page with the wheel or by swiping sideways with two fingers. Choose which
 
 ## Notices
 
-Headphones, charger, low battery, a task that is due, your next appointment, a new screenshot, Internet lost and back, volume, brightness, the microphone, Caps Lock, Num Lock, airplane mode. Turn off the ones you don't want in Settings → Notifications and Settings → PC and devices.
+Headphones, charger, low battery, a task that is due, your next appointment, a new screenshot, Internet lost and back, volume, brightness, the microphone, Caps Lock, Num Lock, airplane mode. Turn off the ones you don't want in Settings → Notifications and HUD.
 
 *Do not disturb* holds them back. You choose which ones, like on a phone. The notifications Windows shows in the corner stay away too. The end of a Pomodoro phase or a timer still comes through, without a sound, unless you hold it back too.
 

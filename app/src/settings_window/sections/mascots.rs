@@ -75,7 +75,6 @@ fn who_name(s: &Settings, who: Who) -> String {
 }
 
 pub fn mascots(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    p.header(ui, ctl, t!("Elija su mascota", "Choose your mascot"));
     let built = Helper::ALL.into_iter().filter(|h| s.agent_links.get(*h)).map(Who::Built);
     let tools = s.custom_helpers.iter().filter(|c| c.on).map(|c| c.who());
     let linked: Vec<Who> = built.chain(tools).collect();

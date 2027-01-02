@@ -5,7 +5,7 @@
 //! una vez sin que se vea y sus filas se apuntan (`note`).
 
 use super::controls::{Ctl, Target};
-use super::{sections, Section, SIDEBAR_W};
+use super::{sections, sidebar, Section, SIDEBAR_W};
 use crate::gfx::TextStyle;
 use crate::ui::{wid, wid_n, CursorKind, FieldEdit, FieldLook, Input, Ui, WidgetId};
 use crate::window::Display;
@@ -202,11 +202,13 @@ impl Search {
             ui.c.text(&f.title, line(5.0, 18.0), &TextStyle::new(13.0).color(c.text));
             // La sección misma no tiene una fila que marcar.
             let place = if f.rect.h > 0.0 {
-                f.section.title()
+                sidebar::path(f.section)
+            } else if f.title == sidebar::entry(f.section) {
+                t!("Toda la sección", "Whole section").to_string()
             } else {
-                t!("Toda la sección", "Whole section")
+                sidebar::entry(f.section).to_string()
             };
-            ui.c.text(place, line(23.0, 16.0), &TextStyle::new(11.0).color(c.text2));
+            ui.c.text(&place, line(23.0, 16.0), &TextStyle::new(11.0).color(c.text2));
             if resp.clicked {
                 chosen = Some(i);
             }
@@ -280,16 +282,17 @@ impl Search {
             if section == Section::News {
                 noted.clear();
             }
-            // La sección misma, y sus filas.
-            let whole = Noted {
-                title: section.title().to_string(),
+            // Su apartado, si es la primera de él, la sección misma y sus filas.
+            let whole = |title: &str| Noted {
+                title: title.to_string(),
                 detail: String::new(),
                 rect: Rect::new(SIDEBAR_W, 0.0, 0.0, 0.0),
                 fold: Vec::new(),
             };
-            let from = found.len();
-            for n in std::iter::once(whole).chain(noted) {
-                let Some(rank) = rank(&self.asked, &n.title, &n.detail, section.title()) else {
+            let entry = (sidebar::page_of(section)[0] == section).then(|| whole(sidebar::entry(section)));
+            let (path, from) = (sidebar::path(section), found.len());
+            for n in entry.into_iter().chain([whole(section.title())]).chain(noted) {
+                let Some(rank) = rank(&self.asked, &n.title, &n.detail, &path) else {
                     continue;
                 };
                 if found[from..].iter().any(|(_, f): &(u32, Found)| f.title == n.title) {
@@ -413,6 +416,38 @@ mod tests {
             }
         }
         assert!(lost.is_empty(), "{lost:#?}");
+    }
+
+    /// Los nombres de la lista se encuentran, los de los apartados también, y
+    /// llevan a lo suyo.
+    #[test]
+    fn every_name_in_the_list_is_found() {
+        let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+        gfx.set_surface(200, 200).unwrap();
+        let mut canvas = gfx.begin(RECT::default()).unwrap();
+        let settings = Settings::default();
+        let page = Page {
+            size: (super::super::SIZE.0 - 16.0, super::super::SIZE.1),
+            view: 600.0,
+            settings: &settings,
+            displays: &[],
+            devices: &[],
+        };
+        let c = &notchi_core::settings_theme::DARK;
+        for section in [Section::Opening, Section::Aside, Section::Visits, Section::Pages, Section::Notices] {
+            for word in [sidebar::entry(section), section.title()] {
+                let (mut input, mut hits) = (Input::default(), Vec::new());
+                let mut ui = Ui::new(&mut canvas, &mut input, &mut hits, 1.0);
+                let mut search = Search {
+                    asked: word.to_string(),
+                    text: word.to_string(),
+                    ..Search::default()
+                };
+                search.look(&mut ui, c, &page);
+                let f = search.found.iter().find(|f| f.title == word).expect(word);
+                assert_eq!(sidebar::entry(f.section), sidebar::entry(section), "{word}");
+            }
+        }
     }
 
     /// Una frase cortada no explica nada. A lo ancho que se abre la ventana.

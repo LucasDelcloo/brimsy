@@ -15,8 +15,10 @@ const VERSION_W: f32 = 100.0;
 pub(super) fn about(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     hero(ui, ctl, p);
     updates::updates(ui, ctl, p, s);
+}
 
-    p.header(ui, ctl, t!("Ayuda", "Help"));
+/// La visita guiada, las carpetas y los créditos.
+pub(super) fn help(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     let title = t!("Visita guiada", "Take the tour");
     let sub = t!(

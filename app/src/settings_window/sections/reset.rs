@@ -15,7 +15,7 @@ use notchi_core::t;
 fn keys(s: Section) -> &'static [&'static str] {
     match s {
         // Sin el idioma ni el arranque con Windows: no son gustos del notch.
-        Section::General => &[],
+        Section::General | Section::Backup => &[],
         Section::Opening => &["hover", "hover_close", "keep_place", "lift_on_hover", "right_click"],
         Section::Aside => &["aside"],
         Section::Shortcuts => &["shortcuts"],
@@ -31,27 +31,18 @@ fn keys(s: Section) -> &'static [&'static str] {
             "follow_rusty_alone",
         ],
         Section::Shape => &["scale", "notch_width"],
-        Section::Closed => &["minimal", "closed_hidden", "closed_battery", "battery_style"],
-        Section::Taskbar => &[
-            "taskbar_row",
-            "taskbar_search",
-            "taskbar_win_key",
-            "taskbar_hides_dock",
-            "pull_down",
-            "back_arrow",
-            "way_up",
-            "one_click_connect",
-            "radio_colors",
-            "top_bar",
-        ],
+        Section::Closed => &["minimal", "closed_hidden"],
+        Section::Battery => &["closed_battery", "battery_style"],
+        Section::Taskbar => &["taskbar_row", "taskbar_search", "taskbar_win_key", "taskbar_hides_dock"],
+        Section::Panels => &["pull_down", "back_arrow", "way_up", "one_click_connect", "radio_colors"],
+        Section::FullBar => &["top_bar"],
         Section::Clock => &["clock_date", "time_format", "date_format"],
         Section::Hiding => &["hide_fullscreen", "hide_in_capture"],
         Section::Pages => &["pages"],
         Section::Shelf => &["shelf_downloads", "shelf_hint"],
         Section::Clipboard => &["keep_clipboard", "clip_images"],
         Section::Notices => &["dnd", "dnd_holds"],
-        Section::AppNotices => &["windows_notes", "note_time"],
-        Section::Snips => &["snip_notice"],
+        Section::AppNotices => &["windows_notes", "note_time", "snip_notice"],
         Section::PcNotices => &["notices", "in_use_dot"],
         Section::NoticeSound => &["alert_sound"],
         Section::Huds => &["huds", "hide_windows_hud"],
@@ -60,16 +51,8 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::AgentPage => &["agent_page", "claude_limits"],
         Section::AgentNotices => &["agents"],
         Section::Devices => &["devices"],
-        Section::Mascot => &[
-            "mascot",
-            "mascot_after_s",
-            "mascot_kind",
-            "mascot_tint",
-            "mascot_name",
-            "agent_mascots",
-            "mascot_mood",
-            "mascot_own",
-        ],
+        Section::Mascot => &["mascot", "mascot_kind", "mascot_tint", "mascot_name", "agent_mascots"],
+        Section::Visits => &["mascot_after_s", "mascot_mood", "mascot_own"],
         Section::Music => &["lyrics_online"],
         Section::Playing => &["equalizer", "video_thumb", "closed_cover", "closed_music"],
         Section::Pomodoro => &["pomodoro"],
@@ -77,7 +60,7 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Todo => &["todo"],
         // Los calendarios no están en los ajustes: se quitan uno a uno.
         Section::Calendar => &["appointment_notice"],
-        Section::About | Section::News => &[],
+        Section::About | Section::Help | Section::News => &[],
     }
 }
 
@@ -96,7 +79,8 @@ impl Reset {
         // Algo tocado después: ya no hay vuelta atrás.
         self.undo = self.undo.take().filter(|(s, _)| *s != section || !changed);
         let id = wid_n("set.reset", section as u64);
-        let slot = Rect::new(area.right() - PAD - 180.0, 30.0 - scroll, 180.0, 32.0);
+        let (title, _) = super::heading(section);
+        let slot = Rect::new(area.right() - PAD - 180.0, title - 16.0 - scroll, 180.0, 32.0);
         if changed {
             if link_button(ui, ctl, id, slot, t!("Restablecer", "Reset section")) {
                 self.undo = Some((section, now.clone()));

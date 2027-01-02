@@ -690,21 +690,33 @@ pub fn row(ui: &mut Ui, r: Rect, icon: Option<(Icon, Color)>, title: &str, subti
 /// "Activado" o "Desactivado" a su izquierda, como en Rusty Files. Devuelve
 /// el valor nuevo al pulsarlo; la bola se desliza y frena al llegar.
 pub fn toggle_switch(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, on: bool) -> Option<bool> {
+    let label = Rect::new(slot.right() - 40.0 - 12.0 - SWITCH_LABEL_W, slot.y, SWITCH_LABEL_W, slot.h);
+    switch(ui, ctl, id, slot, on, Some(label))
+}
+
+/// El mismo sin el texto, donde la fila lleva más cosas a la derecha.
+pub fn bare_switch(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, on: bool) -> Option<bool> {
+    switch(ui, ctl, id, slot, on, None)
+}
+
+fn switch(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, on: bool, label: Option<Rect>) -> Option<bool> {
     let c = ctl.c();
     let r = Rect::new(slot.right() - 40.0, slot.center().y - 10.0, 40.0, 20.0);
-    let label = Rect::new(r.x - 12.0 - SWITCH_LABEL_W, slot.y, SWITCH_LABEL_W, slot.h);
     // El texto también lo cambia, como en Windows.
-    let resp = ui.interact(id, Rect::new(label.x, r.y - 6.0, r.right() - label.x, r.h + 12.0), CursorKind::Hand);
+    let x = label.map_or(r.x - 6.0, |l| l.x);
+    let resp = ui.interact(id, Rect::new(x, r.y - 6.0, r.right() - x, r.h + 12.0), CursorKind::Hand);
     let (_, key) = ctl.focus(r, r.h / 2.0);
     let flipped = resp.clicked || key == Some(CtlKey::Activate);
     let target = if on != flipped { 1.0 } else { 0.0 };
     let t = ctl.slide(ui, id, target);
     let shown_on = on != flipped;
-    ui.c.text(
-        if shown_on { &ON } else { &OFF },
-        label,
-        &TextStyle::new(14.0).color(c.text2).right(),
-    );
+    if let Some(label) = label {
+        ui.c.text(
+            if shown_on { &ON } else { &OFF },
+            label,
+            &TextStyle::new(14.0).color(c.text2).right(),
+        );
+    }
     if t > 0.0 {
         ui.c.fill_rrect(r, r.h / 2.0, c.on.with_alpha(t));
     }
@@ -956,6 +968,22 @@ pub fn link_button(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, label: 
     let (_, key) = ctl.focus(r, BTN_R);
     button_face(ui, r, resp.hovered, resp.pressed, c);
     ui.c.text(label, r, &st.center());
+    resp.clicked || key == Some(CtlKey::Activate)
+}
+
+/// Un botón que lleva más abajo o a otra página, con su flecha, pegado a la
+/// derecha de `slot`.
+pub fn go_button(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, label: &str) -> bool {
+    let c = ctl.c();
+    let st = TextStyle::new(13.0).color(c.text);
+    let w = (ui.c.measure(label, &st, slot.w).0 + 36.0).min(slot.w);
+    let r = Rect::new(slot.right() - w, slot.center().y - BTN_H / 2.0, w, BTN_H);
+    let resp = ui.interact(id, r, CursorKind::Hand);
+    let (_, key) = ctl.focus(r, BTN_R);
+    button_face(ui, r, resp.hovered, resp.pressed, c);
+    ui.c.text(label, Rect::new(r.x + 12.0, r.y, w - 32.0, r.h), &st);
+    let arrow = Rect::new(r.right() - 19.0, r.center().y - 5.5, 11.0, 11.0);
+    ui.c.icon(Icon::ChevronRight, arrow, if resp.hovered { c.text } else { c.text2 });
     resp.clicked || key == Some(CtlKey::Activate)
 }
 

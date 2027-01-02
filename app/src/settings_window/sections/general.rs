@@ -1,5 +1,5 @@
-//! General: lo que es del sistema y el archivo de ajustes. Y Apertura: cómo se
-//! abre y se cierra el notch, y cómo se aparta.
+//! General: lo que es del sistema y el archivo de ajustes. Y Comportamiento:
+//! cómo se abre y se cierra el notch, y cómo se aparta.
 
 use super::*;
 use crate::services::settings_file::{self, Step};
@@ -15,11 +15,6 @@ use notchi_core::step_aside::{Reach, Trigger};
 const ASIDE_W: f32 = 2.0 * SEGMENTED_W + 8.0;
 const ASIDE_NARROW_W: f32 = 216.0;
 const NARROW_ROW: f32 = 500.0;
-
-pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    system(ui, ctl, p, s);
-    file(ui, ctl, p, s);
-}
 
 pub(super) fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let more = [t!("«Al instante» no espera, y el notch crece más deprisa. Las demás esperan un momento, para que no se abra cuando el puntero solo pasa por arriba. Con «Solo clic», el puntero no lo abre.", "Instant does not wait, and the notch grows faster. The others wait a moment, so it does not open when the pointer only passes along the top. With Click only, the pointer never opens it."), "", "", "",
@@ -139,6 +134,8 @@ pub(super) fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     ) {
         s.right_click = CLICKS[i];
     }
+    let keys = (Section::Shortcuts, sidebar::entry(Section::Shortcuts));
+    p.see(ui, ctl, with_a_key(), &[keys]);
 }
 
 /// Lo que hay que saber de apartar el notch, para quien despliegue su fila.
@@ -157,9 +154,10 @@ fn lock_help() -> &'static str {
 }
 
 /// Apartar el notch: mientras se mantiene algo, o fijado. La tecla que lo fija
-/// está en Atajos, con las demás.
+/// está aquí y en Atajos, con las demás.
 pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &[aside_help(), lock_help()]);
+    shortcuts::take_recorded(ctl, s);
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 4], &[aside_help(), lock_help()]);
     aside_hold(ui, ctl, rows[0], s);
     let slot = row(
         ui,
@@ -183,11 +181,17 @@ pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
     if let Some(i) = dropdown(ui, ctl, wid("set.aside.lock"), slot, &names, at) {
         s.aside.set_lock(LOCKS[i]);
     }
+    let title = t!("Fijarlo con una tecla", "Lock it with a key");
+    let sub = t!(
+        "Vale siempre, esté donde esté el puntero",
+        "Works anywhere, wherever the pointer is"
+    );
+    shortcuts::key_row(ui, ctl, rows[2], Action::Aside, None, title, Some(sub), s);
     // Sin nada que lo fije, la distancia no dice nada.
     ctl.enable(ui, s.aside.lock_button() != 0 || s.shortcuts.get(Action::Aside).is_some());
     let slot = row(
         ui,
-        rows[2],
+        rows[3],
         None,
         t!("Se aparta desde", "Moves aside from"),
         Some(t!(
@@ -208,6 +212,8 @@ pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
         s.aside.reach = Reach::ALL[i];
     }
     ctl.enable(ui, true);
+    let keys = (Section::Shortcuts, sidebar::entry(Section::Shortcuts));
+    p.see(ui, ctl, t!("Todas las teclas:", "All keys:"), &[keys]);
 }
 
 /// Con qué se aparta mientras se mantiene pulsado: dos a la vez.
@@ -250,7 +256,7 @@ const FILE_W: f32 = 232.0;
 const FILE_LOAD_W: f32 = 84.0;
 
 /// Guardar los ajustes en un archivo, o cargarlos de uno.
-fn file(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
+pub(super) fn file(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
     let more = [t!("El archivo lleva cómo se ve y se comporta Brimsy. No lleva nada suyo: ni tareas, notas o portapapeles, ni los nombres que haya escrito. Al cargarlo se queda como está lo de este PC: la pantalla, iniciar con Windows, los ayudantes conectados, la barra de tareas y lo que sale a Internet. Antes se guarda una copia de sus ajustes en la carpeta de datos.", "The file holds how Brimsy looks and behaves. Nothing personal is in it: no tasks, notes or clipboard, and no names you typed. When you load one, what belongs to this PC stays as it is: the display, starting with Windows, connected helpers, the taskbar and what goes online. A copy of your settings is kept in the data folder first.")];
     let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
     let step = settings_file::step();
@@ -284,7 +290,8 @@ fn file(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
     }
 }
 
-fn system(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+/// El arranque con Windows y el idioma.
+pub(super) fn system(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,

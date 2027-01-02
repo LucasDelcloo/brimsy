@@ -3,7 +3,7 @@
 
 use super::super::controls::link_button;
 use super::*;
-use notchi_core::settings_layout::{ROW_GAP, ROW_H, ROW_H2};
+use notchi_core::settings_layout::{ROW_H, ROW_H2};
 
 /// Lo que se elige de un ayudante conectado: su mascota y sus sesiones.
 fn more_of(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, h: notchi_core::agent_hooks::Helper) {
@@ -69,8 +69,6 @@ fn more_of(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, h: notch
             "What you choose for sessions counts for all your helpers."
         ),
     );
-    // La nota no se pega al ayudante siguiente.
-    p.y += 8.0;
 }
 
 /// Conectar los ayudantes de IA: Claude Code y los demás que haya en este PC.
@@ -92,11 +90,7 @@ fn agent_links(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         on.then_some(how)
     };
     let ids: Vec<_> = shown.iter().map(|h| wid_n("set.agents.more", *h as u64)).collect();
-    for (i, (h, id)) in shown.into_iter().zip(ids.iter().copied()).enumerate() {
-        // Seguidas, como las filas de una tarjeta.
-        if i > 0 {
-            p.y -= CARD_GAP - ROW_GAP;
-        }
+    for (h, id) in shown.into_iter().zip(ids.iter().copied()) {
         let sub = approve(h, s.agent_links.get(h));
         let head = p.free_card(ui, ctl, if sub.is_some() { ROW_H2 } else { ROW_H });
         let open = ctl.fold_switch(ui, id, &ids, head, h.name(), sub, s.agent_links.at(h));
@@ -184,6 +178,8 @@ pub(super) fn agents(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings
     );
     agent_links(ui, ctl, p, s);
     super::own_tools::own_tools(ui, ctl, p, s);
+    let page = (Section::AgentPage, Section::AgentPage.title());
+    p.see(ui, ctl, t!("Lo que enseña su página:", "What their page shows:"), &[page]);
 }
 
 /// Si hay alguno del que hablar.
@@ -193,11 +189,8 @@ fn any_on(s: &Settings) -> bool {
 
 /// Lo que se dice mientras no hay ninguno conectado.
 fn none_yet(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
-    let text = t!(
-        "Conecte antes un ayudante, en Ayudantes de IA.",
-        "Connect a helper first, under AI helpers."
-    );
-    p.note(ui, ctl, text);
+    let text = t!("Conecte antes un ayudante:", "Connect a helper first:");
+    p.see(ui, ctl, text, &[(Section::Agents, Section::Agents.title())]);
 }
 
 /// La página Agentes del notch: qué enseña de cada ayudante.
@@ -261,6 +254,8 @@ pub(super) fn agent_page(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Sett
         );
     }
     ctl.enable(ui, true);
+    let helpers = (Section::Agents, sidebar::entry(Section::Agents));
+    p.see(ui, ctl, t!("Conexiones y avisos:", "Connections and notices:"), &[helpers]);
 }
 
 /// De qué avisan, y la mascota que los imita.

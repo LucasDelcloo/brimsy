@@ -121,6 +121,8 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             "They work from any program. Click a box, then press the keys: two of Ctrl, Alt, Shift or Win with a letter or number, or just one with a function key."
         ),
     );
+    let mouse = (Section::Opening, sidebar::entry(Section::Opening));
+    p.see(ui, ctl, t!("Con el ratón:", "With the mouse:"), &[mouse]);
 }
 
 /// Si lo que pide `a` está en una página encendida.
@@ -135,7 +137,16 @@ fn page_on(a: Action, s: &Settings) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn key_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, icon: Option<Icon>, title: &str, hint: Option<&str>, s: &mut Settings) {
+pub(super) fn key_row(
+    ui: &mut Ui,
+    ctl: &mut Ctl,
+    r: Rect,
+    a: Action,
+    icon: Option<Icon>,
+    title: &str,
+    hint: Option<&str>,
+    s: &mut Settings,
+) {
     let c = ctl.c();
     let on = page_on(a, s);
     let chord = s.shortcuts.get(a);

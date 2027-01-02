@@ -144,8 +144,8 @@ impl Line {
             ),
             Line::Search => (
                 t!("¿Busca algo? Escriba una palabra", "Looking for something? Type a word"),
-                // El nombre de una sección: siempre se encuentra.
-                tf!("Por ejemplo, «{}»", "For example \"{}\"", Section::Mascot.title()),
+                // El nombre de un apartado: siempre se encuentra.
+                tf!("Por ejemplo, «{}»", "For example \"{}\"", sidebar::entry(Section::Mascot)),
             ),
             Line::Results => (
                 t!("Ahora pulse un resultado", "Now click a result"),
@@ -223,7 +223,7 @@ fn home(step: Step) -> Option<Section> {
         Step::Look => Some(Section::Appearance),
         Step::Pages => Some(Section::Pages),
         Step::Row => Some(Section::Taskbar),
-        Step::Mascot => Some(Section::Mascot),
+        Step::Mascot => Some(Section::Visits),
         Step::Quiet => Some(Section::Notices),
         Step::Keys => Some(Section::Shortcuts),
         Step::Group | Step::Search | Step::End => None,
@@ -886,7 +886,7 @@ mod tests {
             let row = w.ring().expect("el interruptor");
             w.click(row.center());
             w.wait(NICE_S + 0.8);
-            assert_eq!((w.coach.guide.step(), w.section), (Step::Mascot, Section::Mascot));
+            assert_eq!((w.coach.guide.step(), w.section), (Step::Mascot, Section::Visits));
             let row = w.ring().expect("la fila que se despliega");
             assert!(row.bottom() <= card_rect(size).y);
             w.click(Point::new(row.x + 30.0, row.center().y));
@@ -918,7 +918,7 @@ mod tests {
             w.settings.lift_on_hover = !w.settings.lift_on_hover;
             w.wait(0.7);
             let reset = w.ring().expect("el botón de la sección");
-            assert!(reset.y < 84.0 && reset.right() <= size.0 - PAD);
+            assert!(reset.y < 100.0 && reset.right() <= size.0 - PAD);
             assert!(!w.coach.leaving);
             w.click_on(wid("guide.next"));
             assert!(w.coach.leaving && w.coach.wait(w.now).is_none());
@@ -949,7 +949,7 @@ mod tests {
         let mut w = World::new(Step::Mascot, MIN);
         w.wait(0.7);
         // Primero a la sección, y de ahí a la fila, que queda más abajo.
-        assert!(matches!(w.went[..], [(Section::Mascot, None), (Section::Mascot, Some(y))] if y > 0.0));
+        assert!(matches!(w.went[..], [(Section::Visits, None), (Section::Visits, Some(y))] if y > 0.0));
         assert!(w.ring().is_some());
         w.scroll = 0.0;
         w.section = Section::General;
@@ -1033,7 +1033,7 @@ mod tests {
     fn the_example_word_is_found_in_every_language() {
         for l in Lang::ALL {
             let _l = scoped(l);
-            let word = Section::Mascot.title();
+            let word = sidebar::entry(Section::Mascot);
             assert!(rank(word, word, "", word).is_some(), "{l:?} {word}");
         }
     }

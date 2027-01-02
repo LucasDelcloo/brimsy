@@ -52,7 +52,7 @@ const TILES: [Tile; 4] = [
             "Un mando, un regalo, un antifaz o un café, según lo que pase. Y hay seis mascotas nuevas.",
             "A controller, a present, a sleep mask or a coffee, whatever happens. And six new mascots.",
         ),
-        to: (Section::Mascot, Some(Text::new("Carácter", "Character"))),
+        to: (Section::Visits, Some(Text::new("Carácter", "Character"))),
     },
     Tile {
         icon: Icon::Windows,
@@ -114,7 +114,7 @@ const NEW: &[Item] = &[
     Item {
         icon: Icon::Face,
         text: Text::new("Apague una sola animación de su mascota", "Switch off one animation of your mascot"),
-        to: Some((Section::Mascot, Some(Text::new("Carácter", "Character")))),
+        to: Some((Section::Visits, Some(Text::new("Carácter", "Character")))),
     },
     Item {
         icon: Icon::Timer,
@@ -129,7 +129,10 @@ const NEW: &[Item] = &[
     Item {
         icon: Icon::TextScan,
         text: Text::new("Copie el texto de una imagen", "Copy the text out of a picture"),
-        to: Some((Section::Snips, None)),
+        to: Some((
+            Section::AppNotices,
+            Some(Text::new("Una foto de cada recorte", "A photo of every snip")),
+        )),
     },
     Item {
         icon: Icon::MicOff,
@@ -177,12 +180,12 @@ const NEW: &[Item] = &[
     Item {
         icon: Icon::Save,
         text: Text::new("Guarde sus ajustes en un archivo", "Save your settings to a file"),
-        to: Some((Section::General, Some(Text::new("Archivo de ajustes", "Settings file")))),
+        to: Some((Section::Backup, Some(Text::new("Archivo de ajustes", "Settings file")))),
     },
     Item {
         icon: Icon::Info,
         text: Text::new("Una visita guiada en el notch de verdad", "A tour in the real notch"),
-        to: Some((Section::About, Some(Text::new("Visita guiada", "Take the tour")))),
+        to: Some((Section::Help, Some(Text::new("Visita guiada", "Take the tour")))),
     },
 ];
 
@@ -331,6 +334,7 @@ fn head(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
 
 /// Las casillas, de dos en dos.
 fn tiles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
+    p.y += TILE_GAP;
     let w = (p.w - 2.0 * PAD - TILE_GAP) / 2.0;
     let inner = w - 2.0 * TILE_PAD;
     let c = ctl.c();
@@ -365,12 +369,12 @@ fn tiles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
             ui.c.text(&t.sub, Rect::new(r.x + TILE_PAD, y, inner, subs + 2.0), &sub);
             let at = Rect::new(r.x + TILE_PAD, r.bottom() - TILE_PAD - 16.0, inner, 18.0);
             let st = TextStyle::new(12.0).weight(Weight::Semibold).color(c.text);
-            let place = t.to.0.title();
+            let place = sidebar::name_from_afar(t.to.0);
             ui.c.text(place, at, &st);
             let end = at.x + ui.c.measure(place, &st, inner).0 + 5.0 + 3.0 * over;
             ui.c.icon(Icon::ChevronRight, Rect::new(end, at.center().y - 6.0, 12.0, 12.0), c.text);
         }
-        p.y += h + if n == 0 { TILE_GAP } else { CARD_GAP + 4.0 };
+        p.y += h + if n == 0 { TILE_GAP } else { HEADER_GAP };
     }
 }
 
@@ -399,8 +403,8 @@ fn tabs(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) -> &'static [Item] {
         ui.c.text(&text, r, &st.color(ink).center());
         x += w + 8.0;
     }
-    p.y += CHIP_H + 12.0;
-    p.after_card = false;
+    p.y += CHIP_H + NOTE_DOWN;
+    p.last = Last::Nothing;
     TABS[ctl.news.min(TABS.len() - 1)].1
 }
 
@@ -424,7 +428,7 @@ fn line(ui: &mut Ui, ctl: &mut Ctl, id: crate::ui::WidgetId, item: &Item, r: Rec
         let st = TextStyle::new(13.0).color(Color::lerp(c.text2, c.text, over));
         let icon = Rect::new(slot.right() - 12.0, slot.center().y - 6.0, 12.0, 12.0);
         let text = Rect::new(slot.x - ICON_STEP, slot.y, slot.w - 18.0 + ICON_STEP, slot.h);
-        ui.c.text(to.title(), text, &st.right());
+        ui.c.text(sidebar::name_from_afar(to), text, &st.right());
         ui.c.icon(Icon::ChevronRight, icon, Color::lerp(c.text2, c.text, over));
     }
 }

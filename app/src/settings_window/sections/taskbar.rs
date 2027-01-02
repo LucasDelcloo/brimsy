@@ -62,8 +62,21 @@ pub(super) fn taskbar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             &mut s.taskbar_hides_dock,
         );
     }
-    panels(ui, ctl, p, s);
-    p.header(ui, ctl, t!("A lo ancho de la pantalla", "Across the screen"));
+    ctl.enable(ui, true);
+}
+
+/// Si la fila está apagada, con qué se enciende: lo demás del apartado es suyo.
+fn needs_the_row(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
+    if !s.taskbar_row {
+        let row = (Section::Taskbar, t!("Barra de tareas en el notch", "Taskbar in the notch"));
+        p.see(ui, ctl, turn_on_first(), &[row]);
+    }
+    ctl.enable(ui, s.taskbar_row);
+}
+
+/// La fila, de lado a lado de la pantalla.
+pub(super) fn full_bar(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    needs_the_row(ui, ctl, p, s);
     const BARS: [TopBar; 3] = [TopBar::Off, TopBar::Always, TopBar::AutoHide];
     let at = BARS.iter().position(|b| *b == s.top_bar).unwrap_or(0);
     let names = [t!("Apagada", "Off"), t!("Siempre", "Always"), t!("Se esconde", "Hides itself")];
@@ -108,8 +121,8 @@ fn bar_preview(ui: &mut Ui, r: Rect, bar: TopBar) {
 }
 
 /// Cómo se entra en los paneles de la fila y cómo se vuelve.
-fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    p.header(ui, ctl, t!("Paneles", "Panels"));
+pub(super) fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    needs_the_row(ui, ctl, p, s);
     let more = [
         "",
         "",
@@ -211,4 +224,5 @@ fn panels(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if let Some(i) = dropdown(ui, ctl, wid("set.radio_colors"), slot, &names, at) {
         s.radio_colors = RadioColors::ALL[i];
     }
+    ctl.enable(ui, true);
 }
