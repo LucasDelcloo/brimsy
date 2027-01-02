@@ -10,8 +10,10 @@ use std::time::Duration;
 /// Lo que se queda a la vista el "ya está" antes de volver a la página (s).
 pub const DONE_S: f64 = 1.6;
 
-/// Lo que se queda en la lista uno que ya no se oye.
-pub const LINGER: Duration = Duration::from_secs(15);
+/// Lo que se queda en la lista uno que ya no se oye: más que una vuelta entera
+/// (medio minuto y la pausa), para que la siguiente pueda volver a verlo. Con
+/// menos, el que se anuncia a ratos entraba y salía en cada una.
+pub const LINGER: Duration = Duration::from_secs(45);
 
 /// Si ya se fue, tras ese rato sin oírlo.
 pub fn left(quiet: Option<Duration>) -> bool {
@@ -217,7 +219,7 @@ mod tests {
 
     #[test]
     fn one_that_falls_silent_for_a_moment_keeps_its_place() {
-        assert!(!left(None) && !left(Some(Duration::from_secs(5))));
+        assert!(!left(None) && !left(Some(Duration::from_secs(35))));
         assert!(left(Some(LINGER)));
     }
 

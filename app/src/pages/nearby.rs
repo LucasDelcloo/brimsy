@@ -165,6 +165,7 @@ fn list(ui: &mut Ui, st: &mut AppState, nu: &mut NearbyUi, r: Rect) {
     }
     view.end(ui);
     if let Some(f) = picked {
+        nu.code.clear();
         st.cmd(Command::Nearby(Do::Pair(f)));
         ui.request_repaint();
     }
@@ -218,7 +219,10 @@ fn one(ui: &mut Ui, st: &mut AppState, nu: &mut NearbyUi, f: &Found, phase: &Pha
         Phase::Asked(Question::Give) => give(ui, nu, bottom, blue),
         Phase::Failed => {
             let again = pill(ui, "near.retry", bottom, t!("Otra vez", "Try again"), blue);
-            again.0.then(|| Do::Pair(f.clone()))
+            again.0.then(|| {
+                nu.code.clear();
+                Do::Pair(f.clone())
+            })
         }
         _ => None,
     };

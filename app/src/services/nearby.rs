@@ -243,6 +243,9 @@ struct Worker {
     busy: Vec<Kind>,
     next: Option<Instant>,
     entries: Vec<Entry>,
+    /// Los que esta vuelta aún no se dejan emparejar: al ponerlos en ese modo,
+    /// Windows solo cuenta el cambio.
+    shut: Vec<(String, DeviceInformation, Kind)>,
     paired: Vec<String>,
     radio: Option<Option<Radio>>,
     /// Cuántos se vieron en esta vuelta, para el log.
@@ -266,6 +269,7 @@ impl Worker {
             busy: Vec::new(),
             next: None,
             entries: Vec::new(),
+            shut: Vec::new(),
             paired: Vec::new(),
             radio: None,
             seen: 0,
@@ -319,11 +323,14 @@ impl Worker {
         } else {
             self.rest();
             self.entries.clear();
+            self.shut.clear();
         }
     }
 
     /// Empieza a buscar, con todas sus vueltas por delante.
     fn begin(&mut self) {
+        // La página ya enseña que se busca: si no se puede, hay que decirlo.
+        self.searching = None;
         if self.attempt.is_some() || self.radio != Some(Some(Radio::On)) {
             return;
         }
@@ -340,6 +347,7 @@ impl Worker {
         // Uno que se quitó de Windows con la búsqueda abierta vuelve a salir.
         self.paired = bt::paired();
         self.busy.clear();
+        self.shut.clear();
         for kind in Kind::ALL {
             match Watch::start(kind, self.round, &self.tx) {
                 Ok(w) => {
@@ -390,14 +398,19 @@ impl Worker {
             Msg::Changed { round, update } if round == self.round => {
                 let id = update.Id().map(|i| i.to_string_lossy()).unwrap_or_default();
                 let known = self.entries.iter().find(|e| e.sighting.found.id == id);
-                let Some((info, kind)) = known.map(|e| (e.info.clone(), e.kind)) else {
+                let known = known.map(|e| (e.info.clone(), e.kind));
+                let shut = || self.shut.iter().find(|s| s.0 == id).map(|s| (s.1.clone(), s.2));
+                let Some((info, kind)) = known.or_else(shut) else {
                     return;
                 };
                 if info.Update(&update).is_ok() {
                     self.keep(info, kind);
                 }
             }
-            Msg::Gone { round, id } if round == self.round => self.fell_quiet(|e| e.sighting.found.id == id),
+            Msg::Gone { round, id } if round == self.round => {
+                self.shut.retain(|s| s.0 != id);
+                self.fell_quiet(|e| e.sighting.found.id == id);
+            }
             Msg::Ended { round, kind } if round == self.round && !self.busy.is_empty() => {
                 self.busy.retain(|k| *k != kind);
                 if self.busy.is_empty() {
@@ -437,11 +450,16 @@ impl Worker {
     fn keep(&mut self, info: DeviceInformation, kind: Kind) {
         let id = info.Id().map(|i| i.to_string_lossy()).unwrap_or_default();
         let at = self.entries.iter().position(|e| e.sighting.found.id == id);
-        match (at, Entry::read(info, kind, self.round)) {
+        self.shut.retain(|s| s.0 != id);
+        match (at, Entry::read(info.clone(), kind, self.round)) {
             (Some(i), Some(e)) => self.entries[i] = e,
             (None, Some(e)) => self.entries.push(e),
-            (Some(i), None) => drop(self.entries.remove(i)),
-            (None, None) => {}
+            (at, None) => {
+                if let Some(i) = at {
+                    self.entries.remove(i);
+                }
+                self.shut.push((id, info, kind));
+            }
         }
     }
 
@@ -568,6 +586,33 @@ fn ask_windows(info: &DeviceInformation, attempt: u32, tx: &Sender<Msg>) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asking_again_is_always_answered() {
+        let (out, heard) = mpsc::channel();
+        let (tx, _rx) = mpsc::channel();
+        let mut w = Worker::new(1, EventSink::new(out, crate::events::SendHwnd(0)), tx);
+        let told = |w: &mut Worker| {
+            w.report();
+            let all: Vec<AppEvent> = heard.try_iter().collect();
+            all.iter().any(|e| {
+                matches!(
+                    e,
+                    AppEvent::Nearby {
+                        news: News::Searching(false),
+                        ..
+                    }
+                )
+            })
+        };
+        w.radio = Some(Some(Radio::On));
+        assert!(told(&mut w) && !told(&mut w), "una vez");
+        // Nada que buscar, como cuando Windows no deja empezar: se dice igual.
+        w.radio = None;
+        w.act(Do::Again);
+        w.radio = Some(Some(Radio::On));
+        assert!(told(&mut w));
+    }
 
     /// En este PC, a mano: busca un momento y cuenta lo que ve. No empareja
     /// nada y no escribe ningún nombre.
