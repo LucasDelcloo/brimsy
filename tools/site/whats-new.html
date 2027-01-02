@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new: Brimsy</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/brimsy.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/notch.css">
+</head>
+<body class="reading">
+<a class="skip" href="#main">Skip to content</a>
+<div class="notch" id="notch" style="--w:150px;--h:30px;--r:14px;--u:1"><i class="ear"></i><i class="ear"></i><div class="inside"><button class="face" id="face" type="button" aria-label="Pet the mascot"><canvas></canvas></button></div></div>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/brimsy.svg" alt="" width="30" height="30">Brimsy</a>
+  <nav aria-label="Site"><a href="whats-new.html" aria-current="page">What's new</a><a href="help.html">Help</a><!--langs--></nav>
+</header>
+<main class="doc help" id="main">
+  <h1>New in 0.12.0</h1>
+  <p class="intro">What 0.10 to 0.12 brought, the main things first. Or <a href="index.html#shelf">try the Shelf</a> and <a href="index.html#taskbar">the taskbar</a> right here.</p>
+  <section><h2>New</h2><div><ul class="two">
+      <li>Add a device from the notch</li>
+      <li>Simpler Settings</li>
+      <li>How many hours are left</li>
+      <li>A better Do not disturb</li>
+      <li>Notices for Bluetooth devices only</li>
+      <li>A device that sleeps says so</li>
+      <li>Your song in the closed notch</li>
+      <li>Your mascot acts it out</li>
+      <li>Your taskbar in the notch</li>
+      <li>Straight to your AI helper</li>
+      <li>Drag a file and the notch comes to catch it</li>
+      <li>How much of your laptop's battery is left</li>
+      <li>Num Lock and airplane mode in the notch</li>
+      <li>One more minute when a timer ends</li>
+      <li>Brimsy speaks Simplified Chinese</li>
+      <li>Switch off one animation of your mascot</li>
+      <li>Search in what you copied</li>
+      <li>Copy the text out of a picture</li>
+      <li>The notch follows you to another display</li>
+      <li>Your own calendars, also without Rusty Files</li>
+      <li>A notice before an appointment</li>
+      <li>A notice when a helper is nearly full</li>
+      <li>Your own tools show how far they are</li>
+      <li>Save your settings to a file</li>
+      <li>A tour in the real notch</li>
+  </ul></div></section>
+  <section><h2>Changed</h2><div><ul class="two">
+      <li>The sound panel shows only what you use</li>
+      <li>New installs show one volume bar, not two</li>
+      <li>Help has an icon on every row</li>
+      <li>New installs put downloads on the Shelf</li>
+      <li>A calmer Pomodoro page</li>
+      <li>The Music page opens your player</li>
+  </ul></div></section>
+  <section><h2>Fixed</h2><div><ul class="two">
+      <li>Your headphones show their battery right away</li>
+      <li>Settings says why the glass can't work</li>
+      <li>The tour goes on right after a snip</li>
+      <li>The sign-in page of a Wi-Fi is always there</li>
+      <li>Many notifications open at once</li>
+      <li>The icons of apps are sharp</li>
+      <li>Glass comes back after a rotated display</li>
+      <li>Your keyboard's microphone key always shows</li>
+      <li>A tool that is done no longer looks busy</li>
+  </ul></div></section>
+  <p><a href="https://github.com/LucasDelcloo/brimsy/releases">Every version and every detail, on GitHub</a></p>
+</main>
+<footer style="background:none">
+  <p>Brimsy is built on <a href="https://github.com/NiAlCa/notchi">Notchi</a> by NiAlCa and is a separate project. MIT licence.</p>
+  <p><a href="whats-new.html">What's new</a> <a href="help.html">Help and privacy</a> <a href="https://github.com/LucasDelcloo/brimsy">GitHub</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Report a bug</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Security</a></p>
+</footer>
+<script src="assets/mascots.js"></script>
+<script src="assets/troupe.js"></script>
+<script>
+// Somebody lives here too: point at it and it looks, press it and it is glad.
+(() => {
+  const face = document.getElementById("face");
+  const s = new Brimsy.Stage(face.firstChild, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, shape: "pill", wide: 150, bare: true });
+  s.cast([{ id: "bibi", kind: "bibi", tint: null, moment: "idle" }]);
+  addEventListener("pointermove", (e) => s.lookAt(e.clientX, e.clientY), { passive: true });
+  face.addEventListener("click", (e) => s.pet(e.detail ? e.clientX : null));
+})();
+</script>
+</body>
+</html>

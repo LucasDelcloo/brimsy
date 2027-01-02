@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ayuda y privacidad: Brimsy</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../assets/brimsy.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/help.html">
+<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/help.html">
+<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimsy/nl/help.html">
+<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimsy/de/help.html">
+<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimsy/fr/help.html">
+<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimsy/help.html">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/notch.css">
+</head>
+<body class="reading">
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="notch" id="notch" style="--w:150px;--h:30px;--r:14px;--u:1"><i class="ear"></i><i class="ear"></i><div class="inside"><button class="face" id="face" type="button" aria-label="Acariciar a la mascota"><canvas></canvas></button></div></div>
+<header class="top">
+  <a class="brand" href="index.html"><img src="../assets/brimsy.svg" alt="" width="30" height="30">Brimsy</a>
+  <nav aria-label="Sitio"><a href="whats-new.html">Novedades</a><a href="help.html" aria-current="page">Ayuda</a><details class="langs"><summary aria-label="Idioma: español"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c5 5.400 5 12.600 0 18M12 3c-5 5.400-5 12.600 0 18"/></svg>ES</summary><ul><li><a href="../help.html" lang="en" hreflang="en">English</a></li><li><a href="../es/help.html" lang="es" hreflang="es" aria-current="page">Español</a></li><li><a href="../nl/help.html" lang="nl" hreflang="nl">Nederlands</a></li><li><a href="../de/help.html" lang="de" hreflang="de">Deutsch</a></li><li><a href="../fr/help.html" lang="fr" hreflang="fr">Français</a></li></ul></details></nav>
+</header>
+<main class="doc help" id="main">
+  <h1>Ayuda y privacidad</h1>
+  <ul class="jump"><li><a href="#safe">Antes de abrirlo</a></li><li><a href="#ai">Ayudantes de IA</a></li><li><a href="#rusty">Rusty Files</a></li><li><a href="#privacy">Privacidad</a></li><li><a href="#questions">Preguntas</a></li></ul>
+  <section id="safe"><h2>Antes de abrirlo</h2><div>
+    <p>Brimsy no está firmado, así que Windows puede avisar la primera vez. Si ocurre y confía en la descarga, elija Más información y luego Ejecutar de todas formas.</p>
+    <p>Cada versión trae SHA256SUMS.txt. Para comprobar la descarga, ejecute esto en PowerShell y compare el resultado con ese archivo:</p>
+    <pre tabindex="0"><code>Get-FileHash .\brimsy-* -Algorithm SHA256</code></pre>
+  </div></section>
+  <section id="ai"><h2>Conecte sus ayudantes de IA</h2><div>
+    <p>Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie, Factory Droid y Hermes Agent: enciéndalos en Configuración, en Ayudantes de IA. Una mascota enseña entonces qué hace cada uno, y se le avisa cuando uno acaba o le necesita. Cursor y Junie no dicen cuándo le necesitan. Haga clic en ese aviso y su ventana pasa delante.</p>
+    <p>Para todo eso, Brimsy solo lee la clase de paso, el nombre de la carpeta y en qué ventana trabaja, y nada se envía a ningún sitio.</p>
+    <p>Cualquier otro que pueda ejecutar un comando también vale:</p>
+    <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
+  </div></section>
+  <section id="rusty"><h2>Junto con Rusty Files</h2><div>
+    <p><a href="https://github.com/gelenmedya/rustyfiles">Rusty Files</a> es un gestor de archivos para Windows con su propio dock. Brimsy no lo necesita. Con los dos en su PC, el notch puede tomar sus colores, su letra y su cristal, enseñar los calendarios que añadió allí y usar el símbolo de batería que eligió para su dock.</p>
+  </div></section>
+  <section id="privacy"><h2>Privacidad</h2><div><ul>
+    <li>De serie, la app se conecta a dos sitios. A LRCLIB, para las letras: título, artista, álbum y duración, cuando las abre. Y a GitHub, por una versión nueva: al arrancar y cada seis horas. No envía nada suyo, y puede apagarlo. Una versión nueva solo se instala cuando hace clic en Actualizar.</li>
+    <li>La página Agentes lee los tokens de las conversaciones que Claude Code y Codex guardan en su PC. Si además le deja leer los límites de Claude, se los pide al propio Claude Code, que pregunta a Anthropic con su propia sesión. Las dos cosas están apagadas hasta que las encienda.</li>
+    <li>Nunca guarda lo que escribe. Para enseñar Bloq Mayús, Bloq Num y el idioma del teclado mira cada tecla y la deja pasar; con esos avisos apagados, no mira.</li>
+    <li>Sus ajustes y datos se quedan en %APPDATA%\Brimsy.</li>
+    <li>Este sitio no tiene cookies, rastreadores ni fuentes externas.</li>
+  </ul></div></section>
+  <section id="questions"><h2>Preguntas</h2><div>
+    <details><summary>¿Funciona con mi reproductor de música?</summary><p>Si sale en los controles multimedia de Windows, sobre el volumen en la Configuración rápida, sí.</p></details>
+    <details><summary>Tapa algo en lo que tengo que hacer clic.</summary><p>Mantenga Mayús para apartarlo, haga clic derecho para dejarlo en una raya fina, hágalo más pequeño o llévelo a otra pantalla.</p></details>
+    <details><summary>¿Hace más lento mi PC?</summary><p>Los estilos opacos son ligeros. Los dos de cristal, Esmerilado y Líquido, mantienen despierta la tarjeta gráfica y usan más memoria. Una mascota ocupada también gasta un poco, y puede quitarla.</p></details>
+    <details><summary>¿Qué idiomas habla?</summary><p>Español, inglés, neerlandés, alemán, francés y chino simplificado.</p></details>
+    <details><summary>¿Cómo lo quito?</summary><p>Desinstálelo en la configuración de Windows. Si salió de un zip, ejecute brimsy.exe --uninstall y borre su carpeta. Borre también %APPDATA%\Brimsy si no quiere sus ajustes.</p></details>
+    <details><summary>Uso Notchi. ¿Qué pasa con mis ajustes?</summary><p>La primera vez, Brimsy copia sus ajustes, tareas y portapapeles guardado. Notchi conserva los suyos. Ciérrelo antes.</p></details>
+  </div></section>
+</main>
+<footer style="background:none">
+  <p>Brimsy parte de <a href="https://github.com/NiAlCa/notchi">Notchi</a>, de NiAlCa, y es un proyecto aparte. Licencia MIT.</p>
+  <p><a href="whats-new.html">Novedades</a> <a href="help.html">Ayuda y privacidad</a> <a href="https://github.com/LucasDelcloo/brimsy">GitHub</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Informar de un fallo</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Seguridad</a></p>
+</footer>
+<script src="../assets/mascots.js"></script>
+<script src="../assets/troupe.js"></script>
+<script>
+// Somebody lives here too: point at it and it looks, press it and it is glad.
+(() => {
+  const face = document.getElementById("face");
+  const s = new Brimsy.Stage(face.firstChild, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, shape: "pill", wide: 150, bare: true });
+  s.cast([{ id: "ollie", kind: "ollie", tint: null, moment: "idle" }]);
+  addEventListener("pointermove", (e) => s.lookAt(e.clientX, e.clientY), { passive: true });
+  face.addEventListener("click", (e) => s.pet(e.detail ? e.clientX : null));
+})();
+</script>
+</body>
+</html>

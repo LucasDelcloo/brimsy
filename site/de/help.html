@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hilfe und Datenschutz: Brimsy</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../assets/brimsy.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://lucasdelcloo.github.io/brimsy/help.html">
+<link rel="alternate" hreflang="es" href="https://lucasdelcloo.github.io/brimsy/es/help.html">
+<link rel="alternate" hreflang="nl" href="https://lucasdelcloo.github.io/brimsy/nl/help.html">
+<link rel="alternate" hreflang="de" href="https://lucasdelcloo.github.io/brimsy/de/help.html">
+<link rel="alternate" hreflang="fr" href="https://lucasdelcloo.github.io/brimsy/fr/help.html">
+<link rel="alternate" hreflang="x-default" href="https://lucasdelcloo.github.io/brimsy/help.html">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/notch.css">
+</head>
+<body class="reading">
+<a class="skip" href="#main">Zum Inhalt</a>
+<div class="notch" id="notch" style="--w:150px;--h:30px;--r:14px;--u:1"><i class="ear"></i><i class="ear"></i><div class="inside"><button class="face" id="face" type="button" aria-label="Maskottchen streicheln"><canvas></canvas></button></div></div>
+<header class="top">
+  <a class="brand" href="index.html"><img src="../assets/brimsy.svg" alt="" width="30" height="30">Brimsy</a>
+  <nav aria-label="Website"><a href="whats-new.html">Neuheiten</a><a href="help.html" aria-current="page">Hilfe</a><details class="langs"><summary aria-label="Sprache: Deutsch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c5 5.400 5 12.600 0 18M12 3c-5 5.400-5 12.600 0 18"/></svg>DE</summary><ul><li><a href="../help.html" lang="en" hreflang="en">English</a></li><li><a href="../es/help.html" lang="es" hreflang="es">Español</a></li><li><a href="../nl/help.html" lang="nl" hreflang="nl">Nederlands</a></li><li><a href="../de/help.html" lang="de" hreflang="de" aria-current="page">Deutsch</a></li><li><a href="../fr/help.html" lang="fr" hreflang="fr">Français</a></li></ul></details></nav>
+</header>
+<main class="doc help" id="main">
+  <h1>Hilfe und Datenschutz</h1>
+  <ul class="jump"><li><a href="#safe">Vor dem ersten Start</a></li><li><a href="#ai">KI-Helfer</a></li><li><a href="#rusty">Rusty Files</a></li><li><a href="#privacy">Datenschutz</a></li><li><a href="#questions">Fragen</a></li></ul>
+  <section id="safe"><h2>Vor dem ersten Start</h2><div>
+    <p>Brimsy ist nicht signiert, deshalb kann Windows beim ersten Mal warnen. Passiert das und du vertraust dem Download, wähle Weitere Informationen und dann Trotzdem ausführen.</p>
+    <p>Jeder Version liegt SHA256SUMS.txt bei. Prüf deinen Download mit diesem Befehl in PowerShell und vergleiche das Ergebnis mit der Datei:</p>
+    <pre tabindex="0"><code>Get-FileHash .\brimsy-* -Algorithm SHA256</code></pre>
+  </div></section>
+  <section id="ai"><h2>Verbinde deine KI-Helfer</h2><div>
+    <p>Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Qwen Code, Junie, Factory Droid und Hermes Agent: Schalte sie in den Einstellungen unter KI-Helfer ein. Ein Maskottchen zeigt dann, was jeder gerade tut, und du erfährst, wenn einer fertig ist oder dich braucht. Cursor und Junie sagen nicht, wann sie dich brauchen. Klick auf diesen Hinweis, und sein Fenster kommt nach vorn.</p>
+    <p>Dafür liest Brimsy nur die Art des Schritts, den Ordnernamen und in welchem Fenster er läuft, und nichts wird verschickt.</p>
+    <p>Alles andere, was einen Befehl ausführen kann, geht auch:</p>
+    <pre tabindex="0"><code>brimsy.exe --helper "My helper" --event done</code></pre>
+  </div></section>
+  <section id="rusty"><h2>Zusammen mit Rusty Files</h2><div>
+    <p><a href="https://github.com/gelenmedya/rustyfiles">Rusty Files</a> ist ein Dateimanager für Windows mit eigenem Dock. Brimsy braucht ihn nicht. Sind beide auf deinem PC, kann der Notch die Farben, die Schrift und das Glas übernehmen, die dort hinzugefügten Kalender zeigen und das Akkusymbol nutzen, das du für das Dock gewählt hast.</p>
+  </div></section>
+  <section id="privacy"><h2>Datenschutz</h2><div><ul>
+    <li>Von Haus aus verbindet sich die App mit zwei Stellen. Mit LRCLIB, für Songtexte: Titel, Interpret, Album und Länge, wenn du sie öffnest. Und mit GitHub, für eine neue Version: beim Start und alle sechs Stunden. Das sendet nichts über dich, und du kannst es ausschalten. Eine neue Version wird erst installiert, wenn du auf Aktualisieren klickst.</li>
+    <li>Die Agenten-Seite liest die Tokens aus den Unterhaltungen, die Claude Code und Codex auf deinem PC aufbewahren. Lässt du sie auch die Limits von Claude lesen, fragt sie Claude Code selbst, das mit seiner eigenen Anmeldung bei Anthropic nachfragt. Beides ist aus, bis du es einschaltest.</li>
+    <li>Brimsy speichert nie, was du tippst. Für Feststelltaste, Num Lock und Tastatursprache sieht es jede Taste an und lässt sie durch; sind diese Anzeigen aus, schaut es gar nicht hin.</li>
+    <li>Deine Einstellungen und Daten bleiben in %APPDATA%\Brimsy.</li>
+    <li>Diese Seite hat keine Cookies, Tracker oder fremden Schriften.</li>
+  </ul></div></section>
+  <section id="questions"><h2>Fragen</h2><div>
+    <details><summary>Funktioniert er mit meinem Musikplayer?</summary><p>Wenn er in den Mediensteuerungen von Windows erscheint, über der Lautstärke in den Schnelleinstellungen: ja.</p></details>
+    <details><summary>Er verdeckt etwas, das ich anklicken muss.</summary><p>Halte Umschalt, um ihn beiseitezuschieben, mach ihn mit einem Rechtsklick zu einer dünnen Linie, verkleinere ihn oder leg ihn auf einen anderen Bildschirm.</p></details>
+    <details><summary>Macht er meinen PC langsamer?</summary><p>Die deckenden Stile sind leicht. Die beiden Glasstile, Milchglas und Flüssig, halten die Grafikkarte wach und brauchen mehr Arbeitsspeicher. Ein beschäftigtes Maskottchen kostet auch etwas, und du kannst es ausschalten.</p></details>
+    <details><summary>Welche Sprachen spricht er?</summary><p>Deutsch, Englisch, Spanisch, Niederländisch, Französisch und vereinfachtes Chinesisch.</p></details>
+    <details><summary>Wie entferne ich die App?</summary><p>Deinstalliere sie in den Windows-Einstellungen. Kommt sie aus einer Zip-Datei, führe brimsy.exe --uninstall aus und lösche den Ordner. Lösche auch %APPDATA%\Brimsy, wenn du die Einstellungen nicht behalten willst.</p></details>
+    <details><summary>Ich nutze Notchi. Was passiert mit meinen Einstellungen?</summary><p>Beim ersten Start kopiert Brimsy deine Einstellungen, Aufgaben und die gespeicherte Zwischenablage. Notchi behält seine. Schließe Notchi vorher.</p></details>
+  </div></section>
+</main>
+<footer style="background:none">
+  <p>Brimsy baut auf <a href="https://github.com/NiAlCa/notchi">Notchi</a> von NiAlCa auf und ist ein eigenes Projekt. MIT-Lizenz.</p>
+  <p><a href="whats-new.html">Neuheiten</a> <a href="help.html">Hilfe und Datenschutz</a> <a href="https://github.com/LucasDelcloo/brimsy">GitHub</a> <a href="https://github.com/LucasDelcloo/brimsy/issues">Fehler melden</a> <a href="https://github.com/LucasDelcloo/brimsy/security">Sicherheit</a></p>
+</footer>
+<script src="../assets/mascots.js"></script>
+<script src="../assets/troupe.js"></script>
+<script>
+// Somebody lives here too: point at it and it looks, press it and it is glad.
+(() => {
+  const face = document.getElementById("face");
+  const s = new Brimsy.Stage(face.firstChild, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, shape: "pill", wide: 150, bare: true });
+  s.cast([{ id: "ollie", kind: "ollie", tint: null, moment: "idle" }]);
+  addEventListener("pointermove", (e) => s.lookAt(e.clientX, e.clientY), { passive: true });
+  face.addEventListener("click", (e) => s.pet(e.detail ? e.clientX : null));
+})();
+</script>
+</body>
+</html>
