@@ -15,6 +15,7 @@ pub mod calc;
 pub mod chime;
 pub mod clip_search;
 pub mod cliphist;
+pub mod closed_notch;
 pub mod cover;
 pub mod crowd;
 pub mod datetime;

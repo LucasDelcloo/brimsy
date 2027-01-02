@@ -64,6 +64,7 @@ const TRAVELS: &[&str] = &[
     "one_click_connect",
     "radio_colors",
     "notch_width",
+    "closed_notch",
     "note_time",
     "in_use_dot",
     "dnd_holds",
