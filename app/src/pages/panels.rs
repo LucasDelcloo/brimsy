@@ -1081,7 +1081,8 @@ fn gear(ui: &mut Ui, st: &mut AppState, s: &Sound, way: GearSide, r: Rect) {
     };
     let now = list.iter().position(|o| o.current).unwrap_or(0);
     let Some(one) = list.get(now) else { return };
-    let shown = if all { list.as_slice() } else { std::slice::from_ref(one) };
+    let sorted = if all { in_use_first(list) } else { Vec::new() };
+    let shown = if all { sorted.as_slice() } else { std::slice::from_ref(one) };
     let open = (list.len() > 1).then_some(all);
     let picked = match way {
         GearSide::Out => {
@@ -1109,6 +1110,13 @@ fn gear(ui: &mut Ui, st: &mut AppState, s: &Sound, way: GearSide, r: Rect) {
         }));
     }
     ui.request_repaint();
+}
+
+/// El que se usa, el primero: al abrir la lista se queda donde estaba y los demás
+/// salen debajo, en el orden de Windows.
+fn in_use_first(list: &[Output]) -> Vec<Output> {
+    let (now, rest): (Vec<_>, Vec<_>) = list.iter().cloned().partition(|o| o.current);
+    now.into_iter().chain(rest).collect()
 }
 
 /// Una lista de aparatos de los que se usa uno: cada uno con su dibujo, el de
@@ -2085,6 +2093,17 @@ mod tests {
             ..Default::default()
         };
         assert_eq!((chosen(&one, &p), SoundRows::of(&one, &p).apps), (None, 2));
+    }
+
+    #[test]
+    fn the_list_opens_downwards_from_the_one_in_use() {
+        let mut list = data(0, 3, 0, 0).sound.unwrap().outputs;
+        let ids: Vec<_> = list.iter().map(|o| o.id.clone()).collect();
+        for (i, o) in list.iter_mut().enumerate() {
+            o.current = i == 2;
+        }
+        let got: Vec<_> = in_use_first(&list).into_iter().map(|o| o.id).collect();
+        assert_eq!(got, [&ids[2], &ids[0], &ids[1]].map(Clone::clone));
     }
 
     #[test]
