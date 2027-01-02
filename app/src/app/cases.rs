@@ -416,6 +416,21 @@ fn without_animations_things_are_in_their_place_at_once() {
     wrong.done();
 }
 
+/// La página que se va se pinta con otra entrada, vacía: las imágenes copiadas
+/// no pueden volver a sus textos mientras salen.
+#[test]
+fn the_page_that_leaves_keeps_what_it_showed() {
+    let _en = i18n::scoped(Lang::En);
+    let mut lab = Lab::new();
+    let (mut st, mut input) = (page(PageKind::Clipboard, Style::Classic), Input::default());
+    st.settings.clip_images = true;
+    st.ui.clipboard.images = true;
+    for i in 0..40 {
+        lab.open(&mut st, &mut input, i as f64 * 0.05);
+    }
+    assert!(!lab.open(&mut st, &mut Input::default(), 5.0).moves);
+}
+
 #[test]
 fn what_the_mascot_brings_shows_on_a_light_notch_too() {
     let _en = i18n::scoped(Lang::En);

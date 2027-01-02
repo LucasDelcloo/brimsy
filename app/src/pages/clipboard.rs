@@ -233,6 +233,9 @@ pub struct ClipUi {
     rows: SoftRows,
     /// Se ven las imágenes, no los textos.
     pub images: bool,
+    /// El resalte, de un botón al otro. Aquí, y no en la ventana, para que la
+    /// página que se va siga enseñando lo que enseñaba.
+    tab: Glide,
     scroll: RowScroll,
     shuffle: Shuffle,
     pub selection: Selection,
@@ -388,7 +391,7 @@ fn tabs(ui: &mut Ui, cu: &mut ClipUi, row: Rect) -> f32 {
         }
     }
     // El resalte va de uno a otro.
-    let t = ui.ease(wid("clip.tab.at"), 0.0, if cu.images { 1.0 } else { 0.0 }, TAB_S);
+    let t = ui.glide(&mut cu.tab, if cu.images { 1.0 } else { 0.0 }, TAB_S);
     ui.c.fill_rrect(all, TAB_H / 2.0, palette::SURFACE);
     let thumb = Rect::new(lerp(spots[0].x, spots[1].x, t), all.y, lerp(w[0], w[1], t), TAB_H);
     ui.c.fill_rrect(thumb.inset(1.5, 1.5), TAB_H / 2.0 - 1.5, palette::SURFACE_PRESSED);
