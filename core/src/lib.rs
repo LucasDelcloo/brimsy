@@ -46,6 +46,7 @@ pub mod memo;
 pub mod microphone;
 pub mod moves;
 pub mod music_layout;
+pub mod nearby;
 pub mod nearly;
 pub mod night_light;
 pub mod nowplaying;

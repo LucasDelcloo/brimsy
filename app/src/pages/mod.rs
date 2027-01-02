@@ -9,6 +9,7 @@ pub mod header;
 pub mod lyrics;
 pub mod menu;
 pub mod music;
+pub mod nearby;
 pub mod panels;
 pub mod planner;
 pub mod pomodoro;

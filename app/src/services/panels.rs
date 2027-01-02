@@ -30,6 +30,16 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITH
 
 use crate::events::{AppEvent, EventSink};
 
+/// Cómo está el Bluetooth; `None` si este PC no tiene.
+pub fn bluetooth_radio() -> Option<notchi_core::panels::Radio> {
+    net::radios().1
+}
+
+/// Lo enciende; tarda un segundo o dos.
+pub fn turn_bluetooth_on() -> Result<(), String> {
+    net::switch(false, true)
+}
+
 enum Msg {
     Do(Do),
     /// Algo cambió en Windows: a leer ya.

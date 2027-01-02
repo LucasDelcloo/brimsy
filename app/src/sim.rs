@@ -43,6 +43,11 @@ pub fn parse(json: &str) -> Option<AppEvent> {
             audio: b.get("audio").and_then(Value::as_bool).unwrap_or(true),
         });
     }
+    // {"nearby":{"List":[{"id":"a","name":"Keys Mini","kind":"keyboard"}]}}
+    if let Some(n) = v.get("nearby") {
+        let news = serde_json::from_value(n.clone()).ok()?;
+        return Some(AppEvent::Nearby { gen: 0, news });
+    }
     if let Some(d) = v.get("device") {
         return device(d, byte).map(AppEvent::Device);
     }
@@ -377,6 +382,7 @@ pub fn kind(ev: &AppEvent) -> &'static str {
         AppEvent::SimVisit(_) => "visit",
         AppEvent::SimSettings(_) => "settings",
         AppEvent::Device(_) => "device",
+        AppEvent::Nearby { .. } => "nearby",
         AppEvent::Media(_) => "media",
         AppEvent::MediaPlayers(_) => "players",
         AppEvent::AgentTurn(..) => "agent_full",
@@ -463,6 +469,10 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+        assert!(matches!(
+            parse(r#"{"nearby":{"List":[{"id":"a","name":"K","kind":"keyboard"}]}}"#),
+            Some(AppEvent::Nearby { news: notchi_core::nearby::News::List(l), .. }) if l.len() == 1
+        ));
         let asleep = r#"{"device":{"id":"ctr:x","source":"bluetooth","name":"A","kind":"headset","asleep":true}}"#;
         match parse(asleep) {
             Some(AppEvent::Device(r)) => assert!(r.asleep && r.battery.is_none() && r.source == Source::Bluetooth),

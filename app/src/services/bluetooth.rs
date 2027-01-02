@@ -132,13 +132,13 @@ impl Drop for BluetoothService {
 // Messages from the watcher handlers.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Classic,
     Le,
 }
 
 impl Kind {
-    const ALL: [Kind; 2] = [Kind::Classic, Kind::Le];
+    pub(super) const ALL: [Kind; 2] = [Kind::Classic, Kind::Le];
 
     fn index(self) -> usize {
         match self {
@@ -147,7 +147,7 @@ impl Kind {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Kind::Classic => "classic",
             Kind::Le => "LE",
@@ -162,7 +162,7 @@ impl Kind {
     }
 
     /// The property that hints whether the device is audio gear.
-    fn class_key(self) -> &'static str {
+    pub(super) fn class_key(self) -> &'static str {
         match self {
             Kind::Classic => PKEY_COD_MAJOR,
             Kind::Le => PKEY_LE_APPEARANCE,
@@ -901,6 +901,20 @@ fn kind_from_hints(endpoints: &[Endpoint]) -> Option<notchi_core::devices::Devic
         0x03C3 | 0x03C4 => Some(DeviceKind::Gamepad),
         _ => None,
     })
+}
+
+/// Lo que es uno que aún no está emparejado, por lo que dice de sí y por su
+/// nombre.
+pub(super) fn kind_said(kind: Kind, info: &DeviceInformation, name: &str) -> notchi_core::devices::DeviceKind {
+    let hint = info.Properties().ok().and_then(|p| prop_u32(&p, kind.class_key()));
+    let hint = hint.filter(|v| *v != 0);
+    let said = [Endpoint {
+        id: String::new(),
+        kind,
+        connected: false,
+        class_hint: hint,
+    }];
+    kind_from_hints(&said).unwrap_or_else(|| kind_from(hint.is_some_and(|h| is_audio_class(kind, h)), name))
 }
 
 /// El tipo de un dispositivo Bluetooth: de audio, cascos; si no, por su

@@ -443,6 +443,8 @@ pub struct AppState {
     pub mascot_look: (f32, f32),
     /// La batería de los dispositivos, unidas sus fuentes.
     pub devices: notchi_core::devices::DeviceBook,
+    /// Lo que se encuentra al buscar uno nuevo desde su página.
+    pub nearby: notchi_core::nearby::Nearby,
     /// Qué dispositivos ya avisaron de batería baja.
     pub low_battery: notchi_core::devices::alert::LowBatteryWatch,
     /// Cuándo se pidió la última ronda de lecturas (segundos monótonos).
@@ -585,6 +587,7 @@ impl AppState {
             work_lines: Default::default(),
             mascot_look: (0.0, 0.0),
             devices: Default::default(),
+            nearby: Default::default(),
             low_battery: Default::default(),
             agents: Default::default(),
             seats: Default::default(),

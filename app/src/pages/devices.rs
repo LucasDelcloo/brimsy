@@ -37,13 +37,28 @@ pub(super) const ROW_R: f32 = 8.0;
 pub(super) const TURN_S: f64 = 0.18;
 pub(super) const TURN_X: f32 = 12.0;
 const ASLEEP: f32 = 0.45;
+/// La casilla de añadir, más estrecha que las demás; con esto casillas ya no
+/// cabe, y queda un más en la esquina.
+const ADD_W: f32 = 76.0;
+const ADD_MOST: usize = 3;
+/// La que hay cuando no hay ningún dispositivo.
+const ADD_ALONE: (f32, f32) = (176.0, 76.0);
 
 /// Lo que la página recuerda entre fotogramas.
 #[derive(Clone, Debug)]
 pub struct DevicesUi {
     /// El que se mira de cerca. Entero, porque al soltarlo se va del libro.
-    open: Option<Device>,
+    open: Option<Open>,
     turn: Fade,
+    nearby: super::nearby::NearbyUi,
+}
+
+/// Lo que hay en lugar de todos.
+#[derive(Clone, Debug)]
+enum Open {
+    One(Device),
+    /// Buscar uno nuevo.
+    Nearby,
 }
 
 impl Default for DevicesUi {
@@ -51,6 +66,7 @@ impl Default for DevicesUi {
         Self {
             open: None,
             turn: Fade::still(0.0),
+            nearby: Default::default(),
         }
     }
 }
@@ -59,6 +75,11 @@ impl DevicesUi {
     /// Otra vez todos, sin deslizarse: el notch se acaba de abrir.
     pub fn back(&mut self) {
         *self = Self::default();
+    }
+
+    /// Se está buscando uno nuevo.
+    pub fn finding(&self) -> bool {
+        matches!(self.open, Some(Open::Nearby)) && self.turn.at(f64::MAX) > 0.0
     }
 }
 
@@ -149,7 +170,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let mut du = std::mem::take(&mut st.ui.devices);
     // Mientras se mira uno, sus lecturas nuevas; apagada la función, ninguno.
     let mut gone = false;
-    if let Some(d) = &mut du.open {
+    if let Some(Open::One(d)) = &mut du.open {
         match list.iter().find(|n| n.id == d.id) {
             Some(new) => *d = new.clone(),
             // Soltado: se queda, para poder volver a conectarlo.
@@ -163,10 +184,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     // Primero se va una vista y luego viene la otra: nunca una sobre otra.
     match &du.open {
-        Some(d) if k > 0.5 => {
-            let d = d.clone();
+        Some(open) if k > 0.5 => {
+            let open = open.clone();
             let a = k * 2.0 - 1.0;
-            let back = faded(ui, a, TURN_X * (1.0 - a), |ui| detail(ui, st, area, &d, gone));
+            let back = faded(ui, a, TURN_X * (1.0 - a), |ui| match &open {
+                Open::One(d) => detail(ui, st, area, d, gone),
+                Open::Nearby => super::nearby::draw(ui, st, &mut du.nearby, area),
+            });
             if back {
                 du.turn.aim(0.0, TURN_S, ui.now);
                 ui.request_repaint();
@@ -178,8 +202,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             }
             let a = 1.0 - k * 2.0;
             let picked = faded(ui, a, -TURN_X * (1.0 - a), |ui| all(ui, st, area, &list));
-            if let Some(d) = picked {
-                du.open = Some(d);
+            if let Some(open) = picked {
+                if matches!(open, Open::Nearby) {
+                    du.nearby = Default::default();
+                }
+                du.open = Some(open);
                 du.turn.aim(1.0, TURN_S, ui.now);
                 ui.request_repaint();
             }
@@ -227,15 +254,59 @@ pub(super) fn places(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool
     (r.collect(), false)
 }
 
-/// Todos; devuelve el que se pulsa.
-fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<Device> {
+/// Dónde va cada uno de `n` y, tras ellos, la casilla de añadir; si no cabe,
+/// donde siempre.
+fn places_and_add(n: usize, view: DeviceView, area: Rect) -> (Vec<Rect>, bool, Option<Rect>) {
+    if view != DeviceView::Tiles || n > ADD_MOST {
+        let (r, tiles) = places(n, view, area);
+        return (r, tiles, None);
+    }
+    let room = Rect::new(area.x, area.y, area.w - ADD_W - GAP, area.h);
+    let (mut r, tiles) = places(n, view, room);
+    // Todo junto, en medio.
+    let end = r.last().map_or(area.x, |l| l.right() + GAP);
+    let used = end + ADD_W - r.first().map_or(end, |f| f.x);
+    let dx = area.center().x - used / 2.0 - r.first().map_or(end, |f| f.x);
+    r.iter_mut().for_each(|p| p.x += dx);
+    (r, tiles, Some(Rect::new(end + dx, area.y, ADD_W, area.h)))
+}
+
+/// La casilla de añadir: la misma superficie, más callada.
+fn add_tile(ui: &mut Ui, r: Rect, label: &str, title: Option<&str>) -> bool {
+    let rest = palette::SURFACE.mul_alpha(0.6);
+    let resp = ui.tile(wid("dev.add"), r, TILE_R, rest, |ui, lit| {
+        let ink = Color::lerp(palette::TEXT_DIM, palette::TEXT, lit);
+        let (cx, cy) = (r.center().x, r.center().y);
+        let small = TextStyle::new(11.0).color(ink).center();
+        match title {
+            None => {
+                ui.c.icon(Icon::Plus, Rect::from_center(Point::new(cx, cy - 8.0), 16.0, 16.0), ink);
+                ui.c.text(label, Rect::new(r.x + 4.0, cy + 6.0, r.w - 8.0, 16.0), &small);
+            }
+            Some(title) => {
+                ui.c.icon(Icon::Plus, Rect::from_center(Point::new(cx, cy - 20.0), 16.0, 16.0), ink);
+                let name = TextStyle::new(12.0).weight(Weight::Semibold).color(palette::TEXT).center();
+                ui.c.text(label, Rect::new(r.x + 4.0, cy - 5.0, r.w - 8.0, 18.0), &name);
+                ui.c.text(title, Rect::new(r.x + 4.0, cy + 13.0, r.w - 8.0, 16.0), &small);
+            }
+        }
+    });
+    resp.clicked
+}
+
+/// Todos; devuelve lo que se pulsa.
+fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<Open> {
+    let add = t!("Añadir un dispositivo", "Add a device");
     if list.is_empty() {
-        let text: &str = if st.settings.devices.enabled { &EMPTY } else { &OFF };
-        ui.c.text(text, area, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
+        if st.settings.devices.enabled {
+            let r = Rect::from_center(area.center(), ADD_ALONE.0, ADD_ALONE.1);
+            return add_tile(ui, r, add, Some(&EMPTY)).then_some(Open::Nearby);
+        }
+        ui.c.text(&OFF, area, &TextStyle::new(12.0).color(palette::TEXT_DIM).center());
         return None;
     }
     let (style, view) = (st.battery_style(), st.settings.devices.view);
-    let (places, tiles) = places(list.len(), view, area);
+    let (places, tiles, tile_add) = places_and_add(list.len(), view, area);
     let rest = if view == DeviceView::Tiles {
         palette::SURFACE
     } else {
@@ -270,8 +341,22 @@ fn all(ui: &mut Ui, st: &mut AppState, area: Rect, list: &[Device]) -> Option<De
             }
         });
         if resp.clicked {
-            picked = Some(d.clone());
+            picked = Some(Open::One(d.clone()));
         }
+    }
+    let added = match tile_add {
+        Some(r) => add_tile(ui, r, t!("Añadir", "Add"), None),
+        None => {
+            // En la esquina, a la altura de los puntos de las páginas.
+            let r = Rect::new(area.right() - 24.0, area.bottom() + 1.0, 22.0, 22.0);
+            let id = wid("dev.add");
+            let clicked = ui.icon_button(id, r, Icon::Plus, palette::TEXT_DIM, 13.0).clicked;
+            crate::tips::tip(ui, id, r, || add.into());
+            clicked
+        }
+    };
+    if added {
+        picked = Some(Open::Nearby);
     }
     picked
 }
@@ -548,6 +633,23 @@ mod tests {
         mouse.asleep = true;
         assert_eq!(Note::of(&mouse, &st), Some(Note::Asleep));
         assert_eq!(lasts_text(&mouse, &st), None);
+    }
+
+    #[test]
+    fn the_card_that_adds_goes_last_while_there_is_room() {
+        let area = Rect::new(32.0, 41.0, 356.0, 76.0);
+        for n in 1..=ADD_MOST {
+            let (r, tiles, add) = places_and_add(n, DeviceView::Tiles, area);
+            let add = add.expect("cabe");
+            assert!(tiles && r.len() == n);
+            assert!(r.windows(2).all(|p| p[0].right() < p[1].x));
+            assert!(r[n - 1].right() < add.x && add.right() <= area.right() + 0.01);
+            let (left, right) = (r[0].x - area.x, area.right() - add.right());
+            assert!((left - right).abs() < 0.01 && left > -0.01, "{n}: {left} {right}");
+            assert!(r[0].w > add.w, "más callada que un dispositivo");
+        }
+        assert!(places_and_add(4, DeviceView::Tiles, area).2.is_none());
+        assert!(places_and_add(1, DeviceView::List, area).2.is_none());
     }
 
     #[test]

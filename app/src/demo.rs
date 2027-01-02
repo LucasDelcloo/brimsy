@@ -375,6 +375,7 @@ impl Demo {
             | Command::OpenAgentSettings
             | Command::GoToAgent(..)
             | Command::LinkDevice(..)
+            | Command::Nearby(_)
             | Command::RefreshDevices
             | Command::ShowMediaWindow
             | Command::ToggleLyricsMode

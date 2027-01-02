@@ -677,6 +677,10 @@ pub struct App {
     dock_awaited: Option<u32>,
     /// El hilo del panel abierto.
     panel_service: Option<services::panels::PanelService>,
+    /// La búsqueda de dispositivos, si se está en ella, y cuántas van.
+    finder: Option<services::nearby::Finder>,
+    finding: bool,
+    searches: u32,
     /// Arranca la primera vez que hace falta; en una prueba, nunca.
     microphone: Option<services::microphone::Microphone>,
     /// Se le ha pedido que avise de los cambios.
@@ -901,6 +905,9 @@ impl App {
             row_watched: false,
             dock_awaited: None,
             panel_service: None,
+            finder: None,
+            finding: false,
+            searches: 0,
             microphone: None,
             mic_heard: false,
             mic_ear: false,
@@ -2771,6 +2778,13 @@ impl App {
                     self.request_frame();
                 }
             }
+            AppEvent::Nearby { gen, news } => {
+                // Lo de una búsqueda que ya se cerró no cuenta.
+                if gen == self.searches || self.simulate {
+                    self.st.nearby.take(news, clock::mono());
+                    self.request_frame();
+                }
+            }
             AppEvent::DeviceGone { id, source } => {
                 self.st.devices.gone(&id, source);
                 if self.st.devices.get(&id).is_none() {
@@ -3071,6 +3085,25 @@ impl App {
         }
     }
 
+    /// Busca dispositivos mientras se mira la búsqueda, y ni un momento más.
+    fn sync_finder(&mut self) {
+        let here = self.expanded && !self.planner_open && self.st.panel.is_none() && self.st.page == PageKind::Devices;
+        let want = here && self.st.settings.devices.enabled && self.st.ui.devices.finding();
+        if want == self.finding {
+            return;
+        }
+        self.finding = want;
+        self.finder = None;
+        if want {
+            self.st.nearby = Default::default();
+            self.searches += 1;
+            if !self.simulate {
+                self.finder = services::nearby::Finder::start(self.searches, self.sink.clone());
+            }
+            self.request_frame();
+        }
+    }
+
     /// Lo que espera y lo deprisa que va el notch al abrirse y cerrarse.
     fn set_pace(&mut self) {
         let (open, close) = (self.st.settings.hover, self.st.settings.hover_close);
@@ -3246,6 +3279,7 @@ impl App {
             && !self.planner_open
             && self.st.drop_zone.is_none()
             && !self.photo_keeps_open()
+            && !(self.finding && self.st.nearby.holds())
             && !self.tray_menu.as_ref().is_some_and(|m| m.holds())
     }
 
@@ -4227,6 +4261,7 @@ impl App {
         // página): ese frame tiene que llegar aunque nada más se mueva.
         let had_cmds = !self.st.cmds.is_empty();
         self.run_commands();
+        self.sync_finder();
         self.look_at_tour();
         if self.blur_on_release && !self.input.down {
             self.blur_on_release = false;
@@ -7269,6 +7304,12 @@ impl App {
                     // En las simulaciones no hay nada que soltar.
                     if !self.simulate {
                         services::panels::bt::link_soon(address, on);
+                    }
+                }
+                Command::Nearby(what) => {
+                    self.st.nearby.expect(&what, clock::mono());
+                    if let Some(f) = &self.finder {
+                        f.ask(what);
                     }
                 }
                 Command::RefreshDevices => {

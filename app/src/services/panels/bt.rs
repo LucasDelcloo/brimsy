@@ -76,6 +76,11 @@ pub fn read() -> Vec<Device> {
     devices(out)
 }
 
+/// Las direcciones de los que ya están emparejados.
+pub fn paired() -> Vec<String> {
+    found(true).into_iter().map(|d| d.address).filter(|a| !a.is_empty()).collect()
+}
+
 /// Los emparejados (`paired`) o los conectados, clásicos y de baja energía.
 fn found(paired: bool) -> Vec<Device> {
     let on = BluetoothConnectionStatus::Connected;

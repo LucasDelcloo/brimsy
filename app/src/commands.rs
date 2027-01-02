@@ -147,6 +147,8 @@ pub enum Command {
     RefreshDevices,
     /// Conectar (o soltar) el sonido de un dispositivo Bluetooth.
     LinkDevice(String, bool),
+    /// A la búsqueda de dispositivos de su página.
+    Nearby(notchi_core::nearby::Do),
     /// Al reproductor activo.
     Media(MediaCmd),
     /// Traer al frente la ventana de lo que suena (D159).

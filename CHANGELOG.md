@@ -5,6 +5,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 ## Unreleased
 
 ### New
+- The Devices page can look for Bluetooth devices. *Add* at the end of the page lists what is in pairing mode near you, and a click pairs it, with the code if the device asks for one. It only searches while that list is open.
 - The Devices page also shows mice, keyboards, headphones and controllers that don't tell their battery, such as a wired one, with how they are connected. They come after the others, and stay out of the top of the notch and the battery panel.
 - A device that sleeps says so on that page, with a moon next to its last known battery.
 - Once Brimsy has measured how fast a device runs down, the page says about how many hours of use are left. Click the device to see how much it uses per hour.

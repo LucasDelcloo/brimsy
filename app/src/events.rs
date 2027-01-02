@@ -81,6 +81,11 @@ pub enum AppEvent {
         px: u32,
         image: Option<crate::gfx::Image>,
     },
+    /// La búsqueda de dispositivos `gen` cuenta algo.
+    Nearby {
+        gen: u32,
+        news: notchi_core::nearby::News,
+    },
     /// Una prueba abre este panel.
     SimPanel(notchi_core::panels::Kind),
     /// Una prueba dice si hay panel táctil.
