@@ -6,10 +6,10 @@ El [README](../../README.es.md) tiene la versión corta. Aquí están los detall
 
 ## Páginas
 
-Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cuáles quiere, y su orden, en Configuración → Páginas.
+Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cuáles quiere, y su orden, en Configuración → Páginas. Un clic en una abre allí sus ajustes.
 
 - **Música y vídeo.** Carátula, barra de progreso que se puede pulsar, controles y volumen, con cualquier reproductor de los controles multimedia de Windows. Con dos reproductores abiertos a la vez, pulse el icono para pasar al otro. Las letras van al ritmo de la canción; un clic en una línea salta allí.
-  Mientras suena una canción, el notch cerrado enseña su carátula, el título y el artista en vez de la batería y el reloj. Elija qué se ve, o *Nada*, en *Canción* (Configuración → Música).
+  Mientras suena una canción, el notch cerrado enseña su carátula, el título y el artista en vez de la batería y el reloj. Elija qué se ve, o *Nada*, en *Canción* (Configuración → Notch cerrado).
 - **Pomodoro.** Concentración y descansos con las duraciones que quiera, además de un temporizador suelto de 1 a 180 minutos y un cronómetro. Lo que corre se ve también junto a la hora en el notch cerrado.
 - **Agua.** Un objetivo diario, un botón por vaso y recordatorios si los quiere.
 - **Estante.** Empiece a arrastrar un archivo y el notch sale a recogerlo. Sáquelos arrastrando a donde quiera. Véalos en su carpeta, copie su ruta o haga un zip. Quitar uno nunca borra el archivo. Las descargas nuevas pueden llegar solas.
@@ -29,7 +29,7 @@ Cambie de página con la rueda o deslizando dos dedos hacia los lados. Elija cu�
 
 ## Avisos
 
-Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una captura nueva, Internet perdido y recuperado, volumen, brillo, el micrófono, Bloq Mayús, Bloq Num, el modo avión. Apague los que no quiera en Configuración → Avisos y HUD.
+Auriculares, cargador, batería baja, una tarea a su hora, su próxima cita, una captura nueva, Internet perdido y recuperado, volumen, brillo, el micrófono, Bloq Mayús, Bloq Num, el modo avión. Apague los que no quiera en Configuración → Avisos y en Configuración → PC y dispositivos.
 
 *No molestar* los retiene. Usted elige cuáles, como en un teléfono. Los avisos que Windows enseña en la esquina tampoco salen. El final de una fase del Pomodoro o del temporizador sí sale, sin sonar, salvo que lo retenga también.
 
@@ -47,7 +47,7 @@ La fila de arriba del notch abierto lleva Inicio (que también hace cuentas), la
 - **Como barra.** La misma fila puede ir a lo ancho de la pantalla, siempre a la vista o como una raya fina que baja.
 - **La tecla de Windows** también puede abrir su Inicio, si usted quiere.
 
-Está apagada hasta que usted la quiera. El interruptor está en Configuración → Apariencia → Barra de tareas.
+Está apagada hasta que usted la quiera. El interruptor está en Configuración → Barra de tareas.
 
 ## Sitio, teclas y sonido
 

@@ -19,8 +19,8 @@ use notchi_core::{t, tf};
 
 const EMPTY: Text = Text::new("No hay dispositivos conectados", "No devices connected");
 const OFF: Text = Text::new(
-    "Active la lectura de la batería en Configuración > Dispositivos",
-    "Turn on battery reading in Settings > Devices",
+    "Active la lectura de la batería en Configuración > Páginas > Dispositivos",
+    "Turn on battery reading in Settings > Pages > Devices",
 );
 
 /// La parte de la página que ocupan, entre las flechas de los lados.

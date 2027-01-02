@@ -15,7 +15,7 @@ mod sections;
 mod sidebar;
 
 use crate::gfx::{Gfx, TextStyle, Weight};
-use crate::icons::Icon;
+use crate::pages::PageKind;
 use crate::scroll_bar::ScrollBar;
 use crate::ui::{CursorKind, Hit, Input, MouseButton, Ui};
 use crate::window::{displays, Display, MonitorInfo, SETTINGS_CLASS};
@@ -88,80 +88,98 @@ const TITLE: Text = Text::new("Configuración", "Settings");
 /// Las secciones de la columna izquierda (spec de ajustes, 5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
+    /// El arranque, el idioma y el archivo de ajustes.
     General,
     Display,
+    /// Cómo se abre y se cierra.
+    Opening,
+    /// Apartarlo un momento, o fijarlo apartado.
+    Aside,
+    Hiding,
     Appearance,
-    /// El tamaño y lo que enseña el notch cerrado.
+    /// Lo grande que es, y lo ancho que se abre.
     Shape,
+    /// Lo que se ve del notch cerrado, y su batería.
+    Closed,
+    Clock,
+    /// Lo que enseña cerrado mientras suena algo.
+    Playing,
+    Mascot,
     /// La fila de arriba como barra de tareas.
     Taskbar,
-    Clock,
-    Hiding,
+    /// El orden de las páginas, y el camino a los ajustes de cada una.
     Pages,
     /// No molestar: lo primero de los avisos.
     Notices,
-    /// Los avisos de los programas y los recortes.
+    /// Los avisos de los programas.
     AppNotices,
-    /// Los del PC y sus dispositivos.
-    PcNotices,
     NoticeSound,
+    Breaks,
+    /// Los avisos del PC y de lo que se conecta a él.
+    PcNotices,
     /// Volumen, brillo y teclas.
     Huds,
-    Breaks,
+    /// La foto de cada recorte.
+    Snips,
     Agents,
-    /// Lo que enseña la página Agentes.
-    AgentPage,
     /// De qué avisan los ayudantes, y la mascota que los imita.
     AgentNotices,
-    /// La batería de los dispositivos (spec de dispositivos, 6.3).
-    Devices,
-    Mascot,
+    Shortcuts,
+    About,
+    /// Lo nuevo de esta versión.
+    News,
+    // Lo de cada página del notch, desde la lista de Páginas.
     Music,
     Pomodoro,
     Water,
     Shelf,
-    Clipboard,
     Todo,
+    /// La batería de los dispositivos (spec de dispositivos, 6.3).
+    Devices,
+    Clipboard,
+    /// Lo que enseña la página Agentes.
+    AgentPage,
     /// Los calendarios del usuario y el aviso antes de una cita.
     Calendar,
-    About,
-    /// Lo nuevo de esta versión.
-    News,
-    Shortcuts,
 }
 
 impl Section {
     #[allow(dead_code)]
-    pub const ALL: [Section; 29] = [
+    pub const ALL: [Section; 34] = [
         Section::General,
-        Section::Hiding,
-        Section::Shortcuts,
         Section::Display,
+        Section::Opening,
+        Section::Aside,
+        Section::Hiding,
         Section::Appearance,
         Section::Shape,
-        Section::Taskbar,
+        Section::Closed,
         Section::Clock,
+        Section::Playing,
+        Section::Mascot,
+        Section::Taskbar,
         Section::Pages,
         Section::Notices,
         Section::AppNotices,
-        Section::PcNotices,
         Section::NoticeSound,
-        Section::Huds,
         Section::Breaks,
+        Section::PcNotices,
+        Section::Huds,
+        Section::Snips,
         Section::Agents,
-        Section::AgentPage,
         Section::AgentNotices,
-        Section::Devices,
-        Section::Mascot,
+        Section::Shortcuts,
+        Section::About,
+        Section::News,
         Section::Music,
         Section::Pomodoro,
         Section::Water,
         Section::Shelf,
         Section::Todo,
-        Section::Calendar,
+        Section::Devices,
         Section::Clipboard,
-        Section::About,
-        Section::News,
+        Section::AgentPage,
+        Section::Calendar,
     ];
 
     pub fn title(self) -> &'static str {
@@ -170,13 +188,18 @@ impl Section {
             Section::Shortcuts => t!("Atajos de teclado", "Shortcuts"),
             Section::Display => t!("Pantalla", "Display"),
             Section::Appearance => t!("Apariencia", "Appearance"),
-            Section::Shape => t!("Tamaño y contenido", "Size and content"),
+            Section::Shape => t!("Tamaño", "Size"),
             Section::Taskbar => t!("Barra de tareas", "Taskbar"),
+            Section::Opening => t!("Apertura", "Opening"),
+            Section::Aside => t!("Apartarlo", "Out of the way"),
+            Section::Closed => t!("Notch cerrado", "Closed notch"),
+            Section::Playing => t!("Mientras suena algo", "While something plays"),
+            Section::Snips => t!("Recortes", "Snips"),
             Section::Clock => t!("Fecha y hora", "Date and time"),
             Section::Hiding => t!("Ocultar el notch", "Hide the notch"),
             Section::Pages => t!("Páginas", "Pages"),
-            Section::Notices => t!("Avisos y HUD", "Notifications and HUD"),
-            Section::AppNotices => t!("Programas y recortes", "Apps and snips"),
+            Section::Notices => t!("Avisos", "Notifications"),
+            Section::AppNotices => t!("Programas", "Apps"),
             Section::PcNotices => t!("PC y dispositivos", "PC and devices"),
             Section::NoticeSound => t!("Sonido", "Sound"),
             Section::Huds => t!("Volumen y teclas", "Volume and keys"),
@@ -198,37 +221,22 @@ impl Section {
         }
     }
 
-    pub fn icon(self) -> Icon {
-        match self {
-            Section::General => Icon::Gear,
-            Section::Shortcuts => Icon::Keyboard,
-            Section::Display => Icon::Monitor,
-            Section::Appearance => Icon::Palette,
-            Section::Shape => Icon::Expand,
-            Section::Taskbar => Icon::Windows,
-            Section::Clock => Icon::Clock,
-            Section::Hiding => Icon::Collapse,
-            Section::Pages => Icon::Copy,
-            Section::Notices => Icon::Bell,
-            Section::AppNotices => Icon::Scissors,
-            Section::PcNotices => Icon::Laptop,
-            Section::NoticeSound => Icon::Volume,
-            Section::Huds => Icon::Sun,
-            Section::Breaks => Icon::Coffee,
-            Section::Agents => Icon::Sparkle,
-            Section::AgentPage => Icon::Activity,
-            Section::AgentNotices => Icon::Lyrics,
-            Section::Devices => Icon::Devices,
-            Section::Mascot => Icon::Face,
-            Section::Music => Icon::Music,
-            Section::Pomodoro => Icon::Timer,
-            Section::Water => Icon::Drop,
-            Section::Shelf => Icon::Tray,
-            Section::Clipboard => Icon::Clipboard,
-            Section::Todo => Icon::ListChecks,
-            Section::Calendar => Icon::Calendar,
-            Section::About => Icon::Info,
-            Section::News => Icon::File,
+    /// La página del notch de la que es, si es de una.
+    pub fn notch_page(self) -> Option<PageKind> {
+        PageKind::ALL.into_iter().find(|p| Section::of(*p) == self)
+    }
+
+    /// Los ajustes de una página del notch.
+    pub fn of(p: PageKind) -> Section {
+        match p {
+            PageKind::Music => Section::Music,
+            PageKind::Pomodoro => Section::Pomodoro,
+            PageKind::Water => Section::Water,
+            PageKind::Shelf => Section::Shelf,
+            PageKind::Todo => Section::Todo,
+            PageKind::Devices => Section::Devices,
+            PageKind::Clipboard => Section::Clipboard,
+            PageKind::Agents => Section::AgentPage,
         }
     }
 }
@@ -300,6 +308,8 @@ pub struct SettingsWindow {
     hits: Vec<Hit>,
     section: Section,
     sidebar: sidebar::Sidebar,
+    /// Por dónde iba la lista de Páginas al entrar en una.
+    list_at: f32,
     dark: bool,
     /// La skin de Rusty Files, si el notch la sigue (D157).
     skin: Option<Skin>,
@@ -384,6 +394,7 @@ impl SettingsWindow {
             hits: Vec::new(),
             section: Section::General,
             sidebar: Default::default(),
+            list_at: 0.0,
             dark: wants_dark(simulate, skin.as_ref()),
             skin,
             behind: Material::Solid,
@@ -982,11 +993,17 @@ impl SettingsWindow {
                 self.focus_moved = true;
             }
             VK_SPACE | VK_RETURN => self.ctl.key = Some(CtlKey::Activate),
-            VK_LEFT | VK_RIGHT if self.ctl.focus.is_none() => self.sidebar.unfold(self.section, k == VK_RIGHT),
+            VK_LEFT | VK_RIGHT if self.ctl.focus.is_none() => {
+                if k == VK_RIGHT || !sidebar::in_pages(self.section) {
+                    return (None, false);
+                }
+                self.go_to(Section::Pages, 0.0);
+            }
             VK_LEFT => self.ctl.key = Some(CtlKey::Prev),
             VK_RIGHT => self.ctl.key = Some(CtlKey::Next),
             VK_UP | VK_DOWN if self.ctl.focus.is_none() => {
-                let to = self.sidebar.step(self.section, k == VK_DOWN);
+                let to = sidebar::step(self.section, k == VK_DOWN);
+                self.sidebar.keep_in_view();
                 self.go_to(to, 0.0);
             }
             _ => return (None, false),
@@ -999,6 +1016,11 @@ impl SettingsWindow {
     /// La página va a `to`, `below` más abajo de su título: en la misma, desde
     /// donde esté; en otra, desde lo alto.
     fn go_to(&mut self, to: Section, below: f32) {
+        // De vuelta de una página, la lista está donde se dejó.
+        let back = to == Section::Pages && below == 0.0 && sidebar::in_pages(self.section);
+        if self.section == Section::Pages && sidebar::in_pages(to) {
+            self.list_at = self.scroll;
+        }
         if sidebar::page_of(to) != sidebar::page_of(self.section) {
             self.scroll = 0.0;
             self.content_h = 0.0;
@@ -1006,6 +1028,10 @@ impl SettingsWindow {
         }
         self.section = to;
         self.ctl.close_menu();
+        if back {
+            self.scroll = self.list_at;
+            return;
+        }
         // Si ya se deslizaba, sigue con la velocidad que lleva.
         let glide = self.going.map_or(Glide::new(crate::clock::mono()), |(_, _, g)| g);
         self.going = Some((to, below, glide));
@@ -1168,7 +1194,7 @@ impl SettingsWindow {
                     match g.draw(&mut ui, &mut self.ctl, &seen).filter(|_| go.is_none()) {
                         Some(guide::Go::Row(s, y)) => go = top_of(s).map(|top| (s, y + scroll - top)),
                         Some(guide::Go::Section(to)) => {
-                            self.sidebar.reveal(to, now);
+                            self.sidebar.keep_in_view();
                             go = Some((to, 0.0));
                         }
                         None => {}
@@ -1176,12 +1202,12 @@ impl SettingsWindow {
                 }
                 self.ctl.finish(&mut ui);
                 if let Some(to) = self.ctl.go.take() {
-                    self.sidebar.reveal(to, now);
+                    self.sidebar.keep_in_view();
                     go = Some((to, 0.0));
                 }
                 // Desde Novedades, a la fila misma, que se queda marcada.
                 if let Some(to) = self.ctl.find.take() {
-                    self.sidebar.reveal(to.section, now);
+                    self.sidebar.keep_in_view();
                     go = Some((to.section, 0.0));
                     if let Some(row) = self.search.locate(&mut ui, c, &page, to) {
                         go = Some((row.section, row.scroll));
@@ -1398,13 +1424,6 @@ mod tests {
     }
 
     #[test]
-    fn devices_section_after_ai_helpers() {
-        let i = Section::ALL.iter().position(|s| *s == Section::AgentNotices).unwrap();
-        assert_eq!(Section::ALL[i + 1], Section::Devices);
-        assert_eq!(Section::Devices.title(), "Dispositivos");
-    }
-
-    #[test]
     fn sections_in_english_have_their_own_titles() {
         let _en = notchi_core::i18n::scoped(notchi_core::i18n::Lang::En);
         let t: Vec<&str> = Section::ALL.iter().map(|s| s.title()).collect();
@@ -1412,40 +1431,45 @@ mod tests {
             t,
             [
                 "General",
-                "Hide the notch",
-                "Shortcuts",
                 "Display",
+                "Opening",
+                "Out of the way",
+                "Hide the notch",
                 "Appearance",
-                "Size and content",
-                "Taskbar",
+                "Size",
+                "Closed notch",
                 "Date and time",
-                "Pages",
-                "Notifications and HUD",
-                "Apps and snips",
-                "PC and devices",
-                "Sound",
-                "Volume and keys",
-                "Breaks",
-                "AI helpers",
-                "Agents",
-                "Notices and mascot",
-                "Devices",
+                "While something plays",
                 "Mascot",
+                "Taskbar",
+                "Pages",
+                "Notifications",
+                "Apps",
+                "Sound",
+                "Breaks",
+                "PC and devices",
+                "Volume and keys",
+                "Snips",
+                "AI helpers",
+                "Notices and mascot",
+                "Shortcuts",
+                "About",
+                "What's new",
                 "Music & video",
                 "Pomodoro",
                 "Water",
                 "Shelf",
                 "Tasks",
-                "Calendar",
+                "Devices",
                 "Clipboard",
-                "About",
-                "What's new"
+                "Agents",
+                "Calendar",
             ]
         );
     }
 
     #[test]
-    fn sections_have_a_title_and_an_icon() {
+    fn sections_have_a_title() {
         assert_eq!(Section::Display.title(), "Pantalla");
         assert_eq!(Section::Todo.title(), "Tareas");
         assert_eq!(Section::About.title(), "Acerca de");
@@ -1457,7 +1481,6 @@ mod tests {
             assert!(!a.title().is_empty());
             for b in &Section::ALL[i + 1..] {
                 assert_ne!(a.title(), b.title());
-                assert_ne!(a.icon(), b.icon(), "{a:?} y {b:?}");
             }
         }
     }

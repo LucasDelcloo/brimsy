@@ -94,7 +94,7 @@ Si la quiere, la fila de arriba del notch lleva Inicio, la búsqueda, los iconos
 </tr>
 </table>
 
-Está apagada hasta que la encienda, en la visita o en Configuración → Apariencia → Barra de tareas.
+Está apagada hasta que la encienda, en la visita o en Configuración → Barra de tareas.
 
 ## A su gusto
 

@@ -73,7 +73,6 @@ pub mod settings_layout;
 pub mod settings_page;
 pub mod settings_search;
 pub mod settings_theme;
-pub mod settings_tree;
 pub mod shelf;
 pub mod shelf_layout;
 pub mod shell_app;

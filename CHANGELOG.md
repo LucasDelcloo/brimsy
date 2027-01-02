@@ -11,6 +11,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Once Brimsy has measured how fast a device runs down, the page says about how many hours of use are left. Click the device to see how much it uses per hour.
 
 ### Changed
+- Settings is simpler to find your way in. The list on the left has twelve entries and nothing folds out any more. *Pages* is one list: switch a page on or off, drag it, or click it for its own settings. Everything the closed notch shows is together under *Closed notch*, and how it opens, closes and moves aside under *Opening*. No setting is gone, and yours stay as they are.
 - The sound panel shows only the speaker or headphones you use, like it does for the microphone. A click on it shows the others below it.
 - *Do not disturb* lets the end of a Pomodoro phase or a timer through, without a sound. It waited until you turned *Do not disturb* off. *Pomodoro and timer* in its list holds it back again.
 - On a new install, Windows' own volume and brightness bar stays away from the start, so you no longer see two. If you already use Brimsy, your choice stays as it is: *Hide Windows' volume bar*, under *Volume and keys* in Settings.

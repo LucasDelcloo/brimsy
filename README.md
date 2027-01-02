@@ -94,7 +94,7 @@ If you want it, the top row of the notch has Start, search, the system icons, a 
 </tr>
 </table>
 
-It is off until you turn it on, in the tour or in Settings → Appearance → Taskbar.
+It is off until you turn it on, in the tour or in Settings → Taskbar.
 
 ## Make it yours
 

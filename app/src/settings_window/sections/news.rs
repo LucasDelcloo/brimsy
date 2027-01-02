@@ -4,7 +4,6 @@
 //! está en `CHANGELOG.md`.
 
 use super::super::controls::{Target, ICON_STEP};
-use super::super::sidebar::label;
 use super::*;
 use notchi_core::geom::palette;
 use notchi_core::links::CHANGELOG_URL;
@@ -43,7 +42,7 @@ const TILES: [Tile; 4] = [
             "La carátula, el título y el artista mientras suena, con sus ayudantes de IA al lado.",
             "The cover, the title and the artist while it plays, with your AI helpers beside it.",
         ),
-        to: (Section::Music, Some(Text::new("Canción", "Song"))),
+        to: (Section::Playing, Some(Text::new("Canción", "Song"))),
     },
     Tile {
         icon: Icon::Face,
@@ -130,7 +129,7 @@ const NEW: &[Item] = &[
     Item {
         icon: Icon::TextScan,
         text: Text::new("Copie el texto de una imagen", "Copy the text out of a picture"),
-        to: Some((Section::AppNotices, None)),
+        to: Some((Section::Snips, None)),
     },
     Item {
         icon: Icon::MicOff,
@@ -366,7 +365,7 @@ fn tiles(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
             ui.c.text(&t.sub, Rect::new(r.x + TILE_PAD, y, inner, subs + 2.0), &sub);
             let at = Rect::new(r.x + TILE_PAD, r.bottom() - TILE_PAD - 16.0, inner, 18.0);
             let st = TextStyle::new(12.0).weight(Weight::Semibold).color(c.text);
-            let place = label(t.to.0);
+            let place = t.to.0.title();
             ui.c.text(place, at, &st);
             let end = at.x + ui.c.measure(place, &st, inner).0 + 5.0 + 3.0 * over;
             ui.c.icon(Icon::ChevronRight, Rect::new(end, at.center().y - 6.0, 12.0, 12.0), c.text);
@@ -425,7 +424,7 @@ fn line(ui: &mut Ui, ctl: &mut Ctl, id: crate::ui::WidgetId, item: &Item, r: Rec
         let st = TextStyle::new(13.0).color(Color::lerp(c.text2, c.text, over));
         let icon = Rect::new(slot.right() - 12.0, slot.center().y - 6.0, 12.0, 12.0);
         let text = Rect::new(slot.x - ICON_STEP, slot.y, slot.w - 18.0 + ICON_STEP, slot.h);
-        ui.c.text(label(to), text, &st.right());
+        ui.c.text(to.title(), text, &st.right());
         ui.c.icon(Icon::ChevronRight, icon, Color::lerp(c.text2, c.text, over));
     }
 }

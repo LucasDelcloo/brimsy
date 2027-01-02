@@ -115,8 +115,8 @@ impl Line {
     fn words(self) -> (&'static str, String) {
         match self {
             Line::Group => (
-                t!("Abra otro grupo a la izquierda", "Open another group on the left"),
-                t!("Los demás se recogen solos", "The others fold up by themselves").to_string(),
+                t!("Abra otro apartado a la izquierda", "Open another entry on the left"),
+                t!("Están todos ahí, a un clic", "They are all there, one click away").to_string(),
             ),
             Line::Look => (
                 t!("Elija el aspecto que más le guste", "Pick the look you like best"),
@@ -427,7 +427,7 @@ impl Coach {
         match self.guide.step() {
             Step::Group => {
                 let now = sidebar::group_of(seen.section);
-                // Felicitado, el que abrió; antes, uno cerrado de los primeros.
+                // Felicitado, el que abrió; antes, otro de los primeros.
                 let g = match now {
                     g if self.guide.praising() => g,
                     1 => 2,
@@ -620,7 +620,7 @@ fn shown(ui: &Ui, step: Step, seen: &Seen) -> Option<(u64, Rect)> {
         }
         Step::Pages => wid_n("set.page.drag", *seen.settings.pages.order.0.first()? as u64),
         Step::Row => wid("set.taskbar_row"),
-        Step::Keys => wid_n("set.key.list", notchi_core::shortcuts::Action::Open.index() as u64),
+        Step::Keys => wid_n("set.key", notchi_core::shortcuts::Action::Open.index() as u64),
         step => fold(step)?,
     };
     // Al ordenarlas, el aro se queda en su sitio.
@@ -869,7 +869,7 @@ mod tests {
             assert!(group.right() < SIDEBAR_W);
             w.click(group.center());
             w.wait(0.2);
-            assert_eq!((w.section, w.coach.line), (Section::Appearance, Line::Nice));
+            assert_eq!((w.section, w.coach.line), (Section::Opening, Line::Nice));
             w.wait(NICE_S + 0.7);
             // Un estilo, y el notch cambia; lo demás, igual de a mano.
             assert_eq!((w.coach.guide.step(), w.section), (Step::Look, Section::Appearance));
@@ -913,7 +913,7 @@ mod tests {
             assert_eq!(w.coach.line, Line::Nice);
             w.wait(NICE_S + 0.5);
             assert_eq!(w.coach.guide.step(), Step::End);
-            w.section = Section::General;
+            w.section = Section::Opening;
             w.scroll = 0.0;
             w.settings.lift_on_hover = !w.settings.lift_on_hover;
             w.wait(0.7);

@@ -23,7 +23,7 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
     let list = |ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, rows: &[(Action, Icon, &str, Option<&str>)]| {
         let boxes = p.card(ui, ctl, &vec![RowKind::Plain; rows.len()]);
         for (r, (a, icon, title, hint)) in boxes.into_iter().zip(rows) {
-            key_row(ui, ctl, r, *a, "list", Some(*icon), title, *hint, s);
+            key_row(ui, ctl, r, *a, Some(*icon), title, *hint, s);
         }
     };
     p.header(ui, ctl, t!("Abrir y cerrar", "Open and close"));
@@ -88,6 +88,12 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
                 Some(t!("Lo activa y lo desactiva", "Turns it on and off")),
             ),
             (
+                Action::Aside,
+                Icon::Pin,
+                t!("Fijar el notch apartado", "Lock the notch aside"),
+                Some(t!("Otra vez lo suelta", "Press again to unlock it")),
+            ),
+            (
                 Action::Mic,
                 Icon::MicOff,
                 t!("Silenciar micrófono", "Mute microphone"),
@@ -115,7 +121,6 @@ pub(super) fn shortcuts(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setti
             "They work from any program. Click a box, then press the keys: two of Ctrl, Alt, Shift or Win with a letter or number, or just one with a function key."
         ),
     );
-    general::aside(ui, ctl, p, s, "keys");
 }
 
 /// Si lo que pide `a` está en una página encendida.
@@ -129,24 +134,12 @@ fn page_on(a: Action, s: &Settings) -> bool {
     }
 }
 
-/// `place` separa los ids de la misma acción en dos secciones: están en una
-/// sola página, y con el mismo id una se quedaba los clics de la otra.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn key_row(
-    ui: &mut Ui,
-    ctl: &mut Ctl,
-    r: Rect,
-    a: Action,
-    place: &str,
-    icon: Option<Icon>,
-    title: &str,
-    hint: Option<&str>,
-    s: &mut Settings,
-) {
+fn key_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, a: Action, icon: Option<Icon>, title: &str, hint: Option<&str>, s: &mut Settings) {
     let c = ctl.c();
     let on = page_on(a, s);
     let chord = s.shortcuts.get(a);
-    let id = wid_n(&format!("set.key.{place}"), a.index() as u64);
+    let id = wid_n("set.key", a.index() as u64);
     let rec = ctl.record.as_ref().filter(|r| r.field == id);
     let wrong = rec.and_then(|r| r.wrong.clone());
     let said = match &wrong {

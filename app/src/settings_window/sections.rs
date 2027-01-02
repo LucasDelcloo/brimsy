@@ -4,7 +4,8 @@
 //! algo cambió.
 
 use super::controls::{
-    card_box, choice_tile, dropdown, link_button, row, segmented, slider, speaker, stepper, toggle_switch, value_text, Ctl, SWITCH_LABEL_W,
+    card_box, choice_tile, dropdown, link_button, row, segmented, slider, speaker, stepper, toggle_switch, value_text, Ctl, CtlKey,
+    SWITCH_LABEL_W,
 };
 use super::Section;
 use notchi_core::i18n::Text;
@@ -22,6 +23,7 @@ mod taskbar;
 mod updates;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
+use crate::pages::PageKind;
 use crate::ui::{wid, wid_n, CursorKind, FieldLook, Ui};
 use crate::window::Display;
 use notchi_core::geom::{Color, Point, Rect};
@@ -48,6 +50,8 @@ const LINK_W: f32 = 200.0;
 const FIELD_W: f32 = 200.0;
 /// Las flechas de mover una página (D128).
 const MOVE_W: f32 = 62.0;
+/// La flecha de una fila que lleva a otra página.
+const OPEN_W: f32 = 28.0;
 /// Alto del dibujo de los monitores y de la miniatura del estilo.
 const MONITORS_H: f32 = 170.0;
 const STYLE_H: f32 = 112.0;
@@ -263,13 +267,12 @@ pub fn draw(
     let mut s = settings.clone();
     let title = TextStyle::new(28.0).weight(Weight::Semibold).color(c.text);
     ui.c.text(
-        super::sidebar::label(section),
+        section.title(),
         Rect::new(area.x + PAD, 26.0 - scroll, area.w - 2.0 * PAD, 40.0),
         &title,
     );
-    if let Some(group) = super::sidebar::parent(section) {
-        let r = Rect::new(area.x + PAD + 1.0, 12.0 - scroll, area.w - 2.0 * PAD, 16.0);
-        ui.c.text(group, r, &TextStyle::new(12.0).color(c.text2));
+    if super::sidebar::in_pages(section) {
+        way_back(ui, ctl, Point::new(area.x + PAD, 18.0 - scroll));
     }
     let mut p = Panel {
         x: area.x,
@@ -277,8 +280,16 @@ pub fn draw(
         y: TOP - scroll,
         after_card: false,
     };
+    if let Some(page) = section.notch_page().filter(|k| !k.enabled(&s.pages)) {
+        page_off(ui, ctl, &mut p, page_on(&mut s, page));
+    }
     match section {
         Section::General => general::general(ui, ctl, &mut p, &mut s),
+        Section::Opening => general::opening(ui, ctl, &mut p, &mut s),
+        Section::Aside => general::aside(ui, ctl, &mut p, &mut s),
+        Section::Closed => closed(ui, ctl, &mut p, &mut s),
+        Section::Playing => playing(ui, ctl, &mut p, &mut s),
+        Section::Snips => snips(ui, ctl, &mut p, &mut s),
         Section::Shortcuts => shortcuts::shortcuts(ui, ctl, &mut p, &mut s),
         Section::Display => display(ui, ctl, &mut p, &mut s, displays),
         Section::Appearance => appearance(ui, ctl, &mut p, &mut s),
@@ -310,6 +321,51 @@ pub fn draw(
     }
     let content_h = p.y + scroll - CARD_GAP + PAD;
     ((s != *settings).then_some(s), content_h)
+}
+
+/// Encima del título de una página, el camino a la lista.
+fn way_back(ui: &mut Ui, ctl: &mut Ctl, at: Point) {
+    let c = ctl.c();
+    let (st, name) = (TextStyle::new(13.0), Section::Pages.title());
+    let w = ui.c.measure(name, &st, 300.0).0;
+    let r = Rect::new(at.x - 6.0, at.y - 12.0, w + 30.0, 24.0);
+    let resp = ui.interact(wid("set.back"), r, CursorKind::Hand);
+    let (_, key) = ctl.focus(r, 4.0);
+    if resp.hovered {
+        ui.c.fill_rrect(r, 4.0, c.hover);
+    }
+    let ink = if resp.hovered { c.text } else { c.text2 };
+    ui.c.icon(Icon::ChevronLeft, Rect::new(r.x + 4.0, at.y - 6.0, 12.0, 12.0), ink);
+    ui.c.text(name, Rect::new(r.x + 20.0, r.y, w + 4.0, r.h), &st.color(ink));
+    if resp.clicked || key == Some(CtlKey::Activate) {
+        ctl.go = Some(Section::Pages);
+    }
+}
+
+/// Lo primero de una página apagada: que no se ve, y con qué se enciende.
+fn page_off(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, on: &mut bool) {
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let title = t!("Su página está apagada", "Its page is off");
+    let sub = t!("No sale en el notch", "The notch doesn't show it");
+    let slot = row(ui, rows[0], None, title, Some(sub), LINK_W, ctl.c());
+    if link_button(ui, ctl, wid("set.page.turn_on"), slot, t!("Encender", "Turn on")) {
+        *on = true;
+    }
+}
+
+/// El interruptor de una página del notch.
+fn page_on(s: &mut Settings, page: PageKind) -> &mut bool {
+    let p = &mut s.pages;
+    match page {
+        PageKind::Music => &mut p.music,
+        PageKind::Pomodoro => &mut p.pomodoro,
+        PageKind::Water => &mut p.water,
+        PageKind::Shelf => &mut p.shelf,
+        PageKind::Todo => &mut p.todo,
+        PageKind::Devices => &mut p.devices,
+        PageKind::Clipboard => &mut p.clipboard,
+        PageKind::Agents => &mut p.agents,
+    }
 }
 
 /// Una fila con un interruptor que cambia `value`.
@@ -607,7 +663,7 @@ fn appearance(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     }
 }
 
-/// El tamaño del notch y lo que enseña cerrado.
+/// El tamaño del notch, y lo que se ensancha al abrirse.
 fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let pct = notchi_core::i18n::percent((s.scale * 100.0).round() as u32);
@@ -653,8 +709,10 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "More room in the top row, the same height"
         ),
     );
-    battery(ui, ctl, p, s);
-    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
+}
+
+/// Cuánto se ve del notch cerrado, y la batería.
+fn closed(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let title = t!("Minimalista", "Minimal");
     let names = [t!("Normal", "Normal"), title, t!("Oculto", "Hidden")];
     let at = match (s.minimal, s.closed_hidden) {
@@ -701,12 +759,13 @@ fn shape(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             ),
         );
     }
+    battery(ui, ctl, p, s);
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let slot = row(
         ui,
         rows[0],
         None,
-        t!("Batería", "Battery"),
+        t!("Mostrar la batería", "Show the battery"),
         Some(t!("La de su PC, con el notch cerrado", "Your PC's, on the closed notch")),
         SEGMENTED_W,
         ctl.c(),
@@ -907,8 +966,7 @@ fn style_preview(ui: &mut Ui, r: Rect, style: Style) {
 }
 
 /// Para qué es cada página, en lo que cabe junto a su interruptor.
-fn page_does(p: crate::pages::PageKind) -> &'static str {
-    use crate::pages::PageKind;
+fn page_does(p: PageKind) -> &'static str {
     match p {
         PageKind::Music => t!("Controles y la letra de la canción", "Controls and the song's lyrics"),
         PageKind::Pomodoro => t!("Concentración, reloj y cronómetro", "Focus, timer and stopwatch"),
@@ -944,6 +1002,7 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let pitch = rows[1].y - top;
     // Se agarran por cualquier parte que no sea un control.
     let drag_id = |page: u8| wid_n("set.page.drag", page as u64);
+    let mut dragged = false;
     let pressed = s
         .pages
         .order
@@ -959,6 +1018,8 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     if let (Some(from), Some(m)) = (pressed, ui.input.mouse) {
         ctl.reorder.hold(s.pages.order.0[from], from, count, (m.y - top) / pitch);
     } else if released {
+        // Soltada donde estaba, es un clic: lleva a sus ajustes.
+        dragged = ctl.reorder.lifted().is_some();
         if let Some((from, to)) = ctl.reorder.drop_row() {
             s.pages.order.move_to(from, to);
         }
@@ -996,19 +1057,14 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             7 => ("set.page.agents", t!("Agentes", "Agents"), Icon::Sparkle, 0xE8663C),
             _ => ("set.page.clipboard", t!("Portapapeles", "Clipboard"), Icon::Clipboard, 0x0A84FF),
         };
-        let value = match page {
-            0 => &mut s.pages.music,
-            1 => &mut s.pages.pomodoro,
-            2 => &mut s.pages.water,
-            3 => &mut s.pages.shelf,
-            4 => &mut s.pages.todo,
-            5 => &mut s.pages.devices,
-            7 => &mut s.pages.agents,
-            _ => &mut s.pages.clipboard,
+        let Some(kind) = PageKind::ALL.get(page as usize).copied() else {
+            continue;
         };
-        let kind = crate::pages::PageKind::ALL.get(page as usize).copied();
-        let sub = kind.map(page_does);
-        let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, sub, SWITCH_W + MOVE_W, c);
+        let value = page_on(s, kind);
+        let sub = Some(page_does(kind));
+        let wide = SWITCH_W + MOVE_W + OPEN_W;
+        let slot_r = row(ui, r, Some((icon, Color::hex(color))), title, sub, wide, c);
+        let slot_r = Rect::new(slot_r.x, slot_r.y, slot_r.w - OPEN_W, slot_r.h);
         let mut v = *value;
         if let Some(n) = toggle_switch(ui, ctl, wid(key), slot_r, v) {
             v = n;
@@ -1016,6 +1072,9 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         // La última encendida no se apaga.
         if v || on > 1 {
             *value = v;
+        }
+        if leads_on(ui, ctl, r, grab.hovered && !up) || (grab.clicked && !dragged) {
+            ctl.go = Some(Section::of(kind));
         }
         for (dx, by, arrow, enabled) in [
             (0.0, -1, Icon::ChevronUp, slot > 0),
@@ -1036,10 +1095,38 @@ fn pages(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         ui,
         ctl,
         t!(
-            "Arrastre una página, o use las flechas, para cambiar el orden. Siempre queda al menos una encendida.",
-            "Drag a page, or use the arrows, to change the order. At least one page always stays on."
+            "Pulse una página para ver sus ajustes. Arrástrela, o use las flechas, para cambiar el orden. Siempre queda al menos una encendida.",
+            "Click a page for its settings. Drag it, or use the arrows, to change the order. At least one page always stays on."
         ),
     );
+    // No es una página del notch: se abre desde Tareas y desde la hora.
+    let r = p.card(ui, ctl, &[RowKind::TwoLine])[0];
+    let resp = ui.interact(wid("set.page.calendar"), r, CursorKind::Hand);
+    row(
+        ui,
+        r,
+        Some((Icon::Calendar, c.text)),
+        Section::Calendar.title(),
+        Some(t!(
+            "Sus calendarios y el aviso antes de una cita",
+            "Your calendars, and a notice before an appointment"
+        )),
+        OPEN_W,
+        c,
+    );
+    if leads_on(ui, ctl, r, resp.hovered) || resp.clicked {
+        ctl.go = Some(Section::Calendar);
+    }
+}
+
+/// La flecha de la fila `r`, que lleva a otra página; con el teclado se pulsa
+/// ella.
+fn leads_on(ui: &mut Ui, ctl: &mut Ctl, r: Rect, hovered: bool) -> bool {
+    let at = Rect::from_center(Point::new(r.right() - 22.0, r.center().y), 24.0, 24.0);
+    let (_, key) = ctl.focus(at, 4.0);
+    let ink = if hovered { ctl.c().text } else { ctl.c().text2 };
+    ui.c.icon(Icon::ChevronRight, Rect::from_center(at.center(), 14.0, 14.0), ink);
+    key == Some(CtlKey::Activate)
 }
 
 /// Lo que llega solo al Estante, y qué guarda.
@@ -1141,7 +1228,7 @@ fn grip(ui: &mut Ui, r: Rect, ink: Color) {
 fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, list: &[notchi_core::devices::Device]) {
     use notchi_core::settings::DeviceView;
     let more = [t!("Ratones, teclados, auriculares y mandos, por Bluetooth o con su propio receptor. Brimsy solo les pregunta cuánta batería les queda, y nada sale del PC. No todos lo dicen: los que callan salen sin batería. Cuando ha medido lo que gasta uno, dice también las horas que le quedan.", "Mice, keyboards, headphones and controllers, over Bluetooth or with their own receiver. Brimsy only asks how much battery they have left, and nothing leaves your PC. Not every device tells: the ones that don't are listed without a battery. Once it has measured how fast one runs down, it also says how many hours are left.")];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &more);
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 2], &more);
     let green = Color::hex(0x30D158);
     switch_row(
         ui,
@@ -1175,16 +1262,6 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
         &mut s.devices.in_bar,
     );
     ctl.enable(ui, true);
-    switch_row(
-        ui,
-        ctl,
-        rows[2],
-        "set.dev.page",
-        None,
-        t!("Página Dispositivos", "Devices page"),
-        Some(t!("Con la batería de cada uno", "Lists each one with its battery")),
-        &mut s.pages.devices,
-    );
 
     ctl.enable(ui, on && s.pages.devices);
     let title = t!("En la página Dispositivos", "On the Devices page");
@@ -1201,7 +1278,7 @@ fn devices_section(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, 
     p.note(
         ui,
         ctl,
-        t!("Un clic en un dispositivo enseña más de él; un Bluetooth de sonido se desconecta desde ahí. Con más de cuatro, las casillas se hacen filas. La batería se dibuja como la eligió en Tamaño y contenido.", "Click a device to see more of it; a Bluetooth audio one can be disconnected there. With more than four, the tiles become rows. The battery is drawn the way you chose under Size and content."),
+        t!("Un clic en un dispositivo enseña más de él; un Bluetooth de sonido se desconecta desde ahí. Con más de cuatro, las casillas se hacen filas. La batería se dibuja como la eligió en Notch cerrado.", "Click a device to see more of it; a Bluetooth audio one can be disconnected there. With more than four, the tiles become rows. The battery is drawn the way you chose under Closed notch."),
     );
 
     ctl.enable(ui, true);
@@ -1386,11 +1463,10 @@ fn notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     });
 }
 
-/// Los avisos de los programas, en lugar de los de Windows, y los recortes.
+/// Los avisos de los programas, en lugar de los de Windows.
 fn app_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let more = [t!("Los avisos de sus programas salen en el notch y no en la esquina. Para que no salgan dos veces, Brimsy calla los de Windows con su No molestar. Al apagar esto o cerrar Brimsy, Windows queda como estaba.", "Your programs' notifications come out in the notch instead of in the corner. So they don't show twice, Brimsy silences Windows with its Do not disturb. Turn this off or close Brimsy, and Windows is back as it was.")];
-    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 3], &more);
-    let snips = s.pages.clipboard && s.clip_images;
+    let rows = p.card_told_icons(ui, ctl, &[RowKind::TwoLine; 2], &more);
     switch_row(
         ui,
         ctl,
@@ -1405,11 +1481,17 @@ fn app_notices(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         &mut s.windows_notes,
     );
     note_time(ui, ctl, rows[1], s);
+}
+
+/// La foto de cada recorte de pantalla.
+fn snips(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
+    let snips = s.pages.clipboard && s.clip_images;
     ctl.enable(ui, snips);
     switch_row(
         ui,
         ctl,
-        rows[2],
+        rows[0],
         "set.snip_notice",
         Some((Icon::Scissors, Color::hex(0x30D158))),
         t!("Una foto de cada recorte", "A photo of every snip"),
@@ -2116,9 +2198,11 @@ fn music(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             "The only thing Brimsy sends over the internet: the song's title, artist, album and length, to LRCLIB."
         ),
     );
-    // Con la carátula, el título, la miniatura o el ecualizador, Brimsy mira lo
-    // que suena (D161).
-    p.header(ui, ctl, t!("Notch cerrado", "Closed notch"));
+}
+
+/// Lo que enseña el notch cerrado mientras suena algo. Con la carátula, el
+/// título, la miniatura o el ecualizador, Brimsy mira lo que suena (D161).
+fn playing(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     switch_row(
         ui,
@@ -2493,6 +2577,84 @@ mod tests {
     use crate::gfx::Gfx;
     use crate::ui::Input;
     use windows::Win32::Foundation::{HWND, RECT};
+
+    /// La ventana reducida a una sección: se dibuja, se pulsa, y se mira a
+    /// dónde lleva y qué cambió.
+    struct One {
+        gfx: Gfx,
+        input: Input,
+        hits: Vec<crate::ui::Hit>,
+        ctl: Ctl,
+        s: Settings,
+    }
+
+    impl One {
+        fn new(s: Settings) -> Self {
+            let mut gfx = Gfx::software(96.0, HWND::default()).unwrap();
+            gfx.set_surface(900, 900).unwrap();
+            let (input, hits, ctl) = (Input::default(), Vec::new(), Ctl::default());
+            Self { gfx, input, hits, ctl, s }
+        }
+
+        fn frame(&mut self, section: Section) -> Option<Section> {
+            let mut canvas = self.gfx.begin(RECT::default()).unwrap();
+            self.hits.clear();
+            let mut ui = Ui::new(&mut canvas, &mut self.input, &mut self.hits, 1.0);
+            self.ctl.begin(&notchi_core::settings_theme::LIGHT, 1.0, (900.0, 900.0));
+            let area = Rect::new(0.0, 0.0, 640.0, 900.0);
+            let (new, _) = draw(&mut ui, &mut self.ctl, area, 0.0, section, &self.s, &[], &[]);
+            self.ctl.finish(&mut ui);
+            drop(canvas);
+            self.gfx.end().unwrap();
+            self.input.end_frame();
+            self.s = new.unwrap_or_else(|| self.s.clone());
+            self.ctl.go.take()
+        }
+
+        /// Aprieta en el centro de `id`, mueve `by` hacia abajo y suelta.
+        fn press(&mut self, section: Section, id: crate::ui::WidgetId, by: f32) -> Option<Section> {
+            self.frame(section);
+            let r = self.hits.iter().find(|h| h.id == id).expect("dibujado").rect;
+            let at = Point::new(r.x + 60.0, r.center().y);
+            (self.input.mouse, self.input.down, self.input.pressed_id) = (Some(at), true, Some(id));
+            self.frame(section);
+            self.input.mouse = Some(Point::new(at.x, at.y + by));
+            self.frame(section);
+            (self.input.down, self.input.pressed_id) = (false, None);
+            self.input.released = Some((id, Point::new(at.x, at.y + by)));
+            self.input.clicked = Some((id, crate::ui::MouseButton::Left));
+            self.frame(section)
+        }
+    }
+
+    #[test]
+    fn a_page_opens_with_a_click_and_moves_with_a_drag() {
+        for page in PageKind::ALL {
+            let mut w = One::new(Settings::default());
+            let order = w.s.pages.order;
+            let id = wid_n("set.page.drag", page.index() as u64);
+            assert_eq!(w.press(Section::Pages, id, 0.0), Some(Section::of(page)));
+            assert_eq!(w.s.pages.order, order);
+            let down = if order.0[0] as usize == page.index() { 90.0 } else { -90.0 };
+            assert_eq!(w.press(Section::Pages, id, down), None, "{page:?}: arrastrarla no la abre");
+            assert_ne!(w.s.pages.order, order);
+        }
+    }
+
+    #[test]
+    fn a_page_that_is_off_says_so_and_has_a_way_back() {
+        let mut s = Settings::default();
+        s.pages.water = false;
+        let mut w = One::new(s);
+        let on = wid("set.page.turn_on");
+        w.press(Section::Water, on, 0.0);
+        assert!(w.s.pages.water);
+        w.frame(Section::Water);
+        assert!(w.hits.iter().all(|h| h.id != on), "encendida, no dice nada");
+        assert_eq!(w.press(Section::Water, wid("set.back"), 0.0), Some(Section::Pages));
+        w.frame(Section::Mascot);
+        assert!(w.hits.iter().all(|h| h.id != wid("set.back")));
+    }
 
     /// El alto de la página del aspecto con `style`, y el cristal parado por `off`.
     fn look_height(style: Style, off: Option<GlassOff>) -> f32 {

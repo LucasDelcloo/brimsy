@@ -15,7 +15,9 @@ use notchi_core::t;
 fn keys(s: Section) -> &'static [&'static str] {
     match s {
         // Sin el idioma ni el arranque con Windows: no son gustos del notch.
-        Section::General => &["hover", "hover_close", "keep_place", "lift_on_hover", "right_click", "aside"],
+        Section::General => &[],
+        Section::Opening => &["hover", "hover_close", "keep_place", "lift_on_hover", "right_click"],
+        Section::Aside => &["aside"],
         Section::Shortcuts => &["shortcuts"],
         Section::Display => &["monitor"],
         Section::Appearance => &[
@@ -28,14 +30,8 @@ fn keys(s: Section) -> &'static [&'static str] {
             "follow_rusty_skin",
             "follow_rusty_alone",
         ],
-        Section::Shape => &[
-            "scale",
-            "notch_width",
-            "minimal",
-            "closed_hidden",
-            "closed_battery",
-            "battery_style",
-        ],
+        Section::Shape => &["scale", "notch_width"],
+        Section::Closed => &["minimal", "closed_hidden", "closed_battery", "battery_style"],
         Section::Taskbar => &[
             "taskbar_row",
             "taskbar_search",
@@ -54,7 +50,8 @@ fn keys(s: Section) -> &'static [&'static str] {
         Section::Shelf => &["shelf_downloads", "shelf_hint"],
         Section::Clipboard => &["keep_clipboard", "clip_images"],
         Section::Notices => &["dnd", "dnd_holds"],
-        Section::AppNotices => &["windows_notes", "note_time", "snip_notice"],
+        Section::AppNotices => &["windows_notes", "note_time"],
+        Section::Snips => &["snip_notice"],
         Section::PcNotices => &["notices", "in_use_dot"],
         Section::NoticeSound => &["alert_sound"],
         Section::Huds => &["huds", "hide_windows_hud"],
@@ -73,7 +70,8 @@ fn keys(s: Section) -> &'static [&'static str] {
             "mascot_mood",
             "mascot_own",
         ],
-        Section::Music => &["lyrics_online", "equalizer", "video_thumb", "closed_cover", "closed_music"],
+        Section::Music => &["lyrics_online"],
+        Section::Playing => &["equalizer", "video_thumb", "closed_cover", "closed_music"],
         Section::Pomodoro => &["pomodoro"],
         Section::Water => &["water"],
         Section::Todo => &["todo"],

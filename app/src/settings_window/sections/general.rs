@@ -1,6 +1,5 @@
-//! General > Comportamiento: cómo se abre el notch, qué hacen el ratón y el
-//! teclado, y lo que es del sistema. En tres grupos con su rótulo, para que no
-//! sea una lista larga sin orden.
+//! General: lo que es del sistema y el archivo de ajustes. Y Apertura: cómo se
+//! abre y se cierra el notch, y cómo se aparta.
 
 use super::*;
 use crate::services::settings_file::{self, Step};
@@ -18,16 +17,16 @@ const ASIDE_NARROW_W: f32 = 216.0;
 const NARROW_ROW: f32 = 500.0;
 
 pub(super) fn general(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    opening(ui, ctl, p, s);
-    input(ui, ctl, p, s);
     system(ui, ctl, p, s);
     file(ui, ctl, p, s);
 }
 
-fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    p.header(ui, ctl, t!("Apertura", "Opening"));
-    let more = [t!("«Al instante» no espera, y el notch crece más deprisa. Las demás esperan un momento, para que no se abra cuando el puntero solo pasa por arriba. Con «Solo clic», el puntero no lo abre.", "Instant does not wait, and the notch grows faster. The others wait a moment, so it does not open when the pointer only passes along the top. With Click only, the pointer never opens it.")];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 4], &more);
+pub(super) fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let more = [t!("«Al instante» no espera, y el notch crece más deprisa. Las demás esperan un momento, para que no se abra cuando el puntero solo pasa por arriba. Con «Solo clic», el puntero no lo abre.", "Instant does not wait, and the notch grows faster. The others wait a moment, so it does not open when the pointer only passes along the top. With Click only, the pointer never opens it."), "", "", "",
+        // Qué hace el clic derecho sobre el notch (D135).
+        t!("Minimalista: el notch cerrado queda en una raya fina, y otro clic derecho lo devuelve. Otra pantalla: se va al monitor siguiente y se queda en él, también si le seguía; con uno solo no hace nada.", "Minimal: the closed notch becomes a thin line, and another right-click brings it back. Next display: it moves to the next monitor and stays there, also if it was following you; with only one it does nothing."),
+    ];
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 5], &more);
     let slot = row(
         ui,
         rows[0],
@@ -119,18 +118,9 @@ fn opening(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
         Some(t!("Crece un poco bajo el puntero", "Grows a little under the pointer")),
         &mut s.lift_on_hover,
     );
-}
-
-fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    p.header(ui, ctl, t!("Ratón y teclado", "Mouse and keys"));
-    // Qué hace el clic derecho sobre el notch (D135).
-    let more = [
-        t!("Minimalista: el notch cerrado queda en una raya fina, y otro clic derecho lo devuelve. Otra pantalla: se va al monitor siguiente y se queda en él, también si le seguía; con uno solo no hace nada.", "Minimal: the closed notch becomes a thin line, and another right-click brings it back. Next display: it moves to the next monitor and stays there, also if it was following you; with only one it does nothing."),
-    ];
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine], &more);
     let slot = row(
         ui,
-        rows[0],
+        rows[4],
         None,
         t!("Clic derecho", "Right-click"),
         Some(t!("Al hacerlo sobre el notch", "What it does on the notch")),
@@ -149,8 +139,6 @@ fn input(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.right_click = CLICKS[i];
     }
-    shortcuts::take_recorded(ctl, s);
-    aside(ui, ctl, p, s, "general");
 }
 
 /// Lo que hay que saber de apartar el notch, para quien despliegue su fila.
@@ -168,12 +156,11 @@ fn lock_help() -> &'static str {
     )
 }
 
-/// Apartar el notch: mientras se mantiene algo, o fijado. También sale en
-/// Atajos; `place` separa los ids de los dos sitios.
-pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings, place: &str) {
-    p.header(ui, ctl, t!("Apartarlo", "Out of the way"));
-    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 4], &[aside_help(), lock_help()]);
-    aside_hold(ui, ctl, rows[0], s, place);
+/// Apartar el notch: mientras se mantiene algo, o fijado. La tecla que lo fija
+/// está en Atajos, con las demás.
+pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
+    let rows = p.card_told(ui, ctl, &[RowKind::TwoLine; 3], &[aside_help(), lock_help()]);
+    aside_hold(ui, ctl, rows[0], s);
     let slot = row(
         ui,
         rows[1],
@@ -193,25 +180,14 @@ pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings,
         t!("Ratón: atrás", "Mouse back"),
         t!("Ratón: adelante", "Mouse forward"),
     ];
-    if let Some(i) = dropdown(ui, ctl, wid(&format!("set.aside.lock.{place}")), slot, &names, at) {
+    if let Some(i) = dropdown(ui, ctl, wid("set.aside.lock"), slot, &names, at) {
         s.aside.set_lock(LOCKS[i]);
     }
-    shortcuts::key_row(
-        ui,
-        ctl,
-        rows[2],
-        Action::Aside,
-        place,
-        None,
-        t!("Fijarlo con el teclado", "Lock it with the keyboard"),
-        Some(t!("Vale en cualquier sitio", "Works anywhere")),
-        s,
-    );
     // Sin nada que lo fije, la distancia no dice nada.
     ctl.enable(ui, s.aside.lock_button() != 0 || s.shortcuts.get(Action::Aside).is_some());
     let slot = row(
         ui,
-        rows[3],
+        rows[2],
         None,
         t!("Se aparta desde", "Moves aside from"),
         Some(t!(
@@ -228,14 +204,14 @@ pub(super) fn aside(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings,
         t!("Lejos", "Far away"),
     ];
     let at = Reach::ALL.iter().position(|r| *r == s.aside.reach).unwrap_or(2);
-    if let Some(i) = dropdown(ui, ctl, wid(&format!("set.aside.reach.{place}")), slot, &names, at) {
+    if let Some(i) = dropdown(ui, ctl, wid("set.aside.reach"), slot, &names, at) {
         s.aside.reach = Reach::ALL[i];
     }
     ctl.enable(ui, true);
 }
 
 /// Con qué se aparta mientras se mantiene pulsado: dos a la vez.
-fn aside_hold(ui: &mut Ui, ctl: &mut Ctl, r: Rect, s: &mut Settings, place: &str) {
+fn aside_hold(ui: &mut Ui, ctl: &mut Ctl, r: Rect, s: &mut Settings) {
     let narrow = r.w < NARROW_ROW;
     let labels = Trigger::ALL.map(|k| match k {
         Trigger::Off => t!("Nada", "Off"),
@@ -262,14 +238,7 @@ fn aside_hold(ui: &mut Ui, ctl: &mut Ctl, r: Rect, s: &mut Settings, place: &str
     for (x, key, second) in [(slot.x, "set.aside.first", false), (slot.right() - half, "set.aside.second", true)] {
         let now = if second { s.aside.second } else { s.aside.first };
         let at = Trigger::ALL.iter().position(|t| *t == now).unwrap_or(0);
-        if let Some(i) = dropdown(
-            ui,
-            ctl,
-            wid(&format!("{key}.{place}")),
-            Rect::new(x, slot.y, half, slot.h),
-            &labels,
-            at,
-        ) {
+        if let Some(i) = dropdown(ui, ctl, wid(key), Rect::new(x, slot.y, half, slot.h), &labels, at) {
             s.aside.set_hold(second, Trigger::ALL[i]);
         }
     }
@@ -316,7 +285,6 @@ fn file(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
 }
 
 fn system(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
-    p.header(ui, ctl, t!("Sistema", "System"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     switch_row(
         ui,
