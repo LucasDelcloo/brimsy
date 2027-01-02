@@ -5,9 +5,18 @@
 use crate::devices::DeviceKind;
 use crate::panels::Radio;
 use serde::Deserialize;
+use std::time::Duration;
 
 /// Lo que se queda a la vista el "ya está" antes de volver a la página (s).
 pub const DONE_S: f64 = 1.6;
+
+/// Lo que se queda en la lista uno que ya no se oye.
+pub const LINGER: Duration = Duration::from_secs(15);
+
+/// Si ya se fue, tras ese rato sin oírlo.
+pub fn left(quiet: Option<Duration>) -> bool {
+    quiet.is_some_and(|q| q >= LINGER)
+}
 
 /// Uno que está cerca y se puede emparejar.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -204,6 +213,12 @@ mod tests {
         ];
         let ids: Vec<String> = shown(&all, &["B".into()]).into_iter().map(|f| f.id).collect();
         assert_eq!(ids, ["buds", "pen", "lost"]);
+    }
+
+    #[test]
+    fn one_that_falls_silent_for_a_moment_keeps_its_place() {
+        assert!(!left(None) && !left(Some(Duration::from_secs(5))));
+        assert!(left(Some(LINGER)));
     }
 
     #[test]

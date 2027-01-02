@@ -16,8 +16,8 @@ use notchi_core::panels::Radio;
 use windows::core::{IInspectable, Result, HSTRING};
 use windows::Devices::Bluetooth::{BluetoothDevice, BluetoothLEDevice};
 use windows::Devices::Enumeration::{
-    DeviceInformation, DeviceInformationCustomPairing, DeviceInformationUpdate, DevicePairingKinds, DevicePairingRequestedEventArgs,
-    DevicePairingResult, DevicePairingResultStatus, DeviceWatcher, DeviceWatcherStatus,
+    DeviceInformation, DeviceInformationCustomPairing, DeviceInformationKind, DeviceInformationUpdate, DevicePairingKinds,
+    DevicePairingRequestedEventArgs, DevicePairingResult, DevicePairingResultStatus, DeviceWatcher, DeviceWatcherStatus,
 };
 use windows::Foundation::Collections::IIterable;
 use windows::Foundation::{AsyncOperationCompletedHandler, AsyncStatus, Deferral, IAsyncOperation, TypedEventHandler};
@@ -34,6 +34,9 @@ const PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_secs(2);
 /// Lo más que se espera a un dispositivo que no contesta.
 const PAIR_MOST: Duration = Duration::from_secs(60);
+
+const PKEY_CAN_PAIR: &str = "System.Devices.Aep.CanPair";
+const PKEY_IS_PAIRED: &str = "System.Devices.Aep.IsPaired";
 
 enum Msg {
     Do(Do),
@@ -129,9 +132,12 @@ impl Watch {
             Kind::Classic => BluetoothDevice::GetDeviceSelectorFromPairingState(false),
             Kind::Le => BluetoothLEDevice::GetDeviceSelectorFromPairingState(false),
         }?;
-        let props = IIterable::<HSTRING>::try_from(vec![HSTRING::from(kind.class_key())])?;
-        let w = DeviceInformation::CreateWatcherAqsFilterAndAdditionalProperties(&aqs, &props)
-            .or_else(|_| DeviceInformation::CreateWatcherAqsFilter(&aqs))?;
+        // Sin pedirle `CanPair`, el buscador dice de todos que no se pueden
+        // emparejar, aunque se pueda.
+        let props = [kind.class_key(), PKEY_CAN_PAIR, PKEY_IS_PAIRED].map(HSTRING::from).to_vec();
+        let props = IIterable::<HSTRING>::try_from(props)?;
+        let what = DeviceInformationKind::AssociationEndpoint;
+        let w = DeviceInformation::CreateWatcherWithKindAqsFilterAndAdditionalProperties(&aqs, &props, what)?;
         let t = tx.clone();
         w.Added(&TypedEventHandler::<DeviceWatcher, DeviceInformation>::new(move |_, info| {
             if let Some(info) = info.clone() {
@@ -186,6 +192,8 @@ struct Entry {
     kind: Kind,
     sighting: Sighting,
     round: u32,
+    /// Desde cuándo no se le oye.
+    quiet: Option<Instant>,
 }
 
 impl Entry {
@@ -211,6 +219,7 @@ impl Entry {
             info,
             kind,
             round,
+            quiet: None,
         })
     }
 }
@@ -272,7 +281,6 @@ impl Worker {
     }
 
     fn run(mut self, rx: Receiver<Msg>) {
-        self.paired = bt::paired();
         self.look_at_radio();
         loop {
             self.report();
@@ -329,6 +337,8 @@ impl Worker {
         self.left = self.left.saturating_sub(1);
         self.round += 1;
         self.seen = 0;
+        // Uno que se quitó de Windows con la búsqueda abierta vuelve a salir.
+        self.paired = bt::paired();
         self.busy.clear();
         for kind in Kind::ALL {
             match Watch::start(kind, self.round, &self.tx) {
@@ -349,8 +359,18 @@ impl Worker {
         self.left = 0;
     }
 
+    /// Muchos se anuncian a ratos y Windows los da por idos entre medias: se
+    /// quedan un poco, para que la lista no salte bajo el puntero.
+    fn fell_quiet(&mut self, who: impl Fn(&Entry) -> bool) {
+        let now = Instant::now();
+        for e in self.entries.iter_mut().filter(|e| who(e)) {
+            e.quiet.get_or_insert(now);
+        }
+    }
+
     fn on_time(&mut self) {
         let now = Instant::now();
+        self.entries.retain(|e| !notchi_core::nearby::left(e.quiet.map(|q| now - q)));
         if self.next.is_some_and(|t| now >= t) {
             self.search();
         }
@@ -377,12 +397,12 @@ impl Worker {
                     self.keep(info, kind);
                 }
             }
-            Msg::Gone { round, id } if round == self.round => self.entries.retain(|e| e.sighting.found.id != id),
+            Msg::Gone { round, id } if round == self.round => self.fell_quiet(|e| e.sighting.found.id == id),
             Msg::Ended { round, kind } if round == self.round && !self.busy.is_empty() => {
                 self.busy.retain(|k| *k != kind);
                 if self.busy.is_empty() {
-                    // Los que esta vuelta ya no vio se fueron.
-                    self.entries.retain(|e| e.round == round);
+                    // Los que esta vuelta ya no vio.
+                    self.fell_quiet(|e| e.round != round);
                     crate::pinfo!("nearby: {} seen, {} can be paired", self.seen, self.entries.len());
                     self.next = (self.left > 0).then(|| Instant::now() + PAUSE);
                 }

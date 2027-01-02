@@ -6879,7 +6879,9 @@ impl App {
             pinfo!("peek: {}", system_log_name(&kind));
             self.dismiss_peek();
             self.show_peek(kind, true);
-        } else if !self.st.settings.hushes(from) {
+        } else if self.st.settings.hushes(from) {
+            pinfo!("notes: one held by do not disturb");
+        } else {
             self.late_note = Some((n.clone(), clock::mono()));
         }
     }
