@@ -44,7 +44,7 @@ use notchi_core::microphone::{Dot, State};
 use notchi_core::pageslide::{is_forward, PageSlide};
 use notchi_core::pull::Pull;
 use notchi_core::seats::Guise;
-use notchi_core::settings::{needs, next_monitor, MonitorChoice, RightClick, Settings};
+use notchi_core::settings::{needs, next_monitor, MonitorChoice, RightClick, ServiceNeeds, Settings};
 use notchi_core::shelf::PathInfo;
 use notchi_core::shortcuts::Action;
 use notchi_core::stopclock::{earliest, Choice, Seen};
@@ -1825,6 +1825,7 @@ impl App {
                 match wp.0 {
                     WTS_SESSION_LOCK => {
                         self.locked = true;
+                        self.forget_tray_menu();
                         // Lo que se suelte con la sesión bloqueada no se sabrá.
                         (self.aside.key, self.aside.button) = (false, false);
                         self.aside_step();
@@ -1944,7 +1945,10 @@ impl App {
             }
             WM_QUERYENDSESSION => Some(LRESULT(1)),
             WM_ENDSESSION => {
-                self.leave_windows_alone();
+                // Con un 0, otro programa lo paró y la sesión sigue.
+                if wp.0 != 0 {
+                    self.leave_windows_alone();
+                }
                 self.save_now();
                 self.save_settings_now();
                 self.save_clips();
@@ -2284,6 +2288,7 @@ impl App {
                 | TIMER_SERVICES
                 | TIMER_ASIDE
                 | TIMER_CARRY
+                | TIMER_TRAY_MENU
                 | TIMER_DIM
                 | follow::TIMER_FOLLOW
                 | follow::TIMER_FOLLOW_NAP
@@ -2787,8 +2792,13 @@ impl App {
             AppEvent::Nearby { gen, news } => {
                 // Lo de una búsqueda que ya se cerró no cuenta.
                 if gen == self.searches || self.simulate {
+                    let held = self.st.nearby.holds();
                     self.st.nearby.take(news, clock::mono());
                     self.request_frame();
+                    if held && !self.st.nearby.holds() {
+                        // Ya no hay nada que esperar: se cierra si el ratón no está.
+                        self.let_go();
+                    }
                 }
             }
             AppEvent::DeviceGone { id, source } => {
@@ -3304,19 +3314,26 @@ impl App {
         {
             return;
         }
-        unsafe {
-            let _ = KillTimer(self.hwnd, TIMER_TRAY_MENU);
-        }
-        let had = self.tray_menu.take().is_some();
+        let had = self.forget_tray_menu();
         // Lo que cambió detrás mientras tanto, cuando el menú acabe de irse.
-        self.glass.hold(false);
         unsafe {
             SetTimer(self.hwnd, TIMER_GLASS_AGAIN, GLASS_AGAIN_MS, None);
         }
+        self.request_frame();
         if had && self.expanded && !self.hovering && self.free_to_collapse() {
             self.hover.pointer_outside(now);
             self.sync_hover_timer();
         }
+    }
+
+    /// Deja de esperar al menú de un programa; devuelve si lo había.
+    fn forget_tray_menu(&mut self) -> bool {
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_TRAY_MENU);
+        }
+        self.menu_until = 0.0;
+        self.glass.hold(false);
+        self.tray_menu.take().is_some()
     }
 
     // ------------------------------------------------------------ shelf
@@ -3373,6 +3390,11 @@ impl App {
             return;
         }
         pinfo!("shelf: a file is being dragged");
+        // Un recordatorio que se veía queda tapado: sale otra vez después. Lo
+        // demás caduca a su hora, como siempre.
+        if self.requeue_peek() {
+            self.dismiss_peek();
+        }
         self.st.carry = true;
         self.st.carry_since = clock::mono();
         self.leave_rest(RestExit::Open);
@@ -4982,6 +5004,29 @@ impl App {
         self.covered() || self.st.settings.hushes(who)
     }
 
+    /// Lo que contó un servicio que se para ya no vale: al volver, lo primero
+    /// que diga sería noticia sin serlo.
+    fn forget_stopped(&mut self, was: &ServiceNeeds, now: &ServiceNeeds) {
+        if was.airplane && !now.airplane {
+            self.airplane = None;
+        }
+        if was.keys && !now.keys {
+            (self.caps, self.num, self.lang) = (None, None, None);
+        }
+        if was.network && !now.network {
+            self.net = Default::default();
+            self.st.online = None;
+        }
+        if was.in_use && !now.in_use {
+            self.st.in_use = Default::default();
+            self.in_use_known = false;
+        }
+        if was.bell && !now.bell {
+            (self.note_ids, self.late_note) = (None, None);
+            self.early_notes.clear();
+        }
+    }
+
     /// "No molestar" desde la bandeja, la cabecera o un atajo: cerrado, el
     /// notch dice cómo queda.
     fn set_dnd(&mut self, on: bool) {
@@ -5011,13 +5056,13 @@ impl App {
             self.requeue_peek();
             self.dismiss_peek();
         }
-        self.release_pomodoro();
         self.show_next_alert();
         self.waiting_visit();
     }
 
-    /// El recordatorio que se ve volverá a salir (sin sonar otra vez).
-    fn requeue_peek(&mut self) {
+    /// El recordatorio que se ve volverá a salir (sin sonar otra vez). Devuelve
+    /// si era uno de los que vuelven.
+    fn requeue_peek(&mut self) -> bool {
         match &self.peek {
             Some(PeekKind::Water) => self.water_queue.hidden_by_auto_open(),
             Some(PeekKind::Task(id)) => self.task_alerts.requeue_front(*id),
@@ -5030,8 +5075,9 @@ impl App {
                 }
             }
             Some(PeekKind::Tour) => self.requeue_tour(),
-            _ => {}
+            _ => return false,
         }
+        true
     }
 
     /// El fin de fase, o el del temporizador suelto, que esperaba a que se
@@ -5363,6 +5409,8 @@ impl App {
             if self.text_focus {
                 self.blur_text();
             }
+            self.forget_tray_menu();
+            self.carry_over();
             self.let_go();
             if self.expanded {
                 self.collapse();
@@ -5403,7 +5451,6 @@ impl App {
                 self.raise();
             }
             pinfo!("fullscreen: notch shown");
-            self.release_pomodoro();
             self.show_next_alert();
             self.schedule_rest();
         }
@@ -6025,7 +6072,7 @@ impl App {
         if e.pomodoro_stop {
             self.st.pomodoro = notchi_core::pomodoro::Pomodoro::new(new.pomodoro.clone());
             self.st.clocks = Default::default();
-            self.timer_pending = false;
+            (self.timer_pending, self.pomodoro_pending, self.clock_told) = (false, false, false);
         } else {
             self.st.pomodoro.cfg = new.pomodoro.clone();
         }
@@ -6071,6 +6118,7 @@ impl App {
             self.toggle_aside_lock();
         }
         self.sync_windows(Some(&old));
+        self.forget_stopped(&needs(&old), &needs(&new));
         if let Some(s) = self.services.as_mut() {
             s.reconcile(&needs(&new), &self.sink);
         }

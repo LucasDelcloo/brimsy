@@ -336,7 +336,6 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
     }
     let (goal, secs) = if cu.find.open { (1.0, FIND_OPEN_S) } else { (0.0, FIND_CLOSE_S) };
     let wide = ui.glide(&mut cu.find.grow, goal, secs);
-    let to = if cu.images { 1.0 } else { 0.0 };
     // El buscador ocupa la fila entera: los dos botones le dejan sitio.
     let t = match both && wide < 1.0 {
         true => faded(ui, left_of_row(wide), |ui| {
@@ -344,7 +343,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) {
         }),
         false => 0.0,
     };
-    // Lo que entra viene del lado de su botón.
+    // Lo que entra viene del lado de su botón. Después de ellos: un clic ya
+    // cambió de lista.
+    let to = if cu.images { 1.0 } else { 0.0 };
     let here = 1.0 - (t - to).abs();
     let (outer, alpha) = (ui.c.save_transform(), ui.c.alpha());
     ui.c.translate((to * 2.0 - 1.0) * TAB_SHIFT * (1.0 - here), 0.0);

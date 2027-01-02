@@ -108,8 +108,8 @@ impl DeviceBook {
 }
 
 /// Lo que se ve de un dispositivo: cambia si cambia esto, no la hora.
-fn shown(d: &Device) -> (String, super::DeviceKind, Option<super::Battery>, super::Parts, bool) {
-    (d.name.clone(), d.kind, d.battery, d.parts, d.asleep)
+fn shown(d: &Device) -> impl PartialEq {
+    (d.name.clone(), d.kind, d.battery, d.parts, d.asleep, d.link.clone())
 }
 
 #[cfg(test)]

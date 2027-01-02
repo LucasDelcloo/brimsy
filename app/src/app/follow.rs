@@ -333,6 +333,7 @@ impl App {
             self.gfx.drop_frozen_glass();
             self.set_dpi(m.dpi);
         }
+        self.glass.moved_to(m.handle);
         if let Some(w) = &self.fullscreen_watch {
             w.set_monitor(m.handle);
         }

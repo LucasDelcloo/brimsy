@@ -154,11 +154,16 @@ fn lasts_text(d: &Device, st: &AppState) -> Option<String> {
     let h = round_hours(st.store.drain.hours_left(d)?);
     let rate = st.store.drain.per_hour(&d.id)?;
     let tenths = (rate * 10.0).round() as u32;
+    let slow = tenths == 0;
     let rate = notchi_core::i18n::decimal(rate, usize::from(tenths < 100 && !tenths.is_multiple_of(10)));
     let left = match h {
         0 => t!("Queda menos de 1 h", "Less than 1 h left").to_string(),
         h => tf!("Quedan unas {} h", "About {} h left", h),
     };
+    if slow {
+        // "0% por hora" no dice nada.
+        return Some(left);
+    }
     let rate = tf!("{} por hora", "{} per hour", notchi_core::i18n::percent(rate));
     Some(format!("{left} · {rate}"))
 }
@@ -177,6 +182,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             None if s.enabled && d.link.address.is_some() && !s.hidden.contains(&d.id.0) => gone = true,
             None => du.turn.aim(0.0, TURN_S, ui.now),
         }
+    } else if matches!(du.open, Some(Open::Nearby)) && !s.enabled {
+        du.turn.aim(0.0, TURN_S, ui.now);
     }
     let k = if ui.input.calm { du.turn.at(f64::MAX) } else { du.turn.at(ui.now) };
     if !ui.input.calm && !du.turn.done(ui.now) {
@@ -520,8 +527,12 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
     let linking = address.and_then(|a| st.panels.linking(a, ui.now));
     // Ya está como se pidió: no hay nada que esperar.
     let linking = linking.filter(|on| *on == gone);
+    if linking.is_some() {
+        // Si no llega a pasar, el botón vuelve a su hora.
+        ui.request_live_fps(4.0);
+    }
     let small = TextStyle::new(11.5).color(palette::TEXT_DIM);
-    ui.c.text(&state_text(d, gone, linking), Rect::new(x, cy + 2.0, w, 16.0), &small);
+    let state = Rect::new(x, cy + 2.0, w, 16.0);
 
     // Abajo, lo que se puede hacer; y a su izquierda, lo de cada parte.
     let bottom = area.bottom() - 28.0;
@@ -549,12 +560,20 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
         right = r.x - 6.0;
     }
     let facts = Rect::new(area.x + 34.0, bottom, right - area.x - 40.0, 28.0);
+    // Los dos auriculares y el estuche no caben junto a los botones: arriba.
+    let each = if gone { Vec::new() } else { parts(ui, &d.parts) };
+    let wide = each.last().is_some_and(|p| p.end > facts.w);
+    if wide && linking.is_none() {
+        draw_parts(ui, &each, state);
+    } else {
+        ui.c.text(&state_text(d, gone, linking), state, &small);
+    }
     if hid.hovered {
         // Que se sepa antes de pulsarlo: aquí no hay vuelta.
         let text = t!("Vuelve desde Configuración", "Bring it back in Settings");
         ui.c.text(text, facts, &small);
-    } else if !d.parts.is_empty() && !gone {
-        parts(ui, &d.parts, facts);
+    } else if !each.is_empty() && !wide {
+        draw_parts(ui, &each, facts);
     } else if let Some(text) = lasts_text(d, st).filter(|_| !gone) {
         ui.c.text(&text, facts, &small);
     } else if d.battery.is_some() {
@@ -568,24 +587,54 @@ fn detail(ui: &mut Ui, st: &mut AppState, area: Rect, d: &Device, gone: bool) ->
     back
 }
 
-/// Cada auricular y el estuche, con lo suyo.
-fn parts(ui: &mut Ui, p: &Parts, r: Rect) {
+/// Uno de los auriculares, o el estuche, y dónde acaba.
+struct Part {
+    name: &'static str,
+    level: u8,
+    x: f32,
+    value_x: f32,
+    end: f32,
+}
+
+fn part_name() -> TextStyle {
+    TextStyle::new(11.0).color(palette::TEXT_FAINT)
+}
+
+fn part_value(level: u8) -> TextStyle {
+    let ink = if level <= battery::LOW { palette::ORANGE } else { palette::TEXT };
+    TextStyle::new(12.0).weight(Weight::Semibold).tabular().color(ink)
+}
+
+/// Cada auricular y el estuche, con lo suyo, uno tras otro.
+fn parts(ui: &mut Ui, p: &Parts) -> Vec<Part> {
     let all = [
         (t!("Izq.", "L"), p.left),
         (t!("Der.", "R"), p.right),
         (t!("Estuche", "Case"), p.case),
     ];
-    let mut x = r.x;
-    for (name, level) in all.iter().filter_map(|(n, v)| Some((n, (*v)?))) {
-        let quiet = TextStyle::new(11.0).color(palette::TEXT_FAINT);
-        let nw = ui.c.measure(name, &quiet, 80.0).0;
-        ui.c.text(name, Rect::new(x, r.y, nw + 2.0, r.h), &quiet);
-        let ink = if level <= battery::LOW { palette::ORANGE } else { palette::TEXT };
-        let st = TextStyle::new(12.0).weight(Weight::Semibold).tabular().color(ink);
+    let mut x = 0.0;
+    let mut out = Vec::new();
+    for (name, level) in all.into_iter().filter_map(|(n, v)| Some((n, v?))) {
+        let value_x = x + ui.c.measure(name, &part_name(), 80.0).0 + 4.0;
         let text = notchi_core::i18n::percent(level);
-        let tw = ui.c.measure(&text, &st, 60.0).0;
-        ui.c.text(&text, Rect::new(x + nw + 4.0, r.y, tw + 2.0, r.h), &st);
-        x += nw + tw + 16.0;
+        let end = value_x + ui.c.measure(&text, &part_value(level), 60.0).0 + 2.0;
+        out.push(Part {
+            name,
+            level,
+            x,
+            value_x,
+            end,
+        });
+        x = end + 10.0;
+    }
+    out
+}
+
+fn draw_parts(ui: &mut Ui, all: &[Part], r: Rect) {
+    for p in all {
+        ui.c.text(p.name, Rect::new(r.x + p.x, r.y, p.value_x - p.x - 2.0, r.h), &part_name());
+        let value = Rect::new(r.x + p.value_x, r.y, p.end - p.value_x, r.h);
+        ui.c.text(&notchi_core::i18n::percent(p.level), value, &part_value(p.level));
     }
 }
 

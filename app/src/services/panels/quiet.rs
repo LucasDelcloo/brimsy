@@ -102,7 +102,9 @@ fn forget() {
 }
 
 fn hush() {
-    let (before, needed) = notchi_core::quiet::hold(note(), profile());
+    let noted = note();
+    let known = noted.is_some();
+    let (before, needed) = notchi_core::quiet::hold(noted, profile());
     // Primero el apunte: si se cae justo después, sabe qué devolver.
     if let Err(e) = std::fs::write(crate::paths::quiet_note_path(), before.word()) {
         crate::pwarn!("notes: how Windows' do not disturb was is not written down ({e}); left as it is");
@@ -116,7 +118,10 @@ fn hush() {
         Ok(()) => crate::pinfo!("notes: Windows' own banners held back"),
         Err(e) => {
             crate::pwarn!("notes: Windows' do not disturb did not change ({e})");
-            forget();
+            // Uno de antes sigue valiendo: dice cómo lo tenía el usuario.
+            if !known {
+                forget();
+            }
         }
     }
 }

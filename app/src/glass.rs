@@ -894,9 +894,7 @@ impl Glass {
             }
             self.rect = rect;
         }
-        if self.gave_up.on.is_some_and(|m| m != monitor) {
-            self.gave_up = GaveUp::default();
-        }
+        self.moved_to(monitor);
         if self.copy.is_some() || self.off().is_some() {
             return;
         }
@@ -973,6 +971,14 @@ impl Glass {
         if self.excluded {
             window::exclude_from_capture(hwnd, false);
             self.excluded = false;
+        }
+    }
+
+    /// El notch está en esa pantalla: lo que no se pudo en otra ya no cuenta.
+    /// También rendido, que entonces nadie llama a `sync` para probar.
+    pub fn moved_to(&mut self, monitor: isize) {
+        if self.gave_up.on.is_some_and(|m| m != monitor) {
+            self.gave_up = GaveUp::default();
         }
     }
 
@@ -1258,6 +1264,16 @@ mod tests {
         }
         g.stop(HWND::default(), &mut gfx);
         assert!(g.can_run(), "elegido otra vez, prueba otra vez");
+    }
+
+    #[test]
+    fn a_screen_it_could_not_copy_says_nothing_of_the_next() {
+        let mut g = Glass::new(false);
+        g.gave_up = GaveUp::because(GlassOff::Rotated, Some(1), Instant::now());
+        g.moved_to(1);
+        assert!(!g.can_run());
+        g.moved_to(2);
+        assert!(g.can_run());
     }
 
     #[test]

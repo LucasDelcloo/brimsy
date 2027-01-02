@@ -25,6 +25,14 @@ What changed for the people who use Brimsy. The newest version is on top.
 - *Do not disturb* also holds back the notifications Windows shows in the corner, and their sound, when the notch doesn't show your apps' notifications. They came through as if it were off. Windows goes back to how it was when you turn it off.
 - Headphones that just connected show their battery on the Devices page within seconds. They could stay without one until you opened the notch again.
 - Going from the copied images to another page no longer flashes the empty list of texts.
+- A double click on a background program's icon now reaches it. Some programs only open that way.
+- A reminder that was showing when you started dragging a file comes back afterwards.
+- When another program stops Windows from shutting down, Brimsy goes on holding back Windows' volume bar and notifications. It gave them back until the next start.
+- After choosing a shortcut in Settings, the keyboard could stop working in that window if you let go of the keys quickly.
+- Turning a notice off and on again no longer shows an old change as if it were new, such as airplane mode.
+- Battery levels of both earbuds and the case no longer run under the buttons on the Devices page.
+- When a network asks you to sign in while Windows' location is off, the two buttons no longer lie on top of each other.
+- A list that is open in Settings closes when you scroll or press Tab.
 - French says *l'encoche* everywhere. Some texts still said *le notch*.
 
 ## 0.11.3

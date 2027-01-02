@@ -118,6 +118,9 @@ pub fn write_report(to: &Path, xml: bool) -> io::Result<()> {
 /// Lee el informe y no lo deja en el disco: lleva el nombre del PC y cuándo se
 /// usó.
 pub fn past() -> io::Result<Past> {
+    // El panel que se cierra puede estar aún con el suyo: es el mismo archivo.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
     let file = crate::paths::cache_dir().join("battery-report.xml");
     let read = write_report(&file, true).and_then(|()| std::fs::read(&file));
     let _ = std::fs::remove_file(&file);

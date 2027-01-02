@@ -902,6 +902,11 @@ impl SettingsWindow {
                 }
             }
         }
+        // Se pueden soltar antes de que la pintura recoja el atajo: después ya no
+        // llegaría ninguna que lo diera por soltado.
+        if matches!(msg, WM_KEYUP | WM_SYSKEYUP) && self.ctl.record.as_ref().is_some_and(|r| r.done.is_some()) {
+            self.settling = held != 0;
+        }
         self.invalidate();
         true
     }
@@ -1005,6 +1010,7 @@ impl SettingsWindow {
                 let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
                 if !shift && self.ctl.focus.is_none() && self.first < self.ctl.count {
                     // Se entra por la sección que se ve, no por lo alto.
+                    self.ctl.close_menu();
                     self.ctl.focus = Some(self.first);
                 } else {
                     self.ctl.move_focus(shift);
@@ -1133,6 +1139,7 @@ impl SettingsWindow {
                 let wheel = ui.wheel_in(panel);
                 let mut scrolled = wheel != 0.0;
                 if scrolled {
+                    self.ctl.close_menu();
                     self.scroll = clamp_scroll(self.scroll - wheel * WHEEL_STEP, self.content_h, view);
                     self.going = None;
                 }
@@ -1182,7 +1189,9 @@ impl SettingsWindow {
                 ui.input.mouse = mouse;
                 // Camino de otra página, la marca espera a que se dibuje esa.
                 if go.is_none() {
+                    ui.c.clip(Rect::new(panel.x, panel.y, panel.w, end));
                     self.search.draw_lit(&mut ui, c, |s| top_of(s).map(|top| scroll - top));
+                    ui.c.unclip();
                 }
                 let in_page = self.ctl.drawn();
                 if let Some(g) = &mut self.guide {

@@ -516,7 +516,9 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     windows_page(ui, st, area, t!("Ajustes de red", "Network settings"), Uri::Network);
     let mut left = foot.x;
-    if n.hidden {
+    let portal = n.portal(st.online.map(|(on, _)| on));
+    // Sin sitio para los dos, antes entrar en la red.
+    if n.hidden && portal.is_none() {
         let label = t!("Activar la ubicación", "Turn on location");
         let r = Rect::new(left, foot.y, ui.pill_width(label, false, true), PILL);
         if ui.pill(wid("panel.location"), r, label, None, PillStyle::Neutral).clicked {
@@ -537,7 +539,7 @@ fn network(ui: &mut Ui, st: &mut AppState, area: Rect) {
             ui.request_live_fps(8.0);
         }
     }
-    if let Some(portal) = n.portal(st.online.map(|(on, _)| on)) {
+    if let Some(portal) = portal {
         let label = match portal {
             Portal::Asked => t!("Entrar en la red", "Sign in to the network"),
             Portal::Maybe => t!("Abrir la página de acceso", "Open sign-in page"),

@@ -913,16 +913,28 @@ fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     // Como se ven ahora mismo: se entiende mejor que explicado.
     let now = crate::clock::local_now();
-    switch_row(
+    let sample = crate::winfmt::time_short(&now, s.time_format);
+    let slot = row(
+        ui,
+        rows[0],
+        None,
+        t!("Formato de hora", "Time format"),
+        Some(&sample),
+        SEGMENTED_W,
+        ctl.c(),
+    );
+    const FORMATS: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
+    let at = FORMATS.iter().position(|f| *f == s.time_format).unwrap_or(0);
+    if let Some(i) = segmented(
         ui,
         ctl,
-        rows[2],
-        "set.clock_date",
-        None,
-        t!("Fecha en el notch cerrado", "Date on the closed notch"),
-        Some(t!("Junto a la hora", "Next to the time")),
-        &mut s.clock_date,
-    );
+        wid("set.time_format"),
+        slot,
+        &[t!("Como Windows", "Like Windows"), "24 h", "12 h"],
+        at,
+    ) {
+        s.time_format = FORMATS[i];
+    }
     let sample = crate::winfmt::date_long(&now, s.date_format);
     let slot = row(
         ui,
@@ -950,28 +962,16 @@ fn clock(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     ) {
         s.date_format = DATES[i];
     }
-    let sample = crate::winfmt::time_short(&now, s.time_format);
-    let slot = row(
-        ui,
-        rows[0],
-        None,
-        t!("Formato de hora", "Time format"),
-        Some(&sample),
-        SEGMENTED_W,
-        ctl.c(),
-    );
-    const FORMATS: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
-    let at = FORMATS.iter().position(|f| *f == s.time_format).unwrap_or(0);
-    if let Some(i) = segmented(
+    switch_row(
         ui,
         ctl,
-        wid("set.time_format"),
-        slot,
-        &[t!("Como Windows", "Like Windows"), "24 h", "12 h"],
-        at,
-    ) {
-        s.time_format = FORMATS[i];
-    }
+        rows[2],
+        "set.clock_date",
+        None,
+        t!("Fecha en el notch cerrado", "Date on the closed notch"),
+        Some(t!("Junto a la hora", "Next to the time")),
+        &mut s.clock_date,
+    );
 }
 
 /// Cuándo desaparece el notch: lo decide el usuario, con cualquier estilo
@@ -1229,23 +1229,6 @@ fn shelf(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
     switch_row(
         ui,
         ctl,
-        rows[1],
-        "set.shelf.hint",
-        Some((Icon::Folder, Color::hex(0x0A84FF))),
-        t!("Enseñar dónde soltar", "Show where to drop"),
-        Some(if s.pages.shelf {
-            t!(
-                "El notch sale cuando arrastra un archivo",
-                "The notch comes out when you drag a file"
-            )
-        } else {
-            t!("Su página está apagada", "Its page is off")
-        }),
-        &mut s.shelf_hint,
-    );
-    switch_row(
-        ui,
-        ctl,
         rows[0],
         "set.shelf.downloads",
         Some((Icon::Tray, Color::hex(0xFF9F0A))),
@@ -1259,6 +1242,23 @@ fn shelf(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings) {
             t!("Su página está apagada", "Its page is off")
         }),
         &mut s.shelf_downloads,
+    );
+    switch_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.shelf.hint",
+        Some((Icon::Folder, Color::hex(0x0A84FF))),
+        t!("Enseñar dónde soltar", "Show where to drop"),
+        Some(if s.pages.shelf {
+            t!(
+                "El notch sale cuando arrastra un archivo",
+                "The notch comes out when you drag a file"
+            )
+        } else {
+            t!("Su página está apagada", "Its page is off")
+        }),
+        &mut s.shelf_hint,
     );
     ctl.enable(ui, true);
     p.note(
