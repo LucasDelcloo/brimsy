@@ -4,18 +4,6 @@ Where Brimsy is going. This is a direction, not a promise: there are no dates, a
 
 What is already done is in the [changelog](CHANGELOG.md).
 
-## Next release
-
-- **Devices.** Mice, keyboards and controllers without a battery reading show up too. Sleeping devices say so, and you see about how long a battery still lasts.
-- **Do not disturb.** The end of a Pomodoro phase or a timer comes through, without a sound.
-- **Glass.** When your PC can't show it, Settings says why.
-
-## 0.12: easier to set up
-
-- **Simpler Settings.** Fewer entries, and each setting in one place ([#18](https://github.com/LucasDelcloo/brimsy/issues/18)).
-- **One place for the closed notch.** Choose there what it shows.
-- **Add a device.** A quiet card on the Devices page looks for Bluetooth devices nearby and pairs them, without leaving the notch.
-
 ## Being looked at
 
 Good ideas that still need testing or a decision. Being on this list does not mean they will be added.

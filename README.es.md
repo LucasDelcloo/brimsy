@@ -101,7 +101,7 @@ Está apagada hasta que la encienda, en la visita o en Configuración → Barra 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/readme/settings-dark-es.webp">
-<img src=".github/readme/settings-light-es.webp" width="760" alt="Configuración, Aspecto: los cinco estilos y sus combinaciones, con todos los grupos de ajustes a la izquierda">
+<img src=".github/readme/settings-light-es.webp" width="760" alt="Configuración, Mascota: las diez mascotas, su color y su nombre, con todos los grupos de ajustes a la izquierda">
 </picture>
 </p>
 

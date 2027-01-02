@@ -12,7 +12,7 @@ use notchi_core::mascot::Pose;
 /// La versión de la que habla esta página. Una prueba falla si se sube la del
 /// programa sin repasarla.
 #[cfg(test)]
-const FOR: &str = "0.11.3";
+const FOR: &str = "0.12.0";
 
 /// Una de las casillas.
 struct Tile {
@@ -35,51 +35,81 @@ type To = (Section, Option<Text>);
 
 const TILES: [Tile; 4] = [
     Tile {
-        icon: Icon::Music,
-        tint: palette::GREEN,
-        title: Text::new("Su canción en el notch cerrado", "Your song in the closed notch"),
-        sub: Text::new(
-            "La carátula, el título y el artista mientras suena, con sus ayudantes de IA al lado.",
-            "The cover, the title and the artist while it plays, with your AI helpers beside it.",
-        ),
-        to: (Section::Playing, Some(Text::new("Canción", "Song"))),
-    },
-    Tile {
-        icon: Icon::Face,
-        tint: palette::ORANGE,
-        title: Text::new("Su mascota lo representa", "Your mascot acts it out"),
-        sub: Text::new(
-            "Un mando, un regalo, un antifaz o un café, según lo que pase. Y hay seis mascotas nuevas.",
-            "A controller, a present, a sleep mask or a coffee, whatever happens. And six new mascots.",
-        ),
-        to: (Section::Visits, Some(Text::new("Carácter", "Character"))),
-    },
-    Tile {
-        icon: Icon::Windows,
+        icon: Icon::Bluetooth,
         tint: palette::BLUE,
-        title: Text::new("Su barra de tareas en el notch", "Your taskbar in the notch"),
+        title: Text::new("Añada un dispositivo desde el notch", "Add a device from the notch"),
         sub: Text::new(
-            "Wi-Fi, sonido, batería y calendario, a un gesto de distancia.",
-            "Wi-Fi, sound, battery and calendar, one swipe away.",
+            "Unos auriculares, un ratón o un teclado: búsquelo y emparéjelo en la página Dispositivos.",
+            "Headphones, a mouse or a keyboard: find and pair it on the Devices page.",
         ),
-        to: (
-            Section::Taskbar,
-            Some(Text::new("Barra de tareas en el notch", "Taskbar in the notch")),
-        ),
+        to: (Section::Devices, None),
     },
     Tile {
-        icon: Icon::Sparkle,
+        icon: Icon::Sliders,
         tint: palette::PURPLE,
-        title: Text::new("Directo a su ayudante de IA", "Straight to your AI helper"),
+        title: Text::new("Una configuración más sencilla", "Simpler Settings"),
         sub: Text::new(
-            "Haga clic en su mascota mientras trabaja y se abre su ventana.",
-            "Click its mascot while it works, and its window opens.",
+            "Todo tiene su sitio, y cada apartado enseña lo que lleva dentro. Sus ajustes siguen igual.",
+            "Everything has its place, and each entry shows what is in it. Yours stay as they are.",
         ),
-        to: (Section::Agents, None),
+        to: (Section::Pages, None),
+    },
+    Tile {
+        icon: Icon::Battery,
+        tint: palette::GREEN,
+        title: Text::new("Cuántas horas le quedan", "How many hours are left"),
+        sub: Text::new(
+            "Brimsy mide lo que gastan sus dispositivos y dice cuánto aguantan aún.",
+            "Brimsy measures how fast your devices run down, and says how long they still last.",
+        ),
+        to: (Section::Devices, None),
+    },
+    Tile {
+        icon: Icon::Moon,
+        tint: palette::ORANGE,
+        title: Text::new("No molestar, pero bien", "A better Do not disturb"),
+        sub: Text::new(
+            "Los avisos de Windows también callan, y el final de un Pomodoro sí le llega, sin sonido.",
+            "Windows' own notifications stay away too, and the end of a Pomodoro still reaches you, silently.",
+        ),
+        to: (Section::Notices, None),
     },
 ];
 
 const NEW: &[Item] = &[
+    Item {
+        icon: Icon::Devices,
+        text: Text::new("Avisos solo de dispositivos Bluetooth", "Notices for Bluetooth devices only"),
+        to: Some((Section::PcNotices, Some(Text::new("Dispositivos", "Devices")))),
+    },
+    Item {
+        icon: Icon::MoonFill,
+        text: Text::new("Un dispositivo dormido lo dice", "A device that sleeps says so"),
+        to: Some((Section::Devices, None)),
+    },
+    Item {
+        icon: Icon::Music,
+        text: Text::new("Su canción en el notch cerrado", "Your song in the closed notch"),
+        to: Some((Section::Playing, Some(Text::new("Canción", "Song")))),
+    },
+    Item {
+        icon: Icon::Face,
+        text: Text::new("Su mascota lo representa", "Your mascot acts it out"),
+        to: Some((Section::Visits, Some(Text::new("Carácter", "Character")))),
+    },
+    Item {
+        icon: Icon::Windows,
+        text: Text::new("Su barra de tareas en el notch", "Your taskbar in the notch"),
+        to: Some((
+            Section::Taskbar,
+            Some(Text::new("Barra de tareas en el notch", "Taskbar in the notch")),
+        )),
+    },
+    Item {
+        icon: Icon::Sparkle,
+        text: Text::new("Directo a su ayudante de IA", "Straight to your AI helper"),
+        to: Some((Section::Agents, None)),
+    },
     Item {
         icon: Icon::Folder,
         text: Text::new(
@@ -117,11 +147,6 @@ const NEW: &[Item] = &[
         to: Some((Section::Visits, Some(Text::new("Carácter", "Character")))),
     },
     Item {
-        icon: Icon::Timer,
-        text: Text::new("Temporizador y cronómetro", "Timer and stopwatch"),
-        to: Some((Section::Pomodoro, None)),
-    },
-    Item {
         icon: Icon::Search,
         text: Text::new("Busque en lo que ha copiado", "Search in what you copied"),
         to: Some((Section::Clipboard, None)),
@@ -133,11 +158,6 @@ const NEW: &[Item] = &[
             Section::AppNotices,
             Some(Text::new("Una foto de cada recorte", "A photo of every snip")),
         )),
-    },
-    Item {
-        icon: Icon::MicOff,
-        text: Text::new("Silencie el micrófono con una tecla", "Mute the microphone with a key"),
-        to: Some((Section::Shortcuts, Some(Text::new("Silenciar micrófono", "Mute microphone")))),
     },
     Item {
         icon: Icon::Monitor,
@@ -163,16 +183,6 @@ const NEW: &[Item] = &[
         to: Some((Section::AgentNotices, Some(Text::new("Avisar si está casi lleno", "Nearly full")))),
     },
     Item {
-        icon: Icon::Zip,
-        text: Text::new("Haga un zip con archivos del estante", "Zip files on the Shelf"),
-        to: Some((Section::Shelf, None)),
-    },
-    Item {
-        icon: Icon::Next,
-        text: Text::new("Cambie de un reproductor a otro", "Switch between players"),
-        to: Some((Section::Music, None)),
-    },
-    Item {
         icon: Icon::Terminal,
         text: Text::new("Sus herramientas dicen cuánto llevan", "Your own tools show how far they are"),
         to: Some((Section::Agents, Some(Text::new("Sus herramientas", "Your own tools")))),
@@ -191,14 +201,33 @@ const NEW: &[Item] = &[
 
 const CHANGED: &[Item] = &[
     Item {
+        icon: Icon::Volume,
+        text: Text::new(
+            "El panel de sonido enseña solo lo que usa",
+            "The sound panel shows only what you use",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Eye,
+        text: Text::new(
+            "Recién instalado, una sola barra de volumen",
+            "New installs show one volume bar, not two",
+        ),
+        to: Some((
+            Section::Huds,
+            Some(Text::new("Quitar la barra de volumen de Windows", "Hide Windows' volume bar")),
+        )),
+    },
+    Item {
+        icon: Icon::Info,
+        text: Text::new("La ayuda, con su propio icono en cada fila", "Help has an icon on every row"),
+        to: Some((Section::Help, None)),
+    },
+    Item {
         icon: Icon::Tray,
         text: Text::new("Las descargas van al estante de serie", "New installs put downloads on the Shelf"),
         to: Some((Section::Shelf, Some(Text::new("Descargas en el estante", "Downloads on the shelf")))),
-    },
-    Item {
-        icon: Icon::Bell,
-        text: Text::new("Los avisos, en apartados propios", "Notifications have parts of their own"),
-        to: Some((Section::Notices, None)),
     },
     Item {
         icon: Icon::Timer,
@@ -213,6 +242,27 @@ const CHANGED: &[Item] = &[
 ];
 
 const FIXED: &[Item] = &[
+    Item {
+        icon: Icon::Headphones,
+        text: Text::new(
+            "La batería de sus auriculares sale enseguida",
+            "Your headphones show their battery right away",
+        ),
+        to: None,
+    },
+    Item {
+        icon: Icon::Sparkle,
+        text: Text::new(
+            "Configuración dice por qué no va el cristal",
+            "Settings says why the glass can't work",
+        ),
+        to: Some((Section::Appearance, None)),
+    },
+    Item {
+        icon: Icon::Scissors,
+        text: Text::new("La visita sigue justo después de un recorte", "The tour goes on right after a snip"),
+        to: None,
+    },
     Item {
         icon: Icon::Wifi,
         text: Text::new(
@@ -229,14 +279,6 @@ const FIXED: &[Item] = &[
     Item {
         icon: Icon::Sparkle,
         text: Text::new("Los iconos de las apps se ven nítidos", "The icons of apps are sharp"),
-        to: None,
-    },
-    Item {
-        icon: Icon::Music,
-        text: Text::new(
-            "Con dos reproductores, sale el que empezó último",
-            "With two players open, the latest one shows",
-        ),
         to: None,
     },
     Item {
@@ -261,11 +303,6 @@ const FIXED: &[Item] = &[
             "Una herramienta que acabó ya no parece ocupada",
             "A tool that is done no longer looks busy",
         ),
-        to: None,
-    },
-    Item {
-        icon: Icon::Calendar,
-        text: Text::new("Una cita en dos calendarios sale una vez", "An event in two calendars shows once"),
         to: None,
     },
 ];
@@ -324,8 +361,8 @@ fn head(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
     let version = format!("Brimsy {}", env!("CARGO_PKG_VERSION"));
     ui.c.text(&version, Rect::new(x, r.center().y - 24.0, w, 26.0), &title);
     let sub = t!(
-        "Lo nuevo de 0.10 y 0.11, lo principal primero. Un clic lleva a su ajuste.",
-        "What 0.10 and 0.11 brought, the main things first. A click takes you to the setting."
+        "Lo nuevo de 0.10 a 0.12, lo principal primero. Un clic lleva a su ajuste.",
+        "What 0.10 to 0.12 brought, the main things first. A click takes you to the setting."
     );
     let st = TextStyle::new(12.0).color(c.text2).wrap().top();
     ui.c.text(sub, Rect::new(x, r.center().y + 4.0, w, 34.0), &st);

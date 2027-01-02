@@ -2,19 +2,18 @@
 
 What changed for the people who use Brimsy. The newest version is on top.
 
-## Unreleased
+## 0.12.0
 
 ### New
 - The Devices page can look for Bluetooth devices. *Add* at the end of the page lists what is in pairing mode near you, and a click pairs it, with the code if the device asks for one. It only searches while that list is open.
 - The Devices page also shows mice, keyboards, headphones and controllers that don't tell their battery, such as a wired one, with how they are connected. They come after the others, and stay out of the top of the notch and the battery panel.
 - A device that sleeps says so on that page, with a moon next to its last known battery.
 - Once Brimsy has measured how fast a device runs down, the page says about how many hours of use are left. Click the device to see how much it uses per hour.
-
 - The notice for a device that connects has a *Bluetooth only* choice, next to *All* and *Audio only*. It leaves out what comes in through a receiver of its own.
 
 ### Changed
 - *Help* under *About* has an icon on every row, and the whole row opens it. New there are the website, an idea form and the release notes, and the problem form already has your version and Windows filled in.
-- Settings is simpler to find your way in. *Closed notch*, *Mascot* and *Taskbar* have an entry of their own in the list on the left, and every entry shows what is in it once you open it. *Pages* has a *Settings* button behind each page that takes you down to its settings. What you might look for in two places is in both, such as the key that locks the notch aside, or has a link to where it is. No setting is gone, and yours stay as they are.
+- Settings is simpler to find your way in. *Closed notch*, *Mascot* and *Taskbar* have an entry of their own in the list on the left, and every entry shows what is in it once you open it. *Pages* has a *Settings* button behind each page that takes you down to its settings. What you might look for in two places is in both, such as the key that locks the notch aside, or has a link to where it is. No setting is gone, and yours stay as they are. Thanks to [keks-maker](https://github.com/keks-maker), whose design in [#18](https://github.com/LucasDelcloo/brimsy/issues/18) and [#19](https://github.com/LucasDelcloo/brimsy/pull/19) got this going.
 - The sound panel shows only the speaker or headphones you use, like it does for the microphone. A click on it shows the others below it.
 - *Do not disturb* lets the end of a Pomodoro phase or a timer through, without a sound. It waited until you turned *Do not disturb* off. *Pomodoro and timer* in its list holds it back again.
 - On a new install, Windows' own volume and brightness bar stays away from the start, so you no longer see two. If you already use Brimsy, your choice stays as it is: *Hide Windows' volume bar*, under *Volume and keys* in Settings.
@@ -24,6 +23,9 @@ What changed for the people who use Brimsy. The newest version is on top.
 - When *Frosted* or *Liquid* can't work on a PC, the notch looks like *Smoked* and the settings of the glass change nothing. Settings now says so under the styles, with the reason.
 - On such a PC Brimsy tried the glass again with every frame, and filled its log with it. It now tries once, and the log tells which error Windows gave.
 - *Do not disturb* also holds back the notifications Windows shows in the corner, and their sound, when the notch doesn't show your apps' notifications. They came through as if it were off. Windows goes back to how it was when you turn it off.
+- Headphones that just connected show their battery on the Devices page within seconds. They could stay without one until you opened the notch again.
+- Going from the copied images to another page no longer flashes the empty list of texts.
+- French says *l'encoche* everywhere. Some texts still said *le notch*.
 
 ## 0.11.3
 

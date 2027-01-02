@@ -101,7 +101,7 @@ It is off until you turn it on, in the tour or in Settings → Taskbar.
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/readme/settings-dark-en.webp">
-<img src=".github/readme/settings-light-en.webp" width="760" alt="Settings, Look: the five styles and their presets, with every group of settings on the left">
+<img src=".github/readme/settings-light-en.webp" width="760" alt="Settings, Mascot: the ten mascots, their color and name, with every group of settings on the left">
 </picture>
 </p>
 
