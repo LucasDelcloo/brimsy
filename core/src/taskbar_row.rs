@@ -5,6 +5,7 @@
 
 use crate::geom::Rect;
 use crate::settings::{Settings, TopBar};
+use crate::tray_icons::Click;
 
 /// Lo que la fila cambia en el PC, aparte de verse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,8 +166,13 @@ pub const ROW_TELL: &str = "row tell\n";
 
 pub const TRAY_TELL: &str = "tray tell\n";
 
-pub fn tray_click(key: u64, right: bool) -> String {
-    format!("tray click {} {key}\n", if right { "right" } else { "left" })
+pub fn tray_click(key: u64, click: Click) -> String {
+    let how = match click {
+        Click::Left => "left",
+        Click::Double => "double",
+        Click::Right => "right",
+    };
+    format!("tray click {how} {key}\n")
 }
 
 /// Que la tecla de Windows abra aquí el Inicio, y no el del dock, o que vuelva.
@@ -333,7 +339,8 @@ mod tests {
             (start_away(Some(7)), start_away(None)),
             ("start away 7\n".into(), "start back\n".into())
         );
-        assert_eq!(tray_click(9, true), "tray click right 9\n");
+        assert_eq!(tray_click(9, Click::Right), "tray click right 9\n");
+        assert_eq!(tray_click(9, Click::Double), "tray click double 9\n");
     }
 
     #[test]

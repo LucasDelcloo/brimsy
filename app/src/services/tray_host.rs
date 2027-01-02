@@ -76,11 +76,10 @@ fn lives(window: u32, pid: u32) -> bool {
     pid != 0 && owner(hwnd(window)) == Some(pid)
 }
 
-/// Le dice a su programa que se pulsó su icono. Dos clics seguidos en el mismo
-/// son un doble clic.
-pub fn click(key: u64, right: bool) -> Result<(), String> {
+/// Dos clics seguidos en el mismo icono son un doble clic.
+pub fn kind(key: u64, right: bool) -> Click {
     static LAST: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
-    let click = if right {
+    if right {
         Click::Right
     } else {
         let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
@@ -94,7 +93,11 @@ pub fn click(key: u64, right: bool) -> Result<(), String> {
         } else {
             Click::Left
         }
-    };
+    }
+}
+
+/// Le dice a su programa que se pulsó su icono.
+pub fn click(key: u64, click: Click) -> Result<(), String> {
     let mut at = POINT::default();
     let _ = unsafe { GetCursorPos(&mut at) };
     let press = heard().as_ref().and_then(|h| h.icons.press(key, click, (at.x, at.y)));
@@ -830,11 +833,11 @@ $t.Start()
         unsafe { GetWindowRect(first, &mut r) }.unwrap();
         assert_eq!((r.left, r.top, r.right, r.bottom), (40, 50, 640, 98));
 
-        click(icon.key, false).unwrap();
+        click(icon.key, kind(icon.key, false)).unwrap();
         until("a click", || said("click Left") == 1);
-        click(icon.key, false).unwrap();
+        click(icon.key, kind(icon.key, false)).unwrap();
         until("a double click", || said("double Left") == 1);
-        click(icon.key, true).unwrap();
+        click(icon.key, kind(icon.key, true)).unwrap();
         until("a right click", || said("click Right") == 1);
 
         std::fs::write(dir.join("out.txt.tip"), "").unwrap();
@@ -898,7 +901,7 @@ $t.Start()
                     let now = || from.elapsed().as_secs_f64();
                     let mut menu = Watch::start(now(), kind != "flyout");
                     assert_eq!(menu.look(now()), Now::Waiting, "{kind}");
-                    click(key, kind != "flyout").unwrap();
+                    click(key, super::kind(key, kind != "flyout")).unwrap();
                     until("its menu", || match menu.look(now()) {
                         Now::Over => panic!("{kind}: no menu"),
                         n => n == Now::Open,

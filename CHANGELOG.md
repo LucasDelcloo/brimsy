@@ -26,6 +26,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - Headphones that just connected show their battery on the Devices page within seconds. They could stay without one until you opened the notch again.
 - Going from the copied images to another page no longer flashes the empty list of texts.
 - A double click on a background program's icon now reaches it. Some programs only open that way.
+- A click on Brimsy's own icon in that list opens Settings. It only closed the notch.
 - A reminder that was showing when you started dragging a file comes back afterwards.
 - When another program stops Windows from shutting down, Brimsy goes on holding back Windows' volume bar and notifications. It gave them back until the next start.
 - After choosing a shortcut in Settings, the keyboard could stop working in that window if you let go of the keys quickly.

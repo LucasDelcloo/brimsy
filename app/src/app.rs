@@ -704,6 +704,8 @@ pub struct App {
     start_told: Option<u32>,
     /// Hasta cuándo no se pone delante: un programa de fondo abre su menú.
     menu_until: f64,
+    /// Hasta cuándo un clic en el icono de Brimsy viene de la lista del notch.
+    icon_pressed_until: f64,
     /// El menú que abrió con el botón derecho, mientras se ve.
     tray_menu: Option<services::tray_menu::Watch>,
     /// Entre los dos contenidos que se funden, la fila se queda quieta.
@@ -921,6 +923,7 @@ impl App {
             sides_told: None,
             start_told: None,
             menu_until: 0.0,
+            icon_pressed_until: 0.0,
             tray_menu: None,
             row_stays: false,
             brightness: None,
@@ -1800,7 +1803,12 @@ impl App {
                 let ev = (lp.0 & 0xffff) as u32;
                 match ev {
                     WM_LBUTTONUP => {
-                        if self.expanded {
+                        if clock::mono() < self.icon_pressed_until {
+                            // Se pulsó desde la lista del propio notch: abrirlo
+                            // o cerrarlo no le diría nada a nadie.
+                            self.collapse();
+                            self.open_settings();
+                        } else if self.expanded {
                             self.collapse();
                         } else {
                             self.expand();
@@ -7483,6 +7491,7 @@ impl App {
                     if let notchi_core::panels::Do::Tray(_, right) = what {
                         let now = clock::mono();
                         self.menu_until = now + 1.0;
+                        self.icon_pressed_until = if right { 0.0 } else { now + 1.0 };
                         self.tray_menu = Some(services::tray_menu::Watch::start(now, right));
                         self.glass.hold(true);
                         unsafe {

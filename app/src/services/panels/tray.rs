@@ -82,12 +82,13 @@ fn of_the_dock() -> Option<Vec<TrayIcon>> {
 
 pub fn click(key: u64, right: bool) -> Result<(), String> {
     // Los de aquí no se confunden con los del dock: con él delante aquí no se oye.
+    let click = tray_host::kind(key, right);
     if tray_host::listening() {
-        return tray_host::click(key, right);
+        return tray_host::click(key, click);
     }
     let row = rusty_dock::read().ok_or("the dock is gone")?;
     rusty_dock::let_in_front();
-    match rusty_dock::tell(&row.pipe, &taskbar_row::tray_click(key, right)) {
+    match rusty_dock::tell(&row.pipe, &taskbar_row::tray_click(key, click)) {
         true => Ok(()),
         false => Err("the dock does not answer".into()),
     }
