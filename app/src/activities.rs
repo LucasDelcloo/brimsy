@@ -1530,6 +1530,7 @@ mod tests {
             kind: notchi_core::devices::DeviceKind::Headset,
             name: "Test Buds".into(),
             battery,
+            bluetooth: true,
         };
         let p = of(buds(Some(80))).unwrap();
         assert_eq!((p.percent, p.limited), (Some(80), false), "el límite es del PC");
@@ -1577,6 +1578,7 @@ mod tests {
             kind: notchi_core::devices::DeviceKind::Headset,
             name: "Test Buds".into(),
             battery: Some(80),
+            bluetooth: true,
         };
         assert_eq!(t(buds), pair("Test Buds", "Conectado"));
         let low = PeekKind::LowBattery {

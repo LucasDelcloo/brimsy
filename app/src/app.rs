@@ -2745,8 +2745,9 @@ impl App {
                     self.gear.left(&id, now);
                 } else {
                     let calm = quiet(now, self.resumed_at, RESUME_QUIET_S);
-                    if self.gear.came(&id, now, calm, audio) {
-                        self.tell_gear(&id, name, kind, battery);
+                    let passed = self.gear.was_passed(&id, now);
+                    if self.gear.came(&id, now, calm, audio) || passed {
+                        self.tell_gear(&id, name, kind, battery, true);
                     }
                 }
             }
@@ -2760,13 +2761,14 @@ impl App {
                 // cable no es noticia.
                 use notchi_core::devices::Source;
                 let asleep = r.asleep;
+                let bluetooth = r.link.via == Some(notchi_core::devices::Via::Bluetooth);
                 let new = (!matches!(r.source, Source::Bluetooth | Source::Present)).then(|| (r.name.clone(), r.kind, r.battery));
                 if self.st.devices.upsert(r, now) {
                     if let Some((name, kind, battery)) = new {
                         // Dormido está: despertarse no es conectarse.
                         let calm = asleep || now < self.gear_quiet_until || quiet(now, self.resumed_at, GEAR_RESUME_S);
                         if self.gear.came(&id, now, calm, false) {
-                            self.tell_gear(&id, name, kind, battery.map(|b| b.percent));
+                            self.tell_gear(&id, name, kind, battery.map(|b| b.percent), bluetooth);
                         }
                     }
                     self.check_low_battery(&id, now);
@@ -6523,16 +6525,27 @@ impl App {
         name: String,
         kind: notchi_core::devices::DeviceKind,
         battery: Option<u8>,
+        bluetooth: bool,
     ) {
         let s = &self.st.settings;
         let audio = kind == notchi_core::devices::DeviceKind::Headset;
-        if !s.notices.gear.wants(audio) || s.devices.hidden.contains(&id.0) {
+        if s.devices.hidden.contains(&id.0) {
+            return;
+        }
+        if !s.notices.gear.wants(audio, bluetooth) {
+            // Su fabricante contestó antes que Bluetooth: aún puede decirlo él.
+            self.gear.pass(id, clock::mono());
             return;
         }
         if kind == notchi_core::devices::DeviceKind::Gamepad && !self.gear.pad(clock::mono()) {
             return;
         }
-        self.offer_system(PeekKind::Gear { name, kind, battery });
+        self.offer_system(PeekKind::Gear {
+            name,
+            kind,
+            battery,
+            bluetooth,
+        });
     }
 
     /// Un paso de un ayudante de IA. En el log, sin nombres de carpetas.
@@ -8339,7 +8352,7 @@ fn with_before(new: PeekKind, before: Option<PeekKind>) -> PeekKind {
 fn system_peek_allowed(k: &PeekKind, s: &Settings) -> bool {
     match k {
         PeekKind::Charger { .. } => s.notices.charger,
-        PeekKind::Gear { kind, .. } => s.notices.gear.wants(*kind == notchi_core::devices::DeviceKind::Headset),
+        PeekKind::Gear { kind, bluetooth, .. } => s.notices.gear.wants(*kind == notchi_core::devices::DeviceKind::Headset, *bluetooth),
         PeekKind::Agent(n) => n.kind.allowed(&s.agents),
         PeekKind::LowBattery { .. } => s.devices.enabled && s.devices.low_alert,
         PeekKind::Network { .. } => s.notices.network,
@@ -8807,9 +8820,13 @@ mod tests {
             name: "X".into(),
             kind,
             battery: None,
+            bluetooth: kind == DeviceKind::Headset,
         };
         let mut s = Settings::default();
         assert!(system_peek_allowed(&of(DeviceKind::Mouse), &s));
+        s.notices.gear = GearNews::Bluetooth;
+        assert!(!system_peek_allowed(&of(DeviceKind::Mouse), &s));
+        assert!(system_peek_allowed(&of(DeviceKind::Headset), &s));
         s.notices.gear = GearNews::Audio;
         assert!(!system_peek_allowed(&of(DeviceKind::Mouse), &s));
         assert!(system_peek_allowed(&of(DeviceKind::Headset), &s));

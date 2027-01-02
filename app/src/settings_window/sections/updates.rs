@@ -20,11 +20,11 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         ctl,
         rows[0],
         "set.update.check",
-        None,
+        Some((Icon::Bell, c.text)),
         t!("Avisarme de versiones nuevas", "Tell me about new versions"),
         Some(t!(
-            "Pregunta a GitHub al arrancar y cada 6 horas; no envía nada suyo",
-            "Asks GitHub at the start and every 6 hours, nothing about you is sent"
+            "Pregunta a GitHub cada 6 horas; no envía nada suyo",
+            "Asks GitHub every 6 hours, nothing about you is sent"
         )),
         &mut s.update_check,
     );
@@ -36,7 +36,7 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
         Status::Failed => t!("No se pudo comprobar", "Could not check").to_string(),
     };
     let title = t!("Versiones nuevas", "New versions");
-    let slot = row(ui, rows[1], None, title, Some(&result), LINK_W, c);
+    let slot = row(ui, rows[1], Some((Icon::Reset, c.text)), title, Some(&result), LINK_W, c);
     if link_button(ui, ctl, wid("set.update.now"), slot, t!("Buscar ahora", "Check now")) {
         update::check(true);
     }
@@ -55,7 +55,15 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
             Step::Installing => t!("Instalando… Brimsy se reinicia", "Installing… Brimsy restarts").to_string(),
             Step::Failed => t!("No se pudo. Reintente o use la página", "It failed. Try again or use the page").to_string(),
         };
-        let slot = row(ui, rows[2], None, t!("Actualizar Brimsy", "Update Brimsy"), Some(&sub), LINK_W, c);
+        let slot = row(
+            ui,
+            rows[2],
+            Some((Icon::Save, c.text)),
+            t!("Actualizar Brimsy", "Update Brimsy"),
+            Some(&sub),
+            LINK_W,
+            c,
+        );
         let busy = matches!(step, Step::Getting(_) | Step::Installing);
         if !busy && link_button(ui, ctl, wid("set.update.install"), slot, t!("Actualizar", "Update")) {
             update::install();
@@ -63,8 +71,8 @@ pub(super) fn updates(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Setting
     }
     let title = t!("Página de descargas", "Release page");
     let sub = t!("Se abre en el navegador", "Opens in your browser");
-    let slot = row(ui, rows[rows.len() - 1], None, title, Some(sub), LINK_W, c);
-    if link_button(ui, ctl, wid("set.update.page"), slot, t!("Abrir", "Open")) {
+    let last = rows[rows.len() - 1];
+    if link_row(ui, ctl, wid("set.update.page"), last, Icon::Globe, title, Some(sub), Icon::Open) {
         update::open_release();
     }
 }

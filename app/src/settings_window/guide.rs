@@ -116,7 +116,7 @@ impl Line {
         match self {
             Line::Group => (
                 t!("Abra otro apartado a la izquierda", "Open another entry on the left"),
-                t!("Están todos ahí, a un clic", "They are all there, one click away").to_string(),
+                t!("Lo que lleva dentro sale debajo", "What is in it opens below it").to_string(),
             ),
             Line::Look => (
                 t!("Elija el aspecto que más le guste", "Pick the look you like best"),

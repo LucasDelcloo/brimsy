@@ -8,7 +8,8 @@ use std::collections::HashMap;
 pub const AWAY_S: f64 = 60.0;
 
 /// Los mandos llegan por dos caminos con ids distintos (Bluetooth y el de
-/// Xbox): dentro de esto es el mismo.
+/// Xbox): dentro de esto es el mismo. Lo mismo vale para el que se calló por
+/// venir antes por el otro camino.
 const PAD_TWICE_S: f64 = 15.0;
 
 #[derive(Default)]
@@ -16,6 +17,8 @@ pub struct GearWatch {
     /// `None`: está. `Some`: cuándo se fue.
     seen: HashMap<DeviceId, Option<f64>>,
     pad_at: Option<f64>,
+    /// Noticia que se calló por no venir de Bluetooth, y cuándo.
+    passed: Option<(DeviceId, f64)>,
 }
 
 impl GearWatch {
@@ -34,6 +37,19 @@ impl GearWatch {
     /// estaban al arrancar no se anuncian.
     pub fn left(&mut self, id: &DeviceId, now_s: f64) {
         self.seen.entry(id.clone()).or_default().get_or_insert(now_s);
+    }
+
+    /// Era noticia, pero el usuario solo quiere las de Bluetooth y esta no lo
+    /// parecía.
+    pub fn pass(&mut self, id: &DeviceId, now_s: f64) {
+        self.passed = Some((id.clone(), now_s));
+    }
+
+    /// Bluetooth dice ahora que está: `true` si se acababa de callar.
+    pub fn was_passed(&mut self, id: &DeviceId, now_s: f64) -> bool {
+        self.passed
+            .take_if(|(p, _)| p == id)
+            .is_some_and(|(_, at)| now_s - at < PAD_TWICE_S)
     }
 
     /// Un mando es noticia: `false` si se acaba de decir por el otro camino.
@@ -80,6 +96,18 @@ mod tests {
         assert!(!w.came(&id("a"), 100.0, false, false), "ya estaba");
         w.left(&id("b"), 3.0);
         assert!(!w.came(&id("b"), 4.0, false, false), "estaba sin que nadie lo dijera");
+    }
+
+    #[test]
+    fn what_was_passed_over_can_still_come_by_bluetooth() {
+        let mut w = GearWatch::default();
+        assert!(w.came(&id("a"), 1.0, false, false));
+        w.pass(&id("a"), 1.0);
+        assert!(!w.was_passed(&id("b"), 2.0));
+        assert!(w.was_passed(&id("a"), 2.0));
+        assert!(!w.was_passed(&id("a"), 3.0), "una vez");
+        w.pass(&id("a"), 10.0);
+        assert!(!w.was_passed(&id("a"), 100.0), "de hace rato");
     }
 
     #[test]

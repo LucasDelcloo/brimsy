@@ -130,6 +130,13 @@ pub enum Icon {
     TextScan,
     /// Una caja con su tapa: un zip.
     Zip,
+    /// Las filas de "Acerca de": la web, una estrella, un bocadillo con su
+    /// aviso, una hoja escrita y un corazón.
+    Globe,
+    Star,
+    Report,
+    Notes,
+    Heart,
 }
 
 pub struct Part {
@@ -370,6 +377,19 @@ pub fn parts(icon: Icon) -> &'static [Part] {
             s("M8.6 8.1L20 17.5"),
             s("M8.6 15.9L20 6.5"),
         ],
+        Globe => p![
+            s("M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0"),
+            s("M3 12h18"),
+            s("M12 3a13.5 13.5 0 0 1 0 18a13.5 13.5 0 0 1 0-18"),
+        ],
+        Star => p![s("M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z")],
+        Report => p![
+            s("M5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V17h-.5A1.5 1.5 0 0 1 4 15.5v-10A1.5 1.5 0 0 1 5.5 4z"),
+            s("M12 7.3v3.6"),
+            f("M11 13.7a1 1 0 1 0 2 0a1 1 0 1 0-2 0"),
+        ],
+        Notes => p![s("M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"), s("M9 8h6M9 12h6M9 16h3.5")],
+        Heart => p![s("M12 20C9 17.8 4 14 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 14 15 17.8 12 20z")],
         Lock => p![s("M5.5 11h13v9h-13z"), s("M8.5 11V8a3.5 3.5 0 0 1 7 0v3")],
         Power => p![s("M12 3v8.5"), s("M7 6.2a8 8 0 1 0 10 0")],
         Save => p![s("M12 4v11"), s("M7.5 10.8L12 15.3l4.5-4.5"), s("M5 19.8h14")],
@@ -422,6 +442,11 @@ mod tests {
     use super::*;
 
     const ALL: &[Icon] = &[
+        Icon::Globe,
+        Icon::Star,
+        Icon::Report,
+        Icon::Notes,
+        Icon::Heart,
         Icon::Play,
         Icon::Pencil,
         Icon::Leaf,

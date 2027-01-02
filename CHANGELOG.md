@@ -10,7 +10,10 @@ What changed for the people who use Brimsy. The newest version is on top.
 - A device that sleeps says so on that page, with a moon next to its last known battery.
 - Once Brimsy has measured how fast a device runs down, the page says about how many hours of use are left. Click the device to see how much it uses per hour.
 
+- The notice for a device that connects has a *Bluetooth only* choice, next to *All* and *Audio only*. It leaves out what comes in through a receiver of its own.
+
 ### Changed
+- *Help* under *About* has an icon on every row, and the whole row opens it. New there are the website, an idea form and the release notes, and the problem form already has your version and Windows filled in.
 - Settings is simpler to find your way in. *Closed notch*, *Mascot* and *Taskbar* have an entry of their own in the list on the left, and every entry shows what is in it once you open it. *Pages* has a *Settings* button behind each page that takes you down to its settings. What you might look for in two places is in both, such as the key that locks the notch aside, or has a link to where it is. No setting is gone, and yours stay as they are.
 - The sound panel shows only the speaker or headphones you use, like it does for the microphone. A click on it shows the others below it.
 - *Do not disturb* lets the end of a Pomodoro phase or a timer through, without a sound. It waited until you turned *Do not disturb* off. *Pomodoro and timer* in its list holds it back again.

@@ -520,6 +520,7 @@ fn peeks() -> Vec<PeekKind> {
             name: "Headphones with a long name of its own".into(),
             kind: DeviceKind::Headset,
             battery: Some(70),
+            bluetooth: true,
         },
         PeekKind::LowBattery {
             name: "Mouse".into(),

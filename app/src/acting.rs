@@ -529,6 +529,7 @@ mod tests {
             name: "A".into(),
             kind,
             battery: None,
+            bluetooth: true,
         };
         let of = |k| of_peek(&k, &PowerState::default());
         assert_eq!(of(gear(DeviceKind::Headset)), Some(Play::Listen));

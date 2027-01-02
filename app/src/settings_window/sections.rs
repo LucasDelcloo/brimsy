@@ -4,8 +4,8 @@
 //! algo cambió.
 
 use super::controls::{
-    bare_switch, card_box, choice_tile, dropdown, go_button, link_button, row, segmented, slider, speaker, stepper, toggle_switch,
-    value_text, Ctl, CtlKey, SWITCH_LABEL_W,
+    bare_switch, card_box, choice_tile, dropdown, go_button, link_button, link_row, row, segmented, slider, speaker, stepper,
+    toggle_switch, value_text, Ctl, CtlKey, SWITCH_LABEL_W,
 };
 use super::{sidebar, Section};
 use notchi_core::i18n::Text;
@@ -1847,9 +1847,14 @@ fn gear_news(ui: &mut Ui, ctl: &mut Ctl, r: Rect, icon: Option<(Icon, Color)>, t
         SEGMENTED_W,
         ctl.c(),
     );
-    const ALL: [GearNews; 3] = [GearNews::All, GearNews::Audio, GearNews::Off];
+    const ALL: [GearNews; 4] = [GearNews::All, GearNews::Bluetooth, GearNews::Audio, GearNews::Off];
     let at = ALL.iter().position(|g| *g == n.gear).unwrap_or(0);
-    let names = [t!("Todos", "All"), t!("Solo sonido", "Audio only"), t!("Desactivado", "Off")];
+    let names = [
+        t!("Todos", "All"),
+        t!("Solo Bluetooth", "Bluetooth only"),
+        t!("Solo sonido", "Audio only"),
+        t!("Desactivado", "Off"),
+    ];
     if let Some(i) = segmented(ui, ctl, wid("set.n.headphones"), slot, &names, at) {
         n.gear = ALL[i];
     }

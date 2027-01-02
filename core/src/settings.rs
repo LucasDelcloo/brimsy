@@ -914,15 +914,18 @@ pub enum TopBar {
 pub enum GearNews {
     #[default]
     All,
+    /// Solo lo que va por Bluetooth, no lo de un receptor.
+    Bluetooth,
     /// Solo auriculares y altavoces.
     Audio,
     Off,
 }
 
 impl GearNews {
-    pub fn wants(self, audio: bool) -> bool {
+    pub fn wants(self, audio: bool, bluetooth: bool) -> bool {
         match self {
             GearNews::All => true,
+            GearNews::Bluetooth => bluetooth,
             GearNews::Audio => audio,
             GearNews::Off => false,
         }
@@ -936,6 +939,7 @@ impl<'de> Deserialize<'de> for GearNews {
         Ok(match (v.as_bool(), v.as_str()) {
             (Some(false), _) | (_, Some("Off")) => GearNews::Off,
             (_, Some("Audio")) => GearNews::Audio,
+            (_, Some("Bluetooth")) => GearNews::Bluetooth,
             _ => GearNews::All,
         })
     }
@@ -2427,11 +2431,12 @@ b	c"
         assert_eq!(read("true"), GearNews::All);
         assert_eq!(read("false"), GearNews::Off);
         assert_eq!(read("7"), GearNews::All, "un valor ilegible toma el de serie");
-        for g in [GearNews::All, GearNews::Audio, GearNews::Off] {
+        for g in [GearNews::All, GearNews::Bluetooth, GearNews::Audio, GearNews::Off] {
             assert_eq!(read(&serde_json::to_string(&g).unwrap()), g);
         }
-        assert!(GearNews::All.wants(false) && GearNews::Audio.wants(true));
-        assert!(!GearNews::Audio.wants(false) && !GearNews::Off.wants(true));
+        assert!(GearNews::All.wants(false, false) && GearNews::Audio.wants(true, false));
+        assert!(!GearNews::Audio.wants(false, true) && !GearNews::Off.wants(true, true));
+        assert!(GearNews::Bluetooth.wants(false, true) && !GearNews::Bluetooth.wants(true, false));
     }
 
     #[test]

@@ -295,8 +295,7 @@ pub(super) fn news(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &Settings) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine]);
     let title = t!("Todos los detalles", "All the details");
     let sub = t!("Lo de cada versión, en inglés, en GitHub", "Every version, on GitHub");
-    let slot = row(ui, rows[0], None, title, Some(sub), LINK_W / 2.0, ctl.c());
-    if link_button(ui, ctl, wid("news.all"), slot, t!("Abrir", "Open")) {
+    if link_row(ui, ctl, wid("news.all"), rows[0], Icon::Notes, title, Some(sub), Icon::Open) {
         super::about::open_web(CHANGELOG_URL);
     }
 }

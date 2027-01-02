@@ -86,6 +86,7 @@ pub enum PeekKind {
         name: String,
         kind: notchi_core::devices::DeviceKind,
         battery: Option<u8>,
+        bluetooth: bool,
     },
     /// Internet se perdió o volvió (`name`: la Wi-Fi; None con cable).
     Network { online: bool, name: Option<String> },

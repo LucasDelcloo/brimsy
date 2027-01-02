@@ -971,6 +971,23 @@ pub fn link_button(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, label: 
     resp.clicked || key == Some(CtlKey::Activate)
 }
 
+/// Una fila que se pulsa entera: su icono delante y detrás `end`, que dice si
+/// abre algo fuera o sigue aquí.
+#[allow(clippy::too_many_arguments)]
+pub fn link_row(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, r: Rect, icon: Icon, title: &str, sub: Option<&str>, end: Icon) -> bool {
+    use notchi_core::settings_layout::CARD_R;
+    let c = ctl.c();
+    let resp = ui.interact(id, r, CursorKind::Hand);
+    let (_, key) = ctl.focus(r, CARD_R);
+    if resp.hovered {
+        ui.c.fill_rrect(r, CARD_R, c.hover);
+    }
+    let slot = row(ui, r, Some((icon, c.text)), title, sub, 16.0, c);
+    let at = Rect::new(slot.x, slot.center().y - 8.0, 16.0, 16.0);
+    ui.c.icon(end, at, if resp.hovered { c.text } else { c.text2 });
+    resp.clicked || key == Some(CtlKey::Activate)
+}
+
 /// Un botón que lleva más abajo o a otra página, con su flecha, pegado a la
 /// derecha de `slot`.
 pub fn go_button(ui: &mut Ui, ctl: &mut Ctl, id: WidgetId, slot: Rect, label: &str) -> bool {

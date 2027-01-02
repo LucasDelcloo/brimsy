@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::gfx::{Image, ImageData};
-use notchi_core::links::{ISSUES_URL, REPO_URL, UPSTREAM_URL};
+use notchi_core::links::{bug_url, CHANGELOG_URL, IDEA_URL, REPO_URL, SITE_URL, UPSTREAM_URL};
 
 /// Alto de la tarjeta del programa y lado del icono (dp).
 const HERO_H: f32 = 88.0;
@@ -17,38 +17,70 @@ pub(super) fn about(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel, s: &mut Settings)
     updates::updates(ui, ctl, p, s);
 }
 
-/// La visita guiada, las carpetas y los créditos.
+/// La visita guiada, dónde se encuentra el proyecto, las carpetas y los
+/// créditos.
 pub(super) fn help(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
-    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let title = t!("Visita guiada", "Take the tour");
     let sub = t!(
         "Practique lo básico en el notch, en dos minutos",
         "Practise the basics in the notch, in two minutes"
     );
-    if open_row(ui, ctl, rows[0], "set.about.tour", title, sub) {
+    // Sigue en el notch, no fuera.
+    let end = Icon::ChevronRight;
+    if link_row(ui, ctl, wid("set.about.tour"), rows[0], Icon::Face, title, Some(sub), end) {
         crate::app::tour::ask();
     }
-    let title = t!("Informar de un problema", "Report a problem");
-    let sub = t!("Abre el navegador en GitHub", "Opens GitHub in your browser");
-    if open_row(ui, ctl, rows[1], "set.about.issue", title, sub) {
-        open_web(ISSUES_URL);
-    }
     let title = t!("Página web", "Website");
-    let sub = t!("El proyecto en GitHub", "The project on GitHub");
-    if open_row(ui, ctl, rows[2], "set.about.web", title, sub) {
+    if open_row(
+        ui,
+        ctl,
+        rows[1],
+        "set.about.web",
+        Icon::Globe,
+        title,
+        "lucasdelcloo.github.io/brimsy",
+    ) {
+        open_web(SITE_URL);
+    }
+
+    p.header(ui, ctl, "GitHub");
+    let rows = p.card(ui, ctl, &[RowKind::TwoLine; 4]);
+    let title = t!("Dele una estrella", "Give it a star");
+    let sub = t!("Así otros encuentran Brimsy", "It helps others find Brimsy");
+    if open_row(ui, ctl, rows[0], "set.about.star", Icon::Star, title, sub) {
         open_web(REPO_URL);
+    }
+    let title = t!("Informar de un problema", "Report a problem");
+    let sub = t!(
+        "Su versión y su Windows ya van puestos; lo ve todo antes de enviarlo",
+        "Your version and Windows are filled in, you see it all before you send it"
+    );
+    if open_row(ui, ctl, rows[1], "set.about.issue", Icon::Report, title, sub) {
+        let build = crate::window::windows_build();
+        open_web(bug_url(env!("CARGO_PKG_VERSION"), build, std::env::consts::ARCH));
+    }
+    let title = t!("Proponer una idea", "Suggest something");
+    let sub = t!("Lo que echa en falta, o iría mejor", "What you miss, or what could be better");
+    if open_row(ui, ctl, rows[2], "set.about.idea", Icon::Sparkle, title, sub) {
+        open_web(IDEA_URL);
+    }
+    let title = t!("Notas de las versiones", "Release notes");
+    let sub = t!("Lo de cada versión, en inglés, en GitHub", "Every version, on GitHub");
+    if open_row(ui, ctl, rows[3], "set.about.notes", Icon::Notes, title, sub) {
+        open_web(CHANGELOG_URL);
     }
 
     p.header(ui, ctl, t!("Archivos", "Files"));
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 2]);
     let title = t!("Carpeta de datos", "Data folder");
     let sub = t!("Sus ajustes y lo que guarda", "Your settings and saved data");
-    if open_row(ui, ctl, rows[0], "set.about.data", title, sub) {
+    if open_row(ui, ctl, rows[0], "set.about.data", Icon::Folder, title, sub) {
         crate::shell::open(&crate::paths::data_dir().to_string_lossy());
     }
     let title = t!("Carpeta de registros", "Logs folder");
     let sub = t!("Para buscar la causa de un fallo", "For finding out what went wrong");
-    if open_row(ui, ctl, rows[1], "set.about.log", title, sub) {
+    if open_row(ui, ctl, rows[1], "set.about.log", Icon::Terminal, title, sub) {
         crate::shell::open(&crate::paths::cache_dir().to_string_lossy());
     }
 
@@ -56,17 +88,17 @@ pub(super) fn help(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     let rows = p.card(ui, ctl, &[RowKind::TwoLine; 3]);
     let title = t!("Basado en Notchi", "Built on Notchi");
     let sub = t!("De NiAlCa, con licencia MIT", "By NiAlCa, MIT license");
-    if open_row(ui, ctl, rows[0], "set.about.upstream", title, sub) {
+    if open_row(ui, ctl, rows[0], "set.about.upstream", Icon::Heart, title, sub) {
         open_web(UPSTREAM_URL);
     }
     let title = t!("Licencia", "License");
     let sub = t!("Brimsy es libre, bajo MIT", "Brimsy is free under MIT");
-    if open_row(ui, ctl, rows[1], "set.about.licenses", title, sub) {
+    if open_row(ui, ctl, rows[1], "set.about.licenses", Icon::Scales, title, sub) {
         open_file("LICENSE.txt", "LICENSE");
     }
     let title = t!("Licencias de terceros", "Third-party licenses");
     let sub = t!("Las bibliotecas que lleva dentro", "The libraries inside Brimsy");
-    if open_row(ui, ctl, rows[2], "set.about.third_party", title, sub) {
+    if open_row(ui, ctl, rows[2], "set.about.third_party", Icon::Zip, title, sub) {
         open_file("THIRD-PARTY-LICENSES.txt", "THIRD-PARTY-LICENSES.txt");
     }
 }
@@ -92,10 +124,9 @@ fn hero(ui: &mut Ui, ctl: &mut Ctl, p: &mut Panel) {
     value_text(ui, right, &version, c);
 }
 
-/// Una fila con su botón "Abrir"; si se pulsó.
-fn open_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, key: &str, title: &str, sub: &str) -> bool {
-    let slot = row(ui, r, None, title, Some(sub), LINK_W / 2.0, ctl.c());
-    link_button(ui, ctl, wid(key), slot, t!("Abrir", "Open"))
+/// Una fila que abre algo fuera de Brimsy; si se pulsó.
+fn open_row(ui: &mut Ui, ctl: &mut Ctl, r: Rect, key: &str, icon: Icon, title: &str, sub: &str) -> bool {
+    link_row(ui, ctl, wid(key), r, icon, title, Some(sub), Icon::Open)
 }
 
 /// El icono del exe (recurso 1), dibujado una vez en una imagen.
@@ -145,8 +176,9 @@ fn load_icon() -> Option<Image> {
 }
 
 /// Abre una dirección del proyecto en el navegador. `shell::open` solo acepta
-/// rutas, a propósito; aquí las direcciones son constantes del programa.
-pub(super) fn open_web(url: &'static str) {
+/// rutas, a propósito; aquí las direcciones son las de `links`.
+pub(super) fn open_web(url: impl Into<String>) {
+    let url = url.into();
     use windows::core::{w, HSTRING};
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -154,7 +186,7 @@ pub(super) fn open_web(url: &'static str) {
     // En su hilo: el navegador puede tardar en arrancar.
     let spawned = std::thread::Builder::new().name("notchi-web".into()).spawn(move || unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-        let r = ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+        let r = ShellExecuteW(None, w!("open"), &HSTRING::from(url.as_str()), None, None, SW_SHOWNORMAL);
         if (r.0 as isize) <= 32 {
             crate::pwarn!("about: open failed ({})", r.0 as isize);
         }
