@@ -20,6 +20,7 @@ What changed for the people who use Brimsy. The newest version is on top.
 - On a new install, Windows' own volume and brightness bar stays away from the start, so you no longer see two. If you already use Brimsy, your choice stays as it is: *Hide Windows' volume bar*, under *Volume and keys* in Settings.
 
 ### Fixed
+- The tour went on right after you take a snip, but kept showing *Take a snip* without a button until something in the notch moved. It now shows the next step at once.
 - When *Frosted* or *Liquid* can't work on a PC, the notch looks like *Smoked* and the settings of the glass change nothing. Settings now says so under the styles, with the reason.
 - On such a PC Brimsy tried the glass again with every frame, and filled its log with it. It now tries once, and the log tells which error Windows gave.
 - *Do not disturb* also holds back the notifications Windows shows in the corner, and their sound, when the notch doesn't show your apps' notifications. They came through as if it were off. Windows goes back to how it was when you turn it off.

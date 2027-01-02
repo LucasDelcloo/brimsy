@@ -689,6 +689,8 @@ pub struct App {
     mic_ear: bool,
     /// Hasta cuándo se queda abierto tras el recorte de la visita.
     snip_until: f64,
+    /// Alguien pidió un frame desde la última vez que se miró.
+    frame_asked: bool,
     /// El puntero está sobre algo que se pulsa (el punto del micrófono, un
     /// ayudante al lado de la canción): ahí no se abre.
     on_button: bool,
@@ -912,6 +914,7 @@ impl App {
             mic_heard: false,
             mic_ear: false,
             snip_until: 0.0,
+            frame_asked: false,
             on_button: false,
             app_icons: None,
             helpers_aside: false,
@@ -1198,6 +1201,7 @@ impl App {
     pub fn request_frame(&mut self) {
         // Sin esperar al siguiente de los ambientales, que puede tardar un
         // segundo: lo que se pide así contesta al usuario.
+        self.frame_asked = true;
         self.clock.set_divisor(1);
         self.clock.set_active(true);
     }
@@ -4264,7 +4268,12 @@ impl App {
         let had_cmds = !self.st.cmds.is_empty();
         self.run_commands();
         self.sync_finder();
+        // Si la visita pasa a lo siguiente aquí, con todo ya quieto, lo nuevo
+        // aún no se ha dibujado: sin esto el reloj se pararía antes, y se
+        // quedaba en lo de antes hasta que algo se moviera.
+        self.frame_asked = false;
         self.look_at_tour();
+        let tour_moved = self.frame_asked;
         if self.blur_on_release && !self.input.down {
             self.blur_on_release = false;
             // Lo que se pulsó pudo poner el cursor en otro campo.
@@ -4289,7 +4298,7 @@ impl App {
             || glass_fading
             || self.dip.is_some()
             || self.gliding();
-        let moving = motion || renderer_changed;
+        let moving = motion || renderer_changed || tour_moved;
         // Ambiental: la barra de progreso abierta a ~30 fps, el ecualizador
         // cerrado a ~8 fps (D39).
         let hz = self.clock.nominal_hz();
