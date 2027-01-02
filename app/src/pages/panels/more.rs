@@ -303,10 +303,13 @@ fn tray(ui: &mut Ui, st: &mut AppState, r: Rect, all: &[Tray]) {
             crate::tips::tip(ui, id, b, || name.clone());
         }
         // El número está encima del icono: su clic es solo suyo.
-        if many > 0 && count(ui, t.key, b.center(), many, open.is_some()) {
-            st.ui.panels.crowd = if open.is_some() { None } else { Some(t.clone()) };
+        let shown = open.as_ref().is_some_and(|o| o.alike(t));
+        // Muchos programas solo se abren con dos clics: el segundo también cuenta.
+        let twice = ui.input.doubled == Some(id);
+        if many > 0 && count(ui, t.key, b.center(), many, shown) {
+            st.ui.panels.crowd = if shown { None } else { Some(t.clone()) };
             ui.request_repaint();
-        } else if resp.clicked || resp.rclicked {
+        } else if resp.clicked || resp.rclicked || twice {
             st.cmd(Command::Panel(Do::Tray(t.key, resp.rclicked)));
         }
     }

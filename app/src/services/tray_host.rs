@@ -26,12 +26,12 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumPropsExW, FindWindowExW, GetClassNameW,
-    GetCursorPos, GetMessageW, GetPropW, GetWindowRect, GetWindowThreadProcessId, IsWindow, KillTimer, PeekMessageW, PostMessageW,
-    PostThreadMessageW, RegisterClassExW, RegisterWindowMessageW, RemovePropW, SendMessageTimeoutW, SendNotifyMessageW,
-    SetCoalescableTimer, SetPropW, SetWindowPos, HICON, HWND_BROADCAST, HWND_MESSAGE, HWND_TOPMOST, MSG, PM_NOREMOVE, SMTO_ABORTIFHUNG,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WM_ACTIVATEAPP, WM_COMMAND, WM_COPYDATA, WM_DISPLAYCHANGE,
-    WM_QUIT, WM_TIMER, WM_USER, WNDCLASSEXW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumPropsExW, EnumWindows, FindWindowExW,
+    GetClassNameW, GetCursorPos, GetMessageW, GetPropW, GetWindowRect, GetWindowThreadProcessId, IsWindow, KillTimer, PeekMessageW,
+    PostMessageW, PostThreadMessageW, RegisterClassExW, RegisterWindowMessageW, RemovePropW, SendMessageTimeoutW, SendNotifyMessageW,
+    SetCoalescableTimer, SetPropW, SetWindowPos, HICON, HWND_MESSAGE, HWND_TOPMOST, MSG, PM_NOREMOVE, SMTO_ABORTIFHUNG, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WM_ACTIVATEAPP, WM_COMMAND, WM_COPYDATA, WM_DISPLAYCHANGE, WM_QUIT, WM_TIMER,
+    WM_USER, WNDCLASSEXW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::services::imaging::{fit_within, source_size, to_pbgra, wic_factory, ComInit};
@@ -49,16 +49,22 @@ const LOOK_MS: u32 = 1000;
 const COPY_EVERY: u32 = 5;
 const ICON_PX: u32 = 64;
 
-/// Los iconos oídos; `None` mientras no hay ventana puesta.
-static HEARD: Mutex<Option<Icons>> = Mutex::new(None);
+/// Los iconos oídos, y por qué ventana; `None` mientras no hay ninguna puesta.
+/// Una que se quita tarde no se lleva los de la siguiente.
+struct Heard {
+    by: isize,
+    icons: Icons,
+}
 
-fn heard() -> MutexGuard<'static, Option<Icons>> {
+static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
+
+fn heard() -> MutexGuard<'static, Option<Heard>> {
     HEARD.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Los que hay ahora, o `None` si aquí no se escucha.
 pub fn list() -> Option<Vec<TrayIcon>> {
-    heard().as_mut().map(|i| i.list(lives))
+    heard().as_mut().map(|h| h.icons.list(lives))
 }
 
 pub fn listening() -> bool {
@@ -91,7 +97,7 @@ pub fn click(key: u64, right: bool) -> Result<(), String> {
     };
     let mut at = POINT::default();
     let _ = unsafe { GetCursorPos(&mut at) };
-    let press = heard().as_ref().and_then(|i| i.press(key, click, (at.x, at.y)));
+    let press = heard().as_ref().and_then(|h| h.icons.press(key, click, (at.x, at.y)));
     let p = press.ok_or("that icon is gone")?;
     if !lives(p.window, p.pid) {
         return Err("its program is gone".into());
@@ -156,8 +162,8 @@ struct Host {
     wic: Option<IWICImagingFactory>,
     me: Cell<HWND>,
     explorer: Cell<HWND>,
-    /// Ya se está esperando a Explorer.
-    waiting: Cell<bool>,
+    /// Si lo que mandan los programas no llegaría aquí, cuando ya se sabe.
+    deaf: Cell<Option<bool>>,
     looks: Cell<u32>,
     props: RefCell<Vec<Vec<u16>>>,
 }
@@ -179,7 +185,7 @@ fn listen(real: fn(u32) -> bool) {
         wic: wic_factory().ok(),
         me: Cell::default(),
         explorer: Cell::default(),
-        waiting: Cell::new(false),
+        deaf: Cell::new(None),
         looks: Cell::new(0),
         props: RefCell::default(),
     });
@@ -208,7 +214,7 @@ impl Host {
         let theirs = first.filter(|h| *h != me);
         match (me.is_invalid(), theirs) {
             // Al entrar en Windows, Explorer aún puede estar montando la suya.
-            (true, Some(h)) if self.is_real(h) && !unsafe { GetPropW(h, TASKBAND) }.is_invalid() => self.step_in(),
+            (true, Some(h)) if self.is_real(h) && !unsafe { GetPropW(h, TASKBAND) }.is_invalid() && !self.is_deaf(h) => self.step_in(),
             (true, _) => {}
             (false, Some(h)) if !self.is_real(h) => {
                 crate::pinfo!("tray icons: another program listens to them; not listening here");
@@ -226,6 +232,23 @@ impl Host {
 
     fn is_real(&self, h: HWND) -> bool {
         owner(h).is_some_and(self.real)
+    }
+
+    /// Abierto como administrador y Explorer no: Windows no deja pasar aquí los
+    /// mensajes de los demás programas, y delante de Explorer los perdería él.
+    fn is_deaf(&self, explorer: HWND) -> bool {
+        if let Some(known) = self.deaf.get() {
+            return known;
+        }
+        let Some(theirs) = owner(explorer).and_then(elevated) else {
+            return false;
+        };
+        let deaf = !theirs && elevated(std::process::id()) == Some(true);
+        if deaf {
+            crate::pinfo!("tray icons: running as administrator; not listening here");
+        }
+        self.deaf.set(Some(deaf));
+        deaf
     }
 
     fn step_in(&self) {
@@ -249,7 +272,10 @@ impl Host {
         match made {
             Ok(me) => {
                 self.me.set(me);
-                *heard() = Some(Icons::default());
+                *heard() = Some(Heard {
+                    by: me.0 as isize,
+                    icons: Icons::default(),
+                });
                 self.copy();
                 self.keep_first();
                 // Los que ya estaban no lo repiten si no se les pide.
@@ -262,10 +288,10 @@ impl Host {
 
     fn step_back(&self) {
         let me = self.me.take();
-        *heard() = None;
         if me.is_invalid() {
             return;
         }
+        heard().take_if(|h| h.by == me.0 as isize);
         for name in self.props.take() {
             let _ = unsafe { RemovePropW(me, PCWSTR(name.as_ptr())) };
         }
@@ -341,11 +367,20 @@ impl Host {
     }
 
     /// Lo mismo que dice Explorer al arrancar: cada programa vuelve a mandar su
-    /// icono. A las ventanas de solo mensajes no les llega lo que va a todas.
+    /// icono. Menos a las ventanas de aquí: Explorer no se ha reiniciado.
     fn ask_everyone(&self) {
+        unsafe extern "system" fn each(h: HWND, all: LPARAM) -> BOOL {
+            (*(all.0 as *mut Vec<HWND>)).push(h);
+            true.into()
+        }
         let own = std::process::id();
         unsafe {
-            let _ = SendNotifyMessageW(HWND_BROADCAST, self.created, WPARAM(0), LPARAM(0));
+            let mut all: Vec<HWND> = Vec::new();
+            let _ = EnumWindows(Some(each), LPARAM(&mut all as *mut _ as isize));
+            for h in all.into_iter().filter(|h| owner(*h).is_some_and(|pid| pid != own)) {
+                let _ = SendNotifyMessageW(h, self.created, WPARAM(0), LPARAM(0));
+            }
+            // Las de solo mensajes no salen en esa lista.
             let mut after = HWND::default();
             for _ in 0..4096 {
                 match FindWindowExW(HWND_MESSAGE, after, PCWSTR::null(), PCWSTR::null()) {
@@ -359,34 +394,23 @@ impl Host {
         }
     }
 
-    /// Lo pasa a Explorer, sin tocarlo.
+    /// Lo pasa a Explorer, sin tocarlo, y espera lo que conteste. También uno que
+    /// llega mientras se espera por otro: Explorer atiende los mensajes aunque él
+    /// mismo esté esperando a alguien.
     fn pass_on(&self, msg: u32, wp: WPARAM, lp: LPARAM) -> Passed {
-        // Llegó mientras se esperaba a Explorer. Quien lo manda puede ser a
-        // quien él espera: se le deja puesto en su cola y no se espera más.
-        let nested = self.waiting.replace(true);
-        let mut passed = Passed::Nobody;
         // Si se reinició, la que se conocía ya no está: se busca otra vez.
         for _ in 0..2 {
             let Some(to) = self.explorer() else { break };
             let mut said = 0usize;
-            let (wait, answer) = if nested {
-                (0, None)
-            } else {
-                (WAIT_MS, Some(&mut said as *mut usize))
-            };
-            let r = unsafe { SendMessageTimeoutW(to, msg, wp, lp, SMTO_ABORTIFHUNG, wait, answer) };
-            passed = match (nested, r.0 != 0) {
-                (false, true) => Passed::Said(said as isize),
-                (true, _) => Passed::Left,
-                (false, false) => Passed::Silent,
-            };
-            if r.0 != 0 || is_tray(to) {
-                break;
+            let r = unsafe { SendMessageTimeoutW(to, msg, wp, lp, SMTO_ABORTIFHUNG, WAIT_MS, Some(&mut said)) };
+            if r.0 != 0 {
+                return Passed::Said(said as isize);
             }
-            passed = Passed::Nobody;
+            if is_tray(to) {
+                return Passed::Silent;
+            }
         }
-        self.waiting.set(nested);
-        passed
+        Passed::Nobody
     }
 
     fn on_copydata(&self, wp: WPARAM, lp: LPARAM) -> isize {
@@ -416,7 +440,7 @@ impl Host {
             Passed::Said(0) if own.fresh => 1,
             Passed::Said(v) => v,
             Passed::Silent => 0,
-            Passed::Left | Passed::Nobody => own.yes.into(),
+            Passed::Nobody => own.yes.into(),
         }
     }
 
@@ -439,7 +463,9 @@ impl Host {
             pid: whose,
             windows_said: said,
         };
-        heard().as_mut().map_or(Answer::default(), |i| i.apply(r, seen))
+        let mut all = heard();
+        let own = all.as_mut().filter(|h| h.by == self.me.get().0 as isize);
+        own.map_or(Answer::default(), |h| h.icons.apply(r, seen))
     }
 
     fn read(&self, icon: HICON) -> Option<Picture> {
@@ -457,8 +483,6 @@ impl Host {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Passed {
     Said(isize),
-    /// En su cola, sin esperar respuesta.
-    Left,
     /// No contestó a tiempo.
     Silent,
     /// No hay barra de Explorer.
@@ -521,6 +545,25 @@ fn owner(h: HWND) -> Option<u32> {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     (pid != 0).then_some(pid)
+}
+
+/// Si ese programa se abrió como administrador; `None` si no se puede saber.
+fn elevated(pid: u32) -> Option<bool> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut token = HANDLE::default();
+        let opened = OpenProcessToken(process, TOKEN_QUERY, &mut token);
+        let _ = CloseHandle(process);
+        opened.ok()?;
+        let (mut said, mut len) = (TOKEN_ELEVATION::default(), 0);
+        let size = size_of::<TOKEN_ELEVATION>() as u32;
+        let read = GetTokenInformation(token, TokenElevation, Some(&mut said as *mut _ as *mut c_void), size, &mut len);
+        let _ = CloseHandle(token);
+        read.ok().map(|()| said.TokenIsElevated != 0)
+    }
 }
 
 /// La primera ventana de barra de tareas (o la siguiente a `after`): la misma

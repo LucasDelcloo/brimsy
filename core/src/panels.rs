@@ -690,7 +690,7 @@ pub const CROWD: usize = 3;
 
 impl Tray {
     /// El mismo dibujo y el mismo nombre.
-    fn alike(&self, o: &Tray) -> bool {
+    pub fn alike(&self, o: &Tray) -> bool {
         !self.icon.is_empty() && self.icon == o.icon && self.tip == o.tip
     }
 }
